@@ -181,3 +181,19 @@ def test_sirisos_facts_answers_about_walks() -> None:
     tool = SirisOSFactsTool(SirisOSClient("http://sirisos", KEY, transport=httpx.MockTransport(handler)))
     assert "walks" in tool.parameters["properties"]["topic"]["enum"]
     assert tool.run(topic="walks", q="mount lofty")["walks"][0]["name"] == "Mount Lofty"
+
+
+def test_sirisos_facts_any_day_and_search() -> None:
+    """SirisOS 12.9: the timeline of every section, by day or by search."""
+    from app.plugins.builtin.sirisos import SirisOSFactsTool
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        p = request.url.params
+        if p["topic"] == "search":
+            return httpx.Response(200, json={"q": p["q"], "count": 1, "last": {"day": "2026-11-20", "title": "Spent $42.50"}})
+        return httpx.Response(200, json={"period": "2026-11-21 to 2026-11-21", "count": 2, "events": [{"kind": "walk", "title": "Kaiapoi loop"}]})
+
+    tool = SirisOSFactsTool(SirisOSClient("http://sirisos", KEY, transport=httpx.MockTransport(handler)))
+    assert {"day", "search"} <= set(tool.parameters["properties"]["topic"]["enum"])
+    assert tool.run(topic="day", start="2026-11-21", end="2026-11-21")["events"][0]["title"] == "Kaiapoi loop"
+    assert tool.run(topic="search", q="bunnings")["last"]["day"] == "2026-11-20"

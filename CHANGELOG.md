@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.35.0 — 2026-11-29
+
+- SirisOS facts: any day and search, from SirisOS's timeline
+
 ## 4.34.0 — 2026-11-28
 
 - SirisOS facts: walks from SirisTrails
