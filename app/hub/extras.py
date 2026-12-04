@@ -159,3 +159,27 @@ def sensors(siris: "SirisAI", ids: list[str]) -> c.SensorStates:
         out.append(c.SensorState(entity_id=eid, name=attrs.get("friendly_name"), state=str(s.get("state")),
                                  unit=attrs.get("unit_of_measurement"), device_class=attrs.get("device_class"), updated=s.get("last_updated")))
     return c.SensorStates(sensors=out)
+
+
+def done_for_you(siris: "SirisAI", days: int = 7) -> c.DoneForYou:
+    """4.38: what SirisAI did on its own in `days` (app/audit/autonomy.py), the ones that can still be undone numbered as
+    app/core/undo.py numbers them, and the fixes Fix it has learned."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.audit import autonomy
+    from app.core import undo
+    from app.hub import fixes
+
+    now = datetime.now(UTC)
+    found = autonomy.timeline(siris, hours=days * 24, now=now)
+    undoable = undo.history(siris, now)
+    items = []
+    for i in reversed(found["items"]):  # newest first
+        at = datetime.fromisoformat(i["time"])
+        number = next((u["number"] for u in undoable if abs((datetime.fromisoformat(u["at"]) - at).total_seconds()) <= 10), None)
+        items.append(c.DoneItem(time=i["time"], local_time=i.get("local_time"), area=i.get("area") or "misc", what=i["what"], why=i.get("why"),
+                                outcome=i.get("outcome") or "done", undo=number))
+    week_ago = (now - timedelta(days=7)).isoformat()
+    learned = [c.LearnedFix(target=t, how=e.get("how") or "", fixes_this_week=sum(1 for x in e.get("fixes") or [] if x >= week_ago))
+               for t, e in sorted(fixes.learned(siris).items()) if e.get("how")]
+    return c.DoneForYou(summary=found["summary"].replace(f"{days * 24:g} hours", f"{days} days"), items=items[:150], learned=learned)

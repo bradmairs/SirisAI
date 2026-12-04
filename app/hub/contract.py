@@ -853,6 +853,54 @@ class FixResult(_Model):
     ask: str | None = None
 
 
+class DoneItem(_Model):
+    """4.38: one thing SirisAI did on its own."""
+    time: str
+    local_time: str | None = None
+    area: str = "misc"
+    what: str
+    why: str | None = None
+    outcome: str = "done"
+    undo: int | None = Field(default=None, description="Its number for POST /done-for-you/undo, while it can still be undone (2 hours).")
+
+
+class LearnedFix(_Model):
+    target: str
+    how: str = ""
+    fixes_this_week: int = 0
+
+
+class DoneForYou(_Model):
+    """4.38: what SirisAI did for you (its autonomy timeline), what can still be undone, and the fixes it learned."""
+    guest_mode: bool = False
+    summary: str = ""
+    items: list[DoneItem] = Field(default_factory=list)
+    learned: list[LearnedFix] = Field(default_factory=list)
+
+
+class UndoRequest(_Model):
+    number: int = Field(ge=1, le=50)
+
+
+class UndoResult(_Model):
+    undone: str | None = None
+    message: str = ""
+
+
+class OnThisDayNote(_Model):
+    title: str
+    when: str | None = None
+    text: str = ""
+    ago: str | None = None
+
+
+class OnThisDay(_Model):
+    """4.38: Siris notes and updates from this time a year ago (or 1, 3 or 6 months while the vault is young)."""
+    guest_mode: bool = False
+    available: bool = True
+    notes: list[OnThisDayNote] = Field(default_factory=list)
+
+
 ENDPOINTS: dict[str, type[BaseModel]] = {
     "info": HubInfo,
     "lists": HomeLists,
@@ -865,6 +913,10 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "home_watch": HomeWatch,
     "whereabouts": Whereabouts,
     "fix_request": FixRequest,
+    "done_for_you": DoneForYou,
+    "undo_request": UndoRequest,
+    "undo": UndoResult,
+    "on_this_day": OnThisDay,
     "fix": FixResult,
     "brief": Brief,
     "widgets": Widgets,
