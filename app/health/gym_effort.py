@@ -48,6 +48,7 @@ HR_HISTORY = 40          # sessions per exercise the range is taken from (the ne
 HR_MIN_SESSIONS = 3      # earlier sessions needed before the range is trusted
 HR_MIN_SPREAD = 8.0      # bpm between its lowest and highest; less, and the range says nothing
 HR_BACKFILL = 60         # sessions looked back over once, to start the ranges
+EFFORT_METHOD = 2        # 4.39: SirisOS asks again about workouts scored the old way
 
 
 def _aware(text: Any) -> datetime | None:
@@ -128,15 +129,16 @@ def _history(siris: "SirisAI") -> dict[str, Any]:
     return dict(siris.state.get(_key("gym_hr_history")) or {})
 
 
-def _record(siris: "SirisAI", session_id: str, started: str | None, peaks: dict[str, float]) -> None:
-    """Keep this session's average set peak for each exercise (once per session, so analysing again changes nothing)."""
+def _record(siris: "SirisAI", session_id: str, started: str | None, peaks: dict[str, float], hard: set[str] | None = None) -> None:
+    """Keep this session's average set peak for each exercise (once per session, so analysing again changes nothing).
+    4.39: a third value, the peak again, when the sets were rated hard (RPE 9+, or 1 or no reps left): a known maximum."""
     if not peaks:
         return
     doc = _history(siris)
     ex = dict(doc.get("exercises") or {})
     for key, peak in peaks.items():
         rows = dict(ex.get(key) or {})
-        rows[session_id] = [started or "", round(peak, 1)]
+        rows[session_id] = [started or "", round(peak, 1), round(peak, 1) if hard and key in hard else None]
         ex[key] = dict(sorted(rows.items(), key=lambda kv: kv[1][0])[-HR_HISTORY * 2:])
     doc["exercises"] = ex
     siris.state.set(_key("gym_hr_history"), doc)
@@ -160,16 +162,63 @@ def _backfill(siris: "SirisAI") -> None:
                     {e["id"]: e["peak_mean"] for e in a.get("exercises") or [] if e.get("id") and e.get("peak_mean")})
 
 
-def personal_effort(earlier: list[float], peak: float) -> tuple[float, float, float] | None:
-    """(effort 0-10, lowest, highest) from where `peak` sits in this exercise's own range, the range including it.
-    None until there are HR_MIN_SESSIONS earlier sessions spread over HR_MIN_SPREAD bpm or more. The lowest it's seen
-    reads 2 (it's still work), the highest 10."""
-    if len(earlier) < HR_MIN_SESSIONS:
+# 4.39: effort against what each exercise usually gets your heart rate to, not against your maximum. A shoulder raise
+# that peaks at 130 bpm can be everything you've got; against a 190 maximum it read 4.7/10.
+USUAL_TOP_PCT = 0.8       # an exercise's usual top: the 80th percentile of its set peaks so far
+BELOW_TOP_BPM = 30.0      # this far under the usual top reads 0 (a warm-up, or walking about)
+MIN_EARLIER = 2           # earlier sessions needed before an exercise's own top is used
+RATED_HARD = 9.0          # a set rated this hard (RPE, or 10 minus reps left) is a known maximum effort
+# Before an exercise has its own history: the share of your maximum a hard set usually reaches, by how much muscle it
+# uses. Legs and full-body lifts raise heart rate most; small single-joint lifts least.
+SIZE = (
+    (0.86, ("squat", "deadlift", "leg press", "lunge", "split squat", "hip thrust", "thruster", "clean", "snatch", "step up", "step-up",
+            "sled", "burpee", "kettlebell swing", "rdl", "romanian", "good morning", "hack squat")),
+    (0.66, ("curl", "lateral raise", "front raise", "rear delt", "reverse fly", "fly", "flye", "extension", "pushdown", "kickback",
+            "shrug", "calf", "face pull", "wrist", "crunch", "plank", "ab ", "abs", "leg raise", "pec deck", "skull")),
+)
+MIDDLE = 0.76             # presses, rows, pull-ups and the rest
+
+
+def expected_share(name: str) -> float:
+    low = f" {name.lower()} "
+    for share, words in SIZE:
+        if any(w in low for w in words):
+            return share
+    return MIDDLE
+
+
+def _pct(values: list[float], q: float) -> float:
+    v = sorted(values)
+    i = (len(v) - 1) * q
+    lo, hi = int(i), min(int(i) + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (i - lo)
+
+
+def scale(peak: float, top: float, highest: float | None = None) -> float:
+    """0-10: the usual top reads 9; above it, up to 10 at the highest seen (or 5 bpm over); BELOW_TOP_BPM under it, 0."""
+    if peak >= top:
+        room = max(5.0, (highest or top) - top)
+        return round(min(10.0, 9 + (peak - top) / room), 1)
+    return round(max(0.0, 9 * (peak - (top - BELOW_TOP_BPM)) / BELOW_TOP_BPM), 1)
+
+
+def usual_top(earlier: list[float], hard: list[float] | None = None) -> tuple[float, str] | None:
+    """The peak an exercise usually reaches when you work hard: from sets you rated hard when there are some, else the
+    80th percentile of its sessions. None until MIN_EARLIER sessions."""
+    if hard:
+        return round(sum(hard[-5:]) / len(hard[-5:]), 1), "rated"
+    if len(earlier) < MIN_EARLIER:
         return None
-    low, high = min([*earlier, peak]), max([*earlier, peak])
-    if high - low < HR_MIN_SPREAD:
+    return round(_pct(earlier, USUAL_TOP_PCT), 1), "personal"
+
+
+def personal_effort(earlier: list[float], peak: float, hard: list[float] | None = None) -> tuple[float, float, float] | None:
+    """(effort 0-10, usual top, highest seen) against this exercise's own usual top; None until it has one."""
+    found = usual_top(earlier, hard)
+    if found is None:
         return None
-    return round(2 + 8 * (peak - low) / (high - low), 1), low, high
+    top = found[0]
+    return scale(peak, top, max([*earlier, *(hard or []), peak])), top, max([*earlier, *(hard or []), peak])
 
 
 def keep_session(siris: "SirisAI", session: dict[str, Any]) -> None:
@@ -266,7 +315,7 @@ def analyse(siris: "SirisAI", session_id: str, personal: bool = True) -> dict[st
             elif nxt is not None:
                 unsettled = True
         entry = {"id": s.get("exercise"), "exercise": s.get("name") or s.get("exercise"), "set": s.get("set"), "type": s.get("type", "normal"), "weight": s.get("weight"),
-                 "reps": s.get("reps"), "rpe": s.get("rpe"), "at": t.isoformat(), "avg_hr": round(mean(p[1] for p in w)) if w else None,
+                 "reps": s.get("reps"), "rpe": s.get("rpe") or (10 - float(s["rir"]) if s.get("rir") is not None else None), "at": t.isoformat(), "avg_hr": round(mean(p[1] for p in w)) if w else None,
                  "peak_hr": round(peak) if peak else None, "peak_share": round(peak / hr_max, 2) if peak else None,
                  "recovery_bpm": round(peak - min(p[1] for p in rest)) if peak and rest else None,
                  "rest_s": round((nxt - s_end).total_seconds()) if nxt and nxt > s_end else None,
@@ -301,26 +350,35 @@ def analyse(siris: "SirisAI", session_id: str, personal: bool = True) -> dict[st
         ranges = _history(siris).get("exercises") or {}
     for e in exercises.values():
         peak = mean(e["peaks"]) if e["peaks"] else None
-        hr_effort = min(10.0, max(0.0, (peak / hr_max - 0.45) / 0.5 * 10)) if peak else None
-        basis, low, high, seen = "max", None, None, 0
-        if personal and peak and e["id"]:
-            earlier = [v[1] for sid, v in sorted((ranges.get(e["id"]) or {}).items(), key=lambda kv: kv[1][0]) if sid != session_id][-HR_HISTORY:]
-            seen = len(earlier)
-            mine = personal_effort(earlier, peak)
-            if mine:
-                hr_effort, low, high = mine
-                basis = "personal"
+        # 4.39: against what this exercise usually gets your heart rate to (its own usual top), or, until it has two
+        # sessions, against what a hard set of that size of exercise usually reaches (expected_share of your maximum).
+        top = round(expected_share(e["exercise"] or "") * hr_max, 1)
+        hr_effort = scale(peak, top) if peak else None
+        basis, low, high, seen = "expected", None, None, 0
         rpe = mean(e["rpes"]) if e["rpes"] else None
+        if personal and peak and e["id"]:
+            rows = sorted(((sid, v) for sid, v in (ranges.get(e["id"]) or {}).items() if sid != session_id), key=lambda kv: kv[1][0])
+            earlier = [v[1] for _, v in rows][-HR_HISTORY:]
+            hard = [v[2] for _, v in rows if len(v) > 2 and v[2]][-HR_HISTORY:]
+            seen = len(earlier)
+            mine = personal_effort(earlier, peak, hard)
+            if mine:
+                hr_effort, top, high = mine
+                low = min([*earlier, peak])
+                basis = "rated" if hard else "personal"
+        e["hard"] = bool(rpe is not None and rpe >= RATED_HARD)
         effort = round(mean([v for v in (hr_effort, rpe) if v is not None]), 1) if (hr_effort is not None or rpe is not None) else None
         ex_out.append({"id": e["id"], "exercise": e["exercise"], "sets": e["sets"], "peak_mean": round(peak, 1) if peak else None,
                        "effort_basis": basis, "hr_low": round(low) if low is not None else None, "hr_high": round(high) if high is not None else None,
+                       "usual_top": round(top) if top else None, "rated_hard": e.get("hard", False), "method": EFFORT_METHOD,
                        "hr_sessions": seen,
                        "settle_s": round(sorted(e["settle"])[len(e["settle"]) // 2]) if e["settle"] else None, "avg_hr": round(mean(e["avgs"])) if e["avgs"] else None,
                        "peak_hr": round(max(e["peaks"])) if e["peaks"] else None, "peak_share": round(peak / hr_max, 2) if peak else None,
                        "effort": effort, "rpe": round(rpe, 1) if rpe else None, "recovery_bpm": round(mean(e["rec"])) if e["rec"] else None,
                        "e1rm": e["e1rm"]})
     if personal:
-        _record(siris, session_id, session.get("started_at"), {e["id"]: e["peak_mean"] for e in ex_out if e["id"] and e["peak_mean"]})
+        _record(siris, session_id, session.get("started_at"), {e["id"]: e["peak_mean"] for e in ex_out if e["id"] and e["peak_mean"]},
+                {e["id"] for e in ex_out if e.get("rated_hard")})
     in_session = [p for p in hr if start is None or p[0] >= start - timedelta(minutes=2)]
     zones = [0] * 6
     for p in in_session:

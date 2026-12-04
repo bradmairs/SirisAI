@@ -54,9 +54,13 @@ def session_advice(sets: list[dict[str, Any]], exercises: list[dict[str, Any]]) 
                 break
     for e in exercises:
         if e.get("effort") is not None and e["effort"] <= EASY_EFFORT and (e.get("sets") or 0) >= 2 and not e.get("rpe"):
-            if e.get("effort_basis") == "personal":  # 4.28: against its own range, so "low" means low for this lift
+            if e.get("effort_basis") in ("personal", "rated"):  # 4.28/4.39: against its own usual top, so "low" means low for this lift
+                usual = f"it usually peaks at about {e['usual_top']} bpm" if e.get("usual_top") else f"{e.get('hr_low')}-{e.get('hr_high')} bpm is its range"
                 out.append(f"{e['exercise']} raised your heart rate less than it usually does (effort {e['effort']:g}/10, "
-                           f"{e.get('hr_low')}-{e.get('hr_high')} bpm is its range). If the reps felt easy too, there's room to add weight.")
+                           f"{usual}). If the reps felt easy too, there's room to add weight.")
+            elif e.get("effort_basis") == "expected":  # 4.39: no history yet, against what a lift of its size usually reaches
+                out.append(f"{e['exercise']} raised your heart rate less than a hard set of a lift like it usually does (effort {e['effort']:g}/10). "
+                           "If the reps felt easy too, there's room to add weight; this gets more exact after two more workouts.")
             else:
                 out.append(f"{e['exercise']} barely raised your heart rate (effort {e['effort']:g}/10). If the reps felt easy too, there's room to add weight. "
                            f"Small lifts often read low, so go by feel.")
