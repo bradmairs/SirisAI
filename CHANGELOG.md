@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.39.1 — 2026-12-05
+
+- Photos, documents and camera snapshots read without the model thinking first: seconds instead of 30 s or more. On the server SIRISAI_VISION_MODEL is now qwen3.5:4b, which stays on the GPU beside llama3.1 and read timesheet screenshots more accurately than gemma4 (86% against 68% of hour cells matching qwen3.5).
+
 ## 4.39.0 — 2026-12-04
 
 - SirisGym effort against what each exercise usually gets your heart rate to (or, before it has history, what a lift that size usually reaches), with sets rated 0-1 reps left marking its real top.

@@ -45,6 +45,7 @@ def test_vision_client_sends_base64_images_to_ollama_chat() -> None:
     assert answer == "A courier is leaving a parcel."
     message = seen[0]["messages"][0]
     assert seen[0]["model"] == "qwen2.5vl" and seen[0]["stream"] is False
+    assert seen[0]["think"] is False   # 4.39.1: thinking made each photo 30 s+
     assert message["content"] == "is the gate open?"
     assert base64.b64decode(message["images"][0]) == JPEG
 

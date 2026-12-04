@@ -28,6 +28,10 @@ class VisionClient:
         payload = {
             "model": self.model,
             "stream": False,
+            # No thinking (4.39.1): qwen3.5 and gemma4 think before answering by default,
+            # which made a photo take 30 s or more; a description or transcription doesn't need it.
+            # Ollama ignores it for models that can't think.
+            "think": False,
             "messages": [
                 {
                     "role": "user",
