@@ -55,6 +55,7 @@ def _empty(client: TestClient):
         session.commit()
     s = SirisAI(settings=Settings())
     s.state.delete(known_fixes.STATE_KEY)
+    s.state.delete(fixes.LEARNED_KEY)
     yield
 
 
@@ -146,3 +147,64 @@ def test_a_chat_model_outage_isnt_scored_as_worse_tool_choice(monkeypatch: pytes
     assert len(siris.state.get(tool_choice.HISTORY_KEY)) == 1   # not recorded as a score
     card = next(i for i in siris.attention.list() if i["key"] == "evals:model-down")
     assert "isn't answering" in card["title"] and "ConnectError" in card["body"] and card["actions"][0]["id"] == "fix"
+
+
+# -- 4.38.0: Fix it learns ---------------------------------------------------------------------------------------------
+
+def test_a_fix_that_worked_is_tried_by_itself_next_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    up = {"ollama": False, "after": True}
+    siris, restart = _siris(up, monkeypatch)
+    siris.settings.auto_fix_known = True
+    item = siris.attention.raise_item("a", "alert", "Engineering Reviewer is degraded", source="hub", body="ollama unavailable",
+                                      actions=fixes.actions_for(siris, "Engineering Reviewer is degraded", "ollama unavailable", "alert"))
+    assert fixes.auto_fix(siris, item) is None          # never fixed before: it waits for a tap
+    attention.act(siris, item["id"], "fix")
+    assert "restarted ollama" in fixes.learned(siris)["Ollama"]["how"]
+    up["ollama"] = False   # it stops answering again
+    again = siris.attention.raise_item("b", "alert", "Engineering Reviewer is degraded", source="hub", body="ollama unavailable again",
+                                       actions=fixes.actions_for(siris, "Engineering Reviewer is degraded", "ollama unavailable", "alert"))
+    fixes.auto_fix(siris, again, wait=True)
+    assert restart.calls == ["ollama", "ollama"] and siris.attention.get(again["id"])["status"] == "done"
+    told = next(i for i in siris.attention.list() if i["source"] == "fix-it")
+    assert told["title"] == "Fixed by itself: Ollama" and told["severity"] == "info"
+    siris.settings.auto_fix_known = False   # SIRISAI_AUTO_FIX_KNOWN=false goes back to asking
+    third = siris.attention.raise_item("c", "alert", "Engineering Reviewer is degraded", source="hub", body="ollama unavailable",
+                                       actions=fixes.actions_for(siris, "Engineering Reviewer is degraded", "ollama unavailable", "alert"))
+    assert fixes.auto_fix(siris, third) is None
+
+
+def test_the_same_fix_three_times_in_a_week_says_it_keeps_breaking() -> None:
+    siris = SirisAI(settings=Settings())
+    plan = {"service": "Ollama"}
+    fixes.remember(siris, plan, {"fixed": False, "steps": [], "message": "Tried: restarted ollama.\\nLast log lines:\\nfatal: out of memory"})
+    for _ in range(3):
+        fixes.remember(siris, plan, {"fixed": True, "steps": ["restarted ollama"], "message": "ok"})
+    card = next(i for i in siris.attention.list() if i["key"].startswith("fix_it:keeps:Ollama"))
+    assert card["title"] == "Ollama keeps breaking" and "3 times" in card["body"] and "runs out of memory" in card["body"]
+    assert [a["id"] for a in card["actions"]] == ["ask", "acknowledge"]
+
+
+def test_done_for_you_and_on_this_day(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import undo
+
+    siris = SirisAI(settings=Settings())
+    fixes.remember(siris, {"service": "Ollama"}, {"fixed": True, "steps": ["restarted ollama"], "message": "ok"})
+    undo.add(siris, "turned off light.study", [{"tool": "noop", "arguments": {}}])
+    monkeypatch.setattr("app.audit.autonomy.timeline", lambda s, hours=24, now=None, include_reads=False: {
+        "summary": f"In the last {hours:g} hours I took 1 action on my own.",
+        "items": [{"time": undo.history(s)[0]["at"], "local_time": "12:00", "area": "home", "what": "turned off light.study", "why": "presence: nobody home", "outcome": "done"}]})
+
+    class Brain:
+        def on_this_day(self, limit: int = 5) -> list[dict]:
+            return [{"title": "Authentik", "date": "2025-12-04", "when": "1 year ago", "text": "Set up Authentik."}]
+
+    siris.second_brain = Brain()  # type: ignore[assignment]
+    app.dependency_overrides[get_siris] = lambda: siris
+    try:
+        body = client.get("/siris/hub/v1/done-for-you?days=7").json()
+        otd = client.get("/siris/hub/v1/on-this-day").json()
+    finally:
+        app.dependency_overrides.pop(get_siris, None)
+    assert body["summary"] == "In the last 7 days I took 1 action on my own."
+    assert body["items"][0]["undo"] == 1 and body["learned"] == [{"target": "Ollama", "how": "restarted ollama", "fixes_this_week": 1}]
+    assert otd["notes"][0] == {"title": "Authentik", "when": "2025-12-04", "text": "Set up Authentik.", "ago": "1 year ago"}

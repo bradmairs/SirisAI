@@ -29,7 +29,7 @@ import logging
 import re
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Callable
 
 from app.hub.attention import action
@@ -159,7 +159,8 @@ def _logs(siris: "SirisAI", container: str, trigger: str) -> str:
     return "\n".join(lines[-8:])
 
 
-def fix_service(siris: "SirisAI", service: str, trigger: str, settle: float = SETTLE_SECONDS) -> dict[str, Any]:
+def fix_service(siris: "SirisAI", service: str, trigger: str, settle: float | None = None) -> dict[str, Any]:
+    settle = SETTLE_SECONDS if settle is None else settle
     from app.upkeep import rediscover
 
     field, words = _fields()[service]
@@ -234,6 +235,7 @@ def fix(siris: "SirisAI", title: str, body: str, trigger: str) -> dict[str, Any]
     if plan is None:
         return {"fixed": False, "steps": [], "message": "SirisAI doesn't know a fix for this one yet.", "ask": ask_prompt(title, body)}
     out = fix_service(siris, plan["service"], trigger) if "service" in plan else fix_container(siris, plan["container"], trigger)
+    remember(siris, plan, out)
     if out["fixed"]:
         _after(siris, plan, title)
     else:
@@ -279,3 +281,113 @@ def act(siris: "SirisAI", item: dict[str, Any], item_id: int, action_id: str, tr
                                       body=tried[-2000:], link=item.get("link"), payload=payload,
                                       actions=[action("ask", "Ask SirisAI", "primary"), action("fix", "Try again"), action("acknowledge", "Got it")])
     return kept or item, out
+
+
+# -- 4.38.0: Fix it learns ---------------------------------------------------------------------------------------------
+#
+# A fix that worked is remembered against what it fixed ("Ollama: restarted ollama"). The next card about the same
+# thing is fixed by itself, straight away, within a budget (AUTO_BUDGET a day per thing, and only with
+# SIRISAI_AUTO_FIX_KNOWN on), and a quiet card says it was. When the same thing needs fixing KEEPS_HAPPENING times in a
+# week, a card says so, once a week, with the likely cause read from its logs.
+
+LEARNED_KEY = "fix_it:learned"   # {target: {"fixes": [iso...], "how": str, "logs": [str...]}}
+AUTO_BUDGET = 3
+KEEPS_HAPPENING = 3
+
+CAUSES = (
+    (re.compile(r"out of memory|oom|killed|cannot allocate", re.I), "it runs out of memory: give the container more, or load a smaller model"),
+    (re.compile(r"no space left|disk full|enospc", re.I), "the disk is full: free some space on the server"),
+    (re.compile(r"address already in use|bind:", re.I), "something else holds its port: another copy may be running"),
+    (re.compile(r"cuda|gpu|nvidia|driver", re.I), "the GPU or its driver: check nvidia-smi on the server"),
+    (re.compile(r"permission denied", re.I), "it can't read or write its files: check the volume's permissions"),
+    (re.compile(r"timed? ?out|connection refused|name or service not known|no route", re.I), "it can't reach something it needs on the network"),
+)
+
+
+def target_of(plan: dict[str, Any]) -> str:
+    return plan.get("service") or plan.get("container") or ""
+
+
+def learned(siris: "SirisAI") -> dict[str, Any]:
+    return dict(siris.state.get(LEARNED_KEY) or {})
+
+
+def remember(siris: "SirisAI", plan: dict[str, Any], out: dict[str, Any], now: datetime | None = None) -> None:
+    """Keep what fixed it (and the logs of a try that didn't, for the likely cause)."""
+    target = target_of(plan)
+    if not target:
+        return
+    now = now or datetime.now(UTC)
+    doc = learned(siris)
+    entry = dict(doc.get(target) or {"fixes": [], "how": "", "logs": []})
+    week_ago = (now - timedelta(days=7)).isoformat()
+    if out.get("fixed"):
+        entry["fixes"] = [t for t in entry.get("fixes", []) if t >= week_ago] + [now.isoformat()]
+        entry["how"] = "; ".join(out.get("steps") or [])[:300]
+    tail = (out.get("message") or "").split("Last log lines:", 1)
+    if len(tail) == 2:
+        entry["logs"] = [*entry.get("logs", []), tail[1].strip()[-600:]][-5:]
+    doc[target] = entry
+    siris.state.set(LEARNED_KEY, doc)
+    if out.get("fixed") and len(entry["fixes"]) >= KEEPS_HAPPENING:
+        _keeps_happening(siris, target, entry, now)
+
+
+def likely_cause(logs: list[str]) -> str | None:
+    text = "\n".join(logs)
+    return next((why for pattern, why in CAUSES if pattern.search(text)), None)
+
+
+def _keeps_happening(siris: "SirisAI", target: str, entry: dict[str, Any], now: datetime) -> None:
+    from app.upkeep.alerts import raise_alert
+
+    week = now.strftime("%G-W%V")
+    cause = likely_cause(entry.get("logs") or [])
+    body = (f"{target} needed fixing {len(entry['fixes'])} times in the last week ({entry.get('how') or 'restarted'}). "
+            + (f"Likely cause: {cause}." if cause else "Its logs don't say why; Ask SirisAI to look at them with you."))
+    try:
+        siris.attention.raise_item(f"fix_it:keeps:{target}:{week}", "alert", f"{target} keeps breaking", source="upkeep", severity="attention",
+                                   body=body, actions=[action("ask", "Ask SirisAI", "primary"), action("acknowledge", "Got it")], reopen=False)
+    except Exception:  # noqa: BLE001
+        raise_alert(siris, f"fix_it:keeps:{target}:{week}", f"{target} keeps breaking", body)
+    try:
+        from app.upkeep import week_review
+
+        week_review.log(siris, "unfixed", f"{target} keeps breaking ({len(entry['fixes'])} fixes this week)" + (f": {cause}" if cause else ""))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def auto_fix(siris: "SirisAI", item: dict[str, Any] | None, wait: bool = False) -> threading.Thread | None:
+    """A card about something Fix it has fixed before: fix it by itself, in the background."""
+    if not item or item.get("status") != "open" or not siris.settings.auto_fix_known:
+        return None
+    if not any(a.get("id") == "fix" for a in item.get("actions") or []):
+        return None
+    plan = plan_for(siris, item["title"], item["body"])
+    target = target_of(plan or {})
+    if not target or not (learned(siris).get(target) or {}).get("how"):
+        return None
+    from app.upkeep import known_fixes
+
+    what = f"fix-it-auto:{target}"
+    if not known_fixes.allowed(siris, what, budget=AUTO_BUDGET):
+        return None
+    known_fixes._record(siris, what, datetime.now(UTC))  # noqa: SLF001
+
+    def go() -> None:
+        try:
+            _, out = act(siris, item, item["id"], "fix", f"fix it: learned, tried by itself on '{item['title']}'")
+        except Exception:  # noqa: BLE001
+            logger.warning("Fixing %r by itself failed", item["title"], exc_info=True)
+            return
+        if out.get("fixed"):
+            siris.attention.raise_item(f"fix_it:auto:{item['id']}", "notice", f"Fixed by itself: {target}", source="fix-it", severity="info",
+                                       body=f"{item['title']}. {out['message']} (Fix it worked for this before, so it was tried straight away.)",
+                                       actions=[action("acknowledge", "Got it")])
+
+    thread = threading.Thread(target=go, name="fix-it-auto", daemon=True)
+    thread.start()
+    if wait:
+        thread.join(120)
+    return thread

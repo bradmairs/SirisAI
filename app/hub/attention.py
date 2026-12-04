@@ -343,9 +343,10 @@ def on_push(siris: "SirisAI", arguments: dict[str, Any], trigger: str | None) ->
         ]
     else:
         actions = _fix_actions(siris, title, message, "alert") or actions
-    siris.attention.raise_item(
+    raised = siris.attention.raise_item(
         f"push:{_digest(title, message)}", "alert", title, source=source, severity=severity, body=message, link=link, actions=actions
     )
+    _auto_fix(siris, raised)
 
 
 def _fix_actions(siris: "SirisAI", title: str, body: str, kind: str) -> list[dict[str, Any]] | None:
@@ -357,6 +358,16 @@ def _fix_actions(siris: "SirisAI", title: str, body: str, kind: str) -> list[dic
     except Exception:  # noqa: BLE001 - a card with Got it beats no card
         logger.debug("Working out a fix for %r failed", title, exc_info=True)
         return None
+
+
+def _auto_fix(siris: "SirisAI", item: dict[str, Any] | None) -> None:
+    """4.38.0: a card about something Fix it fixed before is fixed by itself (app/hub/fixes.py auto_fix)."""
+    try:
+        from app.hub import fixes
+
+        fixes.auto_fix(siris, item)
+    except Exception:  # noqa: BLE001
+        logger.debug("Fixing by itself failed", exc_info=True)
 
 
 def raise_confirmation(siris: "SirisAI", context: str, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:

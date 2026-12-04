@@ -23,6 +23,9 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/home/watch               sensors worth watching: power, fridge/freezer, doors, leaks, water (4.36)
     GET  /siris/hub/v1/whereabouts              your Home Assistant zone and whether you're driving (4.36)
     POST /siris/hub/v1/fix                      {title, body, app}: Fix it on a SirisOS problem card (4.37)
+    GET  /siris/hub/v1/done-for-you?days=7      what SirisAI did on its own, what can be undone, and fixes it learned (4.38)
+    POST /siris/hub/v1/done-for-you/undo        {number}: undo one of them (within 2 hours)
+    GET  /siris/hub/v1/on-this-day?limit=5      Siris notes from this time a year ago (4.38)
     PUT  /siris/hub/v1/presence/phones          the phones added from SirisOS that count as home (4.4)
     GET  /siris/hub/v1/reminders                pending reminders ("remind me at 7")
     POST /siris/hub/v1/reminders/{id}/done      cancel one that's no longer needed
@@ -713,6 +716,39 @@ async def hub_fix(body: c.FixRequest, request: Request, siris: SirisAI = Depends
     trigger = f"fix it: the user tapped Fix it on '{body.title}' in {_client_name(request)}"
     out = await asyncio.to_thread(fixes.fix, siris, body.title, f"{body.app or ''}: {body.body}".strip(": "), trigger)
     return c.FixResult(fixed=out["fixed"], message=out["message"], steps=out.get("steps") or [], ask=out.get("ask"))
+
+
+@router.get("/done-for-you", response_model=c.DoneForYou)
+async def hub_done_for_you(days: int = Query(7, ge=1, le=14), siris: SirisAI = Depends(get_siris)) -> c.DoneForYou:
+    """4.38: the autonomy timeline for `days`, each still-undoable action numbered, and what Fix it has learned."""
+    from app.hub import compose, extras
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.DoneForYou(guest_mode=True)
+    return await asyncio.to_thread(extras.done_for_you, siris, days)
+
+
+@router.post("/done-for-you/undo", response_model=c.UndoResult)
+async def hub_done_undo(body: c.UndoRequest, siris: SirisAI = Depends(get_siris)) -> c.UndoResult:
+    from app.core import undo
+
+    out = await asyncio.to_thread(undo.undo_last, siris, None, True, body.number)
+    return c.UndoResult(undone=out.get("undone"), message=out.get("message") or "")
+
+
+@router.get("/on-this-day", response_model=c.OnThisDay)
+async def hub_on_this_day(limit: int = Query(5, ge=1, le=20), siris: SirisAI = Depends(get_siris)) -> c.OnThisDay:
+    from app.hub import compose
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.OnThisDay(guest_mode=True)
+    if siris.second_brain is None:
+        return c.OnThisDay(available=False)
+    try:
+        found = await asyncio.to_thread(siris.second_brain.on_this_day, limit)
+    except Exception:  # noqa: BLE001 - an older engine, or the vault being synced
+        return c.OnThisDay(available=False)
+    return c.OnThisDay(notes=[c.OnThisDayNote(title=n.get("title", ""), when=n.get("date"), text=n.get("text", ""), ago=n.get("when")) for n in found or []])
 
 
 @router.get("/sensors", response_model=c.SensorStates)

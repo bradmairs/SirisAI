@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.38.0 — 2026-12-04
+
+- Fix it learns (a fix that worked is tried by itself next time; a weekly 'keeps breaking' card with the likely cause), and done-for-you and on-this-day for SirisOS 12.14.
+- `app/hub/fixes.py`: `remember` keeps what fixed each thing (and the logs of a try that didn't); `auto_fix` tries a learned fix by itself on the next card about the same thing (pushes and upkeep alerts), at most 3 a day per thing and only with `SIRISAI_AUTO_FIX_KNOWN` on, then raises an info card "Fixed by itself: ..."; three fixes in a week raise "<thing> keeps breaking" once a week, with the likely cause read from the logs (`likely_cause`).
+- `GET /siris/hub/v1/done-for-you?days=7` (contract `DoneForYou`): the autonomy timeline, each action still undoable numbered as `app/core/undo.py` numbers it, and the fixes learned; `POST /siris/hub/v1/done-for-you/undo` {number}.
+- `GET /siris/hub/v1/on-this-day?limit=5` (contract `OnThisDay`): the vault engine's on-this-day.
+- `fix_service`'s settle time is read when it runs, so the tests that set it to 0 no longer wait 30 s per restart.
+
 ## 4.37.0 — 2026-12-04
 
 - Fix it on Needs You cards: a problem card offers to fix itself (restart the service it names, look for it at a new address), and a chat model outage is no longer scored as worse tool choice.
