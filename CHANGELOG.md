@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.39.0 — 2026-12-04
+
+- SirisGym effort against what each exercise usually gets your heart rate to (or, before it has history, what a lift that size usually reaches), with sets rated 0-1 reps left marking its real top.
+- `app/health/gym_effort.py`: an exercise's effort is now against its usual top (the 80th percentile of its set peaks, from 2 earlier sessions; or the average peak of sets rated RPE 9+ or 0-1 reps left, kept as a third value in `gym_hr_history`): the usual top reads 9, past it up to 10, 30 bpm under it 0 (`scale`). Before that, against `expected_share` of your maximum by the lift's size (legs and full-body 0.86, small single-joint lifts 0.66, the rest 0.76). Before, an exercise without 3 earlier sessions was against your maximum (a 130 bpm shoulder raise read 4.7/10), and only the highest-ever peak read 10.
+- Each exercise now says `effort_basis` (expected, personal or rated), `usual_top`, `rated_hard` and `method: 2`, so SirisOS 12.15 asks again about workouts scored the old way. A set's `rir` (reps left) counts as RPE 10 minus it.
+- `gym_coach.session_advice` speaks of the usual top, or says a lift with no history yet is judged by its size.
+
 ## 4.38.0 — 2026-12-04
 
 - Fix it learns (a fix that worked is tried by itself next time; a weekly 'keeps breaking' card with the likely cause), and done-for-you and on-this-day for SirisOS 12.14.

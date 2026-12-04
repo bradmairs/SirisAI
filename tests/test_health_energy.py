@@ -367,16 +367,21 @@ def test_a_sirisgym_session_links_to_the_watch_and_each_set_gets_its_heart_rate(
     assert gym_effort._e1rm(100, 5) == 116.7
 
 
-def test_effort_is_against_each_exercises_own_heart_rate_range(client: TestClient) -> None:
-    """4.28: a lift that never raises heart rate much isn't always 'easy': effort is where this session's peaks sit
-    between the lowest and highest seen for that exercise, and the range moves with new highs and lows."""
+def test_effort_is_against_what_each_exercise_usually_gets_your_heart_rate_to(client: TestClient) -> None:
+    """4.39 (was 4.28's range): a lift that never raises heart rate much isn't 'easy'. Effort is against what this exercise
+    usually gets your heart rate to (the 80th percentile of its sessions, or sets you rated hard), so reaching your
+    usual top reads 9 on a curl as on a squat. Before an exercise has two sessions, it's against what a hard set of a
+    lift that size usually reaches."""
     from app.health import gym_effort
 
-    assert gym_effort.personal_effort([120, 125], 130) is None                 # too few sessions yet
-    assert gym_effort.personal_effort([120, 121, 122], 123) is None            # a range of 3 bpm says nothing
-    assert gym_effort.personal_effort([120, 125, 130], 125) == (6.0, 120, 130)
-    assert gym_effort.personal_effort([120, 125, 130], 140) == (10.0, 120, 140)  # a new high is the top of the range
-    assert gym_effort.personal_effort([120, 125, 130], 110) == (2.0, 110, 130)   # and a new low the bottom
+    assert gym_effort.personal_effort([120], 130) is None                                  # one session: no usual top yet
+    assert gym_effort.personal_effort([120, 125, 130], 128) == (9.0, 128.0, 130)           # at its usual top: 9
+    assert gym_effort.personal_effort([120, 125, 130], 140)[0] == 10.0                     # past it: up to 10
+    assert gym_effort.personal_effort([120, 125, 130], 113)[0] == 4.5                      # 15 bpm under: halfway
+    assert gym_effort.personal_effort([150, 150, 150], 133, hard=[135])[0] == 8.4          # rated hard sets set the top
+    assert gym_effort.expected_share("Dumbbell Lateral Raise") < gym_effort.expected_share("Bench Press") < gym_effort.expected_share("Back Squat")
+    # The old way, against a 190 maximum, put a 130 bpm shoulder raise at 4.7. Against a raise's expected top (125 bpm) it's 9.9.
+    assert gym_effort.scale(130, round(0.66 * 190, 1)) == 9.9
 
     test_a_sirisgym_session_links_to_the_watch_and_each_set_gets_its_heart_rate(client)  # the Watch workout and session s1
     s = SirisAI(settings=Settings())
@@ -387,10 +392,10 @@ def test_effort_is_against_each_exercises_own_heart_rate_range(client: TestClien
     a = client.get("/siris/health/gym/session/s1/analysis", headers=H).json()
     by = {e["id"]: e for e in a["exercises"]}
     bench = by["bench-press"]
-    # 150 bpm is Bench Press's highest yet: 10 from heart rate, blended with RPE 7.
-    assert bench["effort_basis"] == "personal" and (bench["hr_low"], bench["hr_high"]) == (120, 150) and bench["effort"] == 8.5
-    assert by["back-squat"]["effort_basis"] == "max"
-    # This session is now part of Bench Press's range; analysing it again doesn't add it twice.
+    # 150 bpm is well past Bench Press's usual top (126.8): 10 from heart rate, blended with RPE 7.
+    assert bench["effort_basis"] == "personal" and bench["usual_top"] == 127 and bench["effort"] == 8.5 and bench["method"] == 2
+    assert by["back-squat"]["effort_basis"] == "expected"
+    # This session is now part of Bench Press's history; analysing it again doesn't add it twice.
     client.get("/siris/health/gym/session/s1/analysis", headers=H)
     rows = s.state.get(f"gym_hr_history:{USER}")["exercises"]["bench-press"]
     assert len(rows) == 4 and rows["s1"][1] == 150.0
