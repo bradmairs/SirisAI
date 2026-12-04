@@ -27,6 +27,12 @@
     "sensors": {
       "$ref": "#/$defs/SensorStates"
     },
+    "home_watch": {
+      "$ref": "#/$defs/HomeWatch"
+    },
+    "whereabouts": {
+      "$ref": "#/$defs/Whereabouts"
+    },
     "brief": {
       "$ref": "#/$defs/Brief"
     },
@@ -2274,6 +2280,31 @@
       "title": "HomeLists",
       "type": "object"
     },
+    "HomeWatch": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_mode": {
+          "default": false,
+          "title": "Guest Mode",
+          "type": "boolean"
+        },
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "sensors": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WatchedSensor"
+          },
+          "title": "Sensors",
+          "type": "array"
+        }
+      },
+      "title": "HomeWatch",
+      "type": "object"
+    },
     "HourlyForecast": {
       "additionalProperties": false,
       "properties": {
@@ -4468,6 +4499,107 @@
       "title": "WatchItem",
       "type": "object"
     },
+    "WatchedSensor": {
+      "additionalProperties": false,
+      "description": "4.36: a sensor worth watching for something not right at home (SirisOS 12.12 learns what's normal for it).",
+      "properties": {
+        "kind": {
+          "description": "power: watts; cold: a fridge or freezer temperature; door: a door, window or garage; leak: a water leak sensor; water: water flow",
+          "enum": [
+            "power",
+            "cold",
+            "door",
+            "leak",
+            "water"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "entity_id": {
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "device_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Class"
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated"
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the state last changed (a door opened).",
+          "title": "Changed"
+        }
+      },
+      "required": [
+        "kind",
+        "entity_id"
+      ],
+      "title": "WatchedSensor",
+      "type": "object"
+    },
     "Weather": {
       "additionalProperties": false,
       "properties": {
@@ -4550,6 +4682,74 @@
         }
       },
       "title": "WeatherNow",
+      "type": "object"
+    },
+    "Whereabouts": {
+      "additionalProperties": false,
+      "description": "4.36: where you are, from Home Assistant: the zone of your person entity and whether your phone says you're driving.",
+      "properties": {
+        "guest_mode": {
+          "default": false,
+          "title": "Guest Mode",
+          "type": "boolean"
+        },
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Person"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The zone's name as Home Assistant has it (home, Work, Gym...), not_home, or null.",
+          "title": "Zone"
+        },
+        "driving": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The phone's activity sensor says Automotive; null without one.",
+          "title": "Driving"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        }
+      },
+      "title": "Whereabouts",
       "type": "object"
     },
     "Widgets": {

@@ -809,6 +809,35 @@ class SensorStates(_Model):
     available: bool = True
     sensors: list[SensorState] = []
 
+class WatchedSensor(_Model):
+    """4.36: a sensor worth watching for something not right at home (SirisOS 12.12 learns what's normal for it)."""
+    kind: Literal["power", "cold", "door", "leak", "water"] = Field(description="power: watts; cold: a fridge or freezer temperature; "
+                                                                      "door: a door, window or garage; leak: a water leak sensor; water: water flow")
+    entity_id: str
+    name: str | None = None
+    state: str | None = None
+    unit: str | None = None
+    device_class: str | None = None
+    updated: str | None = None
+    changed: str | None = Field(default=None, description="When the state last changed (a door opened).")
+
+
+class HomeWatch(_Model):
+    guest_mode: bool = False
+    available: bool = True
+    sensors: list[WatchedSensor] = []
+
+
+class Whereabouts(_Model):
+    """4.36: where you are, from Home Assistant: the zone of your person entity and whether your phone says you're driving."""
+    guest_mode: bool = False
+    available: bool = True
+    person: str | None = None
+    zone: str | None = Field(default=None, description="The zone's name as Home Assistant has it (home, Work, Gym...), not_home, or null.")
+    driving: bool | None = Field(default=None, description="The phone's activity sensor says Automotive; null without one.")
+    since: str | None = None
+
+
 ENDPOINTS: dict[str, type[BaseModel]] = {
     "info": HubInfo,
     "lists": HomeLists,
@@ -818,6 +847,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "containers_update": ContainerUpdateStarted,
     "internet": Internet,
     "sensors": SensorStates,
+    "home_watch": HomeWatch,
+    "whereabouts": Whereabouts,
     "brief": Brief,
     "widgets": Widgets,
     "search": SearchResults,

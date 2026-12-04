@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.36.0 — 2026-12-04
+
+- SirisOS 12.12 support: Home Assistant sensors to watch and where you are for SirisOS, and a Siris note's history with putting a version back.
+- `GET /siris/hub/v1/home/watch`: the power, fridge/freezer temperature, door, leak and water sensors SirisOS watches for anything unusual (hub contract `HomeWatch`).
+- `GET /siris/hub/v1/whereabouts`: the Home Assistant person's zone and whether the phone says it's driving (`SIRISAI_WHEREABOUTS_PERSON`, `SIRISAI_WHEREABOUTS_ACTIVITY`).
+- `GET /siris/brain/note/history?title=` (a note's changes from the vault's git history) and `POST /siris/brain/note/restore` {title, commit} (put a version back, through the engine).
+
 ## 4.35.0 — 2026-11-29
 
 - SirisOS facts: any day and search, from SirisOS's timeline
