@@ -564,6 +564,7 @@ class SirisAI:
 
     def __post_init__(self) -> None:
         secrets.register(self.settings)   # 4.29.0: masked wherever they'd be written down
+        self.attention.offer = self._offer_fix   # 4.37.0: problem cards offer Fix it (app/hub/fixes.py)
         try:
             from app.upkeep import week_review
 
@@ -701,6 +702,11 @@ class SirisAI:
         )
         self._register_builtin_tools()
         upkeep_models.apply_override(self)  # a model switched to after an eval trial
+
+    def _offer_fix(self, title: str, body: str, kind: str) -> list[dict[str, Any]] | None:
+        from app.hub.attention import _fix_actions
+
+        return _fix_actions(self, title, body, kind)
 
     def _register_builtin_tools(self) -> None:
         self.tools.register(EchoTool())

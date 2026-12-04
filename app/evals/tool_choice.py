@@ -103,6 +103,7 @@ def choice_report(siris: "SirisAI", cases: list[dict[str, Any]] | None = None, l
     results = asyncio.run(run_all())
     passed = sum(r["ok"] for r in results)
     return {
+        "errors": sum(1 for r in results if str(r["chosen"]).startswith("error:")),  # 4.37.0: the model didn't answer
         "cases": len(results),
         "skipped": skipped,
         "passed": passed,
@@ -126,12 +127,32 @@ def due_for_new_model(siris: "SirisAI") -> bool:
     return last is not None and last != model_id(siris)
 
 
+def _model_down(siris: "SirisAI", choice: dict[str, Any], previous: dict[str, Any] | None, notify: bool) -> dict[str, Any]:
+    errors = sorted({str(f["chosen"]).removeprefix("error: ") for f in choice["failures"] if str(f["chosen"]).startswith("error:")})
+    where = siris.settings.ollama_base_url if siris.settings.llm_provider == "ollama" else siris.settings.llm_provider
+    provider = "Ollama" if siris.settings.llm_provider == "ollama" else siris.settings.llm_provider
+    if notify:
+        from app.upkeep.alerts import raise_alert
+
+        raise_alert(siris, "evals:model-down", "SirisAI's chat model isn't answering",
+                    f"The nightly tool-choice check couldn't reach the chat model ({provider} at {where}): "
+                    f"{choice['errors']} of {choice['cases']} questions failed with {', '.join(errors) or 'an error'}. "
+                    "That's an outage, not worse tool choices, so it isn't counted as a score.", severity="attention")
+    return {"at": datetime.now(UTC).isoformat(), "model": model_id(siris), "model_down": True, "errors": choice["errors"],
+            "choice_accuracy": None, "regressed": False, "previous": previous}
+
+
 def run_and_record(siris: "SirisAI", notify: bool = True) -> dict[str, Any]:
     """Both levels, stored in history; pushes a regression if accuracy fell."""
     selection = selection_report(siris)
     choice = choice_report(siris)
     history: list[dict[str, Any]] = siris.state.get(HISTORY_KEY) or []
     previous = history[-1] if history else None
+    if choice["cases"] and choice.get("errors", 0) * 2 >= choice["cases"]:
+        # 4.37.0: most answers were errors (ConnectError): the chat model wasn't answering, which says nothing about how
+        # it chooses tools. Read as "accuracy fell from 88.8% to 0.0%" on 4 Dec. Not recorded as a score; said as an outage,
+        # which offers Fix it.
+        return _model_down(siris, choice, previous, notify)
     entry = {
         "at": datetime.now(UTC).isoformat(),
         "model": model_id(siris),
@@ -142,6 +163,10 @@ def run_and_record(siris: "SirisAI", notify: bool = True) -> dict[str, Any]:
     }
     history = [*history, entry][-26:]
     siris.state.set(HISTORY_KEY, history)
+    try:  # 4.37.0: it answered, so an earlier "isn't answering" card is over
+        siris.attention.resolve_key("evals:model-down", "The chat model answers again")
+    except Exception:  # noqa: BLE001 - a stand-in SirisAI without a feed
+        pass
     regressed = previous is not None and previous["choice_accuracy"] - choice["accuracy"] >= REGRESSION_POINTS
     if regressed and notify and siris.tools.get("notify") is not None:
         misses = "; ".join(f"'{f['prompt']}' -> {f['chosen']}" for f in choice["failures"][:3])

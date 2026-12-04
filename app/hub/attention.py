@@ -77,6 +77,10 @@ class AttentionFeed:
         self._subscribers: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = []
         self._lock = threading.Lock()
         self._last_brain_sync: float | None = None  # None = never (monotonic() can be small just after boot)
+        # 4.37.0: (title, body, kind) -> actions or None; SirisAI sets it so a card with only Got it -- including
+        # ones raised before Fix it existed, and producers that pass no actions -- offers Fix it when it's a problem.
+        self.offer: Any = None
+        self._offers: dict[tuple[str, str, str], tuple[float, Any]] = {}
 
     # -- reading -----------------------------------------------------------
 
@@ -86,7 +90,7 @@ class AttentionFeed:
             if status:
                 stmt = stmt.where(AttentionItem.status == status)
             rows = session.scalars(stmt).all()
-            items = [self._serialize(r) for r in rows]
+            items = [self._with_fix(self._serialize(r)) for r in rows]
         if status == "open":
             items.sort(key=lambda i: (SEVERITIES.index(i["severity"]), -_ts(i["updated_at"])))
         return items
@@ -94,7 +98,7 @@ class AttentionFeed:
     def get(self, item_id: int) -> dict[str, Any] | None:
         with self._session_factory() as session:
             row = session.get(AttentionItem, item_id)
-            return self._serialize(row) if row else None
+            return self._with_fix(self._serialize(row)) if row else None
 
     def counts(self) -> dict[str, int]:
         open_items = self.list("open", limit=500)
@@ -203,7 +207,26 @@ class AttentionFeed:
         with self._lock:
             self._subscribers = [(loop, q) for loop, q in self._subscribers if q is not queue]
 
+    def _with_fix(self, item: dict[str, Any]) -> dict[str, Any]:
+        """A problem card that only says Got it gets Fix it (or Ask SirisAI) too (4.37.0); worked out once per card
+        every 10 minutes."""
+        if self.offer is None or item["status"] != "open" or item["actions"] != [ACKNOWLEDGE]:
+            return item
+        key = (item["title"], item["body"], item["kind"])
+        now = time.monotonic()
+        hit = self._offers.get(key)
+        if hit is None or now - hit[0] > 600:
+            try:
+                found = self.offer(item["title"], item["body"], item["kind"])
+            except Exception:  # noqa: BLE001
+                found = None
+            if len(self._offers) > 500:
+                self._offers.clear()
+            self._offers[key] = hit = (now, found)
+        return {**item, "actions": hit[1]} if hit[1] else item
+
     def _publish(self, kind: str, item: dict[str, Any]) -> None:
+        item = self._with_fix(item)
         with self._lock:
             subscribers = list(self._subscribers)
         if not subscribers:
@@ -318,9 +341,22 @@ def on_push(siris: "SirisAI", arguments: dict[str, Any], trigger: str | None) ->
             action("lockdown", "Lock down", "danger", confirm="Run the lockdown protocol now?"),
             action("acknowledge", "It's fine", "secondary"),
         ]
+    else:
+        actions = _fix_actions(siris, title, message, "alert") or actions
     siris.attention.raise_item(
         f"push:{_digest(title, message)}", "alert", title, source=source, severity=severity, body=message, link=link, actions=actions
     )
+
+
+def _fix_actions(siris: "SirisAI", title: str, body: str, kind: str) -> list[dict[str, Any]] | None:
+    """4.37.0: Fix it (or Ask SirisAI) on a problem card (app/hub/fixes.py); None when it isn't one."""
+    try:
+        from app.hub import fixes
+
+        return fixes.actions_for(siris, title, body, kind)
+    except Exception:  # noqa: BLE001 - a card with Got it beats no card
+        logger.debug("Working out a fix for %r failed", title, exc_info=True)
+        return None
 
 
 def raise_confirmation(siris: "SirisAI", context: str, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
@@ -542,6 +578,10 @@ def _dispatch(siris: "SirisAI", item: dict[str, Any], item_id: int, action_id: s
         closed = siris.attention.close(item_id, "dismissed", "Dismissed")
         return closed or item, None
 
+    if action_id in ("fix", "ask") and (item["source"], action_id) not in _HANDLERS:  # 4.37.0: Fix it / Ask SirisAI
+        from app.hub import fixes
+
+        return fixes.act(siris, item, item_id, action_id, trigger)
     handler = _HANDLERS.get((item["source"], action_id))
     if handler is not None:
         result, outcome = handler(siris, item, payload, trigger)

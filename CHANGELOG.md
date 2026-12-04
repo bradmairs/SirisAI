@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.37.0 — 2026-12-04
+
+- Fix it on Needs You cards: a problem card offers to fix itself (restart the service it names, look for it at a new address), and a chat model outage is no longer scored as worse tool choice.
+- `app/hub/fixes.py`: a problem card (a push, an upkeep alert, or an older card with only Got it) about a service rediscovery knows (Ollama, Home Assistant, Plex, Hermes...), or the chat model behind a ConnectError, or a container by name, gets **Fix it**: check it answers; restart its container and wait for it; look for it at a new address. Fixed: the card closes saying what fixed it (and the tool-choice check runs again). Not fixed: the card stays with what was tried and the last log lines, with **Ask SirisAI** and **Try again**. Other problem cards get **Ask SirisAI**. At most 4 restarts a day per container from Fix it.
+- `POST /siris/hub/v1/fix` {title, body, app}: the same for SirisOS's own cards (contract `FixRequest`, `FixResult`).
+- The nightly tool-choice check no longer scores a run where the chat model didn't answer (ConnectError) as accuracy 0: it raises "SirisAI's chat model isn't answering" (with Fix it) and keeps the last real score.
+
 ## 4.36.0 — 2026-12-04
 
 - SirisOS 12.12 support: Home Assistant sensors to watch and where you are for SirisOS, and a Siris note's history with putting a version back.

@@ -82,7 +82,7 @@ def test_every_push_lands_in_the_feed_and_repeats_update_it() -> None:
     assert len(sent.sent) == 2 and len(items) == 1
     item = items[0]
     assert item["kind"] == "alert" and item["severity"] == "urgent" and item["source"] == "self-healing"
-    assert item["body"] == "plex is down" and [a["id"] for a in item["actions"]] == ["acknowledge"]
+    assert item["body"] == "plex is down" and [a["id"] for a in item["actions"]] == ["fix", "acknowledge"]  # 4.37.0: Fix it
     c.AttentionItem.model_validate(item)
 
 
