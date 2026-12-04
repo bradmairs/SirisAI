@@ -452,6 +452,26 @@ class EditRequest(NoteRequest):
     version: str | None = Field(default=None, max_length=40, description="The version the edit was made from (GET /note); refused if the note changed since.")
 
 
+@router.get("/note/history")
+def note_history(title: str = Query(min_length=1, max_length=200), siris: SirisAI = Depends(get_siris)) -> dict:
+    """What changed on a note, newest first, from Siris' git history (4.36, SirisOS's What changed?)."""
+    try:
+        return _brain(siris).note_history(title)
+    except SecondBrainError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+class RestoreVersion(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    commit: str = Field(min_length=7, max_length=40, pattern=r"^[0-9a-f]+$")
+
+
+@router.post("/note/restore")
+def restore_version(request: RestoreVersion, siris: SirisAI = Depends(get_siris)) -> dict:
+    """Put a note back as it was at one of its versions (4.36), as Brad's own edit."""
+    return _note_write(_brain(siris).restore_version, request.title, request.commit)
+
+
 @router.post("/edit")
 def edit_note(request: EditRequest, siris: SirisAI = Depends(get_siris)) -> dict:
     """Brad's own edit of a note (4.4, engine 1.98): its text is replaced, frontmatter kept, new mentions linked."""

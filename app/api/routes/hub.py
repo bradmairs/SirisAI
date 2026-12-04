@@ -20,6 +20,8 @@ screen, daily brief, search, inbox and controls on.
     POST /siris/hub/v1/cameras/{camera}/look    {"question": "..."}
     POST /siris/hub/v1/llm/complete             a plain completion through the model router
     GET  /siris/hub/v1/presence                 home or away, from the last presence check, and the phones that count
+    GET  /siris/hub/v1/home/watch               sensors worth watching: power, fridge/freezer, doors, leaks, water (4.36)
+    GET  /siris/hub/v1/whereabouts              your Home Assistant zone and whether you're driving (4.36)
     PUT  /siris/hub/v1/presence/phones          the phones added from SirisOS that count as home (4.4)
     GET  /siris/hub/v1/reminders                pending reminders ("remind me at 7")
     POST /siris/hub/v1/reminders/{id}/done      cancel one that's no longer needed
@@ -686,6 +688,20 @@ async def hub_internet(days: float = Query(30, ge=1, le=90), siris: SirisAI = De
     from app.hub import extras
 
     return await asyncio.to_thread(extras.internet, siris, days)
+
+
+@router.get("/home/watch", response_model=c.HomeWatch)
+async def hub_home_watch(siris: SirisAI = Depends(get_siris)) -> c.HomeWatch:
+    from app.hub import homewatch
+
+    return await asyncio.to_thread(homewatch.watch, siris)
+
+
+@router.get("/whereabouts", response_model=c.Whereabouts)
+async def hub_whereabouts(siris: SirisAI = Depends(get_siris)) -> c.Whereabouts:
+    from app.hub import homewatch
+
+    return await asyncio.to_thread(homewatch.whereabouts, siris)
 
 
 @router.get("/sensors", response_model=c.SensorStates)

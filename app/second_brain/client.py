@@ -330,6 +330,42 @@ class SecondBrainClient:
         args = ["edit", "--output", "json", "--body", "-", *(["--expect", expect] if expect else []), "--", title]
         return self._write(args, stdin=body, message=lambda r: f"siris: Brad edited {r.get('title', title)}")
 
+    def note_history(self, title: str, limit: int = 20) -> dict:
+        """4.36: what changed on a note, newest first, from the vault's git history: each change's
+        commit, when, its message and a few of the lines added and taken out. For SirisOS's What changed?"""
+        note = self.get_note(title)
+        if not note or not note.get("path"):
+            raise SecondBrainError(f"No note called {title!r}.")
+        rel = str(note["path"])
+        log = self._git("log", f"-n{max(1, min(limit, 50))}", "--follow", "--format=%H%x1f%cI%x1f%s", "--", rel)
+        changes = []
+        for line in (log.stdout or "").splitlines():
+            parts = line.split("\x1f")
+            if len(parts) != 3:
+                continue
+            commit, at, message = parts
+            diff = self._git("show", "--format=", "--unified=0", commit, "--", rel).stdout or ""
+            lines = diff.splitlines()
+            added = [ln[1:] for ln in lines if ln.startswith("+") and not ln.startswith("+++") and ln[1:].strip()]
+            removed = [ln[1:] for ln in lines if ln.startswith("-") and not ln.startswith("---") and ln[1:].strip()]
+            changes.append({"commit": commit, "at": at, "message": message, "added": added[:6], "removed": removed[:6],
+                            "more": max(0, len(added) - 6) + max(0, len(removed) - 6)})
+        return {"title": note.get("title") or title, "path": rel, "changes": changes}
+
+    def restore_version(self, title: str, commit: str) -> dict:
+        """4.36: put a note back as it was at `commit` (its text; frontmatter kept), as Brad's own edit."""
+        if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
+            raise SecondBrainError("That isn't a version of the note.")
+        note = self.get_note(title)
+        if not note or not note.get("path"):
+            raise SecondBrainError(f"No note called {title!r}.")
+        old = self._git("show", f"{commit}:{note['path']}")
+        if old.returncode != 0:
+            raise SecondBrainError("That version of the note isn't in Siris' history.")
+        text = old.stdout or ""
+        body = re.sub(r"\A---\n.*?\n---\n?", "", text, count=1, flags=re.S)
+        return self.edit_note(note.get("title") or title, body)
+
     def delete_note(self, title: str, permanent: bool = False) -> dict:
         """Delete a note Brad asked to delete. It moves to the vault's .deleted/
         folder (out of search, links and the map) and links to it in other notes

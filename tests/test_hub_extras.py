@@ -126,3 +126,39 @@ def test_containers_and_internet(client: TestClient, monkeypatch) -> None:
         assert [s["down"] for s in i["speeds"]] == [95.2] and i["outages"][0]["seconds"] == 180 and i["minutes_down"] == 3.0
     finally:
         app.dependency_overrides.pop(get_siris, None)
+
+
+class FakeHAStates:
+    def list_states(self, domain=None):
+        def st(eid, state, **attrs):
+            return {"entity_id": eid, "state": state, "attributes": attrs, "last_updated": "2026-12-03T10:00:00+00:00", "last_changed": "2026-12-03T09:00:00+00:00"}
+        return [
+            st("sensor.house_power", "640", friendly_name="House power", unit_of_measurement="W", device_class="power"),
+            st("sensor.kitchen_fridge_temperature", "4.1", friendly_name="Fridge temperature", unit_of_measurement="°C", device_class="temperature"),
+            st("sensor.bedroom_temperature", "21", friendly_name="Bedroom", unit_of_measurement="°C", device_class="temperature"),
+            st("binary_sensor.back_door", "off", friendly_name="Back door", device_class="door"),
+            st("binary_sensor.laundry_leak", "off", friendly_name="Laundry leak", device_class="moisture"),
+            st("binary_sensor.motion", "on", device_class="motion"),
+            st("person.brad", "Gym", friendly_name="Brad"),
+            st("sensor.brads_iphone_activity", "Automotive"),
+        ]
+
+
+def test_home_watch_and_whereabouts(client: TestClient, monkeypatch) -> None:
+    """4.36: the sensors SirisOS watches for something not right, and where you are."""
+    siris = SirisAI(settings=Settings(timezone="UTC"))
+    siris._home_assistant_client = FakeHAStates()
+    _with(siris)
+    try:
+        w = client.get("/siris/hub/v1/home/watch", headers=H).json()
+        assert [(s["kind"], s["entity_id"]) for s in w["sensors"]] == [
+            ("power", "sensor.house_power"), ("cold", "sensor.kitchen_fridge_temperature"),
+            ("door", "binary_sensor.back_door"), ("leak", "binary_sensor.laundry_leak")]   # the bedroom and motion aren't watched
+        assert w["sensors"][2]["changed"] == "2026-12-03T09:00:00+00:00"
+        where = client.get("/siris/hub/v1/whereabouts", headers=H).json()
+        assert where == {"guest_mode": False, "available": True, "person": "person.brad", "zone": "Gym", "driving": True,
+                         "since": "2026-12-03T09:00:00+00:00"}
+        siris._home_assistant_client = None
+        assert client.get("/siris/hub/v1/whereabouts", headers=H).json()["available"] is False
+    finally:
+        app.dependency_overrides.pop(get_siris, None)
