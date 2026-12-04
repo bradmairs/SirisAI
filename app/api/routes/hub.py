@@ -22,6 +22,7 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/presence                 home or away, from the last presence check, and the phones that count
     GET  /siris/hub/v1/home/watch               sensors worth watching: power, fridge/freezer, doors, leaks, water (4.36)
     GET  /siris/hub/v1/whereabouts              your Home Assistant zone and whether you're driving (4.36)
+    POST /siris/hub/v1/fix                      {title, body, app}: Fix it on a SirisOS problem card (4.37)
     PUT  /siris/hub/v1/presence/phones          the phones added from SirisOS that count as home (4.4)
     GET  /siris/hub/v1/reminders                pending reminders ("remind me at 7")
     POST /siris/hub/v1/reminders/{id}/done      cancel one that's no longer needed
@@ -702,6 +703,16 @@ async def hub_whereabouts(siris: SirisAI = Depends(get_siris)) -> c.Whereabouts:
     from app.hub import homewatch
 
     return await asyncio.to_thread(homewatch.whereabouts, siris)
+
+
+@router.post("/fix", response_model=c.FixResult)
+async def hub_fix(body: c.FixRequest, request: Request, siris: SirisAI = Depends(get_siris)) -> c.FixResult:
+    """Fix it on one of SirisOS's own cards (an app down or degraded): the same recipes as the feed's (app/hub/fixes.py)."""
+    from app.hub import fixes
+
+    trigger = f"fix it: the user tapped Fix it on '{body.title}' in {_client_name(request)}"
+    out = await asyncio.to_thread(fixes.fix, siris, body.title, f"{body.app or ''}: {body.body}".strip(": "), trigger)
+    return c.FixResult(fixed=out["fixed"], message=out["message"], steps=out.get("steps") or [], ask=out.get("ask"))
 
 
 @router.get("/sensors", response_model=c.SensorStates)

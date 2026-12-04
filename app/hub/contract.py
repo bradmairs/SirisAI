@@ -838,6 +838,21 @@ class Whereabouts(_Model):
     since: str | None = None
 
 
+class FixRequest(_Model):
+    """4.37: a problem card from SirisOS (an app down or degraded) for SirisAI to fix (POST /siris/hub/v1/fix)."""
+    title: str = Field(min_length=1, max_length=300)
+    body: str = Field(default="", max_length=2000)
+    app: str | None = Field(default=None, max_length=120)
+
+
+class FixResult(_Model):
+    """4.37: what Fix it did. `fixed` false keeps the card; `ask` is a question for a chat with SirisAI to look further."""
+    fixed: bool
+    message: str
+    steps: list[str] = Field(default_factory=list)
+    ask: str | None = None
+
+
 ENDPOINTS: dict[str, type[BaseModel]] = {
     "info": HubInfo,
     "lists": HomeLists,
@@ -849,6 +864,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "sensors": SensorStates,
     "home_watch": HomeWatch,
     "whereabouts": Whereabouts,
+    "fix_request": FixRequest,
+    "fix": FixResult,
     "brief": Brief,
     "widgets": Widgets,
     "search": SearchResults,

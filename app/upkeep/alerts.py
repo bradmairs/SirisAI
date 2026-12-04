@@ -24,7 +24,12 @@ def raise_alert(
 ) -> None:
     try:
         kind = "alert" if severity != "info" else "notice"
-        siris.attention.raise_item(key, kind, title, source=SOURCE, severity=severity, body=body)
+        actions = None
+        if severity != "info":  # 4.37.0: a problem offers Fix it (app/hub/fixes.py)
+            from app.hub.attention import _fix_actions
+
+            actions = _fix_actions(siris, title, body, kind)
+        siris.attention.raise_item(key, kind, title, source=SOURCE, severity=severity, body=body, actions=actions)
     except Exception:
         logger.exception("Raising upkeep alert %s failed", key)
     # Without a push channel the feed item above is the whole message (queuing
