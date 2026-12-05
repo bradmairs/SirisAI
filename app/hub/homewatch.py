@@ -4,7 +4,8 @@
   temperatures (named so), doors, windows and the garage, water leak sensors and water flow. SirisOS learns what's
   normal for each and says when one breaks the pattern.
 - **whereabouts**: the zone your person entity is in (home, Work, Gym...) and whether your phone's activity sensor
-  says you're driving, so SirisOS's Home can lead with what fits. SIRISAI_WHEREABOUTS_PERSON picks the person
+  says you're driving, so SirisOS's Home can lead with what fits. 4.41: with the person's latitude and longitude, for
+  SirisOS's places you've been; and appliances' own state sensors (the washing's done). SIRISAI_WHEREABOUTS_PERSON picks the person
   (the first person.* otherwise) and SIRISAI_WHEREABOUTS_ACTIVITY the activity sensor (the first sensor.*_activity).
 """
 
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
 
 COLD = re.compile(r"\b(fridge|freezer|refrigerator|chiller|cool ?room)\b", re.I)
 DOOR_CLASSES = {"door", "window", "garage_door", "opening"}
+APPLIANCE = re.compile(r"\b(washer|washing|dryer|dishwasher|laundry)", re.I)
+APPLIANCE_STATE = re.compile(r"(state|status|run|operation|cycle|job|progress|machine)", re.I)
 MAX_SENSORS = 150
 
 
@@ -48,6 +51,10 @@ def kind_of(state: dict[str, Any]) -> str | None:
         return "cold"
     if unit in ("L/min", "l/min", "gal/min") or (dc == "volume_flow_rate"):
         return "water"
+    # 4.41: a washer's, dryer's or dishwasher's own state (e.g. LG ThinQ's sensor.washer_run_state, SmartThings'
+    # sensor.dishwasher_machine_state), for SirisOS's "the washing's done". Not its energy or time-left numbers.
+    if APPLIANCE.search(name) and APPLIANCE_STATE.search(eid) and not unit and dc not in ("energy", "timestamp", "duration"):
+        return "appliance"
     return None
 
 
@@ -93,5 +100,14 @@ def whereabouts(siris: "SirisAI") -> c.Whereabouts:
     act = next((s for s in acts if s["entity_id"] == act_id), acts[0] if acts else None)
     zone = str(person.get("state")) if person and person.get("state") not in (None, "unknown", "unavailable") else None
     driving = (str(act.get("state")).lower() == "automotive") if act and act.get("state") not in (None, "unknown", "unavailable") else None
+    attrs = (person or {}).get("attributes") or {}
+
+    def num(key: str) -> float | None:
+        try:
+            return float(attrs[key]) if attrs.get(key) is not None else None
+        except (TypeError, ValueError):
+            return None
+
     return c.Whereabouts(person=person["entity_id"] if person else None, zone=zone, driving=driving,
-                         since=person.get("last_changed") if person else None)
+                         since=person.get("last_changed") if person else None,
+                         latitude=num("latitude"), longitude=num("longitude"), accuracy_m=num("gps_accuracy"))
