@@ -139,7 +139,9 @@ class FakeHAStates:
             st("binary_sensor.back_door", "off", friendly_name="Back door", device_class="door"),
             st("binary_sensor.laundry_leak", "off", friendly_name="Laundry leak", device_class="moisture"),
             st("binary_sensor.motion", "on", device_class="motion"),
-            st("person.brad", "Gym", friendly_name="Brad"),
+            st("person.brad", "Gym", friendly_name="Brad", latitude=-36.38, longitude=145.4, gps_accuracy=12),
+            st("sensor.washer_run_state", "Rinsing", friendly_name="Washer run state"),
+            st("sensor.washer_energy", "1.2", friendly_name="Washer energy", unit_of_measurement="kWh", device_class="energy"),
             st("sensor.brads_iphone_activity", "Automotive"),
         ]
 
@@ -153,11 +155,12 @@ def test_home_watch_and_whereabouts(client: TestClient, monkeypatch) -> None:
         w = client.get("/siris/hub/v1/home/watch", headers=H).json()
         assert [(s["kind"], s["entity_id"]) for s in w["sensors"]] == [
             ("power", "sensor.house_power"), ("cold", "sensor.kitchen_fridge_temperature"),
-            ("door", "binary_sensor.back_door"), ("leak", "binary_sensor.laundry_leak")]   # the bedroom and motion aren't watched
+            ("door", "binary_sensor.back_door"), ("leak", "binary_sensor.laundry_leak"),
+            ("appliance", "sensor.washer_run_state")]   # the bedroom, motion and the washer's energy aren't watched
         assert w["sensors"][2]["changed"] == "2026-12-03T09:00:00+00:00"
         where = client.get("/siris/hub/v1/whereabouts", headers=H).json()
         assert where == {"guest_mode": False, "available": True, "person": "person.brad", "zone": "Gym", "driving": True,
-                         "since": "2026-12-03T09:00:00+00:00"}
+                         "since": "2026-12-03T09:00:00+00:00", "latitude": -36.38, "longitude": 145.4, "accuracy_m": 12.0}
         siris._home_assistant_client = None
         assert client.get("/siris/hub/v1/whereabouts", headers=H).json()["available"] is False
     finally:

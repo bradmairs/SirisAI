@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.41.0 — 2026-12-05
+
+- Whereabouts carry your location, and home watch picks out appliances' own state sensors (for SirisOS 12.16)
+- `GET /siris/hub/v1/whereabouts` adds `latitude`, `longitude` and `accuracy_m` from your person entity, so SirisOS can keep the places you've been.
+- `GET /siris/hub/v1/home/watch` adds kind `appliance`: a washer's, dryer's or dishwasher's own state sensor (e.g. `sensor.washer_run_state`), so SirisOS can say when the washing's done. Power sensors named for them already came through as `power`.
+
 ## 4.40.0 — 2026-12-05
 
 - Meetings: technical learning from SirisOS's meeting minutes, filed in Siris

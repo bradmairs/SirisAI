@@ -811,8 +811,9 @@ class SensorStates(_Model):
 
 class WatchedSensor(_Model):
     """4.36: a sensor worth watching for something not right at home (SirisOS 12.12 learns what's normal for it)."""
-    kind: Literal["power", "cold", "door", "leak", "water"] = Field(description="power: watts; cold: a fridge or freezer temperature; "
-                                                                      "door: a door, window or garage; leak: a water leak sensor; water: water flow")
+    kind: Literal["power", "cold", "door", "leak", "water", "appliance"] = Field(
+        description="power: watts; cold: a fridge or freezer temperature; door: a door, window or garage; leak: a water leak sensor; "
+                    "water: water flow; appliance (4.41): a washer's, dryer's or dishwasher's own state sensor (run, finished...)")
     entity_id: str
     name: str | None = None
     state: str | None = None
@@ -836,6 +837,9 @@ class Whereabouts(_Model):
     zone: str | None = Field(default=None, description="The zone's name as Home Assistant has it (home, Work, Gym...), not_home, or null.")
     driving: bool | None = Field(default=None, description="The phone's activity sensor says Automotive; null without one.")
     since: str | None = None
+    latitude: float | None = Field(default=None, description="4.41: the person's latitude, when Home Assistant has it (for SirisOS's places).")
+    longitude: float | None = None
+    accuracy_m: float | None = Field(default=None, description="4.41: the GPS accuracy in metres.")
 
 
 class FixRequest(_Model):
