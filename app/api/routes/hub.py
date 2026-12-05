@@ -756,3 +756,26 @@ async def hub_sensors(ids: str = Query("", max_length=1200), siris: SirisAI = De
     from app.hub import extras
 
     return await asyncio.to_thread(extras.sensors, siris, [i.strip() for i in ids.split(",") if i.strip()])
+
+
+class MeetingLearnRequest(BaseModel):
+    title: str = Field("Meeting", max_length=200)
+    date: str = Field("", max_length=20)
+    project: str = Field("", max_length=200)
+    minutes: str = Field("", max_length=60_000)
+    transcript: str = Field("", max_length=400_000)
+
+
+@router.post("/meetings/learn")
+async def hub_meetings_learn(body: MeetingLearnRequest, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """4.40: SirisOS's meeting minutes (12.17): the technical learning in a meeting, filed in Siris (app/hub/meetings.py)."""
+    from app.hub import meetings
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        raise HTTPException(status_code=409, detail="Guest mode is on: nothing is written to Siris.")
+    if siris.second_brain is None:
+        raise HTTPException(status_code=503, detail="Siris (the second brain) isn't set up.")
+    try:
+        return await meetings.learn(siris, body.title, body.date, body.project, body.minutes, body.transcript)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
