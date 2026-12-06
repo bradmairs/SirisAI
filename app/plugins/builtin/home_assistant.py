@@ -50,6 +50,45 @@ def _entity_name_matches(name_hint_words: list[str], haystack: str) -> bool:
         return False
     return True
 
+# 4.42: words in a name that say nothing about which device it is. "the Bat Symbol" had to match "the" as well,
+# so the nightly self-test's "Is the Bat Symbol on or off right now?" found nothing three nights running.
+_FILLER = frozenset("the a an my our your is are it its please right now currently status state on off in of".split())
+
+
+def name_words(text: str) -> list[str]:
+    """A loose name as the words that identify it: lowercased, punctuation and filler words gone."""
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in str(text).lower())
+    words = [w for w in cleaned.split() if w not in _FILLER]
+    return words or cleaned.split()
+
+
+def _friendly(state: dict) -> str:
+    return str((state.get("attributes") or {}).get("friendly_name") or "")
+
+
+def find_by_name(client: "HomeAssistantClient", text: str, domain: str | None = None) -> list[dict]:
+    """4.42: entities a loose name or a guessed entity_id points at, best first.
+
+    An exact friendly name ("Bat Symbol") wins outright; then every word matching the friendly name or entity_id
+    (spelling-tolerant); entities in `domain` come before others, which are only looked at when `domain` has none."""
+    words = name_words(text)
+    if not words:
+        return []
+    target = " ".join(words)
+
+    def ranked(states: list[dict]) -> list[dict]:
+        exact = [st for st in states if " ".join(name_words(_friendly(st))) == target]
+        hits = [st for st in states if st not in exact and _entity_name_matches(words, f"{st['entity_id']} {_friendly(st)}".lower())]
+        # Exact names first, then the fewest extra words: "Bat Symbol" before "Bat Symbol Plug".
+        return exact + sorted(hits, key=lambda st: (len(name_words(_friendly(st)) or st["entity_id"].split("_")), st["entity_id"]))
+
+    if domain:
+        found = ranked(client.list_states(domain=domain))
+        if found:
+            return found
+    return ranked(client.list_states())
+
+
 # Result validation (a hardening pass, milestone 65): services with an
 # unambiguous expected end state, so HomeAssistantCallServiceTool.verify()
 # below can check "did this actually happen" rather than just "did the API
@@ -135,7 +174,8 @@ class HomeAssistantGetStateTool(Tool):
     name = "home_assistant_get_state"
     description = (
         "Get the current state and attributes of one Home Assistant device or sensor in the house "
-        "(a light, door, lock, room temperature). For the weather outside use weather_current."
+        "(a light, door, lock, room temperature). entity_id may also be the device's name as the user said it "
+        "(e.g. 'Bat Symbol'): it's looked up by name. For the weather outside use weather_current."
     )
     permission = ToolPermission.READ
     parameters = {
@@ -161,22 +201,24 @@ class HomeAssistantGetStateTool(Tool):
         # 404 ended the turn (found by the nightly self-test). One close match
         # in the same domain is used, with a note; otherwise say so, with the
         # candidates, so the model can pick one or try another tool.
-        domain, _, object_id = entity_id.partition(".")
-        needle = object_id.replace("_", " ").replace("-", " ").split()
-        candidates = [
-            st for st in (self._client.list_states(domain=domain) if domain and needle else [])
-            if _entity_name_matches(needle, f"{st['entity_id']} {st.get('attributes', {}).get('friendly_name', '')}".lower())
-        ]
-        if len(candidates) == 1:
-            return {**candidates[0], "note": f"'{entity_id}' doesn't exist -- this is '{candidates[0]['entity_id']}', the one close match."}
+        # 4.42: a name instead of an id ("Bat Symbol", "bat_symbol"), filler in a guessed id ("light.the_bat_symbol"),
+        # or a guess in the wrong domain are looked up by name too, across every domain when the guessed one has none.
+        domain, dot, object_id = entity_id.partition(".")
+        if not dot:
+            domain, object_id = "", entity_id
+        known_domain = bool(domain) and domain.isidentifier() and domain.islower()
+        candidates = find_by_name(self._client, object_id, domain if known_domain else None)
+        if len(candidates) == 1 or (candidates and " ".join(name_words(_friendly(candidates[0]))) == " ".join(name_words(object_id))):
+            return {**candidates[0], "note": f"'{entity_id}' doesn't exist -- this is '{candidates[0]['entity_id']}' ({_friendly(candidates[0]) or 'no name'})."}
         return {
             "error": f"There's no entity '{entity_id}' in Home Assistant.",
             "did_you_mean": [
-                {"entity_id": st["entity_id"], "friendly_name": st.get("attributes", {}).get("friendly_name"), "state": st.get("state")}
+                {"entity_id": st["entity_id"], "friendly_name": _friendly(st) or None, "state": st.get("state")}
                 for st in candidates[:8]
             ],
-            "hint": "Use home_assistant_resolve_entity to find it by name"
-            + (", or weather_current for the weather outside." if domain == "sensor" else "."),
+            "hint": ("Each one's state is above: answer from the one meant, or ask which." if candidates else
+                     "Use home_assistant_resolve_entity to find it by name")
+            + (", or weather_current for the weather outside." if domain == "sensor" and not candidates else "" if candidates else "."),
         }
 
 
@@ -211,20 +253,15 @@ class HomeAssistantResolveEntityTool(Tool):
         self._client = client
 
     def run(self, name_hint: str = "", domain: str | None = None, **kwargs: Any) -> Any:
-        needle_words = name_hint.lower().split()
-        matches = []
-        for state in self._client.list_states(domain=domain):
-            friendly_name = state.get("attributes", {}).get("friendly_name", "")
-            haystack = f"{state['entity_id']} {friendly_name}".lower()
-            if _entity_name_matches(needle_words, haystack):
-                matches.append(
-                    {
-                        "entity_id": state["entity_id"],
-                        "friendly_name": friendly_name or None,
-                        "state": state["state"],
-                    }
-                )
-        return {"matches": matches, "ambiguous": len(matches) > 1}
+        # 4.42: filler words ("the", "is", "on or off") and punctuation no longer have to match; an exact friendly
+        # name is the one meant even when longer names share its words ("Bat Symbol" over "Bat Symbol Plug").
+        found = find_by_name(self._client, name_hint, domain)
+        matches = [{"entity_id": st["entity_id"], "friendly_name": _friendly(st) or None, "state": st["state"]} for st in found]
+        exact = bool(found) and " ".join(name_words(_friendly(found[0]))) == " ".join(name_words(name_hint))
+        out: dict[str, Any] = {"matches": matches, "ambiguous": len(matches) > 1 and not exact}
+        if exact and len(matches) >= 1:
+            out["best"] = matches[0]
+        return out
 
 
 class HomeAssistantCallServiceTool(Tool):

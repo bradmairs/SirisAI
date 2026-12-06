@@ -253,3 +253,19 @@ def test_questions_about_brad_are_checked_against_his_notes(monkeypatch: pytest.
 
     logged = [i["text"] for i in siris.state.get(week_review.LOG_KEY) or [] if i["kind"] == "wrong"]  # 4.30.0: the report
     assert any("your notes say Moutere" in t for t in logged)
+
+
+def test_the_card_lists_the_tools_a_wrong_answer_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    """4.42: "Check the tool it used" meant digging the conversation out; the card now says which tools and what they gave."""
+    siris = _siris({"temperature": "It's 14 degrees.", "lounge": "I couldn't find it.", "day": "Friday"}, monkeypatch, light="off")
+    calls = iter([[], ["home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'"], []] * 3)
+
+    def fake_calls(_siris, _conversation, _before):
+        return next(calls)
+
+    monkeypatch.setattr(self_test, "_calls_since", fake_calls)
+    for _ in range(3):
+        result = self_test.run(siris, NOW)
+    assert result["results"][1]["tools"] == ["home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'"]
+    body = {i["key"]: i for i in _open(siris)}["self_test:home"]["body"]
+    assert "Tools it used:\n- home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'" in body
