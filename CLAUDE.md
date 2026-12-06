@@ -32,6 +32,13 @@ on the current head and there's no conflict. Use a squash merge, titled
 merging. Don't merge when CI is red, a review asks for changes, or the
 PR touches something the user asked to approve first.
 
+## The SirisOS iPhone and Watch apps (Brad's rule since 2026-12-06)
+
+SirisOS has native apps (`bradmairs/SirisOS---Apple`), and Brad wants improvements on the server and the apps alike,
+whichever session makes them. The apps talk only to SirisOS, never to SirisAI. When a change here adds something
+people see in SirisOS (a card, an answer, an action), and the session has the SirisOS repo, add a line for it under
+"For the app" in SirisOS's `docs/apple-app.md` (as part of that SirisOS PR). The SirisOS Apple session brings it to the app.
+
 ## Conventions
 
 - Each feature gets a numbered milestone in `README.md` ("NNN. **Done** -- ...")

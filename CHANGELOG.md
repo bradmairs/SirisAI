@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.42.1 — 2026-12-06
+
+- CLAUDE.md: SirisOS's iPhone and Watch apps, and where to note features for them
+
 ## 4.42.0 — 2026-12-06
 
 - Health goals can be removed; energy shown in kcal instead of kJ
