@@ -72,10 +72,10 @@ def test_health_summary_tool_and_briefing_line_are_per_user(client: TestClient) 
 
 
 def test_energy_is_shown_in_kilojoules() -> None:
-    """Kept in kcal as Apple Health sends it, said and shown in kJ (SI, 4.05)."""
+    """Kept in kcal as Apple Health sends it, and said and shown in kcal (4.42; kJ from 4.05)."""
     from app.health.service import _fmt
 
-    assert _fmt("active_energy_kcal", 500) == "active energy 2,092 kJ"
+    assert _fmt("active_energy_kcal", 500) == "active energy 500 kcal"
 
 
 def test_steps_so_far_today_are_never_way_under_your_usual(client: TestClient) -> None:

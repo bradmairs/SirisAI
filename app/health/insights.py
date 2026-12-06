@@ -432,15 +432,14 @@ def _wind_down(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], 
 # -- goals ---------------------------------------------------------------------------------
 
 GOAL_METRICS = {"running_km": "km run", "walk_run_km": "km walked or run", "exercise_minutes": "minutes of exercise",
-                "steps": "steps", "active_energy_kcal": "kJ of active energy", "mindful_minutes": "mindful minutes"}
+                "steps": "steps", "active_energy_kcal": "kcal of active energy", "mindful_minutes": "mindful minutes"}
 
 
 def set_goal(siris: "SirisAI", metric: str, target: float, start: str, end: str, title: str | None = None) -> dict[str, Any]:
     if metric not in GOAL_METRICS:
         raise ValueError(f"A goal can track one of: {', '.join(GOAL_METRICS)}")
     date.fromisoformat(start), date.fromisoformat(end)
-    shown = target * 4.184 if metric == "active_energy_kcal" else target  # kept in kcal, shown in kJ (SI)
-    title = title or f"{shown:,.0f} {GOAL_METRICS[metric]} by {end}"
+    title = title or f"{target:,.0f} {GOAL_METRICS[metric]} by {end}"  # 4.42: kcal, as kept
     goal = siris.goals.create_goal(title, [f"Tracked from health data ({metric}), {start} to {end}"])
     goals = dict(siris.state.get(GOALS_KEY) or {})
     goals[str(goal["id"])] = {"metric": metric, "target": target, "start": start, "end": end, "title": title}
@@ -463,8 +462,30 @@ def progress_for(siris: "SirisAI", g: dict[str, Any], on: date | None = None) ->
 def goals_progress(siris: "SirisAI") -> list[dict[str, Any]]:
     out = []
     for goal_id, g in (siris.state.get(GOALS_KEY) or {}).items():
+        g = dict(g)
+        if g.get("metric") == "active_energy_kcal" and " kJ of active energy" in str(g.get("title") or ""):  # 4.42: titled in kJ before
+            g["title"] = f"{g['target']:,.0f} {GOAL_METRICS['active_energy_kcal']} by {g['end']}"
         out.append({"goal_id": int(goal_id), **g, **progress_for(siris, g)})
     return out
+
+
+def remove_goal(siris: "SirisAI", goal_id: int) -> dict[str, Any]:
+    """4.42: stop tracking a health goal (SirisOS's Remove on Health's Goals). Its goal is marked abandoned, not
+    deleted, and its weekly progress card is closed."""
+    goals = dict(siris.state.get(GOALS_KEY) or {})
+    gone = goals.pop(str(int(goal_id)), None)
+    if gone is None:
+        raise ValueError("There's no health goal with that id.")
+    siris.state.set(GOALS_KEY, goals)
+    try:
+        siris.goals.update_goal_status(int(goal_id), "abandoned")
+    except Exception:  # noqa: BLE001 - the tracking is what matters
+        pass
+    try:
+        siris.attention.resolve_key(f"health:goal:{int(goal_id)}", "Goal removed")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"removed": int(goal_id), "title": gone.get("title")}
 
 
 # -- weekly --------------------------------------------------------------------------------

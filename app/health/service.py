@@ -56,7 +56,7 @@ _LABELS = {
     "steps": ("walked", " steps"),
     "resting_heart_rate": ("resting heart rate", " bpm"),
     "heart_rate_variability": ("HRV", " ms"),
-    "active_energy_kcal": ("active energy", " kJ"),  # kept in kcal, shown in kJ (SI, 4.05)
+    "active_energy_kcal": ("active energy", " kcal"),  # 4.42: shown in kcal, as kept (Brad asked; was kJ since 4.05)
     "weight_kg": ("weight", " kg"),
     "exercise_minutes": ("exercise", " min"),
     "running_km": ("ran", " km"),
@@ -377,13 +377,12 @@ def _parse_time(text: Any) -> datetime | None:
 
 
 def kj(kcal: float) -> float:
-    """Energy is stored in kcal, as Apple Health sends it, and shown in kJ (SI)."""
+    """kcal to kJ (4.42: nothing is shown in kJ now; kept for anything converting stored data)."""
     return kcal * 4.184
 
 
 def _fmt(metric: str, value: float) -> str:
     label, unit = _LABELS[metric]
-    value = kj(value) if metric == "active_energy_kcal" else value
     shown = f"{value:,.0f}" if metric in ("steps", "active_energy_kcal") else f"{value:g}" if metric != "sleep_hours" else f"{value:.1f}"
     return f"{label} {shown}{unit}"
 

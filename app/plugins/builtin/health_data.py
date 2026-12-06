@@ -145,7 +145,7 @@ def log_meal(siris: "SirisAI", description: str, kcal: float, protein_g: float |
             totals[metric] = current + float(add)
     if totals:
         siris.health.record(totals, day, source="manual")
-    note = siris.health.add_note("meal", f"{description.strip()[:200]} (about {kcal * 4.184:,.0f} kJ" + (f", {protein_g:.0f} g protein)" if protein_g else ")"), day)
+    note = siris.health.add_note("meal", f"{description.strip()[:200]} (about {kcal:,.0f} kcal" + (f", {protein_g:.0f} g protein)" if protein_g else ")"), day)
     return {"logged": "meal", "estimate": True, "kcal": kcal, "protein_g": protein_g, "today_kcal_estimate": totals.get("meal_kcal_estimate"), "note": note}
 
 
@@ -171,6 +171,16 @@ class HealthSetGoalTool(_HealthTool):
 
     def run(self, metric: str = "", target: float = 0, start: str = "", end: str = "", title: str = "", **kwargs: Any) -> Any:
         return insights.set_goal(self._siris, metric, float(target), start or self._today(), end, title or None)
+
+
+class HealthRemoveGoalTool(_HealthTool):
+    name = "health_remove_goal"
+    description = "Stop tracking one goal tied to a health number (from health_goals' goal_id), e.g. 'drop my running goal'."
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {"type": "object", "properties": {"goal_id": {"type": "integer"}}, "required": ["goal_id"]}
+
+    def run(self, goal_id: int = 0, **kwargs: Any) -> Any:
+        return insights.remove_goal(self._siris, int(goal_id))
 
 
 class HealthGoalsTool(_HealthTool):
@@ -423,4 +433,4 @@ class TrainingMonthTool(_HealthTool):
         return {**found, "text": f"{first:%B %Y}: " + "; ".join(line.lstrip("- ") for line in found["lines"]) + "."}
 
 
-HEALTH_TOOLS = (HealthOverviewTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool)
+HEALTH_TOOLS = (HealthOverviewTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
