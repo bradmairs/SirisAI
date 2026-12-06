@@ -1259,3 +1259,35 @@ def test_get_state_resolves_a_guessed_id() -> None:
     none = tool.run(entity_id="sensor.outside_temperature")
     assert none["did_you_mean"] == [] and "weather_current" in none["hint"]
     assert tool.run(entity_id="light.kitchen")["state"] == "on"
+
+
+class _Bat:
+    """4.42: the self-test's "Is the Bat Symbol on or off right now?" found nothing three nights running."""
+    S = [{"entity_id": "light.office_bat_symbol", "state": "off", "attributes": {"friendly_name": "Bat Symbol"}},
+         {"entity_id": "light.office_desk", "state": "on", "attributes": {"friendly_name": "Office Desk"}},
+         {"entity_id": "switch.bat_symbol_plug", "state": "on", "attributes": {"friendly_name": "Bat Symbol Plug"}}]
+
+    def list_states(self, domain=None):
+        return [s for s in self.S if not domain or s["entity_id"].startswith(domain + ".")]
+
+    def get_state_or_none(self, entity_id):
+        return next((s for s in self.S if s["entity_id"] == entity_id), None)
+
+
+@pytest.mark.parametrize("asked", ["light.bat_symbol", "bat_symbol", "Bat Symbol", "light.the_bat_symbol", "the Bat Symbol", "light.batsymbol"])
+def test_get_state_finds_a_device_by_its_name_however_it_is_asked(asked: str) -> None:
+    out = HomeAssistantGetStateTool(_Bat()).run(entity_id=asked)
+    assert out["entity_id"] == "light.office_bat_symbol" and out["state"] == "off"
+
+
+def test_get_state_lists_the_states_of_several_near_misses() -> None:
+    out = HomeAssistantGetStateTool(_Bat()).run(entity_id="switch.office")
+    assert out["error"] and [d["entity_id"] for d in out["did_you_mean"]] == ["light.office_bat_symbol", "light.office_desk"]
+    assert all("state" in d for d in out["did_you_mean"])
+
+
+@pytest.mark.parametrize("hint", ["Bat Symbol", "the Bat Symbol", "Bat Symbol?", "is the bat symbol on"])
+def test_resolve_entity_ignores_filler_and_prefers_the_exact_name(hint: str) -> None:
+    out = HomeAssistantResolveEntityTool(_Bat()).run(name_hint=hint)
+    assert [m["entity_id"] for m in out["matches"]] == ["light.office_bat_symbol", "switch.bat_symbol_plug"]
+    assert out["ambiguous"] is False and out["best"]["entity_id"] == "light.office_bat_symbol"

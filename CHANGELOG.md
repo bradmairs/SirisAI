@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.41.1 — 2026-12-06
+
+- Home questions find a device by its name however it's asked (the Bat Symbol self-test)
+- The nightly self-test asked "Is the Bat Symbol on or off right now?" (light.office_bat_symbol, named Bat Symbol) and got "I was unable to determine the status" three nights running. The lookups failed whenever the model sent the name without a domain (`bat_symbol`, `Bat Symbol`), with filler in a guessed id (`light.the_bat_symbol`), or searched "the Bat Symbol" (every word, "the" included, had to match), and a plain "Bat Symbol" search came back ambiguous with "Bat Symbol Plug".
+- `home_assistant_get_state` now looks an unknown entity_id up by name: filler words and punctuation dropped, an exact friendly name first, the guessed domain first and then every domain; several near misses come back with their states.
+- `home_assistant_resolve_entity` ignores filler words, lists an exact friendly name first and marks it `best` (not ambiguous).
+- A wrong self-test answer's card now lists the tools it used and what each gave back, instead of "check the tool it used".
+
 ## 4.41.0 — 2026-12-05
 
 - Whereabouts carry your location, and home watch picks out appliances' own state sensors (for SirisOS 12.16)

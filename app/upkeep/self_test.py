@@ -170,16 +170,46 @@ async def _ask(siris: "SirisAI", conversation_id: str, question: str) -> str:
     return result.response or ""
 
 
+def _audit_ids(siris: "SirisAI", conversation_id: str) -> set[int]:
+    try:
+        return {e["id"] for e in siris.audit.list_recent(limit=200) if e.get("conversation_id") == conversation_id}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def _calls_since(siris: "SirisAI", conversation_id: str, before: set[int]) -> list[str]:
+    """4.42: the tools a question used and what each gave back, in a line each, for the card when it's answered wrong
+    ("home_assistant_get_state(entity_id='bat_symbol') -> no such entity"), so nobody has to dig the conversation out."""
+    try:
+        rows = [e for e in siris.audit.list_recent(limit=200) if e.get("conversation_id") == conversation_id and e["id"] not in before]
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for e in sorted(rows, key=lambda e: e["id"]):
+        args = ", ".join(f"{k}={v!r}" for k, v in (e.get("arguments") or {}).items())[:120]
+        res = e.get("error") or e.get("result")
+        if isinstance(res, dict):
+            res = res.get("error") or res.get("note") or res.get("state") or ", ".join(list(res)[:4])
+        out.append(f"{e['tool_name']}({args}) -> {str(res)[:120]}")
+    return out[:6]
+
+
 async def _ask_all(siris: "SirisAI", conversation_id: str, questions: list[str]) -> list[str]:
     """One after another, in one task: the role stays "self_test" throughout and
-    a failed turn becomes that question's answer."""
+    a failed turn becomes that question's answer. 4.42: the tools each one used are kept in `_last_calls`."""
     answers = []
+    _last_calls.clear()
     for question in questions:
+        before = _audit_ids(siris, conversation_id)
         try:
             answers.append(await _ask(siris, conversation_id, question))
         except Exception as exc:  # noqa: BLE001 - a failed turn is a wrong answer too
             answers.append(f"(no answer: {exc})")
+        _last_calls.append(_calls_since(siris, conversation_id, before))
     return answers
+
+
+_last_calls: list[list[str]] = []
 
 
 def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
@@ -206,12 +236,14 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     from app.core.scheduler import run_on_main_loop
 
     answers = run_on_main_loop(_ask_all(siris, conversation_id, [c["question"] for c in checks])) if checks else []
-    for check, answer in zip(checks, answers, strict=True):
+    calls = list(_last_calls) if len(_last_calls) == len(answers) else [[] for _ in answers]
+    for check, answer, used in zip(checks, answers, calls, strict=True):
         try:
             right, truth = check["judge"](answer)
         except Exception as exc:  # noqa: BLE001
             right, truth = False, f"the check itself failed ({exc})"
-        results.append({"name": check["name"], "question": check["question"], "answer": answer[:300], "right": right, "truth": truth})
+        results.append({"name": check["name"], "question": check["question"], "answer": answer[:300], "right": right, "truth": truth,
+                        "tools": used})
         key = FEED_PREFIX + check["name"]
         wrong_nights = dict(siris.state.get(WRONG_KEY) or {})
         if right:
@@ -229,7 +261,8 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
                 raise_alert(
                     siris, key, f"SirisAI has answered a {check['name']} question wrong {wrong_nights[check['name']]} nights running",
                     f"Asked: {check['question']}\nIt said: {answer[:300]}\nBut {truth}.\n"
-                    "Check the tool it used and its wording (the conversation is " + conversation_id + ").",
+                    + ("Tools it used:\n" + "\n".join(f"- {c}" for c in used) + "\n" if used else "It used no tool, so it answered without looking.\n")
+                    + "(The conversation is " + conversation_id + ".)",
                     severity="attention",
                 )
         siris.state.set(WRONG_KEY, wrong_nights)
