@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.42.0 — 2026-12-06
+
+- Health goals can be removed; energy shown in kcal instead of kJ
+- New tool `health_remove_goal` (goal_id): stops tracking a health goal, marks its goal abandoned and closes its weekly progress card. SirisOS 12.20's Health goals have a Remove button.
+- Active energy is said and shown in kcal, as Apple Health keeps it, everywhere: health summaries, the week's trends, energy goals' titles (older ones titled in kJ are retitled) and meal estimates. Brad's choice; it was kJ since 4.05.
+
 ## 4.41.1 — 2026-12-06
 
 - Home questions find a device by its name however it's asked (the Bat Symbol self-test)

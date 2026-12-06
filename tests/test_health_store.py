@@ -204,6 +204,15 @@ def test_quick_logs_meals_and_goals() -> None:
     assert goal["done"] == 10 and goal["title"].startswith("1,000 km run")
     assert siris.tools.get("health_goals").run()[0]["goal_id"] == goal["goal_id"]
     assert siris.tools.get("health_overview").run()["text"]
+    # 4.42: energy goals in kcal (as kept), and a goal can be removed.
+    energy = siris.tools.get("health_set_goal").run(metric="active_energy_kcal", target=150000, start=f"{today.year}-01-01", end=f"{today.year}-12-31")
+    assert energy["title"] == f"150,000 kcal of active energy by {today.year}-12-31"
+    out = siris.tools.get("health_remove_goal").run(goal_id=goal["goal_id"])
+    assert out == {"removed": goal["goal_id"], "title": goal["title"]}
+    assert [g["goal_id"] for g in siris.tools.get("health_goals").run()] == [energy["goal_id"]]
+    assert next(g for g in siris.goals.list_goals() if g["id"] == goal["goal_id"])["status"] == "abandoned"
+    with pytest.raises(ValueError):
+        siris.tools.get("health_remove_goal").run(goal_id=goal["goal_id"])
 
 
 def _local_noon_plus(siris, hours: float) -> datetime:
