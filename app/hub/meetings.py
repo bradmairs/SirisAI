@@ -12,6 +12,15 @@ SirisOS sends a meeting's transcript and its minutes. SirisAI:
    meeting-learning, with where it came from.
 
 Returns what was filed: [{topic, learning, note, action: "updated"|"created", path}].
+
+4.43 (Brad, after the first real meeting): the learning went into notes it had nothing to do with ("GVW Dashboard – History",
+"Digital Presence & Downtime Protocol", "Diving Works"), several "learnings" were really actions ("Investigate...", "Conduct a
+hydraulic check..."), and minuting the same meeting twice could file it twice. Now:
+- an existing note is only offered if it's a knowledge note (not a History log, a generated topic page, a software or home
+  project, a person, a daily note or the inbox) AND its title shares a real subject word with the learning; otherwise the
+  learning gets a new note of its own subject;
+- anything that reads as an action or this project's own decision is dropped;
+- a meeting's learning is filed once: the same meeting again skips what it already filed.
 """
 
 from __future__ import annotations
@@ -33,8 +42,10 @@ FIND = """You keep an engineer's knowledge base (civil and water engineering in 
 section of its transcript. List the technical learning worth keeping from THIS section: design rules and limits, what standards or
 authorities require (with the clause or number when said), methods and tricks that worked, lessons learned from past jobs,
 product and material notes, rules of thumb, calculations and their results as a method.
-Leave out: who is doing what or by when, the programme, fees, people's opinions of each other, and project or client names.
-Write each so it stands on its own, generalised (e.g. "Sewage rising mains need sewage-type air valves..." not "On this job we...").
+Leave out: who is doing what or by when, actions and next steps (never write "Investigate...", "Conduct...", "Update the design...",
+"Consider..."), this project's own decisions, the programme, fees, people's opinions of each other, and project, site or client names.
+Write each as a fact or rule that stands on its own, generalised (e.g. "A diesel standby generator typically takes 30 to 60 seconds
+to start and switch over after mains power is lost." not "On this job we will install a generator").
 If there's nothing technical worth keeping, return an empty list.
 Answer with JSON only: {"learnings": [{"topic": "short subject, like a note title", "learning": "one to three sentences"}]}"""
 
@@ -66,6 +77,39 @@ def sections(transcript: str, size: int = SECTION_CHARS) -> list[str]:
     return out[:20]
 
 
+ACTION_START = re.compile(r"(?:investigate|conduct|update|consider|check|discuss|confirm|review|share|send|provide|ensure|look into|"
+                          r"follow up|arrange|organise|organize|prepare|schedule|ask|contact|liaise|engage|undertake|carry out)\b", re.I)
+PROJECT_WORDS = re.compile(r"\b(?:this (?:project|site|job)|the (?:basis of design|high[- ]level zone|northern system|site)|on site|we will|we'll)\b", re.I)
+
+
+def is_learning(item: dict[str, str]) -> bool:
+    """A fact or rule worth keeping, not an action or this project's own decision."""
+    text = item["learning"].strip()
+    return not ACTION_START.match(text) and not ACTION_START.match(item["topic"].strip()) and not PROJECT_WORDS.search(text)
+
+
+# Notes that are never the home for engineering learning, whatever the search says.
+NOT_KNOWLEDGE_PATHS = ("04-Archive/", "01-Projects/", "People/", "00-Inbox/", "Daily/", "Journal/", "Templates/")
+NOT_KNOWLEDGE_TAGS = {"topic-page", "history", "protocol", "person", "daily", "review", "weekly-review", "monthly-review"}
+GENERIC = frozenset("""and the for with from into of on in to a an or by at its design designs designing standard standards
+guideline guidelines check checks assessment assessments risk risks type types general notes note engineering management
+requirement requirements consideration considerations works work project projects system systems process option options
+time times use using""".split())
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:5] for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 2 and w not in GENERIC}
+
+
+def fits(hit: dict[str, Any], item: dict[str, str]) -> bool:
+    """4.43: whether a search result could really be this learning's note."""
+    path, title = str(hit.get("path") or ""), str(hit.get("title") or "")
+    tags = {str(t).lower() for t in hit.get("tags") or []}
+    if path.startswith(NOT_KNOWLEDGE_PATHS) or title.endswith("History") or tags & NOT_KNOWLEDGE_TAGS or hit.get("type") in ("project", "person", "daily"):
+        return False
+    return bool(_stems(title) & _stems(f"{item['topic']} {item['learning']}"))
+
+
 def _key(topic: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", topic.lower()).strip()
 
@@ -81,7 +125,7 @@ async def find_learning(siris: "SirisAI", minutes: str, transcript: str) -> list
             if not isinstance(item, dict):
                 continue
             topic, learning = str(item.get("topic") or "").strip()[:120], str(item.get("learning") or "").strip()[:1200]
-            if len(topic) < 3 or len(learning) < 20:
+            if len(topic) < 3 or len(learning) < 20 or not is_learning({"topic": topic, "learning": learning}):
                 continue
             k = _key(topic)
             if k in found:  # the same subject again: keep both sentences
@@ -98,10 +142,10 @@ async def place(siris: "SirisAI", learnings: list[dict[str, str]]) -> list[str]:
     candidates: list[list[str]] = []
     for item in learnings:
         try:
-            hits = brain.search(f"{item['topic']} {item['learning'][:200]}", limit=5)
+            hits = brain.search(f"{item['topic']} {item['learning'][:200]}", limit=8)
         except Exception:  # noqa: BLE001
             hits = []
-        candidates.append([h["title"] for h in hits if h.get("title")])
+        candidates.append([h["title"] for h in hits if h.get("title") and fits(h, item)][:5])
     listing = "\n".join(f"{i}. {x['topic']}: {x['learning'][:300]}\n   candidates: {'; '.join(c) or '(none)'}"
                         for i, (x, c) in enumerate(zip(learnings, candidates), 1))
     reply = await siris.llm.generate([{"role": "system", "content": PLACE}, {"role": "user", "content": listing}], format="json")
@@ -117,12 +161,24 @@ async def place(siris: "SirisAI", learnings: list[dict[str, str]]) -> list[str]:
     return out
 
 
+FILED_KEY = "meeting_learning_filed"   # {meeting key: [learning keys]}: a meeting minuted twice files once
+
+
+def _meeting_key(title: str, date: str) -> str:
+    return f"{_key(title)}|{date}"
+
+
 async def learn(siris: "SirisAI", title: str, date: str, project: str, minutes: str, transcript: str) -> dict[str, Any]:
     if siris.second_brain is None:
         raise RuntimeError("Siris (the second brain) isn't set up here.")
     learnings = await find_learning(siris, minutes, transcript)
+    filed_before: dict[str, list[str]] = dict(siris.state.get(FILED_KEY) or {})
+    done = filed_before.get(_meeting_key(title, date), [])
+    fresh = [x for x in learnings if _key(x["topic"]) not in done and not any(_alike_text(x["learning"], d) for d in done)]
+    skipped = len(learnings) - len(fresh)
+    learnings = fresh
     if not learnings:
-        return {"filed": [], "skipped": 0}
+        return {"filed": [], "skipped": skipped}
     notes = await place(siris, learnings)
     source = f"meeting: {title}{f' ({date})' if date else ''}"
     items = [{"title": note, "content": f"{x['learning']}\n\nFrom the meeting \"{title}\"{f' on {date}' if date else ''}.",
@@ -134,4 +190,11 @@ async def learn(siris: "SirisAI", title: str, date: str, project: str, minutes: 
     for x, note, r in zip(learnings, notes, results or []):
         filed.append({"topic": x["topic"], "learning": x["learning"], "note": (r or {}).get("title") or note,
                       "action": (r or {}).get("action") or "created", "path": (r or {}).get("path") or ""})
-    return {"filed": filed, "skipped": 0}
+    filed_before[_meeting_key(title, date)] = [*done, *(_key(x["topic"]) for x in learnings), *(x["learning"][:200] for x in learnings)][-400:]
+    siris.state.set(FILED_KEY, dict(list(filed_before.items())[-200:]))
+    return {"filed": filed, "skipped": skipped}
+
+
+def _alike_text(a: str, b: str) -> bool:
+    wa, wb = _stems(a), _stems(b)
+    return bool(wa) and bool(wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.8

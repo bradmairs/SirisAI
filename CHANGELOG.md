@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.42.2 — 2026-12-07
+
+- Meeting learning goes only into notes about the same subject, never actions, and a meeting files once
+- The first real meeting (Basis of Design Workshop 2, 4 Dec 2026) filed its learning into "GVW Dashboard – History", "SirisOS – History", "Digital Presence & Downtime Protocol", "Diving Works" and others: the search's loose matches were offered as candidates and the model picked one even when none fitted.
+- Candidates are now only knowledge notes (not History logs, generated topic pages, software or home projects, people, daily notes or the inbox) whose title shares a real subject word with the learning; otherwise the learning gets a new note of its own subject.
+- "Learnings" that read as actions or this project's own decisions ("Investigate...", "Conduct a hydraulic check...", "Update the basis of design...") are dropped; the prompt asks for generalised facts and rules.
+- The same meeting minuted twice files its learning once (state `meeting_learning_filed`).
+
 ## 4.42.1 — 2026-12-06
 
 - CLAUDE.md: SirisOS's iPhone and Watch apps, and where to note features for them

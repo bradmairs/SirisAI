@@ -16,6 +16,11 @@ class FakeLLM:
         return SimpleNamespace(text=json.dumps(self.replies.pop(0)))
 
 
+class FakeState(dict):
+    def set(self, k, v):
+        self[k] = v
+
+
 class FakeBrain:
     def __init__(self):
         self.learned = []
@@ -37,7 +42,7 @@ def test_learning_is_found_merged_and_filed_where_it_belongs() -> None:
         {"placements": [{"n": 1, "note": "Sewer Rising Mains"}, {"n": 2, "note": "Made Up Note", "new_title": "Asbestos Cement Water Mains"}]},
     ])
     brain = FakeBrain()
-    siris = SimpleNamespace(llm=llm, second_brain=brain)
+    siris = SimpleNamespace(llm=llm, second_brain=brain, state=FakeState())
     transcript = "\n".join(f"Sam: line {i} " + "x" * 200 for i in range(60))  # two sections
     out = asyncio.run(meetings.learn(siris, "Design review", "2026-12-04", "Riverside", "# minutes", transcript))
     filed = out["filed"]
@@ -48,5 +53,46 @@ def test_learning_is_found_merged_and_filed_where_it_belongs() -> None:
 
 
 def test_nothing_technical_files_nothing() -> None:
-    siris = SimpleNamespace(llm=FakeLLM([{"learnings": []}]), second_brain=FakeBrain())
+    siris = SimpleNamespace(llm=FakeLLM([{"learnings": []}]), second_brain=FakeBrain(), state=FakeState())
     assert asyncio.run(meetings.learn(siris, "Catch-up", "", "", "", "Sam: how was the weekend")) == {"filed": [], "skipped": 0}
+
+
+# -- 4.43: the first real meeting filed its learning in notes it had nothing to do with --------------------------------
+
+class VaultBrain(FakeBrain):
+    """What Siris's search really offered for a generator learning on 7 Dec 2026."""
+
+    def search(self, query, limit=10):
+        return [{"title": "GVW Dashboard – History", "path": "04-Archive/History/GVW Dashboard – History.md", "tags": ["history"], "type": "resource"},
+                {"title": "Digital Presence & Downtime Protocol", "path": "Notes/Digital Presence & Downtime Protocol.md", "tags": ["habits"], "type": "note"},
+                {"title": "Stormwater and Hydrology", "path": "Work/Topics/Stormwater and Hydrology.md", "tags": ["topic-page"], "type": "resource"},
+                {"title": "GVW Timesheet Tool", "path": "01-Projects/GVW Timesheet Tool.md", "tags": ["work"], "type": "project"},
+                {"title": "Diving Works", "path": "Work/Engineering Design/Diving Works.md", "tags": ["work"], "type": "note"},
+                {"title": "Standby Generators", "path": "Work/Engineering Design/Standby Generators.md", "tags": ["work"], "type": "note"}]
+
+
+def test_only_a_note_about_the_same_subject_is_offered() -> None:
+    llm = FakeLLM([
+        {"learnings": [{"topic": "Generator switchover time", "learning": "A diesel standby generator typically takes 30 to 60 seconds to start and switch over after mains power is lost."},
+                       {"topic": "Generator backup standards", "learning": "Investigate WA Water Corp backup standards to ensure compliance."},
+                       {"topic": "Hydraulic check", "learning": "Conduct a hydraulic check to assist with the risk assessment for site location options."},
+                       {"topic": "Generator sizing", "learning": "Update the basis of design to include a permanent standby generator."}]},
+        {"placements": [{"n": 1, "note": "GVW Dashboard – History"}]},   # the model picking an unrelated note anyway
+    ])
+    brain = VaultBrain()
+    siris = SimpleNamespace(llm=llm, second_brain=brain, state=FakeState())
+    out = asyncio.run(meetings.learn(siris, "Basis of Design Workshop 2", "2026-12-04", "", "# minutes", "Paul: about 30 seconds"))
+    assert [(f["topic"], f["note"]) for f in out["filed"]] == [("Generator switchover time", "Generator switchover time")]   # actions dropped
+    offered = llm.asked[1][0][1]["content"]
+    assert "candidates: Standby Generators" in offered and "History" not in offered and "Diving" not in offered
+
+
+def test_the_same_meeting_minuted_twice_files_once() -> None:
+    reply = {"learnings": [{"topic": "Generator switchover time", "learning": "A diesel standby generator typically takes 30 to 60 seconds to switch over."}]}
+    llm = FakeLLM([reply, {"placements": [{"n": 1, "note": "Standby Generators"}]}, reply])
+    brain = VaultBrain()
+    siris = SimpleNamespace(llm=llm, second_brain=brain, state=FakeState())
+    first = asyncio.run(meetings.learn(siris, "Basis of Design Workshop 2", "2026-12-04", "", "", "Paul: 30 seconds"))
+    again = asyncio.run(meetings.learn(siris, "Basis of Design Workshop 2", "2026-12-04", "", "", "Paul: 30 seconds"))
+    assert [f["note"] for f in first["filed"]] == ["Standby Generators"] and again == {"filed": [], "skipped": 1}
+    assert len(brain.learned) == 1
