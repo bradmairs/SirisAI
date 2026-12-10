@@ -15,7 +15,7 @@ where a person would:
   integrations that do answer) on the container's published ports;
 - the container's name, for Docker's own DNS.
 
-The first address that answers goes in the feed (4.44.1: an address that
+The first address that answers goes in the feed (4.45.0: an address that
 isn't one of the service's own containers -- the server's LAN address, or a
 port another container publishes -- must also look like the service: its
 name in the page or headers. Before that, anything answering on the old
@@ -72,7 +72,7 @@ def _answers(url: str, timeout: float = 2.0) -> bool:
         return False
 
 
-# 4.44.1: more ways a service names itself, beside its container words
+# 4.45.0: more ways a service names itself, beside its container words
 SIGNS: dict[str, tuple[str, ...]] = {
     "Plex": ("x-plex", "plex media server"),
     "Home Assistant": ("home assistant",),
@@ -91,7 +91,7 @@ def _page(url: str, timeout: float = 3.0) -> str | None:
 
 
 def looks_like(text: str | None, name: str, words: tuple[str, ...]) -> bool:
-    """4.44.1: the page or headers name the service (Obsidian's says Obsidian, not Homarr)."""
+    """4.45.0: the page or headers name the service (Obsidian's says Obsidian, not Homarr)."""
     if not text:
         return False
     return any(w in text for w in (*words, name.lower(), *SIGNS.get(name, ())))

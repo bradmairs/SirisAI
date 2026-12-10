@@ -8,8 +8,9 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
-## 4.44.1 — 2026-12-10
+## 4.45.0 — 2026-12-10
 
+- Whereabouts lists Home Assistant's zone names (`zones`), so SirisOS can ask which ones are the gym and work
 - Self-healing: a service is only offered (or switched) at a new address that names itself as that service, and Fix it goes for what the card's title or its failing line names, so Homarr is no longer taken for Obsidian
 
 ## 4.44.0 — 2026-12-10

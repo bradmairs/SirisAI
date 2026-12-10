@@ -5127,6 +5127,14 @@
           "default": null,
           "description": "4.41: the GPS accuracy in metres.",
           "title": "Accuracy M"
+        },
+        "zones": {
+          "description": "4.45: the names of Home Assistant's zones (not home), as the person's state shows them, so SirisOS can ask which are the gym and work.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Zones",
+          "type": "array"
         }
       },
       "title": "Whereabouts",

@@ -143,6 +143,9 @@ class FakeHAStates:
             st("sensor.washer_run_state", "Rinsing", friendly_name="Washer run state"),
             st("sensor.washer_energy", "1.2", friendly_name="Washer energy", unit_of_measurement="kWh", device_class="energy"),
             st("sensor.brads_iphone_activity", "Automotive"),
+            st("zone.home", "1", friendly_name="Home"),
+            st("zone.snap_fitness", "1", friendly_name="Snap Fitness"),
+            st("zone.office", "0", friendly_name="GVW Office"),
         ]
 
 
@@ -160,7 +163,8 @@ def test_home_watch_and_whereabouts(client: TestClient, monkeypatch) -> None:
         assert w["sensors"][2]["changed"] == "2026-12-03T09:00:00+00:00"
         where = client.get("/siris/hub/v1/whereabouts", headers=H).json()
         assert where == {"guest_mode": False, "available": True, "person": "person.brad", "zone": "Gym", "driving": True,
-                         "since": "2026-12-03T09:00:00+00:00", "latitude": -36.38, "longitude": 145.4, "accuracy_m": 12.0}
+                         "since": "2026-12-03T09:00:00+00:00", "latitude": -36.38, "longitude": 145.4, "accuracy_m": 12.0,
+                         "zones": ["GVW Office", "Snap Fitness"]}
         siris._home_assistant_client = None
         assert client.get("/siris/hub/v1/whereabouts", headers=H).json()["available"] is False
     finally:
