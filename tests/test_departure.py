@@ -73,8 +73,10 @@ def test_all_good_when_nothing_is_open(client: TestClient) -> None:
     assert pushes.sent[0]["actions"] is None and pushes.sent[0]["priority"] == "default"
 
 
-def test_presence_going_empty_triggers_the_heads_up(client: TestClient) -> None:
-    siris, ha, pushes = _setup(client, presence_device_names="brads-iphone", presence_away_after_minutes=0)  # no grace: this is about the heads-up
+def test_presence_going_empty_triggers_the_heads_up_only_when_turned_on(client: TestClient) -> None:
+    # 4.43.0: off by default (it arrived after Brad had left); SIRISAI_DEPARTURE_ON_LEAVE=true turns it on.
+    siris, ha, pushes = _setup(client, presence_device_names="brads-iphone", presence_away_after_minutes=0,  # no grace: this is about the heads-up
+                               departure_on_leave=True)
     clients = [{"name": "brads-iphone"}]
     siris.tools.register(_Static("unifi_list_clients", clients))
     skill = PresenceSkill()
@@ -85,3 +87,16 @@ def test_presence_going_empty_triggers_the_heads_up(client: TestClient) -> None:
     assert result["changed"] is True and result["currently_home"] is False
     assert result["departure"]["notified"] is True
     assert pushes.sent and pushes.sent[-1]["title"] == "SirisAI: heading out"
+
+
+def test_presence_going_empty_sends_nothing_by_default(client: TestClient) -> None:
+    siris, ha, pushes = _setup(client, presence_device_names="brads-iphone", presence_away_after_minutes=0)
+    clients = [{"name": "brads-iphone"}]
+    siris.tools.register(_Static("unifi_list_clients", clients))
+    skill = PresenceSkill()
+    skill.run(siris)
+    siris.events.log_event("presence_changed", entity_name="presence", data={"home": True})
+    clients.clear()
+    result = skill.run(siris)
+    assert result["changed"] is True and result["currently_home"] is False
+    assert "departure" not in result

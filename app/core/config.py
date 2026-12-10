@@ -729,6 +729,9 @@ class Settings(BaseSettings):
     # Departure heads-up (app/skills/builtin/departure.py): how far ahead a
     # calendar event counts as "coming up" when you leave.
     departure_event_window_hours: float = 3.0
+    # 4.43.0: the heads-up arrived after Brad had already left, so it no longer goes on its
+    # own when the house empties. Asking for it still works; true brings the automatic one back.
+    departure_on_leave: bool = False
     night_start_hour: int = 22
     night_end_hour: int = 6
     guest_wifi_entity_id: str = ""

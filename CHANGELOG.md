@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.43.0 — 2026-12-10
+
+- The departure heads-up no longer goes by itself when the house empties (SIRISAI_DEPARTURE_ON_LEAVE turns it back on)
+
 ## 4.42.2 — 2026-12-07
 
 - Meeting learning goes only into notes about the same subject, never actions, and a meeting files once
