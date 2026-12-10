@@ -1,9 +1,9 @@
 """Heads-up when you leave: anything left open, what's coming up, and
 whether you'll want an umbrella -- in one push, at the moment it's useful.
 
-Runs automatically when presence_check sees the house go from occupied to
-empty, and on request ("I'm heading out" in chat, or an iOS Shortcut calling
-/siris/ask or the tool endpoint). It gathers:
+Runs on request ("I'm heading out" in chat, or an iOS Shortcut calling
+/siris/ask or the tool endpoint), and automatically when the house empties only
+with SIRISAI_DEPARTURE_ON_LEAVE=true (off since 4.43.0: it arrived after you'd left). It gathers:
 
 - Home Assistant: open covers (garage doors, gates), unlocked locks, lights
   left on, media still playing.
