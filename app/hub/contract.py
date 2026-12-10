@@ -841,6 +841,7 @@ class Whereabouts(_Model):
     latitude: float | None = Field(default=None, description="4.41: the person's latitude, when Home Assistant has it (for SirisOS's places).")
     longitude: float | None = None
     accuracy_m: float | None = Field(default=None, description="4.41: the GPS accuracy in metres.")
+    zones: list[str] = Field(default_factory=list, description="4.45: the names of Home Assistant's zones (not home), as the person's state shows them, so SirisOS can ask which are the gym and work.")
 
 
 class FixRequest(_Model):

@@ -27,6 +27,8 @@ def test_a_service_that_moved_on_this_server_is_switched_and_said(client: TestCl
     monkeypatch.setattr("app.core.health.check_integrations", lambda settings, **kw: [{"name": "Hermes", "ok": False}])
     monkeypatch.setattr(siris, "_docker_client", type("D", (), {"addresses": lambda self: []})())
     monkeypatch.setattr(rediscover, "_answers", lambda url, timeout=2.0: url == "http://192.168.0.100:8642")
+    # 4.45.0: on the server's LAN address it has to say it's Hermes, not just answer
+    monkeypatch.setattr(rediscover, "_page", lambda url, timeout=3.0: "hermes agent api" if url == "http://192.168.0.100:8642" else None)
     monkeypatch.setattr(settings_overrides, "path", lambda: __import__("pathlib").Path(__import__("tempfile").mkdtemp()) / "s.json")
     found = rediscover.check(siris)
     assert found["moved"][0]["switched"] and siris.settings.hermes_base_url == "http://192.168.0.100:8642"
@@ -106,3 +108,29 @@ def test_turned_off_it_asks_first(client: TestClient, monkeypatch: Any) -> None:
     _fresh(siris)
     monkeypatch.setattr(siris.settings, "auto_fix_known", False)
     assert not known_fixes.allowed(siris, "restart:x")
+
+
+def test_another_service_on_the_old_port_isnt_taken_for_it(client: TestClient, monkeypatch: Any) -> None:
+    """4.45.0: Obsidian stopped and Homarr answered on the server's LAN address, so SirisAI offered Homarr as Obsidian."""
+    siris = get_siris()
+    _fresh(siris)
+    monkeypatch.setattr(siris.settings, "obsidian_api_key", "k")
+    monkeypatch.setattr(siris.settings, "obsidian_base_url", "http://172.23.0.9:27123")
+    monkeypatch.setattr(siris.settings, "server_lan_host", "192.168.0.100")
+    monkeypatch.setattr("app.core.health.check_integrations", lambda settings, **kw: [{"name": "Obsidian", "ok": False}])
+    homarr = {"name": "homarr", "image": "ghcr.io/homarr-labs/homarr", "state": "running", "ips": ["172.23.0.4"], "ports": [7575], "published": [27123]}
+    monkeypatch.setattr(siris, "_docker_client", type("D", (), {"addresses": lambda self: [homarr]})())
+    monkeypatch.setattr(rediscover, "_answers", lambda url, timeout=2.0: True)
+    monkeypatch.setattr(rediscover, "_page", lambda url, timeout=3.0: "<title>homarr</title>")
+    found = rediscover.check(siris)
+    assert found["moved"] == [] and siris.settings.obsidian_base_url == "http://172.23.0.9:27123"
+    assert not any(i["source"] == "rediscover" and "Obsidian" in i["title"] for i in siris.attention.list("open"))
+
+
+def test_what_a_service_looks_like() -> None:
+    assert rediscover.looks_like('{"service": "obsidian local rest api"}', "Obsidian", ("obsidian",))
+    assert not rediscover.looks_like("<title>homarr</title>", "Obsidian", ("obsidian",))
+    assert rediscover.looks_like("x-plex-protocol: 1.0", "Plex", ("plex",))
+    assert not rediscover.looks_like(None, "Plex", ("plex",))
+    assert rediscover._its_own("http://172.20.0.5:8642", [{"name": "hermes", "image": "h", "state": "running", "ips": ["172.20.0.5"]}], ("hermes",))
+    assert not rediscover._its_own("http://192.168.0.100:8642", [{"name": "hermes", "image": "h", "state": "running", "ips": ["172.20.0.5"]}], ("hermes",))

@@ -15,7 +15,11 @@ where a person would:
   integrations that do answer) on the container's published ports;
 - the container's name, for Docker's own DNS.
 
-The first address that answers goes in the feed: "Hermes seems to have
+The first address that answers goes in the feed (4.45.0: an address that
+isn't one of the service's own containers -- the server's LAN address, or a
+port another container publishes -- must also look like the service: its
+name in the page or headers. Before that, anything answering on the old
+port counted, and Homarr was offered as where Obsidian had moved): "Hermes seems to have
 moved: use http://192.168.1.20:8642?" Use it saves the address (as a
 Settings-page override, so .env is untouched) and switches SirisAI to it
 straight away. A stopped companion container -- SIRISAI_INTEGRATION_COMPANIONS
@@ -66,6 +70,40 @@ def _answers(url: str, timeout: float = 2.0) -> bool:
         return True
     except Exception:
         return False
+
+
+# 4.45.0: more ways a service names itself, beside its container words
+SIGNS: dict[str, tuple[str, ...]] = {
+    "Plex": ("x-plex", "plex media server"),
+    "Home Assistant": ("home assistant",),
+    "Obsidian": ("obsidian local rest api",),
+}
+
+
+def _page(url: str, timeout: float = 3.0) -> str | None:
+    """What an address says about itself: its headers and the start of its page, lower case. None if nothing answers."""
+    try:
+        r = httpx.get(url, timeout=timeout, verify=False, follow_redirects=True)
+    except Exception:
+        return None
+    headers = " ".join(f"{k}: {v}" for k, v in r.headers.items())
+    return f"{r.url} {headers} {r.text[:8000]}".lower()
+
+
+def looks_like(text: str | None, name: str, words: tuple[str, ...]) -> bool:
+    """4.45.0: the page or headers name the service (Obsidian's says Obsidian, not Homarr)."""
+    if not text:
+        return False
+    return any(w in text for w in (*words, name.lower(), *SIGNS.get(name, ())))
+
+
+def _its_own(url: str, containers: list[dict[str, Any]], words: tuple[str, ...]) -> bool:
+    """An address of one of the service's own containers (matched by name or image), on its own ports."""
+    parts = urlsplit(url)
+    for c in _matching(containers, words):
+        if c.get("state") == "running" and parts.hostname in (c["name"], *(c.get("ips") or [])):
+            return True
+    return False
 
 
 def _with(url: str, host: str, port: int | None) -> str:
@@ -135,7 +173,8 @@ def check(siris: "SirisAI") -> dict[str, Any]:
     for name in sorted(down):
         field, words = FIELDS[name]
         url = getattr(siris.settings, field, "") or ""
-        found = next((c for c in candidates(url, words, containers, hosts) if _answers(c)), None)
+        found = next((c for c in candidates(url, words, containers, hosts)
+                      if (_answers(c) if _its_own(c, containers, words) else looks_like(_page(c), name, words))), None)
         if found and _on_this_server(found, containers, hosts) and siris.settings.auto_fix_known:
             # 4.30.0: a known fix: the same service, on this server, at a new address. Switched, and said.
             from app.upkeep import known_fixes

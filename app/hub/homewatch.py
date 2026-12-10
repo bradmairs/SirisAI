@@ -108,6 +108,8 @@ def whereabouts(siris: "SirisAI") -> c.Whereabouts:
         except (TypeError, ValueError):
             return None
 
-    return c.Whereabouts(person=person["entity_id"] if person else None, zone=zone, driving=driving,
+    zones = sorted({str((s.get("attributes") or {}).get("friendly_name") or s["entity_id"].split(".", 1)[1])
+                    for s in states if str(s.get("entity_id", "")).startswith("zone.") and s["entity_id"] != "zone.home"})
+    return c.Whereabouts(person=person["entity_id"] if person else None, zone=zone, driving=driving, zones=zones,
                          since=person.get("last_changed") if person else None,
                          latitude=num("latitude"), longitude=num("longitude"), accuracy_m=num("gps_accuracy"))
