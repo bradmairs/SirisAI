@@ -161,7 +161,7 @@ class PresenceSkill(Skill):
         if away_result is not None:
             result["away_mode"] = away_result
 
-        if not currently_home and siris.settings.departure_on_leave and siris.tools.get("departure_check") is not None:
+        if not currently_home and getattr(siris.settings, "departure_on_leave", False) and siris.tools.get("departure_check") is not None:
             # Everyone just left: anything open, coming up, or wet?
             try:
                 result["departure"] = siris.run_tool("departure_check", {"notify": True}, trigger="presence_check: everyone left")
