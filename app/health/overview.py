@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 IMPORTS_KEY = "health_imports"
 LATEST_LOCK_HOUR = 14
+HISTORY_DAYS = 90
 
 
 def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: datetime | None = None) -> dict[str, Any] | None:
@@ -123,6 +124,7 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
         "sources": {"days": len(data), "imports": imports(siris)},
         "readiness": ready,
         "readiness_recent": recent_readiness(siris, on),
+        "readiness_history": recent_readiness(siris, on, HISTORY_DAYS),  # 4.44: SirisOS Health's trend graph
         "energy": battery.today(siris, ready, data, on, now) if on == now.date() else None,
         "strain": strain.build(siris, ready, on),
         "sleep": scores.sleep(data, siris.health.sleep_times((on - timedelta(days=15)).isoformat()), on),

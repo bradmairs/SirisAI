@@ -62,6 +62,16 @@ def test_overnight_hrv_is_only_what_was_taken_asleep() -> None:
     assert parsed["intraday"]["2026-10-20"]["17"]["hrv"] == 25
 
 
+def test_the_iphone_apps_own_overnight_hrv_stands_in_for_the_hourly_guess() -> None:
+    """4.44: the SirisOS iPhone app works the night's HRV out from the readings taken asleep and sends it."""
+    sent = {"name": "hrv_overnight", "units": "ms", "data": [{"date": "2026-10-20 00:00:00 +1100", "qty": 64}]}
+    parsed = auto_export.parse(_hae([("2026-10-19 23:00:00 +1100", 80), ("2026-10-20 06:00:00 +1100", 30),
+                                     ("2026-10-20 17:00:00 +1100", 25)], extra=[sent]))
+    day = parsed["metrics"]["2026-10-20"]
+    assert day["hrv_overnight"] == 64 and day["heart_rate_variability"] == 27.5
+    assert parsed["intraday"]["2026-10-20"]["17"]["hrv"] == 25  # still read by the hour
+
+
 def test_an_export_aggregated_by_day_has_no_overnight_or_hours() -> None:
     parsed = auto_export.parse(_hae([("2026-10-20 00:00:00 +1100", 60)]))
     assert "hrv_overnight" not in parsed["metrics"]["2026-10-20"] and parsed["intraday"] == {}
@@ -105,6 +115,17 @@ def test_readiness_is_kept_once_the_morning_is_over() -> None:
     siris.health.record({"hrv_overnight": 30, "resting_heart_rate": 70}, ON.isoformat(), USER, source="health_auto_export")
     after = overview.morning_readiness(siris, ON, overview.days(siris, ON), datetime(2026, 10, 20, 18, 0))
     assert after["score"] == kept["score"]
+
+
+def test_the_overview_carries_90_mornings_of_kept_readiness_for_the_trend() -> None:
+    """4.44: SirisOS Health draws the trend from readiness_history, oldest first."""
+    siris = _siris()
+    kept = {(ON - timedelta(days=i)).isoformat(): {"score": 50 + i, "band": "Steady"} for i in range(100)}
+    siris.state.set(f"health_readiness:{USER}", kept)
+    history = overview.build(siris, ON, datetime(2026, 10, 20, 18, 0))["readiness_history"]
+    assert len(history) == overview.HISTORY_DAYS
+    assert history[-1]["date"] == ON.isoformat() and history[0]["date"] == (ON - timedelta(days=89)).isoformat()
+    assert history[0]["score"] == 139
 
 
 def test_without_last_nights_sleep_it_waits_until_2pm() -> None:
