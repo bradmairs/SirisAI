@@ -62,6 +62,16 @@ def test_overnight_hrv_is_only_what_was_taken_asleep() -> None:
     assert parsed["intraday"]["2026-10-20"]["17"]["hrv"] == 25
 
 
+def test_the_iphone_apps_own_overnight_hrv_stands_in_for_the_hourly_guess() -> None:
+    """4.44: the SirisOS iPhone app works the night's HRV out from the readings taken asleep and sends it."""
+    sent = {"name": "hrv_overnight", "units": "ms", "data": [{"date": "2026-10-20 00:00:00 +1100", "qty": 64}]}
+    parsed = auto_export.parse(_hae([("2026-10-19 23:00:00 +1100", 80), ("2026-10-20 06:00:00 +1100", 30),
+                                     ("2026-10-20 17:00:00 +1100", 25)], extra=[sent]))
+    day = parsed["metrics"]["2026-10-20"]
+    assert day["hrv_overnight"] == 64 and day["heart_rate_variability"] == 27.5
+    assert parsed["intraday"]["2026-10-20"]["17"]["hrv"] == 25  # still read by the hour
+
+
 def test_an_export_aggregated_by_day_has_no_overnight_or_hours() -> None:
     parsed = auto_export.parse(_hae([("2026-10-20 00:00:00 +1100", 60)]))
     assert "hrv_overnight" not in parsed["metrics"]["2026-10-20"] and parsed["intraday"] == {}

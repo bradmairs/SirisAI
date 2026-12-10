@@ -20,7 +20,9 @@ converted to kg, km, kcal, °C and percent.
 
 **Overnight HRV** (3.62): when readings carry their time (aggregated by hour,
 or not at all), the HRV taken while asleep (inside the night's sleep, else
-before 7am) is also kept as `hrv_overnight`, for the wake-up day. The whole
+before 7am) is also kept as `hrv_overnight`, for the wake-up day. An
+`hrv_overnight` metric sent with the export (the SirisOS iPhone app, 4.44)
+takes its place for the days it covers. The whole
 day's HRV falls with every workout and stressful hour, so readiness uses the
 overnight figure. **Hourly** buckets of heart rate, active energy, steps,
 HRV and mindful minutes come back as `intraday` for the energy score
@@ -54,6 +56,7 @@ METRICS: dict[str, tuple[str, str]] = {
     "resting_heart_rate": ("resting_heart_rate", "mean"),
     "heart_rate_variability": ("heart_rate_variability", "mean"),
     "heart_rate_variability_sdnn": ("heart_rate_variability", "mean"),
+    "hrv_overnight": ("hrv_overnight", "mean"),  # 4.44: worked out on the iPhone from the readings taken asleep
     "walking_heart_rate_average": ("walking_heart_rate", "mean"),
     "respiratory_rate": ("respiratory_rate", "mean"),
     "blood_oxygen_saturation": ("blood_oxygen", "mean"),
@@ -258,6 +261,16 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
             if name in ("heart_rate_variability", "heart_rate_variability_sdnn") and (v := _num(r.get("qty"))) is not None:
                 if (night := night_of(t, windows)):
                     readings[(night, "hrv_overnight")].append(v)
+    # 4.44: the SirisOS iPhone app sends each night's HRV itself, from the readings taken asleep, which is exact where
+    # the hourly averages above can only guess at the edges of the night. Where it sent one, it stands alone.
+    for m in data.get("metrics") or []:
+        if isinstance(m, dict) and str(m.get("name") or "").strip().lower() == "hrv_overnight":
+            sent: dict[str, list[float]] = defaultdict(list)
+            for r in m.get("data") or []:
+                if isinstance(r, dict) and (day := _day(r.get("date"))) and (v := _num(r.get("qty"))) is not None:
+                    sent[day].append(v)
+            for day, values in sent.items():
+                readings[(day, "hrv_overnight")] = values
     workouts: dict[str, list[dict[str, Any]]] = defaultdict(list)
     series: list[dict[str, Any]] = []
     for w in data.get("workouts") or []:

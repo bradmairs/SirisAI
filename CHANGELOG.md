@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.43.1 — 2026-12-10
+
+- Health: an overnight HRV sent by the SirisOS iPhone app (worked out from the readings taken asleep) stands in for the hourly guess, so readiness with direct Apple Health uses the night's HRV
+
 ## 4.43.0 — 2026-12-10
 
 - The departure heads-up no longer goes by itself when the house empties (SIRISAI_DEPARTURE_ON_LEAVE turns it back on)
