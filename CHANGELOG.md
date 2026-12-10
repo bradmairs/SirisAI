@@ -10,7 +10,7 @@ numbered milestones hold the detailed history.
 
 ## 4.44.1 — 2026-12-10
 
-- Self-healing: a service is only offered (or switched) at a new address that names itself as that service, and Fix it goes for what the card's title names, so Homarr is no longer taken for Obsidian
+- Self-healing: a service is only offered (or switched) at a new address that names itself as that service, and Fix it goes for what the card's title or its failing line names, so Homarr is no longer taken for Obsidian
 
 ## 4.44.0 — 2026-12-10
 

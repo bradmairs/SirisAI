@@ -88,9 +88,12 @@ def plan_for(siris: "SirisAI", title: str, body: str) -> dict[str, Any] | None:
     if not _BROKEN.search(text):
         return None
     on_ollama = siris.settings.llm_provider == "ollama"
-    # 4.45.0: what the title names comes first, then the body. Before, a service named anywhere beat a container, so
+    # 4.44.1: what the title names comes first, then the body. Before, a service named anywhere beat a container, so
     # a card about Homarr that mentioned Obsidian in passing offered to fix Obsidian.
-    for part in (title, body):
+    # 4.44.1 also: a line that says what failed ("Rolled back or failed: homarr") comes before the rest of the body,
+    # which can list services that are fine ("Updated: mealie, obsidian").
+    failing = "\n".join(line for line in body.splitlines() if _BROKEN.search(line))
+    for part in (title, failing, body):
         service = service_in(part, on_ollama)
         if service:
             return {"service": service, "says": f"Check {service}, restart it if it isn't answering, and look for it at a new address if that doesn't work."}

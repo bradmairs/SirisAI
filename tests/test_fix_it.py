@@ -212,9 +212,13 @@ def test_done_for_you_and_on_this_day(client: TestClient, monkeypatch: pytest.Mo
 
 
 def test_fix_it_goes_for_what_the_card_is_about() -> None:
-    """4.45.0: a card about Homarr that mentions Obsidian in passing fixes Homarr, not Obsidian."""
+    """4.44.1: a card about Homarr that mentions Obsidian in passing fixes Homarr, not Obsidian."""
     siris = SirisAI(settings=Settings(llm_provider="anthropic"))
     siris._docker_client = Docker()  # type: ignore[assignment]
     plan = fixes.plan_for(siris, "SirisAI: homarr needs you", "homarr has exited. Its Obsidian widget can't reach the vault.")
     assert plan == {"container": "homarr", "says": "Restart homarr and check it stays up."}
+    update = ("Updated 4 of 5 containers; 1 rolled back",
+              "Updated: mealie, sirisai-obsidian-relay-1, obsidian, searxng-valkey\n"
+              "Rolled back or failed (see their own alerts): homarr\nWatching them for 10 minutes.")
+    assert fixes.plan_for(siris, *update)["container"] == "homarr"  # the card Brad saw offered Obsidian
     assert fixes.plan_for(siris, "Engineering Reviewer is degraded", "Deterministic checks only: obsidian unavailable")["service"] == "Obsidian"

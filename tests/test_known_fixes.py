@@ -27,7 +27,7 @@ def test_a_service_that_moved_on_this_server_is_switched_and_said(client: TestCl
     monkeypatch.setattr("app.core.health.check_integrations", lambda settings, **kw: [{"name": "Hermes", "ok": False}])
     monkeypatch.setattr(siris, "_docker_client", type("D", (), {"addresses": lambda self: []})())
     monkeypatch.setattr(rediscover, "_answers", lambda url, timeout=2.0: url == "http://192.168.0.100:8642")
-    # 4.45.0: on the server's LAN address it has to say it's Hermes, not just answer
+    # 4.44.1: on the server's LAN address it has to say it's Hermes, not just answer
     monkeypatch.setattr(rediscover, "_page", lambda url, timeout=3.0: "hermes agent api" if url == "http://192.168.0.100:8642" else None)
     monkeypatch.setattr(settings_overrides, "path", lambda: __import__("pathlib").Path(__import__("tempfile").mkdtemp()) / "s.json")
     found = rediscover.check(siris)
@@ -111,7 +111,7 @@ def test_turned_off_it_asks_first(client: TestClient, monkeypatch: Any) -> None:
 
 
 def test_another_service_on_the_old_port_isnt_taken_for_it(client: TestClient, monkeypatch: Any) -> None:
-    """4.45.0: Obsidian stopped and Homarr answered on the server's LAN address, so SirisAI offered Homarr as Obsidian."""
+    """4.44.1: Obsidian stopped and Homarr answered on the server's LAN address, so SirisAI offered Homarr as Obsidian."""
     siris = get_siris()
     _fresh(siris)
     monkeypatch.setattr(siris.settings, "obsidian_api_key", "k")
