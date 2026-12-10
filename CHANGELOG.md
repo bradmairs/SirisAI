@@ -8,8 +8,9 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
-## 4.43.1 — 2026-12-10
+## 4.44.0 — 2026-12-10
 
+- Health: the overview carries `readiness_history`, the kept readiness of the last 90 mornings, for the trend graph in SirisOS Health
 - Health: an overnight HRV sent by the SirisOS iPhone app (worked out from the readings taken asleep) stands in for the hourly guess, so readiness with direct Apple Health uses the night's HRV
 
 ## 4.43.0 — 2026-12-10

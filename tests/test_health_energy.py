@@ -117,6 +117,17 @@ def test_readiness_is_kept_once_the_morning_is_over() -> None:
     assert after["score"] == kept["score"]
 
 
+def test_the_overview_carries_90_mornings_of_kept_readiness_for_the_trend() -> None:
+    """4.44: SirisOS Health draws the trend from readiness_history, oldest first."""
+    siris = _siris()
+    kept = {(ON - timedelta(days=i)).isoformat(): {"score": 50 + i, "band": "Steady"} for i in range(100)}
+    siris.state.set(f"health_readiness:{USER}", kept)
+    history = overview.build(siris, ON, datetime(2026, 10, 20, 18, 0))["readiness_history"]
+    assert len(history) == overview.HISTORY_DAYS
+    assert history[-1]["date"] == ON.isoformat() and history[0]["date"] == (ON - timedelta(days=89)).isoformat()
+    assert history[0]["score"] == 139
+
+
 def test_without_last_nights_sleep_it_waits_until_2pm() -> None:
     siris = _siris(health_readiness_lock_hour=10)
     _history(siris)

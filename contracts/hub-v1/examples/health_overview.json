@@ -77,6 +77,13 @@
       "band": "Primed"
     }
   ],
+  "readiness_history": [
+    {
+      "date": "2026-11-05",
+      "score": 76,
+      "band": "Primed"
+    }
+  ],
   "strain": {
     "today": 11.3,
     "target": [
