@@ -45,7 +45,8 @@ class Logs(Tool):
 class Docker:
     def addresses(self) -> list[dict[str, Any]]:
         return [{"name": "ollama", "image": "ollama/ollama", "state": "running", "ips": ["172.18.0.5"], "ports": [11434], "published": [11434]},
-                {"name": "plex", "image": "plexinc/pms-docker", "state": "exited", "ips": [], "ports": [], "published": []}]
+                {"name": "plex", "image": "plexinc/pms-docker", "state": "exited", "ips": [], "ports": [], "published": []},
+                {"name": "homarr", "image": "ghcr.io/homarr-labs/homarr", "state": "exited", "ips": [], "ports": [], "published": []}]
 
 
 @pytest.fixture(autouse=True)
@@ -208,3 +209,12 @@ def test_done_for_you_and_on_this_day(client: TestClient, monkeypatch: pytest.Mo
     assert body["summary"] == "In the last 7 days I took 1 action on my own."
     assert body["items"][0]["undo"] == 1 and body["learned"] == [{"target": "Ollama", "how": "restarted ollama", "fixes_this_week": 1}]
     assert otd["notes"][0] == {"title": "Authentik", "when": "2025-12-04", "text": "Set up Authentik.", "ago": "1 year ago"}
+
+
+def test_fix_it_goes_for_what_the_card_is_about() -> None:
+    """4.45.0: a card about Homarr that mentions Obsidian in passing fixes Homarr, not Obsidian."""
+    siris = SirisAI(settings=Settings(llm_provider="anthropic"))
+    siris._docker_client = Docker()  # type: ignore[assignment]
+    plan = fixes.plan_for(siris, "SirisAI: homarr needs you", "homarr has exited. Its Obsidian widget can't reach the vault.")
+    assert plan == {"container": "homarr", "says": "Restart homarr and check it stays up."}
+    assert fixes.plan_for(siris, "Engineering Reviewer is degraded", "Deterministic checks only: obsidian unavailable")["service"] == "Obsidian"
