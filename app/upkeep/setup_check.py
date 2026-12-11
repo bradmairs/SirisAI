@@ -87,7 +87,14 @@ def _problems(siris: "SirisAI") -> list[str]:
                        f"Enrolled voices: {', '.join(sorted(enrolled))}.")
     if s.music_follow_me and getattr(siris, "_home_assistant_client", None) is None:
         out.append("Music follows you is on, but Home Assistant isn't set up.")
-    if (s.llm_provider == "ollama") and s.ollama_num_ctx and s.ollama_num_ctx < 4096:
+    server_ctx = (siris.state.get("model_server:context") or {}).get("context")
+    if s.llm_provider == "ollama" and s.ollama_num_ctx and s.ollama_num_ctx > 0 and server_ctx and s.ollama_num_ctx != server_ctx:
+        out.append(f"SirisAI asks for a {s.ollama_num_ctx}-token context but Ollama uses {server_ctx}, so Ollama loads the chat model "
+                   "a second time and pushes other models off the GPU. Set SIRISAI_OLLAMA_NUM_CTX=-1 to match it (4.46.0).")
+    if s.llm_provider == "ollama" and s.ollama_num_ctx == -1 and server_ctx and server_ctx < 8192:
+        out.append(f"Ollama's context is only {server_ctx} tokens, too small for a tool turn: set OLLAMA_CONTEXT_LENGTH=16000 on the "
+                   "Ollama container (SirisAI asks for 8192 meanwhile, which loads a second copy).")
+    if (s.llm_provider == "ollama") and s.ollama_num_ctx and 0 < s.ollama_num_ctx < 4096:
         out.append(f"The model's context is only {s.ollama_num_ctx} tokens: tool turns won't fit (SIRISAI_OLLAMA_NUM_CTX, 8192 suggested).")
     return out
 

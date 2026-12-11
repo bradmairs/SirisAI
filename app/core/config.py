@@ -56,7 +56,9 @@ class Settings(BaseSettings):
     ollama_keep_alive: str = "30m"
     # 7.6: the model's context window in tokens. Ollama's default (2-4k) is smaller than a
     # tool turn, and it silently drops the oldest part (the instructions). 0 = Ollama's default.
-    ollama_num_ctx: int = 8192
+    # 4.46.0: -1 (default) matches the server's context (app/upkeep/model_server.py): Ollama's own
+    # OLLAMA_CONTEXT_LENGTH, or 8192 when that's too small. A number forces one; 0 sends none.
+    ollama_num_ctx: int = -1
     # 7.6: how much of a conversation is replayed to the model (app/cortex/history.py):
     # the last this-many messages word for word, older ones summarised, and each older
     # tool result cut to history_tool_chars.
@@ -121,6 +123,10 @@ class Settings(BaseSettings):
     check_numbers: bool = True
     # 4.29.0: check every tool call against the tool's argument list before it runs (app/core/tool_args.py).
     check_tool_arguments: bool = True
+    # 4.46.0: the SSH server hosting Ollama's GPU, when its address doesn't match one in ssh_hosts.
+    gpu_server: str = ""
+    # 4.46.0: watch the important containers' setup for changes (app/upkeep/drift.py), comma-separated.
+    drift_containers: str = "ollama,sirisai,sirisos,obsidian"
     # 4.29.0: finding a service that moved (app/upkeep/rediscover.py). server_lan_host: this
     # server's LAN address(es), comma-separated; integration_companions: containers a service
     # needs, "Obsidian=obsidian-relay; Hermes=hermes-gateway".

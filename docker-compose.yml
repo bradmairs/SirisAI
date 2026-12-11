@@ -24,6 +24,8 @@ services:
   # on all interfaces (Obsidian's container must publish 27123). Replaces the
   # hand-made socat relay, which disappeared whenever Obsidian's container was
   # recreated. Enable with:  docker compose --profile obsidian-relay up -d
+  # Better (4.46.0): in Obsidian, Local REST API > bind to all interfaces, and SirisAI offers to
+  # switch to talking to Obsidian directly (https://obsidian:27124) and retire this relay.
   # If the Obsidian container is ever recreated, recreate this one too:
   #   docker compose --profile obsidian-relay up -d --force-recreate obsidian-relay
   obsidian-relay:
