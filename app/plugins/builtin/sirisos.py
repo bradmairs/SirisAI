@@ -16,9 +16,9 @@ from app.sirisos.client import SirisOSClient
 class SirisOSAppsStatusTool(Tool):
     name = "sirisos_apps_status"
     description = (
-        "The state of every app on the SirisOS home screen (APD PM, Engineering Reviewer, Engineering Archive, "
-        "GVW Timesheets, SirisDrone, Siris...): ok, degraded, down or not configured. Use for 'is APD PM "
-        "up', 'are my apps working', 'what's down on SirisOS'."
+        "The state of every app on the SirisOS home screen (Engineering Archive, SirisDrone, SirisLearn, "
+        "Siris...): ok, degraded, down or not configured. Use for 'is the Archive up', 'are my apps working', "
+        "'what's down on SirisOS'."
     )
     permission = ToolPermission.READ
     parameters = {"type": "object", "properties": {}, "required": []}

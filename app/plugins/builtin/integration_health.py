@@ -36,7 +36,7 @@ class IntegrationHealthTool(Tool):
         }
         apps_tool = s.tools.get("sirisos_apps_status")
         if apps_tool is not None:
-            # The apps SirisOS monitors (APD PM, the Reviewer, the Archive...),
+            # The apps SirisOS monitors (the Archive, SirisDrone, SirisLearn...),
             # from SirisOS itself rather than a second round of checks.
             try:
                 result["sirisos_apps"] = apps_tool.run()

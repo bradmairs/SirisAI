@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.47.1 — 2026-12-11
+
+- The SirisOS apps tool no longer lists the Engineering Reviewer, APD PM or GVW Timesheets, which SirisOS has removed
+
 ## 4.47.0 — 2026-12-11
 
 - Model server watch: the GPU gone, missing models and the context size; container setup drift; Obsidian reached directly
