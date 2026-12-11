@@ -1222,3 +1222,24 @@ def test_unanswered_questions_come_back_as_gap_questions() -> None:
     assert jobs.ask_gap_questions(siris, DAY)["asked"] == ["what car does Dom drive?", "Arr Suite"]
     assert 'On 2026-10-03 you asked "what car does Dom drive?" and Siris had nothing on it.' in siris._notify_client.sent[0][1]
     assert siris.state.get(jobs.UNKNOWN_KEY) == []
+
+
+def test_a_summary_that_echoes_the_prompt_is_not_written() -> None:
+    siris = _siris()
+    brain = siris.second_brain = FakeBrain({"GVW Dashboard": "x"})
+    brain.summaries = lambda limit=10: [{"title": "GVW Dashboard", "updates": 5, "newest": "2026-12-03", "summary_as_of": None}]  # type: ignore[attr-defined]
+    blocks: list = []
+    brain.set_block = lambda *a: blocks.append(a) or {"action": "set"}  # type: ignore[attr-defined]
+    siris.llm = FakeLLM("* The current state is:\n* Decisions or plans:\n* Anything that changed along the way:")
+    assert asyncio.run(jobs.write_summaries(siris)) == {"written": []}
+    siris.llm = FakeLLM("- It runs at gvw.sirishome.org on version 1.3.\n- Monthly reporting was added in October.")
+    assert asyncio.run(jobs.write_summaries(siris)) == {"written": ["GVW Dashboard"]} and len(blocks) == 1
+
+
+def test_empty_captures_are_cleared_before_the_sort() -> None:
+    siris = _siris()
+    brain = siris.second_brain = FakeBrain()
+    brain.clear_empty_captures = lambda days=1: [{"title": "SirisAI 4.33.0 one receipt per purchase", "created": "2026-11-28"}]  # type: ignore[attr-defined]
+    assert asyncio.run(jobs._clear_empty(siris)) == {"cleared": ["SirisAI 4.33.0 one receipt per purchase"]}
+    del brain.clear_empty_captures  # type: ignore[attr-defined]
+    assert asyncio.run(jobs._clear_empty(siris)) == {"skipped": "engine has no empty-captures"}

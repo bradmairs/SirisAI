@@ -1561,6 +1561,7 @@ async def upkeep(siris: "SirisAI", now: datetime) -> dict[str, Any]:
         ("chats", lambda: distill_chats(siris)),   # before the sort, which files what it pulls out
         ("photos", lambda: read_inbox_photos(siris)),   # before the sort, so it files photos by what they say
         ("actions", lambda: extract_actions(siris, now)),   # before the sort too, so the tasks travel with the note
+        ("empty", lambda: _clear_empty(siris)),   # before the sort: an empty capture can't be filed
         ("inbox", lambda: file_inbox_notes(siris)),
         ("cpeng", lambda: cpeng_evidence(siris)),   # after the sort, once pages are filed under Work/
         ("projects", lambda: asyncio.to_thread(siris.second_brain.project_pages)),   # after the sort, before relink
@@ -1593,6 +1594,25 @@ that changed along the way (the newest update wins). Use only facts from the not
 SUMMARIES_PER_NIGHT = 3
 
 
+async def _clear_empty(siris: "SirisAI") -> dict[str, Any]:
+    """Inbox captures with nothing in them, older than a day, deleted restorably (4.46.0)."""
+    try:
+        cleared = await asyncio.to_thread(siris.second_brain.clear_empty_captures, 1)
+    except Exception:  # noqa: BLE001 - an engine from before 3.06
+        return {"skipped": "engine has no empty-captures"}
+    return {"cleared": [c["title"] for c in cleared or []]}
+
+
+def _real_bullet(line: str) -> bool:
+    """A bullet that says something: 4.46.0 caught a summary that was the prompt's own headings echoed back
+    ("- The current state is:", "- Decisions or plans:")."""
+    s = line.strip()
+    if not s.startswith(("-", "*")):
+        return False
+    words = s.lstrip("-* ").strip()
+    return len(words.split()) >= 4 and not words.rstrip("*").endswith(":")
+
+
 async def write_summaries(siris: "SirisAI") -> dict[str, Any]:
     """A short "In short" block at the top of busy notes (4.27.0): notes with 4 or more dated updates read
     like a log, so search snippets and answers caught random lines. The vault engine (3.02) lists the
@@ -1612,8 +1632,8 @@ async def write_summaries(siris: "SirisAI") -> dict[str, Any]:
             continue
         body = re.sub(r"<!-- siris:summary -->.*?<!-- /siris:summary -->", "", body, flags=re.S)
         reply = await _generate(siris, "second brain note summary", SUMMARY_PROMPT, body[-_MAX_MATERIAL_CHARS:])
-        bullets = "\n".join(l for l in (reply or "").splitlines() if l.strip().startswith(("-", "*")))
-        if not bullets:
+        bullets = "\n".join(l for l in (reply or "").splitlines() if _real_bullet(l))
+        if bullets.count("\n") < 1:   # fewer than two real bullets: try again another night
             continue
         await asyncio.to_thread(brain.set_block, item["title"], "summary",
                                 f"## In short\n*Summary as of {item['newest']}, written by Siris from the note; "

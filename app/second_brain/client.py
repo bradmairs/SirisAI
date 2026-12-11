@@ -443,6 +443,12 @@ class SecondBrainClient:
         self._maybe_pull()
         return self._engine_call(["people", "--days", str(days), "--stale", str(stale)])
 
+    def clear_empty_captures(self, days: int = 1) -> list[dict]:
+        """Delete (restorably) inbox captures with nothing in them, older than `days` days: the
+        sort can't file them, so they'd wait for ever. Needs the vault engine 3.06."""
+        return self._write(["empty-captures", "--days", str(days), "--apply"],
+                           message=lambda r: "siris: cleared " + ", ".join(x["title"] for x in r) + " (empty)")
+
     def summaries(self, limit: int = 10) -> list[dict]:
         """Busy notes whose short summary is missing or older than their newest update:
         {title, updates, newest, summary_as_of}. Needs the vault engine 3.02."""

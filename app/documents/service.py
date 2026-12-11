@@ -175,10 +175,66 @@ def _remind(siris: "SirisAI", doc: dict[str, Any], today: date) -> list[dict[str
     return made
 
 
+# 4.46.0: receipts and bills are records of a purchase, kept here (documents_search) and in SirisOS (car costs,
+# tax); as notes they cluttered Siris ("TAX INVOICE" became an active project under Career, six fuel and service
+# receipts in two days). Only what lasts reaches Siris, as one line on the note it belongs to.
+_RECORD_KINDS = {"receipt", "bill"}
+_RECORD_WORDS = re.compile(r"\b(tax invoice|invoice|receipt|eftpos)\b", re.I)
+_LASTING = [
+    # (what the document is about, the note its one line goes on)
+    (re.compile(r"\b(log ?book service|car service|service|mechanic|tyres?|brakes?|roadworthy|wheel alignment|automotive)\b", re.I)
+     , "Car Servicing", re.compile(r"\b(fuel|petrol|diesel|ulp|unleaded|e10|pump #)", re.I)),
+]
+
+
+def is_record(doc: dict[str, Any]) -> bool:
+    """A receipt or bill: kept as a document, not a note."""
+    return doc.get("kind") in _RECORD_KINDS or bool(_RECORD_WORDS.search(f"{doc.get('title', '')} {doc.get('summary', '')}"))
+
+
+def _amount(doc: dict[str, Any], text: str) -> float | None:
+    for d in doc.get("due") or []:
+        if d.get("amount"):
+            return float(d["amount"])
+    found = [float(a.replace(",", "")) for a in _AMOUNT.findall(text)]
+    return max(found) if found else None
+
+
+def lasting_line(doc: dict[str, Any], text: str) -> tuple[str, str] | None:
+    """(note title, line) for the one lasting fact a record holds, e.g. a car service on Car Servicing;
+    None for everything else (fuel, groceries, a one-off purchase)."""
+    about = f"{doc.get('title', '')} {doc.get('summary', '')} {doc.get('sender', '')}"
+    for pattern, note, unless in _LASTING:
+        if pattern.search(about) and not unless.search(about):
+            amount = _amount(doc, text)
+            when = doc.get("date") or date.today().isoformat()
+            line = f"{when}: {doc.get('summary') or doc.get('title')}".rstrip(".")
+            if doc.get("sender"):
+                line += f" ({doc['sender']}"
+                line += f", ${amount:,.2f})" if amount else ")"
+            elif amount:
+                line += f" (${amount:,.2f})"
+            return note, line + "."
+    return None
+
+
 def _note(siris: "SirisAI", doc: dict[str, Any], text: str, embed: str | None) -> str | None:
     brain = getattr(siris, "second_brain", None)
     if brain is None:
         return None
+    if is_record(doc):
+        lasting = lasting_line(doc, text)
+        if lasting is None:
+            return None
+        note, line = lasting
+        try:
+            if brain.get_note(note) is None:
+                return None
+            result = brain.learn([{"title": note, "content": line, "tags": ["document"], "source": "Document inbox"}])
+            return (result[0] or {}).get("title") if result else note
+        except Exception:  # noqa: BLE001 - the document is still kept here
+            logger.exception("Adding a document's line to Siris failed")
+            return None
     lines = [f"*{doc['kind'].title()}{' from ' + doc['sender'] if doc['sender'] else ''}, added {date.today().isoformat()}.*", "", doc["summary"]]
     if doc["due"]:
         lines += ["", "**Due**"] + [
