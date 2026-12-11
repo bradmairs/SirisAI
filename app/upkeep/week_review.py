@@ -74,6 +74,12 @@ def lines(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> list[
     bugs = [f"{e['tool']} ({e['kind']}, {e['count']}x)" for e in tool_failures.recent(siris, 150) if e.get("code_bug") and e["last"] >= since]
     if bugs:
         out.append("Code bugs real use found: " + ", ".join(bugs[:5]) + ".")
+    try:   # 4.47.0: an NVIDIA update waiting for a reboot takes the GPU at the next restart
+        from app.upkeep import model_server
+
+        out += model_server.report_lines(siris)
+    except Exception:  # noqa: BLE001
+        pass
     versions = [v["version"] for v in siris.state.get(VERSIONS_KEY) or [] if v["since"] >= since]
     if versions:
         out.append("Updated to " + " then ".join(versions) + ".")
