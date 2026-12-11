@@ -1,4 +1,4 @@
-"""Retire the Obsidian relay (4.46.0).
+"""Retire the Obsidian relay (4.47.0).
 
 Obsidian's Local REST API listens only inside the obsidian container (127.0.0.1:27124) by
 default, so SirisAI reaches it through a relay that shares that container's network

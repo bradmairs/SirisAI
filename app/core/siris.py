@@ -346,9 +346,9 @@ from app.learning import fixes as learned_fixes  # 7.27: also registers its atte
 from app.media import watching  # 7.27: watchlist and next seasons (registers its attention actions)
 from app.memory import tidy as _memory_tidy  # noqa: F401 - 7.6: registers its attention actions
 from app.capabilities import review as _capability_review  # noqa: F401 - 7.6: registers its attention actions
-from app.upkeep import model_server as _model_server  # noqa: F401 - 4.46.0: registers its attention actions
-from app.upkeep import drift as _drift  # noqa: F401 - 4.46.0: registers its attention actions
-from app.upkeep import obsidian_direct as _obsidian_direct  # noqa: F401 - 4.46.0: registers its attention actions
+from app.upkeep import model_server as _model_server  # noqa: F401 - 4.47.0: registers its attention actions
+from app.upkeep import drift as _drift  # noqa: F401 - 4.47.0: registers its attention actions
+from app.upkeep import obsidian_direct as _obsidian_direct  # noqa: F401 - 4.47.0: registers its attention actions
 from app.upkeep import rediscover as _rediscover  # noqa: F401 - 4.29.0: registers its attention actions
 from app.plugins.builtin.upkeep import UpkeepStatusTool
 from app.upkeep import issues as _issues, updates as _updates  # noqa: F401 - register their attention actions

@@ -114,7 +114,7 @@ def gpu_fit(siris: "SirisAI", now: datetime | None = None, client: httpx.Client 
     except Exception:  # noqa: BLE001 - Ollama down is the breakage watch's to say
         return []
     if models and all(not (m.get("size_vram") or 0) for m in models):
-        return []   # 4.46.0: nothing on the GPU at all is the GPU gone, not a bad fit (app/upkeep/model_server.py)
+        return []   # 4.47.0: nothing on the GPU at all is the GPU gone, not a bad fit (app/upkeep/model_server.py)
     done = []
     for m in spilled:
         name = m.get("name") or m.get("model") or ""

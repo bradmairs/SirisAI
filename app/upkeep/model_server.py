@@ -1,4 +1,4 @@
-"""Model server watch (4.46.0): the GPU, the models, and the context size.
+"""Model server watch (4.47.0): the GPU, the models, and the context size.
 
 Three things broke Ollama on 4 Dec 2026, and SirisAI noticed none of them (Hermes did):
 

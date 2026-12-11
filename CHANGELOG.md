@@ -8,7 +8,7 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
-## 4.46.0 — 2026-12-11
+## 4.47.0 — 2026-12-11
 
 - Model server watch: the GPU gone, missing models and the context size; container setup drift; Obsidian reached directly
 - **The GPU gone** (`app/upkeep/model_server.py`, every 15 minutes): when Ollama has models loaded and none is on the GPU, or `nvidia-smi` on the server hosting Ollama fails (matched to `SIRISAI_SSH_HOSTS` by address, or `SIRISAI_GPU_SERVER`), one urgent push and card say why, e.g. "an NVIDIA driver update is waiting for a reboot", with a reboot of that server to approve (`ssh_power`, which always asks). On 4 Dec an automatic NVIDIA update without a reboot left Ollama on the CPU, and only Hermes noticed. Sunday's report now also says when an NVIDIA update is installed and waiting for a reboot, or available. The GPU reload fix (4.30.0) leaves a GPU that's gone altogether to this.
@@ -16,6 +16,17 @@ numbered milestones hold the detailed history.
 - **The context matches the server**: `SIRISAI_OLLAMA_NUM_CTX` now defaults to -1, which reads the context Ollama uses for the chat model and sends none of its own, so every app shares one loaded copy (8,192 is asked for only when the server's is smaller; a number still forces one). SirisAI's 8,192 against Ollama's 16,000 made Ollama load llama3.1 twice and push the vision and embedding models off the GPU. The setup check says when a forced context differs from the server's, or the server's is too small.
 - **Container setup drift** (`app/upkeep/drift.py`, hourly): a known-good snapshot of the setup of the containers in `SIRISAI_DRIFT_CONTAINERS` (ollama, sirisai, sirisos, obsidian): the environment they were given (not the image's own), the GPU, restart policy, network, storage and ports. Anything lost or changed is a card with the old values to put back ("ollama lost the GPU and LLAMA_ARG_CACHE_RAM=0"); **This is fine** takes the new setup. Secret values are never kept, only whether they changed.
 - **Obsidian directly** (`app/upkeep/obsidian_direct.py`): once Obsidian's Local REST API is bound to all interfaces, SirisAI finds it answering at the obsidian container (checked to be the Local REST API) and offers **Use it**: it switches over without a restart, drops Obsidian from `SIRISAI_INTEGRATION_COMPANIONS` and stops the relay, which dies whenever Obsidian restarts.
+
+## 4.46.0 — 2026-12-11
+
+- Receipts and bills stay documents, not notes in Siris; empty captures cleared nightly; summaries that echo the prompt aren't written
+- **Receipts and bills aren't notes** (`documents/service.py`):
+  - A photographed or uploaded receipt or bill, or anything titled a (tax) invoice, is kept in the document store (`documents_search`) and SirisOS, not filed as a note in Siris.
+  - Email receipts already worked this way.
+  - Only a lasting fact reaches Siris, as one line on its note: a car service, log book service or tyres goes on Car Servicing, with the date, the work, the garage and the amount. Fuel adds nothing.
+  - Between 10 and 11 December the inbox had made six receipt notes, and "TAX INVOICE" had been filed as an active project under Career.
+- **Empty captures cleared nightly:** an inbox capture with nothing in it, older than a day, is deleted restorably before the sort (vault engine 3.06, `empty-captures`). One had waited since 28 November.
+- **Summaries must say something:** a summary needs two bullets of four or more words that aren't headings. One had come back as the prompt's own headings ("The current state is:"), so a reply like that is skipped and tried again another night.
 
 ## 4.45.0 — 2026-12-10
 

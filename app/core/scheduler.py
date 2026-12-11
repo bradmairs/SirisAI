@@ -563,7 +563,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("prefetch", lambda s: _quiet(s, "app.core.prefetch", "run"), lambda _s: 60),
         Job("rediscover", lambda s: _quiet(s, "app.upkeep.rediscover", "check"), lambda _s: 900, at_boot=False),
         Job("gpu_fit", lambda s: _quiet(s, "app.upkeep.known_fixes", "gpu_fit"), lambda _s: 900, at_boot=False),  # 4.30.0
-        Job("model_server", lambda s: _quiet(s, "app.upkeep.model_server", "check"), lambda _s: 900),  # 4.46.0
+        Job("model_server", lambda s: _quiet(s, "app.upkeep.model_server", "check"), lambda _s: 900),  # 4.47.0
         Job("obsidian_direct", lambda s: _quiet(s, "app.upkeep.obsidian_direct", "check") if s.settings.obsidian_api_key else None, lambda _s: 21600, at_boot=False),
         Job("drift", lambda s: _quiet(s, "app.upkeep.drift", "check") if getattr(s, "_docker_client", None) is not None else None, lambda _s: 3600),
         Job("door", lambda s: _quiet(s, "app.household.door", "check") if getattr(s, "_frigate_client", None) is not None and s.settings.door_announce else None, lambda _s: 30),

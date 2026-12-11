@@ -1,4 +1,4 @@
-"""Container setup drift (4.46.0): notice when an important container's setup changes.
+"""Container setup drift (4.47.0): notice when an important container's setup changes.
 
 When Ollama reset on 4 Dec 2026, its settings went with it -- the GPU (`runtime: nvidia`) and
 the five memory settings -- and they only came back because Siris had them written down.

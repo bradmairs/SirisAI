@@ -73,7 +73,7 @@ def test_the_context_window_is_sent_to_ollama() -> None:
 
     assert OllamaClient("http://o", "m", num_ctx=8192)._keep()["options"] == {"num_ctx": 8192}
     assert "options" not in OllamaClient("http://o", "m")._keep()
-    assert Settings().ollama_num_ctx == -1   # 4.46.0: matches the server (app/upkeep/model_server.py)
+    assert Settings().ollama_num_ctx == -1   # 4.47.0: matches the server (app/upkeep/model_server.py)
 
 
 # -- tell me when -------------------------------------------------------------

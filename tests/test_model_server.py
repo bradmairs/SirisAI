@@ -1,4 +1,4 @@
-"""4.46.0: the model server watch (GPU, models, context), container setup drift, and the Obsidian relay retired."""
+"""4.47.0: the model server watch (GPU, models, context), container setup drift, and the Obsidian relay retired."""
 
 from typing import Any
 
