@@ -336,10 +336,11 @@ def test_wind_down_when_home_assistant_cant_be_reached_says_so_plainly_and_still
         assert service.summary(result) == "Done, except dim the lights that are on: Home Assistant couldn't be reached."
         _, message = insights._wind_down(siris, {}, {}, "test")
         assert message == "Winding down. Done, except dim the lights that are on: Home Assistant couldn't be reached."
-    # Nothing worked at all: one plain sentence, no errno.
+    # Nothing worked at all: 4.48.1, still not an error (an error became a "That didn't work" card offering Ask
+    # SirisAI, which can't dim the lights either); the card closes, saying so.
     protocol["steps"] = protocol["steps"][:1]
     with patch.object(service, "get_protocol", return_value=protocol):
-        with pytest.raises(RuntimeError, match=r"^Dim the lights that are on: Home Assistant couldn't be reached$"):
-            insights._wind_down(siris, {}, {}, "test")
+        _, message = insights._wind_down(siris, {}, {}, "test")
+        assert message == "Winding down. The lights couldn't be dimmed: Home Assistant didn't answer."
     assert service.plain_error(OSError(113, "No route to host")) == "a device or service it needed couldn't be reached"
     assert service.plain_error(ValueError("No such light")) == "No such light"

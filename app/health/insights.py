@@ -387,9 +387,10 @@ def wind_down_check(siris: "SirisAI", now: datetime | None = None) -> dict[str, 
     now = now or datetime.now(UTC)
     local = now.astimezone(_zone(siris))
     local_day = local.date().isoformat()
+    done = siris.state.get(WIND_DOWN_KEY) or {}
+    _expire_wind_down(siris, done, now)
     if local.hour < 17:
         return None
-    done = siris.state.get(WIND_DOWN_KEY) or {}
     if done.get("day") == local_day and done.get("sent"):
         return None
     if done.get("day") == local_day:
@@ -416,14 +417,38 @@ def wind_down_check(siris: "SirisAI", now: datetime | None = None) -> dict[str, 
     return {"offered": True, **plan}
 
 
+def _expire_wind_down(siris: "SirisAI", done: dict[str, Any], now: datetime) -> None:
+    """4.48.1: the wind-down card goes once bedtime's passed. It stayed open until it was tapped, so the next morning
+    still said "Time to wind down"."""
+    day = done.get("day")
+    plan = done.get("plan") or {}
+    if not day or done.get("expired"):
+        return
+    try:
+        bed = datetime.fromisoformat(plan["bedtime_at"]) if plan.get("bedtime_at") else None
+    except ValueError:
+        bed = None
+    passed = now >= bed if bed is not None else now.astimezone(_zone(siris)).date().isoformat() > day
+    if not passed:
+        return
+    siris.attention.resolve_key(f"health:wind-down:{day}", "Bedtime passed")
+    siris.state.set(WIND_DOWN_KEY, {**done, "expired": True})
+
+
 def _wind_down(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
+    """Dim the lights that are on to a third, and the reminder. 4.48.1: never an error: when Home Assistant can't be
+    reached the card still closes, saying the lights weren't dimmed. A failure became a "That didn't work" card that
+    offered Ask SirisAI, which can't dim the lights either."""
     from app.protocols.service import summary
 
-    result = siris.run_tool("run_protocol", {"name": "wind_down"}, confirmed=True, trigger=trigger)
+    try:
+        result = siris.run_tool("run_protocol", {"name": "wind_down"}, confirmed=True, trigger=trigger)
+    except Exception as exc:  # noqa: BLE001
+        logger.info("Wind down failed: %s", exc)
+        return None, "Winding down. The lights couldn't be dimmed: Home Assistant didn't answer."
     steps = (result or {}).get("steps") if isinstance(result, dict) else None
     if steps and all(s.get("status") == "error" for s in steps):
-        why = summary(result).removeprefix("That didn't work: ").rstrip(".")
-        raise RuntimeError(why[:1].upper() + why[1:])
+        return result, "Winding down. The lights couldn't be dimmed: Home Assistant didn't answer."
     note = summary(result) if isinstance(result, dict) else ""
     # "Done, except dim the lights that are on: Home Assistant couldn't be reached." Still counts as winding down.
     return result, f"Winding down. {note}".strip() if note else "Winding down"
