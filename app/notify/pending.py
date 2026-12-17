@@ -24,6 +24,11 @@ class PendingNotificationStore:
 
     def queue(self, message: str, severity: str, category: str) -> dict[str, Any]:
         with self._session_factory() as session:
+            # 4.49: one of each. The health check runs every half hour, and the same "Goal ... hasn't been updated"
+            # was queued 9 times before one morning's briefing.
+            same = session.scalars(select(PendingNotification).where(PendingNotification.message == message)).first()
+            if same is not None:
+                return self._serialize(same)
             row = PendingNotification(
                 message=message, severity=severity, category=category
             )

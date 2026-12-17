@@ -705,6 +705,8 @@ class Settings(BaseSettings):
     # background scheduler instead of needing an external cron job.
     # 0 disables a given check; each is independent.
     proactive_check_interval_minutes: float = 30.0
+    # 4.49: an urgent push that's still true is repeated this often at most (0: every check, as before)
+    urgent_repeat_hours: float = 12.0
     presence_check_interval_minutes: float = 3.0
     # 5.63: "everyone's out" only once every counted phone has been gone this long, without a break. iPhones
     # drop off Wi-Fi when they sleep, so one missed check used to set off the away protocol. Coming home is
