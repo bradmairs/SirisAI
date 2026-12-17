@@ -38,16 +38,32 @@ class _Mine:
         return self._client.owner_username() or "you", [owner]
 
 
+def _person(client: TautulliClient, who: str) -> tuple[list[int], list[str], dict | None]:
+    """4.48.1: (user ids, names, or a reply to give back) for a person by the name Brad calls them."""
+    found = client.find_people(who)
+    if found:
+        return [f["user_id"] for f in found], [f["name"] for f in found], None
+    try:
+        everyone = sorted({u.get("friendly_name") or u.get("username") for u in client.get_users() if u.get("friendly_name") or u.get("username")})
+    except Exception:  # noqa: BLE001
+        everyone = []
+    return [], [], {"user": who, "found": False, "error": f"Nobody on Plex is called '{who}'.", "people_on_plex": everyone}
+
+
+_PERSON = ("'me' for the user's own; or a person by the name the user calls them (Dom, Ryan, Dad & Mum: a first name, "
+           "nickname or close spelling is enough) or their Plex username. Omit for everyone.")
+
+
 class TautulliCurrentActivityTool(_Mine, Tool):
     name = "tautulli_current_activity"
     description = (
-        "List what's currently streaming on Plex right now, per Tautulli -- title, user, state, progress. "
-        "user='me' gives only the user's own streams ('what am I watching?')."
+        "List what's currently streaming on Plex right now, per Tautulli -- title, who, state, progress. "
+        "Pass user when asking about one person ('what's Dom watching?'): 'me' for the user's own streams."
     )
     permission = ToolPermission.READ
     parameters = {
         "type": "object",
-        "properties": {"user": {"type": "string", "description": "'me' for the user's own streams. Omit for everyone."}},
+        "properties": {"user": {"type": "string", "description": _PERSON}},
         "required": [],
     }
 
@@ -56,8 +72,14 @@ class TautulliCurrentActivityTool(_Mine, Tool):
 
     def run(self, user: str | None = None, **kwargs: Any) -> Any:
         sessions = self._client.current_activity()
-        if not identity.is_me(user):
+        who = (user or "").strip()
+        if who.lower() in ("", "all", "everyone", "anyone"):
             return sessions
+        if not identity.is_me(who):   # 4.48.1: someone by name
+            ids, names, missing = _person(self._client, who)
+            if missing:
+                return missing
+            return {"user": ", ".join(names), "streams": [s for s in sessions if s.get("user_id") is not None and int(s["user_id"]) in ids]}
         who, ids = self._mine()
         names = [n.strip() for n in who.split(",")]
         return [s for s in sessions if (s.get("user_id") is not None and int(s["user_id"]) in ids) or identity.matches(s.get("user"), names)]
@@ -74,9 +96,9 @@ def _count(value: Any, default: int = 10) -> int:
 class TautulliRecentHistoryTool(_Mine, Tool):
     name = "tautulli_recent_history"
     description = (
-        "List recent Plex playback history (who watched what, and when) from Tautulli. user='me' gives only "
-        "what the user themself watched ('what have I watched', 'my watch history'); a Plex username gives that "
-        "person's; leave it out for everyone on the server."
+        "List recent Plex playback history (who watched what, and when, newest first) from Tautulli. Always pass "
+        "user when the question is about one person: 'me' for the user's own ('what have I watched'), or the person's "
+        "name ('what did Dom watch last?' is user='Dom'). Leave it out only for everyone on the server."
     )
     permission = ToolPermission.READ
     parameters = {
@@ -86,7 +108,7 @@ class TautulliRecentHistoryTool(_Mine, Tool):
                 "type": "integer",
                 "description": "How many recent history entries to return. Defaults to 10.",
             },
-            "user": {"type": "string", "description": "'me' for the user's own history, or a Plex username. Omit for everyone."},
+            "user": {"type": "string", "description": _PERSON},
         },
         "required": [],
     }
@@ -105,12 +127,14 @@ class TautulliRecentHistoryTool(_Mine, Tool):
                 return {"user": who, "history": self._client.recent_history(length=length, user_ids=ids)}
             who = who.split(",")[0].strip()  # no account matched: ask Tautulli by name
         # 4.48: someone by the name the user calls them ("Dom" is dominique814): asking Tautulli for the username
-        # "Dom" found nothing, and SirisAI said Dom hadn't watched anything.
-        ids = self._client.find_user_ids([who]) or self._client.find_user_ids_loosely(who)
-        if ids:
-            return {"user": who, "history": self._client.recent_history(length=length, user_ids=ids)}
-        rows = self._client.recent_history(length=length, user=who)
-        return {"user": who, "history": rows}
+        # "Dom" found nothing, and SirisAI said Dom hadn't watched anything. 4.48.1: close spellings too, and a name
+        # nobody has says so (with who is on Plex) instead of an empty history read as "watched nothing".
+        ids, names, missing = _person(self._client, who)
+        if missing:
+            return missing
+        rows = self._client.recent_history(length=length, user_ids=ids)
+        return {"user": ", ".join(names), "history": rows,
+                **({} if rows else {"note": f"{', '.join(names)} hasn't watched anything Tautulli has recorded."})}
 
 
 class TautulliHomeStatsTool(_Mine, Tool):
@@ -131,22 +155,26 @@ class TautulliHomeStatsTool(_Mine, Tool):
                 "type": "integer",
                 "description": "How many rows per category. Defaults to 5.",
             },
-            "user": {"type": "string", "description": "'me' for the user's own stats ('my most watched'). Omit for the whole server."},
+            "user": {"type": "string", "description": _PERSON},
         },
         "required": [],
     }
-
-    def __init__(self, client: TautulliClient) -> None:
-        self._client = client
 
     def __init__(self, client: TautulliClient, my_username: "str | Callable[[], str]" = "") -> None:
         self._init_me(client, my_username)
 
     def run(self, days: int = 30, count: int = 5, user: str | None = None, **kwargs: Any) -> Any:
-        if identity.is_me(user):  # 7.17: "my most watched"
+        days, count = _count(days, 30), _count(count, 5)
+        who = (user or "").strip()
+        if identity.is_me(who):  # 7.17: "my most watched"
             who, ids = self._mine()
             if ids:
                 return {"user": who, "stats": self._client.home_stats(days=days, count=count, user_id=ids[0])}
+        elif who and who.lower() not in ("all", "everyone", "anyone"):   # 4.48.1: someone by name
+            ids, names, missing = _person(self._client, who)
+            if missing:
+                return missing
+            return {"user": ", ".join(names), "stats": self._client.home_stats(days=days, count=count, user_id=ids[0])}
         return self._client.home_stats(days=days, count=count)
 
 

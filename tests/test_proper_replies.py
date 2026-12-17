@@ -172,6 +172,6 @@ def test_my_plex_history_is_only_mine() -> None:
     mine = TautulliRecentHistoryTool(client).run(user="me")
     assert mine["user"] == "bradm" and seen[-1]["user_id"] == "9"
     named = TautulliRecentHistoryTool(client, my_username="brad_plex").run(user="mine", length=5)  # no such account: by name
-    assert named["user"] == "brad_plex" and seen[-1]["user"] == "brad_plex" and seen[-1]["length"] == "5"
+    assert named["found"] is False and "brad_plex" in named["error"]   # 4.48.1: a name nobody has is said, not an empty list
     everyone = TautulliRecentHistoryTool(client).run()
     assert isinstance(everyone, list) and "user" not in seen[-1]
