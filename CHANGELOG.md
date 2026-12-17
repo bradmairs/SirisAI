@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.48.3 — 2026-12-17
+
+- **Brain self-test (Glenbrook kennel, wrong 4 nights):** the model asked `recall` (saved memories), which only held something unrelated, and gave up. `recall` now looks in Brad's Siris notes too (top 3 matches as `from_your_notes`), so a question about his world finds the note whichever tool it picks.
+- **Plex self-test (wrong 3 nights):** the check counted only Brad's last 5 as his, while the model read 10, so a right answer naming Iron Flame (his 7th) was judged "someone else's". It now counts his last 50.
+- Once every question is right, the "After updating to 4.48.0" card closes itself.
+
 ## 4.48.2 — 2026-12-17
 
 - Plex questions about people by the names you use: Dom, Ryan, Mum, a close spelling; who's watching now and their stats too

@@ -38,6 +38,7 @@ HISTORY_KEY = "self_test_history"
 TEMPERATURE_TOLERANCE_C = 2.0
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 _ON_OFF = re.compile(r"\b(on|off)\b", re.I)
+PLEX_MINE_DEPTH = 50
 _DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
@@ -95,13 +96,16 @@ def _plex_check(siris: "SirisAI", now: datetime) -> dict[str, Any] | None:
     tool = siris.tools.get("tautulli_recent_history")
     if tool is None:
         return None
-    mine = tool.run(user="me", length=5)
-    rows = mine["history"] if isinstance(mine, dict) else mine
+    # 4.48.3: "mine" was only the last 5, so a right answer that went further back (the model asks for 10) named
+    # something "someone else" watched -- Iron Flame, 3 nights running, though it was in Brad's own history. Anything
+    # in the last MINE_DEPTH of yours counts as yours; only what nobody but others watched counts against.
+    mine = tool.run(user="me", length=PLEX_MINE_DEPTH)
+    rows = (mine.get("history") or []) if isinstance(mine, dict) else mine
     titles = [str(r.get("title") or "") for r in rows if r.get("title")]
     if not titles:
         return None
     shows = {t.split(" - ")[0].strip().lower() for t in titles} | {t.lower() for t in titles}
-    everyone = tool.run(length=25)
+    everyone = tool.run(length=PLEX_MINE_DEPTH)
     others = {
         str(r.get("title") or "").split(" - ")[0].strip().lower()
         for r in (everyone if isinstance(everyone, list) else [])
