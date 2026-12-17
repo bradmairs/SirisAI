@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.48.2 — 2026-12-17
+
+- Plex questions about people by the names you use: Dom, Ryan, Mum, a close spelling; who's watching now and their stats too
+- On 18 Dec "What did Dom watch last?" and "What was the last thing Ryan watched?" were answered "hasn't watched anything" while "What did I watch last?" worked. Dom and Ryan are Tautulli display names (Brad's names for his Plex users), not usernames.
+- `TautulliClient.find_people`: a display name, username or email exactly; else whole words of it ("Vy", "Gatsby and Vy"); else a word starting with it ("Mum" is "Dad & Mum", "Rosie" is rosiem433); else a close spelling with the same first letter ("Terry" is Terrie, "Mikhael" is "Mikael & Lavina", but "Sarah" isn't Mariah).
+- History, what's playing now (`tautulli_current_activity`) and stats (`tautulli_home_stats`) all take a person's name. A name nobody has answers "Nobody on Plex is called X" with the list of people, instead of an empty history the model read as "watched nothing"; someone who really watched nothing gets a note saying so.
+- History and current streams carry each person's display name (`name`) beside the username. The tool descriptions tell the model to pass the person's name.
+- New tool-choice cases for "what did Dom watch last?" and "what is Ryan watching right now?".
+
 ## 4.48.1 — 2026-12-17
 
 - Wind-down card goes at bedtime and never fails into Ask SirisAI; Fix it restarts every exited container on a card, and Stop tracking them
