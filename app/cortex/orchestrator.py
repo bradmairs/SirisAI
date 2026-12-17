@@ -71,6 +71,7 @@ from typing import TYPE_CHECKING, Any
 from app.core import taint
 from app.cortex import history as conversation_history
 from app.cortex import numbers, persona, quick, timings, trial
+from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
 from app.llm.streaming import EventCallback, generate_with_events
@@ -142,12 +143,11 @@ def _worth_extracting(user_text: str) -> bool:
 # (success and tool-failure) -- closest to generation, where it has the
 # most influence, not buried earlier in `messages`.
 _SYNTHESIS_HONESTY_NUDGE = (
-    "You have the result of exactly one tool call. Answer only the part of the user's question "
-    "that tool result actually covers. For any other part of their question, you have not "
-    "looked -- do not answer it at all, do not guess, and do not speculate about why "
-    "something might be true or absent. Instead say plainly that you have not checked that "
-    "part yet."
-)
+    "Answer the user's question from the tool result above: you did check it, so give what it says (an "
+    "empty result means there is nothing, e.g. 'no bills are due', 'nothing is playing'). Use only facts and "
+    "figures that are in the result. If their question also asked about something this result doesn't cover, "
+    "say plainly that you haven't checked that part -- don't guess it."
+)   # 4.48: the old wording made llama3.1 say "I haven't checked those yet" right after checking
 
 
 @dataclass
@@ -456,6 +456,7 @@ class Cortex:
                 messages=messages,
                 llm_client=llm_client,
                 trigger="chat: model chose this tool while responding to the user's request",
+                tools=tools,
             )
 
         siris.conversation.add_message(conversation_id, role="assistant", content=result.text)
@@ -610,6 +611,7 @@ class Cortex:
         llm_client: Any = None,
         trigger: str,
         hops: int = 0,
+        tools: list[dict[str, Any]] | None = None,
     ) -> CortexResult:
         """Run one tool through SirisAI.run_tool() (full permission gating
         and audit logging), persist the exchange, and -- when a
@@ -619,6 +621,11 @@ class Cortex:
         produces no text; a raw tool result is already an acceptable
         answer, the follow-up is a best-effort upgrade."""
         await self._emit({"type": "tool_start", "name": name, "arguments": arguments})
+        refused = None if confirmed else refusal(siris, name, messages, tools)
+        if refused is not None:
+            await self._emit({"type": "tool_end", "name": name, "status": "error"})
+            return await self._recover(siris, conversation_id, name, arguments, refused, model_role=model_role,
+                                       messages=messages, llm_client=llm_client, tools=tools, hops=hops)
         try:
             with self.timer.stage("tool"):
                 output = await asyncio.to_thread(
@@ -642,33 +649,13 @@ class Cortex:
             # English-only chat UI (see app/web/static/index.html) isn't
             # supposed to show. Falls back to the old hard-error shape
             # only if synthesis itself isn't available or fails too.
-            error_payload = {"error": str(exc)}
-            siris.conversation.add_message(
-                conversation_id, role="tool", content=json.dumps(error_payload), tool_name=name, tool_arguments=arguments
-            )
-            if llm_client is not None and messages is not None:
-                follow_up_messages = [
-                    *messages,
-                    {
-                        "role": "assistant",
-                        "content": "",
-                        "tool_calls": [{"function": {"name": name, "arguments": arguments}}],
-                    },
-                    {"role": "tool", "content": json.dumps(error_payload)},
-                    {"role": "system", "content": _SYNTHESIS_HONESTY_NUDGE},
-                ]
-                await self._emit({"type": "status", "message": "Writing answer"})
-                try:
-                    follow_up = await generate_with_events(llm_client, follow_up_messages, self.on_event)
-                except Exception:
-                    logger.exception("Follow-up LLM call after tool '%s' error failed", name)
-                else:
-                    if follow_up.text:
-                        siris.conversation.add_message(conversation_id, role="assistant", content=follow_up.text)
-                        return CortexResult(conversation_id=conversation_id, response=follow_up.text, model_role=model_role)
-            return CortexResult(conversation_id=conversation_id, model_role=model_role, error=f"Tool '{name}' failed.")
+            return await self._recover(siris, conversation_id, name, arguments, {"error": str(exc)}, model_role=model_role,
+                                       messages=messages, llm_client=llm_client, tools=tools, hops=hops)
 
         await self._emit({"type": "tool_end", "name": name, "status": "ok"})
+        if _failed(output) and tools and llm_client is not None and messages is not None:
+            return await self._recover(siris, conversation_id, name, arguments, output, model_role=model_role,
+                                       messages=messages, llm_client=llm_client, tools=tools, hops=hops)
         if name in PRIVATE_TOOLS and siris.settings.health_private and not _is_local(siris, llm_client):
             return await self._private_answer(siris, conversation_id, name, arguments, output, messages, model_role)
         siris.conversation.add_message(
@@ -684,7 +671,7 @@ class Cortex:
                     "content": "",
                     "tool_calls": [{"function": {"name": name, "arguments": arguments}}],
                 },
-                {"role": "tool", "content": json.dumps(output)},
+                {"role": "tool", "content": for_model(output)},
                 {"role": "system", "content": _SYNTHESIS_HONESTY_NUDGE},
             ]
             await self._emit({"type": "status", "message": "Writing answer"})
@@ -703,7 +690,7 @@ class Cortex:
                     chained = await self._run_single_tool(
                         siris, conversation_id, nxt.name, nxt.arguments, confirmed=False, model_role=model_role,
                         messages=follow_up_messages[:-1], llm_client=llm_client,
-                        trigger="chat: model chose this tool while answering", hops=hops + 1,
+                        trigger="chat: model chose this tool while answering", hops=hops + 1, tools=tools,
                     )
                     if chained.response or chained.pending_confirmation or chained.error:
                         return chained
@@ -714,6 +701,59 @@ class Cortex:
                     )
 
         return CortexResult(conversation_id=conversation_id, tool_call=tool_call, model_role=model_role)
+
+    async def _recover(
+        self,
+        siris: "SirisAI",
+        conversation_id: str,
+        name: str,
+        arguments: dict[str, Any],
+        error_payload: Any,
+        *,
+        model_role: str,
+        messages: list[dict[str, Any]] | None,
+        llm_client: Any,
+        tools: list[dict[str, Any]] | None,
+        hops: int,
+    ) -> CortexResult:
+        """4.48: a tool failed, didn't exist, wasn't allowed for a question, or found nothing. The model sees why,
+        gets the turn's tools again to try another way (up to MAX_FOLLOW_UP_CALLS more calls), and is told not to
+        answer over the gap. Whatever happens, the turn ends with words: the chat never stays empty."""
+        siris.conversation.add_message(
+            conversation_id, role="tool", content=json.dumps(error_payload), tool_name=name, tool_arguments=arguments
+        )
+        error_text = str(error_payload.get("error") if isinstance(error_payload, dict) else error_payload)
+        if llm_client is None or messages is None:
+            return CortexResult(conversation_id=conversation_id, model_role=model_role, error=f"Tool '{name}' failed.")
+        follow_up_messages = [
+            *messages,
+            {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]},
+            {"role": "tool", "content": json.dumps(error_payload)},
+            {"role": "system", "content": _ERROR_NUDGE},
+        ]
+        can_retry = bool(tools) and hops < MAX_FOLLOW_UP_CALLS
+        await self._emit({"type": "status", "message": "Writing answer"})
+        try:
+            with self.timer.stage("answer"):
+                follow_up = await generate_with_events(
+                    llm_client, follow_up_messages, self.on_event, **({"tools": tools} if can_retry else {})
+                )
+        except Exception:
+            logger.exception("Follow-up LLM call after tool '%s' failed", name)
+            follow_up = None
+        if follow_up is not None and follow_up.tool_calls and can_retry:
+            nxt = follow_up.tool_calls[0]
+            if (nxt.name, nxt.arguments) != (name, arguments):
+                chained = await self._run_single_tool(
+                    siris, conversation_id, nxt.name, nxt.arguments, confirmed=False, model_role=model_role,
+                    messages=follow_up_messages[:-1], llm_client=llm_client,
+                    trigger="chat: model chose this tool after another one failed", hops=hops + 1, tools=tools,
+                )
+                if chained.response or chained.pending_confirmation or chained.permission_denied:
+                    return chained
+        text = (follow_up.text if follow_up is not None else None) or _fallback_answer(name, error_text)
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        return CortexResult(conversation_id=conversation_id, response=text, model_role=model_role)
 
     async def _private_answer(
         self, siris: "SirisAI", conversation_id: str, name: str, arguments: dict[str, Any], output: Any,
@@ -729,7 +769,7 @@ class Cortex:
             follow_up_messages = [
                 *messages,
                 {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]},
-                {"role": "tool", "content": json.dumps(output, default=str)},
+                {"role": "tool", "content": for_model(output)},
                 {"role": "system", "content": _SYNTHESIS_HONESTY_NUDGE},
             ]
             await self._emit({"type": "status", "message": "Writing answer (on this computer)"})

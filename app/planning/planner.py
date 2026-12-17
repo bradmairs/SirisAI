@@ -45,6 +45,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from app.cortex.guards import ERROR_NUDGE, failed, fallback_answer, for_model, refusal
 from app.llm.base import LLMClient
 from app.llm.streaming import EventCallback, generate_with_events
 from app.plugins.base import ConfirmationRequired
@@ -80,6 +81,9 @@ class PlanResult:
     permission_denied: bool = False
 
 
+_CHAT_TRIGGER = "planner: step {step} of an in-progress plan"
+
+
 class Planner:
     def __init__(self, max_steps: int = 5, on_event: EventCallback | None = None) -> None:
         self.max_steps = max_steps
@@ -97,16 +101,18 @@ class Planner:
         tools: list[dict[str, Any]] | None,
         llm_client: LLMClient,
         *,
-        trigger_template: str = "planner: step {step} of an in-progress plan",
+        trigger_template: str = "planner: step {step} of an in-progress plan",   # = _CHAT_TRIGGER
     ) -> PlanResult:
         working_messages = list(messages)
         steps: list[PlanStep] = []
 
+        last_error: tuple[str, str] | None = None
         for _ in range(self.max_steps):
             result = await generate_with_events(llm_client, working_messages, self.on_event, tools=tools)
 
             if not result.tool_calls:
-                return PlanResult(steps=steps, final_text=result.text)
+                text = result.text or (fallback_answer(*last_error) if last_error else None)
+                return PlanResult(steps=steps, final_text=text)
 
             call = result.tool_calls[0]
             step_number = len(steps) + 1
@@ -116,26 +122,34 @@ class Planner:
             evidence = [{"tool": s.name, "result": s.result} for s in steps] or None
             if self.on_event is not None:
                 await self.on_event({"type": "tool_start", "name": call.name, "arguments": call.arguments})
-            try:
-                output = await asyncio.to_thread(
-                    siris.run_tool,
-                    call.name,
-                    call.arguments,
-                    conversation_id=conversation_id,
-                    confirmed=False,
-                    trigger=trigger_template.format(step=step_number),
-                    evidence=evidence,
-                )
-            except ConfirmationRequired:
-                await self._emit_tool_end(call.name, "needs_confirmation")
-                return PlanResult(steps=steps, pending_confirmation=(call.name, call.arguments))
-            except PermissionError as exc:
+            # 4.48: a made-up tool, or a recording tool for a question, isn't run; the model reads why and goes on.
+            output: Any = None if trigger_template != _CHAT_TRIGGER else refusal(siris, call.name, working_messages, tools)
+            if output is not None:
                 await self._emit_tool_end(call.name, "error")
-                return PlanResult(steps=steps, error=str(exc), permission_denied=True)
-            except Exception as exc:
-                await self._emit_tool_end(call.name, "error")
-                return PlanResult(steps=steps, error=str(exc))
-            await self._emit_tool_end(call.name, "ok")
+            else:
+                try:
+                    output = await asyncio.to_thread(
+                        siris.run_tool,
+                        call.name,
+                        call.arguments,
+                        conversation_id=conversation_id,
+                        confirmed=False,
+                        trigger=trigger_template.format(step=step_number),
+                        evidence=evidence,
+                    )
+                except ConfirmationRequired:
+                    await self._emit_tool_end(call.name, "needs_confirmation")
+                    return PlanResult(steps=steps, pending_confirmation=(call.name, call.arguments))
+                except PermissionError as exc:
+                    await self._emit_tool_end(call.name, "error")
+                    return PlanResult(steps=steps, error=str(exc), permission_denied=True)
+                except Exception as exc:
+                    # 4.48: a failed step used to end the plan with no answer at all (SirisOS showed nothing for
+                    # "What's on my calendar this week?"). Now the model reads the error and tries another way.
+                    await self._emit_tool_end(call.name, "error")
+                    output = {"error": str(exc)}
+                else:
+                    await self._emit_tool_end(call.name, "error" if failed(output) else "ok")
 
             steps.append(PlanStep(name=call.name, arguments=call.arguments, result=output))
             working_messages = [
@@ -145,13 +159,20 @@ class Planner:
                     "content": "",
                     "tool_calls": [{"function": {"name": call.name, "arguments": call.arguments}}],
                 },
-                {"role": "tool", "content": json.dumps(output)},
+                {"role": "tool", "content": for_model(output)},
             ]
+            if failed(output):
+                last_error = (call.name, str(output.get("error")))
+                working_messages.append({"role": "system", "content": ERROR_NUDGE})
 
-        # Ran out of steps without the model producing a final answer --
-        # surface everything gathered rather than erroring; the caller can
-        # still show the raw evidence even without a synthesized answer.
-        return PlanResult(steps=steps, final_text=None)
+        # Ran out of steps without a final answer: one last call with no tools, so the user still gets words
+        # for what was found (4.48; before, the turn ended with nothing to say).
+        try:
+            closing = await generate_with_events(llm_client, working_messages, self.on_event)
+            text = closing.text if closing.text and not closing.tool_calls else None
+        except Exception:  # noqa: BLE001
+            text = None
+        return PlanResult(steps=steps, final_text=text or (fallback_answer(*last_error) if last_error else None))
 
     async def _emit_tool_end(self, name: str, status: str) -> None:
         if self.on_event is not None:

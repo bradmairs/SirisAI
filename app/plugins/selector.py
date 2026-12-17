@@ -49,6 +49,12 @@ CORE_TOOLS = frozenset(
      "web_search", "web_fetch"}
 )
 
+# 4.48: "Do I have anything on tomorrow?" offered both calendars and llama3.1 picked Home Assistant's every time,
+# which only holds the Radarr release schedule. It's offered only when the message names it.
+_GIVES_WAY: dict[str, tuple[str, frozenset[str]]] = {
+    "home_assistant_get_calendar_events": ("calendar_upcoming_events", frozenset({"home", "assistant", "ha", "radarr", "media", "release", "releases"})),
+}
+
 # words in the user's message -> tool-name prefixes / exact names to favour
 _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (
@@ -285,5 +291,10 @@ class ToolSelector:
                 break
             if score > 0:
                 keep.add(name)
+        # 4.48: a tool that's only right when asked for by name gives way to the everyday one beside it.
+        for name, (instead, words) in _GIVES_WAY.items():
+            if name in keep and instead in by_name and not raw_words & words:
+                keep.discard(name)
+                keep.add(instead)
         # Preserve the registry's own order so the prompt stays stable.
         return [s for s in specs if _spec_name(s) in keep]

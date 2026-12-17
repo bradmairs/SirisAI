@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.48.0 — 2026-12-17
+
+- Reliability from a full test of SirisAI: every chat turn ends with an answer (a failed or made-up tool is read back to the model, which can try another, and plain words follow if it can't); a question can't record anything (a made-up decision was filed in Siris); Home Assistant lists the real lights, doors and sensors instead of a guessed id answering 'off'; your own calendar over Home Assistant's media one; Plex history finds people by nickname; number checks rewrite the answer instead of a contradicting 'Correction'; an evening brief about tomorrow, with what the urgent item is; gym 'this week'; sharper routing for movies, TV and weight
+
 ## 4.47.1 — 2026-12-11
 
 - The SirisOS apps tool no longer lists the Engineering Reviewer, APD PM or GVW Timesheets, which SirisOS has removed

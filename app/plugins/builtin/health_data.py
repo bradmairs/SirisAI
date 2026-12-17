@@ -199,7 +199,7 @@ class HealthHistoryTool(_HealthTool):
         "The user's health over any stretch of days, against the 30 days before it: sleep, overnight HRV, resting heart rate, "
         "steps, exercise, weight and the rest (average, lowest, highest, change), the morning readiness scores kept for those days, "
         "and the workouts. For questions about the past: 'how did I sleep the week before the deadline', 'was my HRV down in "
-        "September', 'how much did I run in the fortnight after the race'. Find the dates first (calendar, notes) when the "
+        "September', 'how much did I run in the fortnight after the race', 'how has my weight changed this month'. Find the dates first (calendar, notes) when the "
         "question names an event, then pass start and end."
     )
     permission = ToolPermission.READ
@@ -323,7 +323,31 @@ class GymSessionsTool(_HealthTool):
 
         if kwargs.get("last_time") and exercise:
             return gym_sessions.last_time(self._siris, exercise)
+        if day and (span := _period(self._siris, day)) is not None:   # 4.48: "this week" was an error, not a range
+            day, since, until = None, *span
         return gym_sessions.ask(self._siris, day=day, since=since, until=until, exercise=exercise, session_id=session_id, limit=limit)
+
+
+def _period(siris: Any, text: str) -> tuple[str, str] | None:
+    """'this week', 'last week', 'this month', 'last month' as (since, until) dates, or None for anything else."""
+    from datetime import timedelta
+
+    from app.core import clock
+
+    t = " ".join(str(text).lower().split())
+    today = clock.now_local(siris.settings.timezone).date()
+    if t in ("this week", "week", "the week", "past week", "last 7 days"):
+        start = today - timedelta(days=today.weekday()) if t in ("this week", "week", "the week") else today - timedelta(days=6)
+        return start.isoformat(), today.isoformat()
+    if t == "last week":
+        end = today - timedelta(days=today.weekday() + 1)
+        return (end - timedelta(days=6)).isoformat(), end.isoformat()
+    if t in ("this month", "month", "the month"):
+        return today.replace(day=1).isoformat(), today.isoformat()
+    if t == "last month":
+        end = today.replace(day=1) - timedelta(days=1)
+        return end.replace(day=1).isoformat(), end.isoformat()
+    return None
 
 
 class GymCompareTool(_HealthTool):

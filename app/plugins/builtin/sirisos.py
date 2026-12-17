@@ -349,7 +349,7 @@ class SirisOSFactsTool(Tool):
 
     name = "sirisos_facts"
     description = (
-        "Read Brad's own data kept in SirisOS. topic: 'spending' (what he spent, total and by shop and budget line, "
+        "Read Brad's own data kept in SirisOS (not health: weight, sleep and the rest are health_history). topic: 'spending' (what he spent, total and by shop and budget line, "
         "for a period, optionally only what matches q, e.g. q='fuel'), 'budget' (this month's lines: plan, spent, "
         "left, and the cash flow to the next pay day), 'subscriptions' (repeating charges from the bank, price rises), "
         "'meals' (dinners planned lately; q finds when a dish was last on the plan), 'goals' (this year's goals, pace "

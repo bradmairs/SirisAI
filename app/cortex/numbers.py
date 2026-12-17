@@ -102,13 +102,18 @@ async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
     if not missing:
         return
     data = json.dumps(results, default=str)[:6000]
+    # 4.48: the answer is rewritten from the data rather than given a "Correction: ..." tail. The tail made
+    # replies contradict themselves ("324 GB left. Correction: 490 GB free"), and the checker's own sentence was
+    # sometimes the wrong one. The rewrite is used only when its numbers check out better; otherwise the answer
+    # stays as it was.
     ask = [
-        {"role": "system", "content": "You check answers against data. Be exact and brief."},
+        {"role": "system", "content": "You fix answers so every figure matches the data. Be exact and brief."},
         {"role": "user", "content": (
             f"Question: {prompt}\n\nData: {data}\n\nAnswer given: {result.response}\n\n"
             f"These numbers in the answer weren't found in the data: {', '.join(_fmt(n) for n in missing)}. "
             "If the answer is right (for example they were worked out correctly from the data), reply exactly OK. "
-            "Otherwise reply with one short sentence giving the correct figures from the data, nothing else."
+            "Otherwise reply with the whole answer rewritten, in the same voice, using only figures from the data "
+            "(say so plainly where the data doesn't have one). Reply with the rewritten answer only."
         )},
     ]
     try:
@@ -116,8 +121,19 @@ async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
     except Exception:
         logger.warning("Number check failed", exc_info=True)
         return
-    text = (reply.text or "").strip()
+    text = clean(reply.text)
     if not text or text.upper().rstrip(".!") == "OK" or text.upper().startswith("OK"):
         return
-    result.response = f"{result.response.rstrip()}\n\nCorrection: {text}"
+    still = unsupported(text, results, prompt)
+    if len(still) >= len(missing):
+        result.number_check = {"unsupported": missing, "corrected": False}
+        return
+    result.response = text
     result.number_check = {"unsupported": missing, "corrected": True}
+
+
+def clean(text: str | None) -> str:
+    """The model's words without a leaked role name or a preamble ("assistant\n\n...", "Rewritten answer: ...")."""
+    out = (text or "").strip()
+    out = re.sub(r"^(?:assistant|rewritten answer|corrected answer|answer)\s*:?\s*\n*", "", out, flags=re.I).strip()
+    return out.strip('"').strip()

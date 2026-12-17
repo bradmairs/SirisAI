@@ -136,13 +136,56 @@ _ALWAYS_CONFIRM_DOMAINS = {"lock", "cover"}
 _TARGET_KEYWORDS = {"all", "none"}
 
 
+# 4.48: kinds of thing a question can be about, and the domains Home Assistant keeps them in.
+_KIND_DOMAINS: dict[str, tuple[str, ...]] = {
+    "door": ("lock", "cover", "binary_sensor"), "lock": ("lock",), "garage": ("cover", "binary_sensor"),
+    "gate": ("cover", "lock", "binary_sensor"), "window": ("binary_sensor", "cover"), "blind": ("cover",),
+    "temperature": ("sensor", "climate"), "thermostat": ("climate",), "light": ("light",), "lamp": ("light",),
+}
+_MAX_LISTED = 40
+
+
+def _no_such_entity(client: HomeAssistantClient, entity_id: str, domain: str, object_id: str) -> dict[str, Any]:
+    """What to say when nothing matches a guessed entity: every entity of that kind with its state (so "are any lights
+    on?" is answered from the real lights), or plainly that Home Assistant has none of that kind."""
+    words = name_words(object_id)
+    domains = [domain] if domain else []
+    for word in words:
+        for kind, kind_domains in _KIND_DOMAINS.items():
+            if word.startswith(kind):
+                domains += [d for d in kind_domains if d not in domains]
+    listed: list[dict[str, Any]] = []
+    empty: list[str] = []
+    for d in domains:
+        states = client.list_states(domain=d)
+        if d in ("binary_sensor", "sensor"):  # thousands of sensors: only the ones of the kind asked about
+            kinds = [w for w in words if len(w) > 2]
+            states = [st for st in states if any(w in f"{st['entity_id']} {_friendly(st)}".lower() for w in kinds)]
+        if not states:
+            empty.append(d)
+        listed += [{"entity_id": st["entity_id"], "friendly_name": _friendly(st) or None, "state": st.get("state")}
+                   for st in states[:_MAX_LISTED]]
+    out: dict[str, Any] = {"error": f"There's no entity '{entity_id}' in Home Assistant.", "found": False, "did_you_mean": []}
+    outside = " For the weather outside use weather_current." if domain == "sensor" or {"outside", "outdoor", "weather"} & set(words) else ""
+    if listed:
+        out["entities_of_that_kind"] = listed
+        out["hint"] = ("Nothing has that exact name. These are all of that kind, each with its current state: answer from "
+                       "them (e.g. which are on), or ask which one was meant." + outside)
+    else:
+        out["hint"] = (f"Home Assistant has nothing like '{' '.join(words) or entity_id}'"
+                       + (f" (no {', '.join(empty)} entities of that kind)" if empty else "")
+                       + ". Say so plainly; don't guess its state." + outside)
+    return out
+
+
 class HomeAssistantListEntitiesTool(Tool):
     name = "home_assistant_list_entities"
     description = (
         "List Home Assistant entities and their current state. Optionally filter by "
-        "domain (e.g. 'light', 'switch', 'sensor', 'climate') to narrow down a large "
-        "home. Use this to discover entity_ids before calling home_assistant_get_state "
-        "or home_assistant_call_service."
+        "domain (e.g. 'light', 'switch', 'sensor', 'climate', 'lock', 'cover') to narrow down a large "
+        "home. Use for questions about several things or a kind of thing: 'are any lights on?', "
+        "'what's the temperature inside?', 'is anything unlocked?' (filter by domain and read the states). "
+        "Also to discover entity_ids before calling home_assistant_get_state or home_assistant_call_service."
     )
     permission = ToolPermission.READ
     parameters = {
@@ -175,7 +218,9 @@ class HomeAssistantGetStateTool(Tool):
     description = (
         "Get the current state and attributes of one Home Assistant device or sensor in the house "
         "(a light, door, lock, room temperature). entity_id may also be the device's name as the user said it "
-        "(e.g. 'Bat Symbol'): it's looked up by name. For the weather outside use weather_current."
+        "(e.g. 'Bat Symbol'): it's looked up by name. Don't make up an id like light.living_room: for 'are any "
+        "lights on' or 'is the door locked' use home_assistant_list_entities with a domain. For the weather "
+        "outside use weather_current."
     )
     permission = ToolPermission.READ
     parameters = {
@@ -210,6 +255,12 @@ class HomeAssistantGetStateTool(Tool):
         candidates = find_by_name(self._client, object_id, domain if known_domain else None)
         if len(candidates) == 1 or (candidates and " ".join(name_words(_friendly(candidates[0]))) == " ".join(name_words(object_id))):
             return {**candidates[0], "note": f"'{entity_id}' doesn't exist -- this is '{candidates[0]['entity_id']}' ({_friendly(candidates[0]) or 'no name'})."}
+        if not candidates:
+            # 4.48: nothing by that name. A guessed id for a kind of thing ("light.living_room" for "are any lights
+            # on?", "binary_sensor.front_door") ended in an error the model answered over anyway ("the living room
+            # light is off" with 8 lights on; "the garage door is closed" with no garage door in Home Assistant).
+            # Now the answer comes with every entity of that kind and its state, or says there are none.
+            return _no_such_entity(self._client, entity_id, domain if known_domain else "", object_id)
         return {
             "error": f"There's no entity '{entity_id}' in Home Assistant.",
             "did_you_mean": [
@@ -895,8 +946,9 @@ def _describe_event_start(start: dict[str, Any], zone: Any) -> str:
 class HomeAssistantGetCalendarEventsTool(Tool):
     name = "home_assistant_get_calendar_events"
     description = (
-        "Get upcoming events from the calendars in Home Assistant (all of them unless one is named), for the next "
-        "N days starting now, soonest first. Use for 'what's on my calendar today/tomorrow/this week'."
+        "Get upcoming events from Home Assistant's own calendars (all of them unless one is named), for the next "
+        "N days starting now, soonest first. When calendar_upcoming_events is offered, that's the user's own "
+        "calendar: use it for 'what's on my calendar' instead."
     )
     permission = ToolPermission.READ
     parameters = {
@@ -925,10 +977,16 @@ class HomeAssistantGetCalendarEventsTool(Tool):
         now = datetime.now(zone)
         days = max(1, min(int(days), 30))
         end = (now + timedelta(days=days)).replace(hour=23, minute=59, second=59) if days == 1 else now + timedelta(days=days)
+        if calendar and calendar.strip().lower() in ("all", "any", "every", "everything", "my", "mine", "default"):
+            calendar = None   # 4.48: "all" asked Which calendar? and the turn ended with no answer
         if calendar:
             calendars = [{"entity_id": _resolve_entity_id(self._client, "calendar", calendar, "calendar"), "name": calendar}]
         else:
             calendars = [cal for cal in self._client.list_calendars() if self._wanted(cal)]
+            if not calendars:
+                # 4.48: an error, not a note: with a note the model said "your calendar is empty" without looking.
+                return {"error": "Home Assistant has no personal calendars (only media schedules), so this isn't the "
+                                 "user's calendar. Call calendar_upcoming_events for their events.", "found": False}
         events: list[dict[str, Any]] = []
         for cal in calendars:
             for ev in self._client.get_calendar_events(cal["entity_id"], now, end):

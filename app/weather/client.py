@@ -91,6 +91,9 @@ class WeatherClient:
             code = (daily.get("weather_code") or [None] * (i + 1))[i]
             out.append(
                 {
+                    # 4.48: which day this is, in words: llama3.1 read the wrong entry for "tomorrow" (one answer
+                    # said a high of 18.6, the next 31.6, for the same day).
+                    **({"day": ("today", "tomorrow")[i]} if i < 2 else {}),
                     "date": day,
                     "weekday": datetime.fromisoformat(day).strftime("%A"),
                     "conditions": _WMO_WEATHER_CODES.get(code, f"weather code {code}"),

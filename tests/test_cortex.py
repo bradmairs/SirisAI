@@ -155,8 +155,8 @@ def test_follow_up_synthesis_call_includes_the_honesty_nudge() -> None:
     assert follow_up_call_messages[-1] == {"role": "system", "content": _SYNTHESIS_HONESTY_NUDGE}
 
 
-def test_follow_up_synthesis_call_after_a_tool_failure_also_includes_the_nudge() -> None:
-    from app.cortex.orchestrator import _SYNTHESIS_HONESTY_NUDGE
+def test_follow_up_synthesis_call_after_a_tool_failure_includes_the_error_nudge() -> None:
+    from app.cortex.guards import ERROR_NUDGE as _SYNTHESIS_HONESTY_NUDGE
 
     responses = _RecordingLLMClient(
         [
@@ -201,7 +201,8 @@ def test_process_tool_failure_is_explained_in_plain_language_not_raised() -> Non
     assert "cloud API has no client-listing endpoint" in history[1]["content"]
 
 
-def test_process_tool_failure_falls_back_to_error_when_synthesis_produces_no_text() -> None:
+def test_process_tool_failure_still_answers_when_synthesis_produces_no_text() -> None:
+    """4.48: an empty follow-up used to end the turn with error="Tool 'x' failed." and SirisOS showed nothing."""
     responses = _SequenceLLMClient(
         [
             LLMResponse(tool_calls=[ToolCall(name="flaky_lookup", arguments={})]),
@@ -214,8 +215,8 @@ def test_process_tool_failure_falls_back_to_error_when_synthesis_produces_no_tex
 
     result = asyncio.run(Cortex().process(siris, conversation_id, "who's connected?", use_context=False))
 
-    assert result.response is None
-    assert result.error == "Tool 'flaky_lookup' failed."
+    assert result.error is None
+    assert result.response == "I couldn't get that: cloud API has no client-listing endpoint"
 
 
 def test_process_with_use_planner_delegates_to_planner_and_returns_plan() -> None:

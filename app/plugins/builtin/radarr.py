@@ -47,7 +47,7 @@ class RadarrListMoviesTool(Tool):
 
 class RadarrQueueTool(Tool):
     name = "radarr_queue"
-    description = "List Radarr's current download queue -- what's actively downloading and its progress."
+    description = "List Radarr's current download queue: the movies (films) downloading now and their progress. For 'what movies are downloading'."
     permission = ToolPermission.READ
     parameters = {"type": "object", "properties": {}, "required": []}
 

@@ -28,7 +28,7 @@ def siris(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> SirisAI:
     s.state.delete(brief_cache.KEY)
     built: list[int] = []
 
-    def text(_s: SirisAI) -> str:
+    def text(_s: SirisAI, evening: bool = False) -> str:
         built.append(1)
         return "Good morning. Today: sunny, up to 24 degrees. Nothing in the calendar."
 
