@@ -17,6 +17,7 @@ specifically.
 """
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.notify.manager import NotificationItem, NotificationManager
@@ -68,7 +69,7 @@ def run_health_check(siris: "SirisAI", trigger: str) -> HealthCheckResult:
         + event_reaction["warnings"]
     )
     items = NotificationManager(siris.entities).summarize(warnings) if warnings else []
-    urgent_items = [item for item in items if item.action == "urgent"]
+    urgent_items = _not_pushed_lately(siris, [item for item in items if item.action == "urgent"])
     deferred_items = [item for item in items if item.action == "notify"]
 
     notified = False
@@ -79,7 +80,7 @@ def run_health_check(siris: "SirisAI", trigger: str) -> HealthCheckResult:
         ]
         siris.run_tool(
             "notify",
-            {"title": "SirisAI: urgent", "message": "; ".join(item.message for item in urgent_items), "priority": "urgent"},
+            {"title": urgent_title(urgent_items), "message": "; ".join(item.message for item in urgent_items), "priority": "urgent"},
             trigger=trigger,
             evidence=evidence,
         )
@@ -99,6 +100,44 @@ def run_health_check(siris: "SirisAI", trigger: str) -> HealthCheckResult:
         queued=len(deferred_items),
         notifications=items,
     )
+
+
+URGENT_SENT_KEY = "notify:urgent_sent"
+
+
+def urgent_title(items: list[NotificationItem]) -> str:
+    """4.49: what's wrong, in the title ("SirisAI: radarr is exited"), not "SirisAI: urgent" -- the Inbox and the
+    brief showed only the title."""
+    import re
+
+    first = re.sub(r"\s*\(.*\)\s*$", "", items[0].message).replace("Container ", "").replace("'", "").strip()
+    more = f" (+{len(items) - 1} more)" if len(items) > 1 else ""
+    return f"SirisAI: {first[:70]}{more}" if first else "SirisAI: urgent"
+
+
+def _not_pushed_lately(siris: "SirisAI", items: list[NotificationItem]) -> list[NotificationItem]:
+    """4.49: the urgent items to push now: new ones, and ones still true SIRISAI_URGENT_REPEAT_HOURS (12) after they
+    were last pushed. The same "radarr is exited" went out every half hour, 22 times in one night. An item that clears
+    and comes back is new again."""
+    state = getattr(siris, "state", None)
+    if state is None or not items:
+        return items
+    hours = float(getattr(siris.settings, "urgent_repeat_hours", 12) or 0)
+    now = datetime.now(UTC)
+    sent: dict[str, str] = dict(state.get(URGENT_SENT_KEY) or {})
+    current = {item.message for item in items}
+    due = []
+    for item in items:
+        last = sent.get(item.message)
+        try:
+            fresh = last is not None and (now - datetime.fromisoformat(last)).total_seconds() < hours * 3600
+        except ValueError:
+            fresh = False
+        if not fresh:
+            due.append(item)
+            sent[item.message] = now.isoformat(timespec="seconds")
+    state.set(URGENT_SENT_KEY, {k: v for k, v in sent.items() if k in current})
+    return due
 
 
 def run_daily_briefing(siris: "SirisAI", trigger: str) -> BriefingResult:

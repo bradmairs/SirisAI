@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
+from app.core import secrets_guard
 from app.db.models import Conversation, Message
 
 
@@ -42,9 +43,9 @@ class ConversationStore:
                 Message(
                     conversation_id=conversation_id,
                     role=role,
-                    content=content,
+                    content=secrets_guard.redact(content),   # 4.49: no secrets kept in the chat history
                     tool_name=tool_name,
-                    tool_arguments=json.dumps(tool_arguments) if tool_arguments is not None else None,
+                    tool_arguments=secrets_guard.redact(json.dumps(tool_arguments)) if tool_arguments is not None else None,
                 )
             )
             session.commit()

@@ -136,7 +136,9 @@ class ContextEngine:
             )
             lines.extend(data_lines)
 
-        return "\n".join(lines)
+        from app.core import secrets_guard
+
+        return secrets_guard.redact("\n".join(lines))   # 4.49: a secret in a memory or note isn't put in front of the model
 
     def _system_status(self, siris: "SirisAI") -> str | None:
         """CPU, memory and disk, read at most every STATUS_SECONDS: it barely

@@ -148,7 +148,7 @@ def test_proactive_check_still_pushes_urgent_items_immediately(
         assert body["queued"] == 0
         assert fake_siris.notify_calls == [
             {
-                "title": "SirisAI: urgent",
+                "title": "SirisAI: plex is exited",
                 "message": "Container 'plex' is exited",
                 "priority": "urgent",
             }
@@ -225,7 +225,7 @@ def test_proactive_check_correlates_related_warnings_into_one_notification(
         assert body["notifications"][0]["action"] == "urgent"
 
         assert len(fake_siris.notify_calls) == 1
-        assert fake_siris.notify_calls[0]["title"] == "SirisAI: urgent"
+        assert fake_siris.notify_calls[0]["title"].startswith("SirisAI: ")
         assert "Container 'plex' is exited" in fake_siris.notify_calls[0]["message"]
         assert (
             "Disk usage on media-storage is high"

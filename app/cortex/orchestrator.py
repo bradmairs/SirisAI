@@ -68,7 +68,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from app.core import taint
+from app.core import secrets_guard, taint
 from app.cortex import history as conversation_history
 from app.cortex import numbers, persona, quick, timings, trial
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal
@@ -853,6 +853,8 @@ class Cortex:
           app/notify/confirmation.py), since the user may not be looking at
           the app right when this happens.
         """
+        if result.response:
+            result.response = secrets_guard.redact(result.response)   # 4.49: never said back, whatever slipped through
         if result.error:
             return
         if result.pending_confirmation:
