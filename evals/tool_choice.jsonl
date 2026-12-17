@@ -96,3 +96,5 @@
 {"prompt": "what am I missing in my setup?", "expect": ["setup_check"]}
 {"prompt": "what can I cook with what's in the fridge?", "expect": ["meal_context"]}
 {"prompt": "plan my dinners for the week", "expect": ["meal_context", "meal_plan_save"]}
+{"prompt": "what did Dom watch last?", "expect": ["tautulli_recent_history"]}
+{"prompt": "what is Ryan watching right now?", "expect": ["tautulli_current_activity", "plex_now_playing"]}

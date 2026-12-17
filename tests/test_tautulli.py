@@ -52,6 +52,7 @@ def test_current_activity_maps_sessions_and_sends_apikey_and_cmd() -> None:
             "session_id": "abc123",
             "title": "The Matrix",
             "user": "brad",
+            "name": "brad",
             "user_id": None,
             "state": "playing",
             "progress_percent": "42",
@@ -84,7 +85,7 @@ def test_recent_history_maps_rows_and_forwards_length() -> None:
 
     client = _mock_client(handler)
     result = TautulliRecentHistoryTool(client).run(length=5)
-    assert result == [{"title": "Inception", "user": "brad", "date": "2026-01-01"}]
+    assert result == [{"title": "Inception", "user": "brad", "name": "brad", "date": "2026-01-01"}]
     client.close()
 
 

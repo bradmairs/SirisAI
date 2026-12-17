@@ -37,6 +37,7 @@ class TautulliClient:
                 "session_id": s.get("session_id"),  # needed by terminate_session()
                 "title": s.get("full_title"),
                 "user": s.get("user"),
+                "name": s.get("friendly_name") or s.get("user"),
                 "user_id": s.get("user_id"),
                 "state": s.get("state"),
                 "progress_percent": s.get("progress_percent"),
@@ -60,7 +61,8 @@ class TautulliClient:
             rows = self._call("get_history", **params).get("data", [])
         out = []
         for r in rows:
-            row = {"title": r.get("full_title"), "user": r.get("user"), "date": r.get("date")}
+            # 4.48.1: the name Brad calls them in Tautulli ("Dom"), beside the Plex username ("dominique814").
+            row = {"title": r.get("full_title"), "user": r.get("user"), "name": r.get("friendly_name") or r.get("user"), "date": r.get("date")}
             if r.get("media_type") == "episode":  # 7.27: which show, season and episode
                 row.update({"show": r.get("grandparent_title"), "season": r.get("parent_media_index"), "episode": r.get("media_index")})
             out.append(row)
@@ -100,6 +102,47 @@ class TautulliClient:
             if any(w.startswith(wanted) for w in words) and u.get("user_id") is not None:
                 found.append(int(u["user_id"]))
         return found
+
+    def find_people(self, name: str) -> list[dict]:
+        """4.48.1: the Tautulli users a name points at, best match first, as {"user_id", "name"}.
+
+        In order, stopping at the first that finds anyone: the display name (Tautulli's "friendly name", what
+        Brad calls them: Dom, Ryan, Dad & Mum), username or email exactly; a whole word of it ("Vy"); a word of the
+        display name or username that starts with it ("Mum" is "Dad & Mum", "Rosie" is rosiem433); then a close spelling of a word
+        ("Mikhael" is "Mikael & Lavina", "Jonno" is "Jono and Mariah")."""
+        import difflib
+
+        wanted = " ".join(name.strip().lower().split())
+        if not wanted:
+            return []
+        users = [u for u in self._call("get_users") or [] if u.get("user_id") is not None]
+
+        def words(u: dict) -> list[str]:
+            text = " ".join(str(u.get(k) or "") for k in ("friendly_name", "username")).lower()
+            return [w for w in "".join(ch if ch.isalnum() else " " for ch in text).split() if w not in ("and",)]
+
+        def exact(u: dict) -> bool:
+            email = str(u.get("email") or "").lower()
+            return wanted in {str(u.get("friendly_name") or "").lower(), str(u.get("username") or "").lower(), email, email.split("@")[0]} - {""}
+
+        asked = [w for w in "".join(ch if ch.isalnum() else " " for ch in wanted).split() if w != "and"]
+
+        def word(u: dict) -> bool:   # whole words of the name, however short ("Vy", "Gatsby and Vy" for "Gatsby & Vy")
+            have = words(u)
+            return bool(asked) and all(w in have for w in asked)
+
+        def starts(u: dict) -> bool:
+            return len(wanted) >= 3 and any(w.startswith(wanted) for w in words(u))
+
+        def close(u: dict) -> bool:
+            # a misspelling keeps its first letter: "Terry" is Terrie, but "Sarah" isn't Mariah
+            return len(wanted) >= 4 and any(w[:1] == wanted[:1] and difflib.SequenceMatcher(None, wanted, w).ratio() >= 0.72 for w in words(u))
+
+        for test in (exact, word, starts, close):
+            found = [u for u in users if test(u)]
+            if found:
+                return [{"user_id": int(u["user_id"]), "name": u.get("friendly_name") or u.get("username")} for u in found]
+        return []
 
     def get_users(self) -> list[dict]:
         """Plex users Tautulli has ever seen -- who's on the server, not
