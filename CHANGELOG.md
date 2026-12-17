@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.48.1 — 2026-12-17
+
+- Wind-down card goes at bedtime and never fails into Ask SirisAI; Fix it restarts every exited container on a card, and Stop tracking them
+- The "Time to wind down" card closes itself once bedtime has passed (it stayed until tapped, so it was still there the next morning).
+- Wind down never ends in an error: when Home Assistant can't be reached the card still closes, saying the lights weren't dimmed. Before, a failure became a "That didn't work" card offering Ask SirisAI.
+- A health warning listing several exited containers ("Container 'radarr' is exited; … 'stirling-pdf' …; … 'sonarr' …"): Fix it restarts every one and only calls it fixed when they're all running. Before, it fixed one (Radarr, as a service) and the card came back at the next check for the others.
+- Those cards also offer "Stop tracking them", for containers stopped on purpose.
+
 ## 4.48.0 — 2026-12-17
 
 - Reliability from a full test of SirisAI: every chat turn ends with an answer (a failed or made-up tool is read back to the model, which can try another, and plain words follow if it can't); a question can't record anything (a made-up decision was filed in Siris); Home Assistant lists the real lights, doors and sensors instead of a guessed id answering 'off'; your own calendar over Home Assistant's media one; Plex history finds people by nickname; number checks rewrite the answer instead of a contradicting 'Correction'; an evening brief about tomorrow, with what the urgent item is; gym 'this week'; sharper routing for movies, TV and weight

@@ -222,3 +222,45 @@ def test_fix_it_goes_for_what_the_card_is_about() -> None:
               "Rolled back or failed (see their own alerts): homarr\nWatching them for 10 minutes.")
     assert fixes.plan_for(siris, *update)["container"] == "homarr"  # the card Brad saw offered Obsidian
     assert fixes.plan_for(siris, "Engineering Reviewer is degraded", "Deterministic checks only: obsidian unavailable")["service"] == "Obsidian"
+
+
+def test_a_card_naming_several_exited_containers_restarts_them_all_and_offers_stop_tracking(monkeypatch: pytest.MonkeyPatch) -> None:
+    """4.48.1: "Container 'plex' is exited; Container 'homarr' is exited": Fix it restarted only the first it found, said
+    fixed, and the card came back at the next health check for the other."""
+    from app.homelab import tracking
+    from app.remediation import runner
+
+    siris = SirisAI(settings=Settings(timezone="UTC", llm_provider="anthropic"))
+    siris._docker_client = Docker()  # type: ignore[assignment]
+    restart = Restart()
+    siris.tools._tools[restart.name] = restart
+    siris.tools._tools["docker_get_container_logs"] = Logs()
+    monkeypatch.setattr(runner, "_still_up_after_settling", lambda s, name: (True, "running"))
+    body = ("Container 'plex' is exited (removed on purpose? say \"stop tracking plex\"); "
+            "Container 'homarr' is exited (removed on purpose? say \"stop tracking homarr\")")
+    plan = fixes.plan_for(siris, "SirisAI: urgent", body)
+    assert plan["containers"] == ["plex", "homarr"] and plan["says"] == "Restart plex and homarr and check they stay up."
+    out = fixes.fix(siris, "SirisAI: urgent", body, "test")
+    assert out["fixed"] and sorted(restart.calls) == ["homarr", "plex"]
+
+    actions = fixes.actions_for(siris, "SirisAI: urgent", body, "alert")
+    assert [a["id"] for a in actions] == ["fix", "untrack", "acknowledge"] and actions[1]["label"] == "Stop tracking them"
+    item = siris.attention.raise_item("test:exited", "alert", "SirisAI: urgent", source="proactive", body=body, actions=actions)
+    closed, result = attention.act(siris, item["id"], "untrack")
+    assert result["fixed"] and result["message"] == "Stopped tracking plex and homarr."
+    assert closed["status"] == "done"
+    assert not tracking.is_tracked(siris, "container", "plex") and not tracking.is_tracked(siris, "container", "homarr")
+    tracking.resume(siris, "container", "plex")
+    tracking.resume(siris, "container", "homarr")
+
+
+def test_one_of_several_still_down_isnt_called_fixed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.remediation import runner
+
+    siris = SirisAI(settings=Settings(timezone="UTC", llm_provider="anthropic"))
+    siris._docker_client = Docker()  # type: ignore[assignment]
+    siris.tools._tools["docker_restart_container"] = Restart()
+    siris.tools._tools["docker_get_container_logs"] = Logs()
+    monkeypatch.setattr(runner, "_still_up_after_settling", lambda s, name: (name == "plex", "running" if name == "plex" else "exited"))
+    out = fixes.fix_containers(siris, ["plex", "homarr"], "test")
+    assert not out["fixed"] and out["message"].startswith("Restarted plex; they're running. Restarted homarr, but it's exited.")

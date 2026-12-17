@@ -71,15 +71,28 @@ def service_in(text: str, chat_on_ollama: bool = True) -> str | None:
 
 def container_in(siris: "SirisAI", text: str) -> str | None:
     """A container named in the card ("SirisAI: plex needs you", "watched container 'plex' is down")."""
+    found = containers_in(siris, text)
+    return found[0] if found else None
+
+
+def containers_in(siris: "SirisAI", text: str) -> list[str]:
+    """4.48.1: every container the card names, longest name first then in the card's order. A health check lists each
+    exited container on one card ("Container 'radarr' is exited; Container 'sonarr' is exited"), and Fix it restarted
+    only the first it found: the card closed as fixed and came back at the next check for the others."""
     docker = getattr(siris, "_docker_client", None)
     if docker is None:
-        return None
+        return []
     try:
         names = [c["name"] for c in docker.addresses()]
     except Exception:  # noqa: BLE001
-        return None
+        return []
     low = text.lower()
-    return next((n for n in sorted(names, key=len, reverse=True) if len(n) > 2 and re.search(rf"(?<![\w-]){re.escape(n.lower())}(?![\w-])", low)), None)
+    hits: list[tuple[int, str]] = []
+    for n in sorted(names, key=len, reverse=True):
+        m = re.search(rf"(?<![\w-]){re.escape(n.lower())}(?![\w-])", low) if len(n) > 2 else None
+        if m and n not in (h for _, h in hits):
+            hits.append((m.start(), n))
+    return [n for _, n in sorted(hits)]
 
 
 def plan_for(siris: "SirisAI", title: str, body: str) -> dict[str, Any] | None:
@@ -93,14 +106,36 @@ def plan_for(siris: "SirisAI", title: str, body: str) -> dict[str, Any] | None:
     # 4.45.0 also: a line that says what failed ("Rolled back or failed: homarr") comes before the rest of the body,
     # which can list services that are fine ("Updated: mealie, obsidian").
     failing = "\n".join(line for line in body.splitlines() if _BROKEN.search(line))
+    # 4.48.1: a health check's "Container 'radarr' is exited; Container 'sonarr' is exited" is about those containers,
+    # every one of them. Radarr and Sonarr are services too, so it was taken as "fix Radarr": one restarted, the card
+    # closed as fixed, and it came back at the next check for the rest.
+    named = [m.group(1) for m in EXITED.finditer(body)]
+    if named:
+        known = {n.lower(): n for n in containers_in(siris, body)}
+        containers = list(dict.fromkeys(known[n.lower()] for n in named if n.lower() in known))
+        if len(containers) > 1:
+            return {"container": containers[0], "containers": containers,
+                    "says": f"Restart {_and(containers)} and check they stay up."}
+        if containers:
+            return {"container": containers[0], "says": f"Restart {containers[0]} and check it stays up."}
     for part in (title, failing, body):
         service = service_in(part, on_ollama)
         if service:
             return {"service": service, "says": f"Check {service}, restart it if it isn't answering, and look for it at a new address if that doesn't work."}
-        container = container_in(siris, part)
-        if container:
-            return {"container": container, "says": f"Restart {container} and check it stays up."}
+        containers = containers_in(siris, part)
+        if len(containers) > 1:
+            return {"container": containers[0], "containers": containers,
+                    "says": f"Restart {_and(containers)} and check they stay up."}
+        if containers:
+            return {"container": containers[0], "says": f"Restart {containers[0]} and check it stays up."}
     return None
+
+
+def _and(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+EXITED = re.compile(r"container '([^']+)' is (?:exited|dead|stopped)", re.I)
 
 
 def actions_for(siris: "SirisAI", title: str, body: str, kind: str) -> list[dict[str, Any]] | None:
@@ -109,7 +144,14 @@ def actions_for(siris: "SirisAI", title: str, body: str, kind: str) -> list[dict
         return None
     plan = plan_for(siris, title, body)
     if plan:
-        return [action("fix", "Fix it", "primary", confirm=plan["says"]), action("acknowledge", "Got it")]
+        out = [action("fix", "Fix it", "primary", confirm=plan["says"]), action("acknowledge", "Got it")]
+        if "container" in plan and EXITED.search(body):
+            # 4.48.1: a container stopped on purpose comes back in every health check; one tap stops tracking it.
+            names = plan.get("containers") or [plan["container"]]
+            out.insert(1, action("untrack", "Stop tracking " + ("them" if len(names) > 1 else "it"),
+                                 confirm=f"Stop watching {_and(names)}: no more warnings, restarts or updates for "
+                                         + ("them" if len(names) > 1 else "it") + ". Say \"track " + names[0] + "\" to undo."))
+        return out
     if kind == "alert" and _BROKEN.search(f"{title}\n{body}"):
         return [action("ask", "Ask SirisAI", "primary"), action("acknowledge", "Got it")]
     return None
@@ -236,12 +278,29 @@ def fix_container(siris: "SirisAI", container: str, trigger: str) -> dict[str, A
     return {"fixed": False, "steps": steps, "message": f"Restarted {container}, but it's {detail}." + (f"\nLast log lines:\n{logs}" if logs else "")}
 
 
+def fix_containers(siris: "SirisAI", names: list[str], trigger: str) -> dict[str, Any]:
+    """4.48.1: each container on the card; fixed only when every one of them is running."""
+    results = [(n, fix_container(siris, n, trigger)) for n in names]
+    steps = [step for _, r in results for step in r["steps"]]
+    bad = [n for n, r in results if not r["fixed"]]
+    if not bad:
+        return {"fixed": True, "steps": steps, "message": f"Restarted {_and(names)}; all running."}
+    good = [n for n in names if n not in bad]
+    message = (f"Restarted {_and(good)}; they're running. " if good else "") + " ".join(r["message"] for n, r in results if n in bad)
+    return {"fixed": False, "steps": steps, "message": message.strip()}
+
+
 def fix(siris: "SirisAI", title: str, body: str, trigger: str) -> dict[str, Any]:
     """Try the fix for a problem; {fixed, steps, message, ask?}."""
     plan = plan_for(siris, title, body)
     if plan is None:
         return {"fixed": False, "steps": [], "message": "SirisAI doesn't know a fix for this one yet.", "ask": ask_prompt(title, body)}
-    out = fix_service(siris, plan["service"], trigger) if "service" in plan else fix_container(siris, plan["container"], trigger)
+    if "service" in plan:
+        out = fix_service(siris, plan["service"], trigger)
+    elif len(plan.get("containers") or []) > 1:
+        out = fix_containers(siris, plan["containers"], trigger)
+    else:
+        out = fix_container(siris, plan["container"], trigger)
     remember(siris, plan, out)
     if out["fixed"]:
         _after(siris, plan, title)
@@ -272,6 +331,18 @@ def act(siris: "SirisAI", item: dict[str, Any], item_id: int, action_id: str, tr
     tried, with Ask SirisAI. Ask SirisAI leaves the card open and gives SirisOS the question to open a chat with."""
     if action_id == "ask":
         return item, {"ask": ask_prompt(item["title"], item["body"]), "message": "Opening a chat with SirisAI about this."}
+    if action_id == "untrack":
+        from app.homelab import tracking
+
+        plan = plan_for(siris, item["title"], item["body"]) or {}
+        names = plan.get("containers") or ([plan["container"]] if plan.get("container") else [])
+        if not names:
+            return item, {"fixed": False, "message": "Couldn't tell which container this is about."}
+        for n in names:
+            tracking.stop(siris, "container", n, why="Stop tracking on a health warning")
+        message = f"Stopped tracking {_and(names)}."
+        closed = siris.attention.close(item_id, "done", message)
+        return closed or item, {"fixed": True, "steps": [message], "message": message}
     out = fix(siris, item["title"], item["body"], trigger)
     try:
         from app.upkeep import week_review

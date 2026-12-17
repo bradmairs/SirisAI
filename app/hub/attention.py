@@ -589,7 +589,7 @@ def _dispatch(siris: "SirisAI", item: dict[str, Any], item_id: int, action_id: s
         closed = siris.attention.close(item_id, "dismissed", "Dismissed")
         return closed or item, None
 
-    if action_id in ("fix", "ask") and (item["source"], action_id) not in _HANDLERS:  # 4.37.0: Fix it / Ask SirisAI
+    if action_id in ("fix", "ask", "untrack") and (item["source"], action_id) not in _HANDLERS:  # 4.37.0: Fix it / Ask SirisAI
         from app.hub import fixes
 
         return fixes.act(siris, item, item_id, action_id, trigger)
