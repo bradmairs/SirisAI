@@ -715,7 +715,7 @@ class SirisAI:
         self.tools.register(EchoTool())
         mirror = self.second_brain if self.settings.brain_mirror_memory else None
         self.tools.register(RememberTool(self.memory, brain=mirror))
-        self.tools.register(RecallTool(self.memory))
+        self.tools.register(RecallTool(self.memory, brain=self.second_brain))
         self.tools.register(DeleteMemoryTool(self.memory))
         self.tools.register(RememberEntityFactTool(self.entities, brain=mirror))
         self.tools.register(RecallEntityFactsTool(self.entities))

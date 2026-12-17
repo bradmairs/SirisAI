@@ -97,11 +97,28 @@ class RecallTool(Tool):
         "required": [],
     }
 
-    def __init__(self, memory: MemoryStore) -> None:
+    def __init__(self, memory: MemoryStore, brain: Any = None) -> None:
         self._memory = memory
+        self._brain = brain
 
     def run(self, query: str | None = None, **kwargs: Any) -> Any:
-        return self._memory.recall(query=query)
+        memories = self._memory.recall(query=query)
+        if not query or self._brain is None:
+            return memories
+        # 4.48.3: "which kennel is the puppy coming from?" went to recall, which only had an unrelated memory, so
+        # the self-test was wrong four nights running while Siris's "Getting a Puppy" note said Glenbrook. A
+        # question about Brad's world looks in his notes too, whichever of the two tools the model picks.
+        try:
+            notes = self._brain.search(query, limit=3) or []
+        except Exception:  # noqa: BLE001 - the vault being down mustn't break memory
+            return memories
+        return {
+            "memories": memories,
+            "from_your_notes": [
+                {"title": n.get("title"), "excerpts": list(n.get("excerpts") or [])[:2]} for n in notes if isinstance(n, dict)
+            ],
+            "note": "Answer from whichever of these actually answers the question; cite a note by its title.",
+        }
 
 
 class DeleteMemoryTool(Tool):
