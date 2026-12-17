@@ -121,19 +121,44 @@ def test_planner_stops_on_permission_error() -> None:
     assert "restricted" in result.error
 
 
-def test_planner_stops_on_other_tool_failure() -> None:
+def test_planner_reads_a_tool_failure_back_to_the_model_and_carries_on() -> None:
+    """4.48: a failed step ended the plan with no answer (SirisOS showed nothing for "what's on my calendar this
+    week?"). Now the model sees the error and can answer, or try another tool."""
     def run_tool_fn(name: str, arguments: dict[str, Any], *_: Any) -> Any:
-        raise RuntimeError("boom")
+        if name == "flaky":
+            raise RuntimeError("boom")
+        return {"ok": True}
 
     siris = _FakeSiris(run_tool_fn)
-    responses = [LLMResponse(tool_calls=[ToolCall(name="flaky", arguments={})])]
+    responses = [
+        LLMResponse(tool_calls=[ToolCall(name="flaky", arguments={})]),
+        LLMResponse(tool_calls=[ToolCall(name="steady", arguments={})]),
+        LLMResponse(text="Got it another way."),
+    ]
 
     result = asyncio.run(
         Planner(max_steps=5).run(siris, "conv-1", [], tools=[], llm_client=_SequenceLLMClient(responses))
     )
 
-    assert result.error == "boom"
-    assert result.permission_denied is False
+    assert result.error is None
+    assert [s.name for s in result.steps] == ["flaky", "steady"]
+    assert result.steps[0].result == {"error": "boom"}
+    assert result.final_text == "Got it another way."
+
+
+def test_planner_answers_in_plain_words_when_the_model_says_nothing_after_a_failure() -> None:
+    def run_tool_fn(name: str, arguments: dict[str, Any], *_: Any) -> Any:
+        raise RuntimeError("Which calendar? Options: calendar.radarr")
+
+    siris = _FakeSiris(run_tool_fn)
+    responses = [LLMResponse(tool_calls=[ToolCall(name="flaky", arguments={})]), LLMResponse(text=None)]
+
+    result = asyncio.run(
+        Planner(max_steps=5).run(siris, "conv-1", [], tools=[], llm_client=_SequenceLLMClient(responses))
+    )
+
+    assert result.error is None
+    assert result.final_text == "I couldn't get that: Which calendar? Options: calendar.radarr"
 
 
 def test_planner_gives_up_after_max_steps_without_a_final_answer() -> None:

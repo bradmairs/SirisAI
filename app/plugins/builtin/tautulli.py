@@ -63,6 +63,14 @@ class TautulliCurrentActivityTool(_Mine, Tool):
         return [s for s in sessions if (s.get("user_id") is not None and int(s["user_id"]) in ids) or identity.matches(s.get("user"), names)]
 
 
+
+def _count(value: Any, default: int = 10) -> int:
+    try:
+        return max(1, min(int(value), 100))
+    except (TypeError, ValueError):
+        return default
+
+
 class TautulliRecentHistoryTool(_Mine, Tool):
     name = "tautulli_recent_history"
     description = (
@@ -87,6 +95,7 @@ class TautulliRecentHistoryTool(_Mine, Tool):
         self._init_me(client, my_username)
 
     def run(self, length: int = 10, user: str | None = None, **kwargs: Any) -> Any:
+        length = _count(length)   # 4.48: "5" from the model broke the slice (15 failures in 30 days)
         who = (user or "").strip()
         if who.lower() in ("", "all", "everyone", "anyone"):
             return self._client.recent_history(length=length)
@@ -95,6 +104,11 @@ class TautulliRecentHistoryTool(_Mine, Tool):
             if ids:
                 return {"user": who, "history": self._client.recent_history(length=length, user_ids=ids)}
             who = who.split(",")[0].strip()  # no account matched: ask Tautulli by name
+        # 4.48: someone by the name the user calls them ("Dom" is dominique814): asking Tautulli for the username
+        # "Dom" found nothing, and SirisAI said Dom hadn't watched anything.
+        ids = self._client.find_user_ids([who]) or self._client.find_user_ids_loosely(who)
+        if ids:
+            return {"user": who, "history": self._client.recent_history(length=length, user_ids=ids)}
         rows = self._client.recent_history(length=length, user=who)
         return {"user": who, "history": rows}
 

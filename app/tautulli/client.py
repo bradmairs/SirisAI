@@ -87,6 +87,20 @@ class TautulliClient:
         self._call("terminate_session", session_id=session_id, message=message)
         return {"terminated": True, "session_id": session_id}
 
+    def find_user_ids_loosely(self, name: str) -> list[int]:
+        """4.48: the Tautulli users a first name or nickname points at: "Dom" is dominique814 (Dom), "Sam" is
+        "Sam & Duffy". A word of the display name or username that starts with it, 3 letters or more."""
+        wanted = name.strip().lower()
+        if len(wanted) < 3:
+            return []
+        found: list[int] = []
+        for u in self._call("get_users") or []:
+            words = " ".join(str(u.get(k) or "") for k in ("friendly_name", "username")).lower()
+            words = "".join(ch if ch.isalnum() else " " for ch in words).split()
+            if any(w.startswith(wanted) for w in words) and u.get("user_id") is not None:
+                found.append(int(u["user_id"]))
+        return found
+
     def get_users(self) -> list[dict]:
         """Plex users Tautulli has ever seen -- who's on the server, not
         who's watching right now (current_activity() is that)."""

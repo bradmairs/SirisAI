@@ -41,7 +41,7 @@ class SonarrListSeriesTool(Tool):
 
 class SonarrQueueTool(Tool):
     name = "sonarr_queue"
-    description = "List Sonarr's current download queue -- what's actively downloading and its progress."
+    description = "List Sonarr's current download queue: the TV episodes downloading now and their progress. (Movies are radarr_queue.)"
     permission = ToolPermission.READ
     parameters = {"type": "object", "properties": {}, "required": []}
 
@@ -286,7 +286,7 @@ class SonarrDeleteSeriesTool(Tool):
 
 class SonarrCalendarTool(Tool):
     name = "sonarr_calendar"
-    description = "List upcoming episode air dates Sonarr is tracking."
+    description = "List upcoming episode air dates of the TV shows Sonarr is tracking. For 'when's the next episode of my shows', 'what's on TV this week'."
     permission = ToolPermission.READ
     parameters = {
         "type": "object",

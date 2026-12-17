@@ -205,7 +205,12 @@ def test_a_wrong_number_gets_a_correction(client: TestClient, monkeypatch: Any) 
     monkeypatch.setattr(siris, "llm", Checker("It's 14.2 °C outside."))
     wrong = CortexResult(conversation_id="c", response="It's 21 degrees, sir.", tool_call=outcome)
     asyncio.run(numbers.check(siris, wrong, "how warm is it?"))
-    assert wrong.response.endswith("Correction: It's 14.2 °C outside.") and wrong.number_check["unsupported"] == [21.0]
+    # 4.48: the answer is rewritten from the data, not given a contradicting "Correction: ..." tail
+    assert wrong.response == "It's 14.2 °C outside." and wrong.number_check["unsupported"] == [21.0]
+    monkeypatch.setattr(siris, "llm", Checker("It's 22 degrees."))   # a rewrite that's still wrong isn't used
+    still = CortexResult(conversation_id="c", response="It's 21 degrees, sir.", tool_call=outcome)
+    asyncio.run(numbers.check(siris, still, "how warm is it?"))
+    assert still.response == "It's 21 degrees, sir." and still.number_check["corrected"] is False
     monkeypatch.setattr(siris, "llm", Checker("OK"))
     worked_out = CortexResult(conversation_id="c", response="That's 22 degrees warmer than yesterday.", tool_call=outcome)
     asyncio.run(numbers.check(siris, worked_out, "?"))

@@ -38,7 +38,7 @@ def build(siris: "SirisAI") -> str:
     from app.voice import morning
 
     hour = clock.now_local(siris.settings.timezone).hour
-    text = morning.text(siris)
+    text = morning.text(siris, evening=hour >= morning.EVENING_FROM)
     return greeting(hour) + text.removeprefix("Good morning.")
 
 

@@ -53,6 +53,13 @@ def repaired_call(body: str) -> dict[str, Any] | None:
     return {"name": m.group(1), "parameters": args} if isinstance(args, dict) else None
 
 
+def _without_role(text: str | None) -> str | None:
+    """4.48: llama3.1 sometimes starts a reply with its own role name ("assistant\n\nThe weather ...")."""
+    if text and text.lstrip().lower().startswith("assistant") and "\n" in text.lstrip()[:12]:
+        return text.lstrip()[len("assistant"):].lstrip()
+    return text
+
+
 def text_tool_call(text: str | None, tools: list[dict[str, Any]] | None) -> ToolCall | None:
     """A tool call the model wrote as its answer instead of making it (6.05).
     llama3.1 sometimes replies with just `{"name": "weather_current",
@@ -151,7 +158,7 @@ class OllamaClient(LLMClient):
             ToolCall(name=call["function"]["name"], arguments=call["function"].get("arguments") or {})
             for call in message.get("tool_calls") or []
         ]
-        text = message.get("content") or None
+        text = _without_role(message.get("content")) or None
         if not tool_calls and (written := text_tool_call(text, tools)) is not None:
             tool_calls, text = [written], None
         # Token usage (milestone 47): Ollama reports these on a non-streamed
