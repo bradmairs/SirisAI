@@ -399,10 +399,17 @@ def wind_down_check(siris: "SirisAI", now: datetime | None = None) -> dict[str, 
     local_day = local.date().isoformat()
     done = siris.state.get(WIND_DOWN_KEY) or {}
     _expire_wind_down(siris, done, now)
+    tonight = done.get("plan") or {}
+    if tonight.get("plan") and tonight.get("bedtime_at") and done.get("day"):
+        # 4.50: lights out and its follow-ups run on past midnight, still tonight's.
+        bed = datetime.fromisoformat(tonight["bedtime_at"])
+        if bed <= now < bed + timedelta(hours=2):
+            return _nag(siris, done, tonight, now) if done.get("sent") else _lights_out(siris, tonight, now, done["day"], mode)
     if local.hour < 17:
         return None
     if done.get("day") == local_day and done.get("sent"):
-        return None
+        plan = done.get("plan") or {}
+        return _nag(siris, done, plan, now) if plan.get("plan") else None
     if done.get("day") == local_day:
         plan = done.get("plan")  # worked out once an evening, not every tick
     else:
@@ -458,7 +465,7 @@ def _lights_out(siris: "SirisAI", plan: dict[str, Any], now: datetime, local_day
     if up is False:
         siris.state.set(WIND_DOWN_KEY, {"day": local_day, "plan": plan, "sent": True, "skipped": "nothing on"})
         return None
-    siris.state.set(WIND_DOWN_KEY, {"day": local_day, "plan": plan, "sent": True})
+    siris.state.set(WIND_DOWN_KEY, {"day": local_day, "plan": plan, "sent": True, "up": up})
     body = f"{plan['sleep_target_h']:g} hours needs lights out now ({plan['bedtime']})."
     if mode == "auto" and siris.tools.get("run_protocol") is not None:
         try:
@@ -466,10 +473,53 @@ def _lights_out(siris: "SirisAI", plan: dict[str, Any], now: datetime, local_day
             body += " Lights dimmed."
         except Exception:  # noqa: BLE001
             pass
-    siris.attention.raise_item(f"health:wind-down:{local_day}", "suggestion", "Lights out", source="health", severity="info",
-                               body=body, actions=[action("dismiss", "Going now")])
-    _push(siris, "Lights out", body)
+    # 4.50: "attention", so SirisOS pushes it to the phone (its iPhone app or web push, whichever is on) as a bedtime
+    # nudge it never holds for "asleep". Not through ntfy as well: once is enough, and ntfy holds it in quiet hours.
+    siris.attention.raise_item(f"health:wind-down:{local_day}", "suggestion", "Lights out", source="health", severity="attention",
+                               body=body, actions=[action("going_now", "Going now")])
     return {"lights_out": True, **plan}
+
+
+def _nag(siris: "SirisAI", done: dict[str, Any], plan: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """4.50: still up after lights out: a follow-up every 20 minutes, different each time, until the lights go off, you
+    tap "Going now", or the last one. With Home Assistant unable to say, one follow-up at most."""
+    from app.health import bedtime_nags
+
+    if siris.settings.health_bedtime_nags == "off":
+        return None
+    n = bedtime_nags.due(done, plan, now)
+    if n is None:
+        return None
+    up = still_up(siris)
+    day = done["day"]
+    if up is False:  # everything's off: in bed. Goodnight, and no more.
+        siris.state.set(WIND_DOWN_KEY, {**done, "stopped": "lights off"})
+        siris.attention.resolve_key(_nag_key(day, int(done.get("nags") or 0)), "Lights off")
+        return None
+    if up is None and n > 1:
+        return None
+    key, text = bedtime_nags.pick(siris, n, bedtime_nags.facts(siris, plan, now, _zone(siris)))
+    siris.state.set(WIND_DOWN_KEY, {**done, "nags": n, "last_nag": key})
+    title = "Bed now" if n >= bedtime_nags.NAG_MOST else "Still up?"
+    # A card of its own each time (SirisOS pushes each new one once), the last one closed.
+    siris.attention.resolve_key(_nag_key(day, n - 1), "Followed up")
+    siris.attention.raise_item(_nag_key(day, n), "suggestion", title, source="health", severity="attention",
+                               body=text, actions=[action("going_now", "Going now")])
+    return {"nag": n, "line": key, "text": text}
+
+
+def _nag_key(day: str, n: int) -> str:
+    return f"health:wind-down:{day}" if n <= 0 else f"health:wind-down:{day}:{n}"
+
+
+def _going_now(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
+    """4.50: "Going now": no more nudges tonight."""
+    done = siris.state.get(WIND_DOWN_KEY) or {}
+    siris.state.set(WIND_DOWN_KEY, {**done, "stopped": "going now"})
+    for n in range(0, int(done.get("nags") or 0) + 1):
+        if done.get("day"):
+            siris.attention.resolve_key(_nag_key(done["day"], n), "Going now")
+    return None, "Goodnight."
 
 
 def _expire_wind_down(siris: "SirisAI", done: dict[str, Any], now: datetime) -> None:
@@ -484,11 +534,13 @@ def _expire_wind_down(siris: "SirisAI", done: dict[str, Any], now: datetime) -> 
     except ValueError:
         bed = None
     if bed is not None and plan.get("plan"):
-        bed += timedelta(hours=1)  # 4.49: the lights-out cue comes at lights-out, so it stays an hour
+        bed += timedelta(hours=2)  # 4.49: the lights-out cue comes at lights-out; 4.50: its follow-ups run 80 minutes
     passed = now >= bed if bed is not None else now.astimezone(_zone(siris)).date().isoformat() > day
     if not passed:
         return
     siris.attention.resolve_key(f"health:wind-down:{day}", "Bedtime passed")
+    for n in range(1, int(done.get("nags") or 0) + 1):  # 4.50: and the follow-ups
+        siris.attention.resolve_key(f"health:wind-down:{day}:{n}", "Bedtime passed")
     siris.state.set(WIND_DOWN_KEY, {**done, "expired": True})
 
 
@@ -627,6 +679,7 @@ def _push(siris: "SirisAI", title: str, message: str) -> None:
 
 register_action("health", "block", _block_evening)
 register_action("health", "wind_down", _wind_down)
+register_action("health", "going_now", _going_now)
 
 
 # -- what changed (4.17) ---------------------------------------------------------------------
