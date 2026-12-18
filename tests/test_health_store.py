@@ -304,6 +304,9 @@ def test_sleep_insights_bedtime_and_wind_down() -> None:
     assert found[0]["factor"] == "late_workout" and found[0]["minutes"] == -72
     assert found[0]["text"].startswith("After a workout after 7pm you sleep 72 minutes less")
 
+    from app.health import sleep_plan
+
+    sleep_plan.save(siris, {"on": False})  # 4.49: the wind-down before bed, as it is with the 8-hour plan off
     siris.calendar = FakeCalendar([{"summary": "Site visit", "start": "2026-10-31T06:30:00+00:00", "end": "2026-10-31T08:00:00+00:00"}])  # type: ignore[assignment]
     plan = insights.bedtime(siris, datetime(2026, 10, 30, 18, tzinfo=UTC))
     assert plan["wake"] == "05:15" and "Site visit at 06:30" in plan["because"]

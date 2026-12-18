@@ -545,7 +545,18 @@ def health_overview(siris: "SirisAI") -> c.HealthOverview:
     built = overview.build(siris)
     built["insights"] = insights.current(siris)
     built["bedtime"] = insights.bedtime(siris)
+    built["sleep_plan"] = sleep_plan(siris)
     return c.HealthOverview(guest_mode=False, **built)
+
+
+def sleep_plan(siris: "SirisAI") -> dict[str, Any] | None:
+    from app.health import sleep_plan as plan
+
+    try:
+        return plan.build(siris)
+    except Exception:  # noqa: BLE001 - the plan is a bonus; Health still opens without it
+        logger.exception("Sleep plan failed")
+        return None
 
 
 def health_workouts(siris: "SirisAI", days: int) -> c.HealthWorkouts:

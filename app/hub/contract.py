@@ -428,6 +428,35 @@ class HealthOverview(_Model):
     logged: dict[str, Any] | None = Field(None, description="Today's water, caffeine, drinks, mood, and the week's notes (symptoms, supplements, meals)")
     insights: list[dict[str, Any]] | None = Field(None, description="Findings like 'after a late meeting you sleep 40 min less'")
     bedtime: dict[str, Any] | None = Field(None, description="Tonight's suggested bedtime and why")
+    sleep_plan: dict[str, Any] | None = Field(None, description="The 8-hour plan (4.49): target_h, wake, goal_bed, bed (this week's step), at_goal, week {made, nights, average_h}, history, month, caffeine_by, rested {average_pct, ratings, today}, factors {factors, clearest, text}, gp, text; null when off")
+
+
+class SleepPlanChange(_Model):
+    """Change the 8-hour plan (4.49). A new target or wake-up time starts the steps again from where you are."""
+
+    on: bool | None = None
+    target_h: float | None = Field(None, ge=6, le=10)
+    wake: str | None = Field(None, pattern=r"^\d{2}:\d{2}$", description="HH:MM; leave out to keep, send null (with clear_wake) for the usual wake-up")
+    clear_wake: bool = False
+
+
+class SleepPlan(_Model):
+    guest_mode: bool
+    plan: dict[str, Any] | None = None
+
+
+class RestedRating(_Model):
+    """How rested you feel this morning, 1 (exhausted) to 5 (fully rested) (4.49)."""
+
+    rating: int = Field(ge=1, le=5)
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class RestedRecorded(_Model):
+    guest_mode: bool
+    date: str | None = None
+    rating: int | None = None
+    pct: float | None = None
 
 
 class HealthWorkouts(_Model):
@@ -953,6 +982,10 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "health_days": HealthDays,
     "health_overview": HealthOverview,
     "health_workouts": HealthWorkouts,
+    "health_sleep_plan_request": SleepPlanChange,
+    "health_sleep_plan": SleepPlan,
+    "health_rested_request": RestedRating,
+    "health_rested": RestedRecorded,
     "controls": Controls,
     "control_request": ControlRequest,
     "control": ControlResult,
