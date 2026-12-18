@@ -49,7 +49,7 @@ for _name in sorted(COMBINE):
     METRICS.setdefault(_name, (_name,))
 METRICS.update({"water_ml": ("water_ml", "water"), "caffeine_mg": ("caffeine_mg", "caffeine"), "mood": ("mood",),
                 "energy_level": ("energy_level",), "alcohol_drinks": ("alcohol_drinks", "alcohol", "drinks"),
-                "meal_kcal_estimate": ("meal_kcal_estimate",), "meal_protein_g_estimate": ("meal_protein_g_estimate",)})
+                "rested": ("rested",), "meal_kcal_estimate": ("meal_kcal_estimate",), "meal_protein_g_estimate": ("meal_protein_g_estimate",)})
 _ALIASES = {alias: name for name, aliases in METRICS.items() for alias in aliases}
 _LABELS = {
     "sleep_hours": ("slept", "h"),

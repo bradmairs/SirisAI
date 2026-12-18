@@ -369,6 +369,16 @@ def bedtime(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | N
             needed = start - timedelta(minutes=siris.settings.health_morning_buffer_minutes) if start else None
             if needed and needed < wake:
                 wake, because = needed, f"{first.get('summary') or 'your first event'} at {start:%H:%M}"
+    from app.health import sleep_plan
+
+    planned = sleep_plan.tonight(siris, on, wake if because != "your usual wake-up" else None)
+    if planned is not None:  # 4.49: the 8-hour plan's lights-out, unless something early tomorrow needs it sooner
+        p, bed = planned["plan"], planned["at"]
+        moved = because != "your usual wake-up" and bed.strftime("%H:%M") != p["bed"]
+        text = (f"Lights out {bed:%H:%M} for {p['target_h']:g} h before {because} ({wake:%H:%M})." if moved else p["text"])
+        return {"bedtime": bed.strftime("%H:%M"), "bedtime_at": bed.isoformat(), "wake": wake.strftime("%H:%M") if moved else p["wake"],
+                "sleep_target_h": p["target_h"], "debt_7d": sleep["debt_7d"], "because": because if moved else "your 8-hour plan",
+                "text": text, "plan": True, "caffeine_by": p["caffeine_by"]}
     extra = min(1.0, sleep["debt_7d"]) / 2
     target = sleep["need"] + extra
     bed = wake - timedelta(hours=target, minutes=15)
@@ -400,6 +410,8 @@ def wind_down_check(siris: "SirisAI", now: datetime | None = None) -> dict[str, 
         siris.state.set(WIND_DOWN_KEY, {"day": local_day, "plan": plan, "sent": False})
     if not plan:
         return None
+    if plan.get("plan"):
+        return _lights_out(siris, plan, now, local_day, mode)
     at = datetime.fromisoformat(plan["bedtime_at"]) - timedelta(minutes=siris.settings.health_wind_down_minutes)
     if not (at <= now < at + timedelta(minutes=30)):
         return None
@@ -417,6 +429,49 @@ def wind_down_check(siris: "SirisAI", now: datetime | None = None) -> dict[str, 
     return {"offered": True, **plan}
 
 
+def still_up(siris: "SirisAI") -> bool | None:
+    """4.49: anything on that says you're still up (a light, or a TV or speaker playing), from Home Assistant. None
+    when Home Assistant can't say."""
+    ha = getattr(siris, "_home_assistant_client", None)
+    if ha is None:
+        return None
+    try:
+        states = ha.list_states()
+    except Exception:  # noqa: BLE001
+        return None
+    for s in states:
+        eid, state = str(s.get("entity_id") or ""), str(s.get("state") or "")
+        if eid.startswith("light.") and state == "on":
+            return True
+        if eid.startswith("media_player.") and state in ("playing", "on"):
+            return True
+    return False
+
+
+def _lights_out(siris: "SirisAI", plan: dict[str, Any], now: datetime, local_day: str, mode: str) -> dict[str, Any] | None:
+    """4.49: one cue at lights-out, in place of winding down before it: only while you're clearly still up (when Home
+    Assistant can say), never the next day, and nothing to ask SirisAI about."""
+    at = datetime.fromisoformat(plan["bedtime_at"])
+    if not (at <= now < at + timedelta(minutes=30)):
+        return None
+    up = still_up(siris)
+    if up is False:
+        siris.state.set(WIND_DOWN_KEY, {"day": local_day, "plan": plan, "sent": True, "skipped": "nothing on"})
+        return None
+    siris.state.set(WIND_DOWN_KEY, {"day": local_day, "plan": plan, "sent": True})
+    body = f"{plan['sleep_target_h']:g} hours needs lights out now ({plan['bedtime']})."
+    if mode == "auto" and siris.tools.get("run_protocol") is not None:
+        try:
+            siris.run_tool("run_protocol", {"name": "wind_down"}, confirmed=True, trigger="health: lights out (SIRISAI_HEALTH_WIND_DOWN=auto)")
+            body += " Lights dimmed."
+        except Exception:  # noqa: BLE001
+            pass
+    siris.attention.raise_item(f"health:wind-down:{local_day}", "suggestion", "Lights out", source="health", severity="info",
+                               body=body, actions=[action("dismiss", "Going now")])
+    _push(siris, "Lights out", body)
+    return {"lights_out": True, **plan}
+
+
 def _expire_wind_down(siris: "SirisAI", done: dict[str, Any], now: datetime) -> None:
     """4.48.1: the wind-down card goes once bedtime's passed. It stayed open until it was tapped, so the next morning
     still said "Time to wind down"."""
@@ -428,6 +483,8 @@ def _expire_wind_down(siris: "SirisAI", done: dict[str, Any], now: datetime) -> 
         bed = datetime.fromisoformat(plan["bedtime_at"]) if plan.get("bedtime_at") else None
     except ValueError:
         bed = None
+    if bed is not None and plan.get("plan"):
+        bed += timedelta(hours=1)  # 4.49: the lights-out cue comes at lights-out, so it stays an hour
     passed = now >= bed if bed is not None else now.astimezone(_zone(siris)).date().isoformat() > day
     if not passed:
         return

@@ -201,9 +201,14 @@ def produced(client: TestClient) -> dict[str, Any]:
 
         from app.core import clock as core_clock
 
+        from app.health import sleep_plan
+
+        siris.state.delete(sleep_plan.PLAN_KEY)  # 4.49: the plan from scratch, whatever other tests left
         noon = datetime.combine(today, datetime.min.time()).replace(hour=12, tzinfo=UTC)
         with mock.patch.object(core_clock, "now_local", lambda tz=None: noon):
             out["health_overview"] = client.get("/siris/hub/v1/health/overview", headers=hx).json()
+            out["health_sleep_plan"] = client.put("/siris/hub/v1/health/sleep-plan", json={"target_h": 8, "wake": "06:15"}, headers=hx).json()
+            out["health_rested"] = client.post("/siris/hub/v1/health/rested", json={"rating": 4, "date": today.isoformat()}, headers=hx).json()
         out["health_workouts"] = client.get("/siris/hub/v1/health/workouts", params={"days": 7}, headers=hx).json()
 
         notify_confirmation_needed(siris, "routine 'morning heat'", switch.name, {"domain": "switch", "service": "turn_on", "entity_id": "switch.heater"})

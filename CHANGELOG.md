@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.49.0 — 2026-12-18
+
+- **Sleep: an 8-hour plan** (`app/health/sleep_plan.py`). It takes a target (8 hours) and a wake-up time (set, or your usual one) and works out the lights-out time to aim for: wake minus the hours minus 15 minutes to fall asleep. Tonight's lights-out starts at the time you usually fall asleep and moves 15 minutes earlier each week, once you've been asleep by it on 5 nights. It stops at the goal. A calendar event early tomorrow still brings it forward.
+- **Lights out, in place of winding down.** When the plan is on, the wind-down nudge goes. Instead, one "Lights out" card and notification comes at lights-out, and only while a light or TV is still on in Home Assistant. It offers nothing to ask SirisAI, and it closes itself an hour later. With the plan off, wind-down works as before.
+- **The caffeine cut-off:** 8 hours before tonight's lights-out.
+- **How rested you feel:** a morning rating from 1 to 5, kept as the day's `rested` metric (4 is 80%). After three weeks averaging close to the target while rating most mornings tired, the plan suggests a GP, as guidance and not a diagnosis.
+- **More of Apple Health in what's costing your sleep.** `sleep_factors` now also weighs caffeine after 2pm, eating after 8pm, little daylight, a mindful session, a low mood day and a hard day, and reports how rested you felt the next morning. Apple Health's alcoholic drinks and sleeping breathing disturbances now come in, and caffeine and food after 2pm and 8pm are worked out from when each was logged.
+- Hub: `sleep_plan` on the health overview; `PUT /siris/hub/v1/health/sleep-plan` and `POST /siris/hub/v1/health/rested`.
+
 ## 4.48.3 — 2026-12-17
 
 - **Brain self-test (Glenbrook kennel, wrong 4 nights):** the model asked `recall` (saved memories), which only held something unrelated, and gave up. `recall` now looks in Brad's Siris notes too (top 3 matches as `from_your_notes`), so a question about his world finds the note whichever tool it picks.

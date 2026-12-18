@@ -53,6 +53,12 @@ METRICS: dict[str, tuple[str, str]] = {
     "dietary_caffeine": ("caffeine_mg", "sum"),
     "dietary_energy": ("dietary_kcal", "sum"),
     "protein": ("protein_g", "sum"),
+    # 4.49: more of Apple Health for what's costing sleep.
+    "number_of_alcoholic_beverages": ("alcohol_drinks", "sum"),
+    "alcoholic_beverages": ("alcohol_drinks", "sum"),
+    "sleeping_breathing_disturbances": ("breathing_disturbances", "mean"),
+    "apple_sleeping_breathing_disturbances": ("breathing_disturbances", "mean"),
+    "breathing_disturbances": ("breathing_disturbances", "mean"),
     "resting_heart_rate": ("resting_heart_rate", "mean"),
     "heart_rate_variability": ("heart_rate_variability", "mean"),
     "heart_rate_variability_sdnn": ("heart_rate_variability", "mean"),
@@ -75,6 +81,9 @@ SLEEP_FIELDS = {"totalSleep": "sleep_hours", "asleep": "sleep_hours", "deep": "s
 COMBINE: dict[str, str] = {metric: how for metric, how in METRICS.values()}
 COMBINE.update({m: "sum" for m in SLEEP_FIELDS.values()})
 COMBINE.update({"mood_valence": "mean", "mood_entries": "sum"})  # State of Mind (6.18)
+# 4.49: caffeine after 2pm and food after 8pm, from when each was logged (not when the export groups by day).
+LATE = {"dietary_caffeine": ("caffeine_late_mg", 14), "dietary_energy": ("dietary_kcal_late", 20)}
+COMBINE.update({"caffeine_late_mg": "sum", "dietary_kcal_late": "sum"})
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
 
 
@@ -251,6 +260,9 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
             if name in METRICS and METRICS[name][1] == "sum" and (v := _num(r.get("qty"))) is not None:
                 metric = METRICS[name][0]
                 sums[day][metric][f"{t.hour:02d}" if by_hour else f"{t.hour:02d}:{t.minute:02d}"] += convert(metric, units, v)
+            if name in LATE and (v := _num(r.get("qty"))) is not None:
+                late_metric, from_hour = LATE[name]
+                readings[(day, late_metric)].append(convert(METRICS[name][0], units, v) if t.hour >= from_hour else 0.0)
             if name == "heart_rate" and (pt := _points([r])):
                 hr_samples.append(pt[0])  # 4.39: each reading, for lining sets up with heart rate
             if name in INTRADAY:
