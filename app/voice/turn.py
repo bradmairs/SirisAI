@@ -29,7 +29,7 @@ from app.voice.confirmations import (
     voice_confirmable,
 )
 from app.voice.pronunciation import for_speech
-from app.voice.sentences import SentenceChunker, expects_answer, speakable, strip_spoken_prefix
+from app.voice.sentences import SentenceChunker, ends_conversation, expects_answer, speakable, strip_spoken_prefix
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -103,7 +103,8 @@ class VoiceTurn:
             siris.conversation.add_message(self.conversation_id, role="assistant", content=reply)
             async for event in self._speak_all([reply]):
                 yield event
-            yield {"type": "final", "conversation_id": self.conversation_id, "response": reply, "expects_reply": False}
+            yield {"type": "final", "conversation_id": self.conversation_id, "response": reply, "expects_reply": False,
+                   "ends_conversation": ends_conversation(self.transcript, reply)}
             return
 
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
@@ -187,7 +188,8 @@ class VoiceTurn:
             text = "Sorry, I couldn't do that." if not result.permission_denied else "I'm not allowed to do that."
             async for event in self._speak_all([text]):
                 yield event
-            yield {"type": "final", "conversation_id": self.conversation_id, "response": None, "error": result.error, "expects_reply": False}
+            yield {"type": "final", "conversation_id": self.conversation_id, "response": None, "error": result.error, "expects_reply": False,
+                   "ends_conversation": True}
             return
 
         response = result.response or ""
@@ -225,4 +227,6 @@ class VoiceTurn:
             "response": response,
             "confirmation_required": confirmation,
             "expects_reply": expects_reply,
+            # 4.51: false while the conversation carries on, so a voice client keeps listening for a follow-up.
+            "ends_conversation": not expects_reply and ends_conversation(self.transcript, response),
         }

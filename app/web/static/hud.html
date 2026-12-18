@@ -352,6 +352,8 @@
       if (rms > 0) captured = true;
       if (rms > 0.02) {
         if (!heard && wake && recording) recording.timer = setTimeout(stopRecording, 8000);   // a phrase, not the TV all evening
+        // 4.51: a follow-up waits 8 s for you to start, then gives you the full 12 s to say it.
+        if (!heard && followUp && recording) { clearTimeout(recording.timer); recording.timer = setTimeout(stopRecording, 12000); }
         heard = true; silentFor = 0;
       } else if (heard) { silentFor += samples.length / ctx.sampleRate; }
       if (heard && silentFor > 1.2) stopRecording();
@@ -508,6 +510,7 @@
     if (conversationId) form.append("conversation_id", conversationId);
     if (wake) form.append("wake", "true");
     let expectsReply = false;
+    let carryOn = false;   // 4.51: the conversation isn't over, so keep listening for a follow-up
     let ignored = false;
     try {
       const response = await fetch("/siris/voice/converse", { method: "POST", body: form, headers: authHeaders(), signal: abort.signal });
@@ -533,7 +536,7 @@
             $("reply").textContent += ($("reply").textContent ? " " : "") + event.text;
             if (event.audio) play(event.audio);
           }
-          if (event.type === "final") { conversationId = event.conversation_id || conversationId; expectsReply = !!event.expects_reply; stopped = !!event.stopped; }
+          if (event.type === "final") { conversationId = event.conversation_id || conversationId; expectsReply = !!event.expects_reply; stopped = !!event.stopped; carryOn = event.ends_conversation === false && !event.error; }
           if (event.type === "error") $("reply").textContent = event.detail;
         }
       }
@@ -551,7 +554,7 @@
     orb.className = "";
     hint.textContent = expectsReply ? "Tap to answer" : "Tap to talk";
     refresh();
-    if (expectsReply && !recording) {
+    if ((expectsReply || carryOn) && !recording) {
       startRecording("followUp").catch(() => { hint.textContent = "Tap to answer"; });
     } else {
       resumeWake();

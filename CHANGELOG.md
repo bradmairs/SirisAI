@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.51.0 — 2026-12-18
+
+- Spoken conversations keep listening for a follow-up until they end
+- `/siris/voice/converse`'s final event adds `ends_conversation`: true when you close it on its own ("thanks",
+  "that's it", "no", "goodnight"), SirisAI's whole answer is a goodbye ("You're welcome, sir."), you said "stop",
+  nothing was heard, or the turn failed; never while SirisAI has just asked something. `expects_reply` is unchanged.
+- The HUD keeps listening after each answer while `ends_conversation` is false, and stops when you're quiet for 8 s.
+  A follow-up now waits 8 s for you to start, then gives you the full 12 s to say it (it used to cut off at 8 s).
+- SirisOS 12.46 does the same on its Siris screen and in the iPhone app.
+
 ## 4.50.0 — 2026-12-18
 
 - Go-to-bed nudges: after lights out, up to four more while you're still up, each one different
