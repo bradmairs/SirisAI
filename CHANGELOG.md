@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.50.0 — 2026-12-18
+
+- Go-to-bed nudges: after lights out, up to four more while you're still up, each one different
+  - Every 20 minutes while Home Assistant shows a light on or the TV playing, firmer each time, written from
+    tomorrow (the first event, the wake-up, the week's sleep and the rested score), never the same line two nights running.
+  - They stop when the lights go off, on "Going now", or after the fourth. One at most when Home Assistant can't say.
+  - Lights out and its follow-ups now reach the phone through SirisOS (12.45 never holds them for "asleep"), not ntfy,
+    which held them in quiet hours. They carry on past midnight.
+  - `SIRISAI_HEALTH_BEDTIME_NAGS=off` keeps just the one lights-out cue.
+
 ## 4.49.0 — 2026-12-18
 
 - **Sleep: an 8-hour plan** (`app/health/sleep_plan.py`). It takes a target (8 hours) and a wake-up time (set, or your usual one) and works out the lights-out time to aim for: wake minus the hours minus 15 minutes to fall asleep. Tonight's lights-out starts at the time you usually fall asleep and moves 15 minutes earlier each week, once you've been asleep by it on 5 nights. It stops at the goal. A calendar event early tomorrow still brings it forward.

@@ -508,6 +508,8 @@ class Settings(BaseSettings):
     health_morning_buffer_minutes: float = 75.0
     health_wind_down: Literal["off", "ask", "auto"] = "ask"
     health_wind_down_minutes: float = 45.0
+    # 4.50: after the 8-hour plan's lights out, follow-ups every 20 minutes while you're still up ("on"), or just the one cue.
+    health_bedtime_nags: Literal["on", "off"] = "on"
     # The weekly audit digest (app/audit/digest.py), Sundays at this hour (blank = off).
     audit_digest_hour_local: int | None = 18
 

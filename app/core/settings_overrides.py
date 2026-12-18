@@ -134,6 +134,7 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "health_check_hour_local": ("Health", "Getting-sick check (hour)", "Blank: off", False),
     "health_wind_down": ("Health", "Wind-down before bed", "ask, auto or off", False),
     "health_wind_down_minutes": ("Health", "Wind down this long before bedtime (minutes)", "", False),
+    "health_bedtime_nags": ("Health", "Keep nudging me to bed after lights out", "on or off: every 20 minutes while a light or the TV is still on", False),
     "health_morning_buffer_minutes": ("Health", "Wake this long before the first event (minutes)", "", False),
     "health_bedroom_temperature_entity": ("Health", "Bedroom temperature sensor", "Home Assistant entity, for sleep insights", False),
     "health_screen_entity": ("Health", "TV or screen", "Home Assistant entity, for sleep insights", False),

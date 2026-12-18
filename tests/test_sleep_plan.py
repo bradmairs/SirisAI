@@ -19,7 +19,9 @@ H = {"X-Siris-User": "sleep-plan-user"}
 def _fresh_plan():
     """The suite shares one state store: leave no plan behind for the hub examples."""
     yield
-    SirisAI(settings=Settings(timezone="UTC")).state.delete(sleep_plan.PLAN_KEY)
+    state = SirisAI(settings=Settings(timezone="UTC")).state
+    for key in (sleep_plan.PLAN_KEY, insights.WIND_DOWN_KEY, "health_bedtime_nags_recent"):
+        state.delete(key)
 
 
 def _siris() -> SirisAI:
@@ -103,10 +105,11 @@ def test_one_lights_out_cue_only_while_you_are_still_up() -> None:
     assert insights.wind_down_check(siris, at - timedelta(minutes=30)) is None  # no wind-down beforehand
     assert insights.wind_down_check(siris, at + timedelta(minutes=2))["lights_out"]
     item = next(i for i in siris.attention.list() if i["source"] == "health" and i["title"] == "Lights out")
-    assert "8 hours needs lights out now (23:00)" in item["body"] and [a["id"] for a in item["actions"]] == ["dismiss"]
+    assert "8 hours needs lights out now (23:00)" in item["body"] and [a["id"] for a in item["actions"]] == ["going_now"]
+    assert item["severity"] == "attention"  # 4.50: SirisOS pushes it
     assert insights.wind_down_check(siris, at + timedelta(minutes=10)) is None  # once a night
-    insights.wind_down_check(siris, at + timedelta(minutes=70))
-    assert not any(i["title"] == "Lights out" for i in siris.attention.list() if i["source"] == "health")  # gone after an hour
+    insights.wind_down_check(siris, at + timedelta(minutes=130))
+    assert not any(i["title"] in ("Lights out", "Still up?", "Bed now") for i in siris.attention.list() if i["source"] == "health")  # gone after two hours
 
     quiet = _siris()
     for i in range(0, 21):
@@ -115,6 +118,99 @@ def test_one_lights_out_cue_only_while_you_are_still_up() -> None:
     at = datetime.fromisoformat(insights.bedtime(quiet, datetime(2026, 11, 30, 12, tzinfo=UTC))["bedtime_at"])
     assert insights.wind_down_check(quiet, at + timedelta(minutes=2)) is None  # everything's off: already in bed
     assert not any(i["title"] == "Lights out" for i in quiet.attention.list() if i["source"] == "health")
+
+
+class Unknown:
+    def list_states(self, domain: str | None = None) -> list[dict[str, Any]]:
+        raise RuntimeError("Home Assistant is down")
+
+
+def _lit(lights: Any) -> tuple[SirisAI, datetime]:
+    siris = _siris()
+    siris.state.delete(insights.WIND_DOWN_KEY)
+    for item in _open(siris):  # the suite shares one attention store
+        siris.attention.close(item["id"], "done", "test")
+    for i in range(0, 21):
+        _night(siris, MONDAY - timedelta(days=i), "23:00")
+    siris._home_assistant_client = lights  # type: ignore[attr-defined]
+    at = datetime.fromisoformat(insights.bedtime(siris, datetime(2026, 11, 30, 12, tzinfo=UTC))["bedtime_at"])
+    return siris, at
+
+
+def _open(siris: SirisAI) -> list[dict[str, Any]]:
+    return [i for i in siris.attention.list() if i["source"] == "health" and i["status"] == "open" and i["key"].startswith("health:wind-down")]
+
+
+def test_still_up_after_lights_out_brings_four_different_nudges_then_stops() -> None:
+    """4.50: every 20 minutes while a light's on, firmer each time, never the same line twice, the last says so."""
+    siris, at = _lit(Lights(on=True))
+    siris.state.delete("health_bedtime_nags_recent")
+    assert insights.wind_down_check(siris, at + timedelta(minutes=1))["lights_out"]
+    sent = []
+    for minutes in (5, 21, 30, 41, 61, 81, 101):
+        got = insights.wind_down_check(siris, at + timedelta(minutes=minutes))
+        if got:
+            sent.append((minutes, got["nag"], got["line"], got["text"]))
+    assert [(m, n) for m, n, _, _ in sent] == [(21, 1), (41, 2), (61, 3), (81, 4)]
+    assert len({line for _, _, line, _ in sent}) == 4 and sent[-1][2] == "no-more"
+    assert all("{" not in text for *_, text in sent)  # every field filled in
+    [card] = _open(siris)  # one card at a time
+    assert card["title"] == "Bed now" and card["severity"] == "attention"
+
+
+def test_the_nudges_stop_when_the_lights_go_off_or_you_tap_going_now() -> None:
+    lights = Lights(on=True)
+    siris, at = _lit(lights)
+    insights.wind_down_check(siris, at + timedelta(minutes=1))
+    assert insights.wind_down_check(siris, at + timedelta(minutes=21))["nag"] == 1
+    lights.on = False
+    assert insights.wind_down_check(siris, at + timedelta(minutes=41)) is None
+    assert _open(siris) == []  # goodnight: the card goes too
+    lights.on = True
+    assert insights.wind_down_check(siris, at + timedelta(minutes=61)) is None  # stopped for the night
+
+    siris, at = _lit(Lights(on=True))
+    insights.wind_down_check(siris, at + timedelta(minutes=1))
+    from app.hub.attention import act
+
+    [card] = _open(siris)
+    act(siris, card["id"], "going_now")
+    assert insights.wind_down_check(siris, at + timedelta(minutes=21)) is None and _open(siris) == []
+
+
+def test_one_follow_up_at_most_when_home_assistant_cant_say_and_none_when_turned_off() -> None:
+    siris, at = _lit(Unknown())
+    assert insights.wind_down_check(siris, at + timedelta(minutes=1))["lights_out"]  # can't tell: the cue still comes
+    assert insights.wind_down_check(siris, at + timedelta(minutes=21))["nag"] == 1
+    assert insights.wind_down_check(siris, at + timedelta(minutes=41)) is None
+
+    off = SirisAI(settings=Settings(timezone="UTC", health_bedtime_nags="off"))
+    off.state.set(sleep_plan.PLAN_KEY, {})
+    off.state.delete(insights.WIND_DOWN_KEY)
+    for i in range(0, 21):
+        _night(off, MONDAY - timedelta(days=i), "23:00")
+    off._home_assistant_client = Lights(on=True)  # type: ignore[attr-defined]
+    at = datetime.fromisoformat(insights.bedtime(off, datetime(2026, 11, 30, 12, tzinfo=UTC))["bedtime_at"])
+    assert insights.wind_down_check(off, at + timedelta(minutes=1))["lights_out"]
+    assert insights.wind_down_check(off, at + timedelta(minutes=21)) is None
+
+
+def test_nudges_name_tomorrows_first_event_and_vary_night_to_night() -> None:
+    from random import Random
+
+    from app.health import bedtime_nags
+
+    siris = _siris()
+    siris.state.delete(bedtime_nags.RECENT_KEY)
+    known = {"late": 25, "left": "6h 50m", "wake": "06:15", "target": "8 hours", "event": "Site meeting", "event_at": "08:00"}
+    _, text = bedtime_nags.pick(siris, 2, known, Random(1))
+    assert "Site meeting" in text and "08:00" in text  # something about tomorrow comes first
+    seen = {bedtime_nags.pick(siris, 1, known, Random(i))[0] for i in range(6)}
+    assert len(seen) == 6  # six nights, six different lines
+    bare = {"late": 25, "left": "6h 50m", "wake": "06:15", "target": "8 hours"}
+    for i in range(30):
+        _, text = bedtime_nags.pick(siris, 2, bare, Random(i))
+        assert "{" not in text  # a line needing tomorrow's event isn't used without one
 
 
 def test_caffeine_after_2pm_costs_sleep_and_rest() -> None:
@@ -163,3 +259,16 @@ def test_the_plan_and_rested_over_the_hub(client: TestClient) -> None:
         assert off["plan"] is None
     finally:
         app.dependency_overrides.pop(get_siris, None)
+
+
+def test_lights_out_just_before_midnight_still_follows_up_after_it() -> None:
+    siris = _siris()
+    siris.state.delete(insights.WIND_DOWN_KEY)
+    for i in range(0, 21):
+        _night(siris, MONDAY - timedelta(days=i), "23:50")
+    siris._home_assistant_client = Lights(on=True)  # type: ignore[attr-defined]
+    at = datetime.fromisoformat(insights.bedtime(siris, datetime(2026, 11, 30, 18, tzinfo=UTC))["bedtime_at"])
+    assert at.strftime("%H:%M") == "23:50"
+    assert insights.wind_down_check(siris, datetime(2026, 11, 30, 18, tzinfo=UTC)) is None  # the evening's ticks work it out
+    assert insights.wind_down_check(siris, at + timedelta(minutes=12))["lights_out"]  # 00:02, the next day
+    assert insights.wind_down_check(siris, at + timedelta(minutes=21))["nag"] == 1
