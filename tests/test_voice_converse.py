@@ -294,3 +294,37 @@ def test_the_wake_phrase_alone_answers_yes_and_listens(client: TestClient) -> No
     assert [e["type"] for e in events] == ["transcript", "sentence", "final"]
     assert events[1]["text"] == "Yes?" and base64.b64decode(events[1]["audio"]) == b"mp3:Yes?"
     assert events[-1]["expects_reply"] is True
+
+
+# -- 4.51: a spoken conversation keeps listening until it ends -------------------------------------------------------
+
+
+@pytest.mark.parametrize("said, reply, ends", [
+    ("thanks", "You're welcome, sir.", True),
+    ("ok great, thanks Siris", "Anytime.", True),
+    ("that's it", "Okay.", True),
+    ("no", "Okay.", True),
+    ("goodnight", "Goodnight, sir. Sleep well.", True),
+    ("thanks, and what about tomorrow?", "Rain from midday.", False),
+    ("what's the weather?", "Sunny and 24.", False),
+    ("turn off the lounge lights", "Done. Anything else?", False),
+    ("cheers", "You're welcome. Want me to set an alarm for the morning?", False),
+    ("what time is it", "It's 9 pm. Have a good evening.", False),
+])
+def test_a_conversation_ends_on_a_closing_or_a_goodbye(said: str, reply: str, ends: bool) -> None:
+    from app.voice.sentences import ends_conversation
+    assert ends_conversation(said, reply) is ends
+
+
+def test_converse_says_whether_the_conversation_carries_on(client: TestClient) -> None:
+    carry_on = _converse(client, _siris(_ScriptedLLM(["The kitchen light is on."])), text="what's on?")[-1]
+    assert carry_on["ends_conversation"] is False and carry_on["expects_reply"] is False
+
+    over = _converse(client, _siris(_ScriptedLLM(["You're welcome, sir."])), text="thanks")[-1]
+    assert over["ends_conversation"] is True
+
+    asked = _converse(client, _siris(_ScriptedLLM(["Which room did you mean?"])), text="thanks, turn on the light")[-1]
+    assert asked["expects_reply"] is True and asked["ends_conversation"] is False
+
+    stopped = _converse(client, _siris(_ScriptedLLM([])), text="never mind")[-1]
+    assert stopped["stopped"] is True and stopped["ends_conversation"] is True

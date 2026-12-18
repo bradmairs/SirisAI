@@ -149,3 +149,34 @@ _STOP = re.compile(
 
 def is_stop(transcript: str) -> bool:
     return bool(_STOP.match(transcript or ""))
+
+
+# 4.51: a spoken conversation keeps listening after each answer until it ends. It ends when you close it ("thanks",
+# "that's it", "goodnight") or SirisAI's reply is only a goodbye ("You're welcome, sir."), and never while it has just
+# asked something. "Thanks, and what about tomorrow?" carries on: only a closing said on its own ends it.
+_CLOSING = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|great|perfect|awesome|lovely|cool|good|nice|brilliant|sweet|excellent|all good|no|nah|nope)\W+)*"
+    r"(?:thanks|thank you|thank you very much|thanks a lot|cheers|ta|that'?s it|that'?s all|that'?s everything|"
+    r"that'?s all for now|nothing else|no thanks|no thank you|all good|all done|i'?m done|i'?m good|we'?re done|"
+    r"done|good ?night|night|bye|goodbye|bye bye|see you|see ya|talk (?:to you )?later|catch you later|later|"
+    r"sounds good|got it|perfect|great|awesome|no|nope|nah)"
+    r"(?:\W+(?:sir|siris|mate|buddy|then|again|for now|for that|so much|very much))*\W*$",
+    re.I,
+)
+_FAREWELL = re.compile(
+    r"^\W*(?:you'?re (?:very )?welcome|no worries|no problem|any ?time|my pleasure|of course|glad to help|"
+    r"happy to help|good ?night|sleep well|sweet dreams|bye|goodbye|see you|talk soon|take care|have a good|enjoy|"
+    r"always a pleasure)\b",
+    re.I,
+)
+
+
+def ends_conversation(transcript: str, response: str | None) -> bool:
+    """Whether a spoken conversation is over, so a voice client stops listening for a follow-up: you said a
+    closing on its own, or SirisAI's whole answer is a goodbye. Never when it has just asked you something."""
+    if response and expects_answer(response):
+        return False
+    if _CLOSING.match(transcript or "") or is_stop(transcript):
+        return True
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", (response or "").strip()) if s.strip(_TRAILING)]
+    return bool(sentences) and len(sentences) <= 2 and all(_FAREWELL.match(s) for s in sentences)

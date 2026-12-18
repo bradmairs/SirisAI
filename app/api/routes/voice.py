@@ -101,6 +101,10 @@ async def converse(
       "expects_reply"}` -- always last on success. `expects_reply` is true
       when SirisAI asked something (including "should I go ahead?"), so a
       satellite should listen for an answer without the wake word.
+      `ends_conversation` (4.51) is true once the conversation is over (you
+      said "thanks" or "that's it", SirisAI only said goodbye, "stop", or
+      nothing was heard); while it's false a voice client can keep
+      listening for a follow-up, until you go quiet.
     - `{"type": "error", "detail"}`.
 
     Send the recording as `file`, or plain `text` instead (typed input, and
@@ -136,7 +140,7 @@ async def converse(
             if not request:
                 yield {"type": "transcript", "text": heard}
                 yield await _yes_event(siris, synthesize)
-                yield {"type": "final", "conversation_id": conversation_id, "response": "Yes?", "expects_reply": True}
+                yield {"type": "final", "conversation_id": conversation_id, "response": "Yes?", "expects_reply": True, "ends_conversation": False}
                 return
             heard = request
         if audio is not None and not (x_siris_user and x_siris_user.strip()):
@@ -161,12 +165,12 @@ async def converse(
                 return
         yield {"type": "transcript", "text": transcript}
         if not transcript:
-            yield {"type": "final", "conversation_id": conversation_id, "response": None, "expects_reply": False}
+            yield {"type": "final", "conversation_id": conversation_id, "response": None, "expects_reply": False, "ends_conversation": True}
             return
 
         if is_stop(transcript):  # 7.17: "stop" / "never mind" ends it, without asking the model
             pending_voice_confirmations.pop(conversation_id or "")
-            yield {"type": "final", "conversation_id": conversation_id, "response": None, "stopped": True, "expects_reply": False}
+            yield {"type": "final", "conversation_id": conversation_id, "response": None, "stopped": True, "expects_reply": False, "ends_conversation": True}
             return
 
         conv_id = _resolve_conversation(siris, ChatRequest(prompt=transcript, conversation_id=conversation_id, room=room))
