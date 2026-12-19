@@ -91,5 +91,5 @@ def test_kept_mornings_are_scored_again_with_sleep_debt(siris: SirisAI) -> None:
     siris.state.set(f"health_readiness_rules:{USER}", 2)  # scored by 4.52's rules
     overview.rescore_once(siris)
     kept = siris.state.get(f"health_readiness:{USER}")[yesterday]
-    assert kept["rules"] == overview.RULES == 3
+    assert kept["rules"] == overview.RULES >= 3
     assert any(c["key"] == "sleep_debt" and c["score"] == 20 for c in kept["contributors"])  # 2 h a night short

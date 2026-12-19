@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.53.1 — 2026-12-19
+
+- Readiness kept from part of last night is worked out again when the night arrives; a night counts once it's 3 hours
+
 ## 4.53.0 — 2026-12-19
 
 - Sleep debt in readiness: the average a night short of 8 hours over the last 14 nights; significant debt is a factor of its own, and kept mornings are scored again
