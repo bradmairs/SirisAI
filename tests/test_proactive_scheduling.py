@@ -277,6 +277,10 @@ def test_slow_second_brain_jobs_do_not_hold_up_the_scheduler(monkeypatch: pytest
     monkeypatch.setattr(scheduler, "run_daily_jobs", lambda s, now=None: {})
     monkeypatch.setattr(scheduler, "deliver_due_reminders", lambda s, now=None: 0)
     monkeypatch.setattr(scheduler, "maybe_run_daily_briefing", lambda s, now=None: False)
+    # Only the proactive job runs beside the brain jobs: the other 40-odd real jobs would start at boot on the same 24
+    # threads, and while they talked to the database and network the proactive check queued behind them (4.53.1: CI).
+    jobs = scheduler._jobs
+    monkeypatch.setattr(scheduler, "_jobs", lambda interval: [j for j in jobs(interval) if j.name == "proactive"])
 
     async def go() -> None:
         task = asyncio.create_task(scheduler.run(siris, interval_seconds=0.01))

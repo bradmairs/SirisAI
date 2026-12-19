@@ -11,6 +11,7 @@ numbered milestones hold the detailed history.
 ## 4.53.1 — 2026-12-19
 
 - Readiness kept from part of last night is worked out again when the night arrives; a night counts once it's 3 hours
+- Tests: `test_slow_second_brain_jobs_do_not_hold_up_the_scheduler` runs only the proactive job beside the brain jobs; the other real jobs started at boot took the scheduler's threads on CI, so the proactive check ran too few times in its 0.15 s.
 
 ## 4.53.0 — 2026-12-19
 
