@@ -68,7 +68,11 @@ async def post_metrics(request: Request, siris: SirisAI = Depends(get_siris)) ->
         from app.health.service import merge_hour_sums
 
         parsed = merge_hour_sums(siris.state, parsed, get_current_user_id())
+        span = sorted(parsed.get("metrics") or {})
+        before = siris.health.days(span[0], span[-1]) if span else {}
         result = siris.health.store_parsed(parsed, source)
+        if span:  # 4.52: a past day's figures changed, so the kept readiness from then on follows them
+            overview.rescore_changed(siris, before, siris.health.days(span[0], span[-1]))
         from app.health import gym_effort
 
         gym_effort.keep_series(siris, parsed.get("workout_series") or [])

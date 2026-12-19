@@ -28,6 +28,7 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     from then on the kept one is returned, so daytime HRV, a workout or a
     nap don't move it. Past days are kept the first time they're asked for."""
     now = now or clock.now_local(siris.settings.timezone).replace(tzinfo=None)
+    rescore_once(siris)
     key = f"health_readiness:{get_current_user_id()}"
     kept = dict(siris.state.get(key) or {})
     if on.isoformat() in kept:
@@ -37,11 +38,61 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     hour = now.hour if now.date() == on else 24 if now.date() > on else -1
     if live is None or not (hour >= LATEST_LOCK_HOUR or (night_in and hour >= siris.settings.health_readiness_lock_hour)):
         return {**live, "locked": False, "locked_at": None} if live else None
-    kept[on.isoformat()] = {**live, "locked": True, "locked_at": now.isoformat(timespec="minutes")}
+    kept[on.isoformat()] = {**live, "locked": True, "locked_at": now.isoformat(timespec="minutes"), "rules": RULES}
     for day in sorted(kept)[:-120]:
         kept.pop(day)
     siris.state.set(key, kept)
     return kept[on.isoformat()]
+
+
+RULES = 2  # 4.52: sleep worked out as My SETSTRA does; kept mornings from before are scored again
+READINESS_INPUTS = ("sleep_hours", "hrv_overnight", "heart_rate_variability", "resting_heart_rate", "respiratory_rate",
+                    "wrist_temperature", "blood_oxygen", "exercise_minutes")
+
+
+def rescore(siris: "SirisAI", since: str | None = None) -> int:
+    """Score the kept mornings again from what's on file now (4.52), from `since` on (every one without it), keeping
+    when each was kept; this morning's stays as it was. Readiness is the same rule in SirisAI and My SETSTRA; when the figures it's worked out from
+    change (sleep now counted as My SETSTRA counts it, or a day sent again), the history follows them, so the trend
+    lines up with the app's. Returns how many changed."""
+    key = f"health_readiness:{get_current_user_id()}"
+    kept = dict(siris.state.get(key) or {})
+    now = today(siris).isoformat()  # this morning's stays as it was kept, as in My SETSTRA
+    wanted = sorted(d for d in kept if (since is None or d >= since) and d < now)
+    if not wanted:
+        return 0
+    first, last = date.fromisoformat(wanted[0]), date.fromisoformat(wanted[-1])
+    data = siris.health.days((first - timedelta(days=70)).isoformat(), last.isoformat())
+    changed = 0
+    for d in wanted:
+        old = kept[d] if isinstance(kept[d], dict) else {}
+        live = scores.readiness({k: v for k, v in data.items() if k <= d}, date.fromisoformat(d))
+        if live is None:
+            continue
+        new = {**live, "locked": True, "locked_at": old.get("locked_at"), "rules": RULES}
+        if new.get("score") != old.get("score"):
+            changed += 1
+        kept[d] = new
+    siris.state.set(key, kept)
+    return changed
+
+
+def rescore_once(siris: "SirisAI") -> None:
+    """The kept mornings scored again once by the current rules (4.52)."""
+    flag = f"health_readiness_rules:{get_current_user_id()}"
+    if siris.state.get(flag) == RULES:
+        return
+    rescore(siris)
+    siris.state.set(flag, RULES)
+
+
+def rescore_changed(siris: "SirisAI", before: scores.Days, after: scores.Days) -> int:
+    """After an import (4.52): when a day's figures that readiness uses changed, the kept mornings from that day on are
+    scored again (each morning compares with the 30 days before it)."""
+    now = today(siris).isoformat()
+    changed = sorted(d for d in after if d < now and any(abs(float((before.get(d) or {}).get(k) or 0) - float((after.get(d) or {}).get(k) or 0)) > 0.01
+                                             for k in READINESS_INPUTS))
+    return rescore(siris, changed[0]) if changed else 0
 
 
 def recent_readiness(siris: "SirisAI", on: date, n: int = 5) -> list[dict[str, Any]]:
@@ -127,7 +178,7 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
         "readiness_history": recent_readiness(siris, on, HISTORY_DAYS),  # 4.44: SirisOS Health's trend graph
         "energy": battery.today(siris, ready, data, on, now) if on == now.date() else None,
         "strain": strain.build(siris, ready, on),
-        "sleep": scores.sleep(data, siris.health.sleep_times((on - timedelta(days=15)).isoformat()), on),
+        "sleep": scores.sleep(data, siris.health.sleep_times((on - timedelta(days=40)).isoformat()), on),
         "sleep_week": scores.sleep_week(data, siris.health.sleep_times((on - timedelta(days=8)).isoformat()), on, _factors(siris)),
         "setup": setup_check(siris, now),
         "activity": {

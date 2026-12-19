@@ -229,12 +229,15 @@ class HealthStore:
     def store_parsed(self, parsed: dict[str, Any], source: str, user_id: str | None = None) -> dict[str, int]:
         """Everything one import brought (auto_export.parse / apple_export).
         A night already recorded isn't replaced by a smaller view of it (3.62):
-        see replaces_night."""
+        see replaces_night. The SirisOS iPhone app (source "sirisos") sends
+        whole nights, read from Apple Health with the evening before, so its
+        night always replaces the one on file (4.52): that's how a night
+        worked out again by the new rules reaches the history."""
         metrics = {d: dict(m) for d, m in (parsed.get("metrics") or {}).items()}
         sleep = dict(parsed.get("sleep") or {})
         known = self.sleep_times(min(sleep), user_id) if sleep else {}
         for day, new in list(sleep.items()):
-            if day in known and not replaces_night(known[day], new):
+            if source != "sirisos" and day in known and not replaces_night(known[day], new):
                 sleep.pop(day)
                 for metric in set(SLEEP_FIELDS.values()):
                     (metrics.get(day) or {}).pop(metric, None)
