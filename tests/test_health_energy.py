@@ -112,7 +112,9 @@ def test_readiness_is_kept_once_the_morning_is_over() -> None:
     assert early["locked"] is False
     kept = overview.morning_readiness(siris, ON, overview.days(siris, ON), datetime(2026, 10, 20, 10, 5))
     assert kept["locked"] is True
-    siris.health.record({"hrv_overnight": 30, "resting_heart_rate": 70}, ON.isoformat(), USER, source="health_auto_export")
+    # The day's HRV, a hard afternoon and a nap don't move it (4.53.1: overnight HRV and last night's sleep do).
+    siris.health.record({"heart_rate_variability": 20, "resting_heart_rate": 70, "exercise_minutes": 120}, ON.isoformat(), USER,
+                        source="health_auto_export")
     after = overview.morning_readiness(siris, ON, overview.days(siris, ON), datetime(2026, 10, 20, 18, 0))
     assert after["score"] == kept["score"]
 
@@ -457,3 +459,37 @@ def test_the_training_summary_mentions_cardio_niggles_and_heart_rate_at_the_same
                   "niggles": [{"area": "knee", "since": "2026-11-01", "note": "after running"}],
                   "same_weight": ["Bench Press: At 80 kg your heart rate peaks 11 bpm lower than on 2026-10-01 (150 → 139 bpm): fitter at the same weight."]})
     assert "30 min of cardio (4.8 km)" in t and "Sore: knee since 2026-11-01 (after running)" in t and "11 bpm lower" in t
+
+
+def test_a_night_still_coming_in_doesnt_lock_the_morning_and_a_late_night_fixes_a_kept_one() -> None:
+    """4.53.1: Brad's morning. A sync just after midnight had the first 20 minutes of the night (0.3 h); at 10am that
+    counted as the night, the morning was kept with "Slept 0.3 h" and scored 41, and the whole 8.3 h night arriving later
+    didn't change it."""
+    siris = _siris(health_readiness_lock_hour=10)
+    _history(siris)
+    siris.health.record({"sleep_hours": 0.3, "resting_heart_rate": 54}, ON.isoformat(), USER, source="sirisos")
+    early = overview.morning_readiness(siris, ON, overview.days(siris, ON), datetime(2026, 10, 20, 10, 5))
+    assert early["locked"] is False  # 20 minutes isn't the night
+    # A morning kept that way before 4.53.1:
+    siris.state.set(f"health_readiness:{USER}", {ON.isoformat(): {**early, "locked": True, "locked_at": "2026-10-20T10:05", "rules": overview.RULES}})
+    before = siris.health.days(ON.isoformat(), ON.isoformat())
+    siris.health.record({"sleep_hours": 8.3, "hrv_overnight": 72}, ON.isoformat(), USER, source="sirisos")
+    overview.rescore_changed(siris, before, siris.health.days(ON.isoformat(), ON.isoformat()))
+    kept = siris.state.get(f"health_readiness:{USER}")[ON.isoformat()]
+    sleep = next(c for c in kept["contributors"] if c["key"] == "sleep_hours")
+    assert sleep["value"] == 8.3 and kept["score"] > early["score"] + 20
+    assert kept["locked"] is True and kept["locked_at"] == "2026-10-20T10:05"
+    # Asked again, it stays as it is.
+    assert overview.morning_readiness(siris, ON, overview.days(siris, ON), datetime(2026, 10, 20, 18, 0)) == kept
+
+
+def test_a_kept_morning_with_the_wrong_night_is_put_right_when_asked() -> None:
+    siris = _siris(health_readiness_lock_hour=10)
+    _history(siris)
+    siris.health.record({"sleep_hours": 7.8, "hrv_overnight": 71, "resting_heart_rate": 54}, ON.isoformat(), USER, source="sirisos")
+    stale = scores.readiness({**overview.days(siris, ON), ON.isoformat(): {"sleep_hours": 0.3}}, ON)
+    siris.state.set(f"health_readiness:{USER}", {ON.isoformat(): {**stale, "locked": True, "locked_at": "x", "rules": overview.RULES}})
+    fixed = overview.morning_readiness(siris, ON, overview.days(siris, ON), datetime(2026, 10, 20, 12, 0))
+    assert next(c for c in fixed["contributors"] if c["key"] == "sleep_hours")["value"] == 7.8
+    assert fixed["score"] > stale["score"]
+    assert overview.night_changed(fixed, overview.days(siris, ON), ON) is False

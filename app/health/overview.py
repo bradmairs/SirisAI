@@ -21,20 +21,49 @@ LATEST_LOCK_HOUR = 14
 HISTORY_DAYS = 90
 
 
+FULL_NIGHT_H = 3.0  # 4.53.1: less than this is a night still coming in (a sync just after midnight), not the night
+
+
+def night_changed(kept: dict[str, Any], data: scores.Days, on: date) -> bool:
+    """4.53.1: last night's sleep or overnight HRV isn't what a kept morning was worked out from: the night arrived
+    late, or was sent again. Daytime HRV, a workout or a nap never move these. The same rule as SETSTRA's
+    `Readiness.nightChanged`."""
+    m = data.get(on.isoformat()) or {}
+    parts = {c.get("key"): c for c in kept.get("contributors") or []}
+    sleep, was = m.get("sleep_hours"), (parts.get("sleep_hours") or {}).get("value")
+    if sleep is not None and (was is None or abs(round(float(sleep), 1) - float(was)) > 0.01):
+        return True
+    hrv, p = m.get("hrv_overnight"), parts.get("heart_rate_variability")
+    if hrv is not None and scores.baseline(data, "hrv_overnight", on):
+        if p is None or not str(p.get("text") or "").startswith("Overnight HRV") or p.get("value") != round(float(hrv)):
+            return True
+    return False
+
+
 def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: datetime | None = None) -> dict[str, Any] | None:
     """Readiness, kept once the morning is over (3.62). It's worked out live
-    until the night is in (today's sleep has arrived) and it's past
+    until the night is in (at least FULL_NIGHT_H of today's sleep has arrived) and it's past
     SIRISAI_HEALTH_READINESS_LOCK_HOUR, or until 2pm whatever's arrived;
     from then on the kept one is returned, so daytime HRV, a workout or a
-    nap don't move it. Past days are kept the first time they're asked for."""
+    nap don't move it. Past days are kept the first time they're asked for.
+    4.53.1: a kept morning is worked out again when last night's sleep or overnight HRV changes (`night_changed`):
+    one kept from a sync that had only the first 20 minutes of the night said "Slept 0.3 h" all day."""
     now = now or clock.now_local(siris.settings.timezone).replace(tzinfo=None)
     rescore_once(siris)
     key = f"health_readiness:{get_current_user_id()}"
     kept = dict(siris.state.get(key) or {})
-    if on.isoformat() in kept:
+    mine = kept.get(on.isoformat())
+    if mine is not None:
+        if not night_changed(mine, data, on):
+            return mine
+        live = scores.readiness(data, on)
+        if live is None:
+            return mine
+        kept[on.isoformat()] = {**live, "locked": True, "locked_at": mine.get("locked_at"), "rules": RULES}
+        siris.state.set(key, kept)
         return kept[on.isoformat()]
     live = scores.readiness(data, on)
-    night_in = (data.get(on.isoformat()) or {}).get("sleep_hours") is not None
+    night_in = float((data.get(on.isoformat()) or {}).get("sleep_hours") or 0) >= FULL_NIGHT_H
     hour = now.hour if now.date() == on else 24 if now.date() > on else -1
     if live is None or not (hour >= LATEST_LOCK_HOUR or (night_in and hour >= siris.settings.health_readiness_lock_hour)):
         return {**live, "locked": False, "locked_at": None} if live else None
@@ -45,7 +74,7 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     return kept[on.isoformat()]
 
 
-RULES = 3  # 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; kept mornings from before are scored again
+RULES = 4  # 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; kept mornings from before are scored again
 READINESS_INPUTS = ("sleep_hours", "hrv_overnight", "heart_rate_variability", "resting_heart_rate", "respiratory_rate",
                     "wrist_temperature", "blood_oxygen", "exercise_minutes")
 
@@ -92,7 +121,11 @@ def rescore_changed(siris: "SirisAI", before: scores.Days, after: scores.Days) -
     now = today(siris).isoformat()
     changed = sorted(d for d in after if d < now and any(abs(float((before.get(d) or {}).get(k) or 0) - float((after.get(d) or {}).get(k) or 0)) > 0.01
                                              for k in READINESS_INPUTS))
-    return rescore(siris, changed[0]) if changed else 0
+    count = rescore(siris, changed[0]) if changed else 0
+    on = today(siris)
+    if on.isoformat() in after:  # 4.53.1: this morning's too, when last night arrived late (`night_changed`)
+        morning_readiness(siris, on, days(siris, on))
+    return count
 
 
 def recent_readiness(siris: "SirisAI", on: date, n: int = 5) -> list[dict[str, Any]]:
