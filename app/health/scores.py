@@ -14,6 +14,10 @@ doesn't rewrite it. How the day is going is the energy score
 - Resting heart rate against your usual (20%): lower is good.
 - Last night's sleep against what you need (30%): what you usually sleep,
   but at least 7 hours and no more than 9.
+- Sleep debt (15%, 4.53), only when it's significant: on average 0.75 h a
+  night or more short of 8 hours over the last 14 nights (at least 7 on
+  file; a long night pays some back). 0.75 h scores 70, 2.5 h nothing. Below
+  that it's left out, so good sleep never inflates the score.
 - Vitals (10%): respiratory rate a breath a minute over your usual, wrist
   temperature 0.5 °C over, or blood oxygen under 94% each count against you.
   Together they're an early sign of getting sick.
@@ -54,6 +58,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "hrv_overnight": ("Overnight HRV", "ms"),
     "resting_heart_rate": ("Resting heart rate", "bpm"),
     "sleep_hours": ("Sleep", "h"),
+    "sleep_debt": ("Sleep debt", "h"),
     "respiratory_rate": ("Respiratory rate", "/min"),
     "wrist_temperature": ("Wrist temperature", "°C"),
     "blood_oxygen": ("Blood oxygen", "%"),
@@ -94,6 +99,22 @@ def latest(days: Days, metric: str, on: date, back: int = 1) -> tuple[str, float
 def sleep_need(days: Days, on: date) -> float:
     b = baseline(days, "sleep_hours", on, 30, 5)
     return round(min(9.0, max(7.0, b[0] if b else 7.5)), 2)
+
+
+SLEEP_TARGET_H = 8.0  # 4.53: sleep debt is counted against 8 hours a night
+DEBT_NIGHTS, DEBT_MIN_NIGHTS = 14, 7
+DEBT_SIGNIFICANT_H = 0.75  # a night's average short of 8 h from which it counts against readiness
+
+
+def sleep_debt(days: Days, on: date) -> tuple[float, int] | None:
+    """Sleep debt (4.53): the average a night short of 8 hours over the last 14 nights, last night included, with at
+    least 7 of them on file. A long night pays some back; it's never below nothing. Same rule as My SETSTRA's
+    `Readiness.sleepDebt`."""
+    hours = [float(h) for i in range(DEBT_NIGHTS)
+             if (h := (days.get((on - timedelta(days=i)).isoformat()) or {}).get("sleep_hours")) is not None]
+    if len(hours) < DEBT_MIN_NIGHTS:
+        return None
+    return max(0.0, sum(SLEEP_TARGET_H - h for h in hours) / len(hours)), len(hours)
 
 
 def _z(value: float, base: tuple[float, float], floor_share: float) -> float:
@@ -138,6 +159,10 @@ def readiness(days: Days, on: date) -> dict[str, Any] | None:
         ratio = sleep[1] / need
         add("sleep_hours", 0.3, (ratio - 0.6) / 0.4 * 100, round(sleep[1], 1), need,
             f"Slept {sleep[1]:.1f} h of the {need:.1f} h you need" if ratio < 0.95 else f"Slept {sleep[1]:.1f} h, enough")
+    debt = sleep_debt(days, on)
+    if debt and debt[0] >= DEBT_SIGNIFICANT_H:  # 4.53: only significant debt counts, so good sleep never inflates it
+        add("sleep_debt", 0.15, 100 - 40 * debt[0], round(debt[0], 1), SLEEP_TARGET_H,
+            f"Sleep debt: {debt[0]:.1f} h a night short of 8 h over the last {debt[1]} nights")
     if not any(p[0] in ("heart_rate_variability", "sleep_hours") for p in parts):
         return None
     flags = []

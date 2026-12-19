@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.53.0 — 2026-12-19
+
+- Sleep debt in readiness: the average a night short of 8 hours over the last 14 nights; significant debt is a factor of its own, and kept mornings are scored again
+- `scores.sleep_debt` and a `sleep_debt` readiness factor (15%) when the 14-night average is 0.75 h a night or more short of 8 h; the same rule as SETSTRA's.
+- `overview.RULES = 3`: every kept morning is scored again once, this morning's kept as it was.
+
 ## 4.52.0 — 2026-12-19
 
 - Sleep counted and scored as My SETSTRA does, and readiness history scored again
