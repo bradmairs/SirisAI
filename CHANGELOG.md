@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.52.0 — 2026-12-19
+
+- Sleep counted and scored as My SETSTRA does, and readiness history scored again
+- A night sent a segment per stage (the SirisOS iPhone app) is worked out as My SETSTRA works it out: the pieces
+  asleep less than two hours apart, time recorded by both the iPhone and the Watch counted once (it used to be added
+  twice), and awake or in-bed pieces no longer stretch the night. The app's nights always replace the one on file.
+- The sleep score is My SETSTRA's: duration (50%), restful (15%), deep and REM (15%) and regular bedtime (20%), with
+  Good, Fair or Poor, its parts and advice (`sleep.band`, `sleep.parts`, `sleep.advice`).
+- The kept readiness history is scored again once by the new rules, and again from any past day whose figures change
+  (a night sent again), so the trend lines up with the app's. This morning's stays as it was kept.
+
 ## 4.51.0 — 2026-12-18
 
 - Spoken conversations keep listening for a follow-up until they end

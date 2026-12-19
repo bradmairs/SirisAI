@@ -339,7 +339,7 @@ def bedtime(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | N
     data = overview.days(siris, on, 30)
     if not any(m.get("sleep_hours") for m in data.values()):
         return None
-    sleep = scores.sleep(data, siris.health.sleep_times((on - timedelta(days=15)).isoformat()), on)
+    sleep = scores.sleep(data, siris.health.sleep_times((on - timedelta(days=40)).isoformat()), on)
     wakes = []
     for night in sleep["nights"]:
         end = _parse(night.get("end"))

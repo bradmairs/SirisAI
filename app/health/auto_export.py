@@ -396,6 +396,7 @@ def nights(records: list[Any], units: str = "hr") -> dict[str, dict[str, Any]]:
     one (a nap), the longest is the night."""
     per_hour = 1 / 60 if units.lower().startswith("min") else 1.0
     pieces: list[tuple[datetime, datetime, str, str, dict[str, float]]] = []
+    segments: list[tuple[datetime, datetime, str, str, str]] = []
     untimed: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in records:
         if not isinstance(r, dict):
@@ -405,7 +406,7 @@ def nights(records: list[Any], units: str = "hr") -> dict[str, dict[str, Any]]:
             a, b = when(r.get("startDate")), when(r.get("endDate"))
             field = SEGMENT_STAGES.get(stage)
             if a and b and b > a and field:
-                pieces.append((a, b, str(r["startDate"])[:25], str(r["endDate"])[:25], {field: (b - a).total_seconds() / 3600, "_seg": 1.0}))
+                segments.append((a, b, str(r["startDate"])[:25], str(r["endDate"])[:25], field))
             continue
         hours: dict[str, float] = {}
         for field in SLEEP_FIELDS:
@@ -431,8 +432,6 @@ def nights(records: list[Any], units: str = "hr") -> dict[str, dict[str, Any]]:
         else:
             sessions.append({"start": a, "end": b, "raw_start": ra, "raw_end": rb, "fields": dict(hours)})
             cur = sessions[-1]
-        if cur["fields"].pop("_seg", None):
-            cur["segments"] = True
     out: dict[str, dict[str, Any]] = {}
     for sess in sessions:
         day = sess["end"].date().isoformat()
@@ -442,16 +441,69 @@ def nights(records: list[Any], units: str = "hr") -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     for day, sess in out.items():
         f = dict(sess["fields"])
-        if sess.get("segments"):  # stages add up to the sleep; "asleep" alone is the unstaged part
-            f["asleep"] = f.get("asleep", 0.0) + sum(f.get(k, 0.0) for k in ("core", "deep", "rem"))
-            if not f["asleep"]:
-                f.pop("asleep")
         result[day] = {"hours": {SLEEP_FIELDS[k]: round(v, 2) for k, v in f.items()}, "start": sess["start"], "end": sess["end"],
                        "raw_start": sess["raw_start"], "raw_end": sess["raw_end"]}
+    result.update(segment_nights(segments))  # 4.52: a segment per stage, worked out as My SETSTRA does
     for day, f in untimed.items():
         if day not in result:
             result[day] = {"hours": {SLEEP_FIELDS[k]: round(v, 2) for k, v in f.items()}}
     return result
+
+
+def _union_hours(spans: list[tuple[datetime, datetime]]) -> float:
+    """Hours covered, where spans that overlap (the iPhone and the Watch both recording) count once."""
+    total, end = 0.0, None
+    for a, b in sorted(spans):
+        start = a if end is None else max(a, end)
+        if b > start:
+            total += (b - start).total_seconds()
+        end = b if end is None else max(end, b)
+    return total / 3600
+
+
+def segment_nights(segments: list[tuple[datetime, datetime, str, str, str]]) -> dict[str, dict[str, Any]]:
+    """Sleep sent a segment per stage (the SirisOS iPhone app), one night per
+    wake-up day, worked out exactly as My SETSTRA does (4.52), so the two
+    show the same hours and the same score:
+    - the night is made of the pieces asleep (Core, Deep, REM or plain
+      Asleep) less than two hours apart; awake and in-bed pieces don't join
+      or stretch it. When a day has two (a nap), the longer is the night.
+    - its hours asleep count time covered by two sources (the iPhone and the
+      Watch) once. Before 4.52 every piece was added up, so a night both
+      recorded came out long.
+    - awake is the time awake between falling asleep and waking."""
+    asleep = sorted((s for s in segments if s[4] in ("core", "deep", "rem", "asleep")), key=lambda s: s[0])
+    sessions: list[dict[str, Any]] = []
+    for a, b, ra, rb, field in asleep:
+        cur = sessions[-1] if sessions else None
+        if cur and a <= cur["end"] + NIGHT_GAP:
+            if b > cur["end"]:
+                cur["end"], cur["raw_end"] = b, rb
+            cur["pieces"].append((a, b, field))
+        else:
+            sessions.append({"start": a, "end": b, "raw_start": ra, "raw_end": rb, "pieces": [(a, b, field)]})
+    nights: dict[str, dict[str, Any]] = {}
+    for sess in sessions:
+        day = sess["end"].date().isoformat()
+        if day in nights and (nights[day]["end"] - nights[day]["start"]) >= (sess["end"] - sess["start"]):
+            continue  # a nap: the night stands
+        nights[day] = sess
+    out: dict[str, dict[str, Any]] = {}
+    for day, sess in nights.items():
+        start, end = sess["start"], sess["end"]
+        hours: dict[str, float] = {"asleep": _union_hours([(a, b) for a, b, _ in sess["pieces"]])}
+        for stage in ("core", "deep", "rem"):
+            if (h := sum((b - a).total_seconds() for a, b, f in sess["pieces"] if f == stage) / 3600):
+                hours[stage] = h
+        awake = sum(max(0.0, (min(b, end) - max(a, start)).total_seconds()) for a, b, _, _, f in segments if f == "awake") / 3600
+        hours["awake"] = awake  # 0 too, so a night sent again doesn't keep an old figure
+        in_bed = _union_hours([(max(a, start - NIGHT_GAP), min(b, end + NIGHT_GAP)) for a, b, _, _, f in segments
+                               if f == "inBed" and b > start - NIGHT_GAP and a < end + NIGHT_GAP])
+        if in_bed:
+            hours["inBed"] = in_bed
+        out[day] = {"hours": {SLEEP_FIELDS[k]: round(v, 2) for k, v in hours.items()}, "start": start, "end": end,
+                    "raw_start": sess["raw_start"], "raw_end": sess["raw_end"]}
+    return out
 
 
 def describe(data: dict[str, Any]) -> dict[str, Any]:

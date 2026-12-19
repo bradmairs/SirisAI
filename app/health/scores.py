@@ -22,9 +22,10 @@ Missing parts are left out and the rest re-weighted; with neither HRV nor
 sleep there's no score. 70 and over is **Primed**, 45 to 69 **Steady**, under
 45 **Recover**. Until there are 7 days of history it's marked as early.
 
-**Sleep score**: hours against need (60%), deep and REM sleep as a share of
-the night (20%, when the watch records stages), and how regular your bedtime
-has been this week (20%).
+**Sleep score** (as My SETSTRA scores it since 4.52, see sleep_score):
+hours against need (50%), how restful the night was (15%), deep and REM sleep
+as a share of it (15%, when the watch records stages), and how close to your
+usual bedtime you went to bed (20%). Good, Fair or Poor.
 
 **Load**: your exercise minutes this week (acute) against the last four
 weeks (chronic). 0.8 to 1.3 is the sweet spot; over 1.5 is a sharp jump.
@@ -39,6 +40,8 @@ three, on each of the last two days, is the early warning.
 """
 
 from __future__ import annotations
+
+import math
 
 from datetime import date, datetime, timedelta
 from statistics import mean, pstdev
@@ -195,16 +198,63 @@ def sleep(days: Days, times: dict[str, dict[str, str]], on: date, nights: int = 
     debt = round(sum(max(0.0, need - n["hours"]) for n in week), 1)
     starts = [x for n in out[-7:] if n["start"] and (x := _minutes_after_6pm(n["start"])) is not None]
     spread = pstdev(starts) if len(starts) >= 3 else None
-    score = None
-    if last:
-        parts = [(0.6, min(1.0, last["hours"] / need))]
-        if last["deep"] is not None and last["rem"] is not None and last["hours"]:
-            parts.append((0.2, min(1.0, (last["deep"] + last["rem"]) / last["hours"] / 0.4)))
-        if spread is not None:
-            parts.append((0.2, 1 - min(1.0, spread / 90)))
-        score = round(100 * sum(w * s for w, s in parts) / sum(w for w, _ in parts))
-    return {"need": need, "last_night": last, "score": score, "debt_7d": debt, "bedtime_spread_min": round(spread) if spread is not None else None,
+    before = [x for d in sorted(times) if d < on.isoformat() and (times[d] or {}).get("start")
+              and (x := _minutes_after_6pm(times[d]["start"])) is not None][-14:]
+    scored = sleep_score(last, need, before) if last else None
+    return {"need": need, "last_night": last, "score": scored["score"] if scored else None,
+            "band": scored["band"] if scored else None, "parts": scored["parts"] if scored else [],
+            "advice": scored["advice"] if scored else None, "debt_7d": debt, "bedtime_spread_min": round(spread) if spread is not None else None,
             "average_7d": round(mean(n["hours"] for n in week), 1) if week else None, "nights": out}
+
+
+def _whole(v: float) -> int:
+    """Rounded half away from zero, as Swift's rounded() (My SETSTRA)."""
+    return int(math.floor(v + 0.5)) if v >= 0 else -int(math.floor(-v + 0.5))
+
+
+def sleep_score(night: dict[str, Any], need: float, before: list[float]) -> dict[str, Any] | None:
+    """A night's sleep, scored 0 to 100 exactly as My SETSTRA scores it (4.52;
+    SETSTRA's SleepScore, 0.43), so SirisOS and the app agree:
+    - Duration (50%): asleep against what you need; 60% of it scores 0, all of it 100.
+    - Restful (15%): asleep as a share of asleep and awake; 70% scores 0, 90% 100.
+    - Deep and REM (15%), when the Watch recorded stages: their share of the sleep; 20% scores 0, 40% 100.
+    - Regular (20%), with five of the last 14 bedtimes to go on: within 30 minutes of your usual scores 100,
+      two hours off 0.
+    80 and over is Good, 60 to 79 Fair, under 60 Poor. Before 4.52 it was duration (60%), deep and REM (20%) and
+    how much the week's bedtimes varied (20%). `before` is the minutes after 6pm you went to bed on earlier nights.
+    Guidance for training, not a medical measurement."""
+    asleep = float(night.get("hours") or 0)
+    if asleep <= 0:
+        return None
+    awake = float(night.get("awake") or 0)
+    deep, rem, core = (float(night.get(k) or 0) for k in ("deep", "rem", "core"))
+    parts: list[tuple[float, dict[str, Any]]] = []
+
+    def add(weight: float, key: str, label: str, value: float, text: str) -> None:
+        parts.append((weight, {"key": key, "label": label, "score": _whole(clamp(value)), "text": text}))
+
+    ratio = asleep / max(need, 1)
+    add(0.5, "duration", "Duration", (ratio - 0.6) / 0.4 * 100,
+        f"{asleep:.1f} h, enough for you" if ratio >= 0.95 else f"{asleep:.1f} h of the {need:.1f} h you need")
+    efficiency = asleep / max(asleep + awake, 0.1)
+    add(0.15, "efficiency", "Restful", (efficiency - 0.7) / 0.2 * 100,
+        f"Asleep {_whole(efficiency * 100)}% of the night" + (f", awake for {_whole(awake * 60)} min" if awake >= 0.5 else ""))
+    if deep + rem + core > 0:
+        add(0.15, "stages", "Deep and REM", ((deep + rem) / max(asleep, 0.1) - 0.2) / 0.2 * 100, f"Deep {deep:.1f} h, REM {rem:.1f} h")
+    start = _minutes_after_6pm(night["start"]) if night.get("start") else None
+    if start is not None and len(before) >= 5:
+        off = abs(start - mean(before))
+        add(0.2, "timing", "Regular", 100 - (off - 30) / 90 * 100,
+            "To bed around your usual time" if off <= 30 else f"To bed {_whole(off)} min off your usual")
+    score = _whole(sum(w * p["score"] for w, p in parts) / sum(w for w, _ in parts))
+    band = "Good" if score >= 80 else "Fair" if score >= 60 else "Poor"
+    worst = min((p for _, p in parts), key=lambda p: p["score"])
+    advice = ("A good night: you're set up to train well." if band == "Good" else {
+        "duration": "Short on sleep. An earlier night tonight helps more than anything else.",
+        "timing": "A later night than usual. A regular bedtime makes sleep count for more.",
+        "efficiency": "A broken night. Keep the room cool and dark, and caffeine to the morning.",
+    }.get(worst["key"], "Not your deepest night. Keep hard sessions measured today."))
+    return {"score": score, "band": band, "parts": sorted((p for _, p in parts), key=lambda p: p["score"]), "advice": advice}
 
 
 def load(days: Days, on: date) -> dict[str, Any]:
