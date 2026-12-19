@@ -45,7 +45,7 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     return kept[on.isoformat()]
 
 
-RULES = 2  # 4.52: sleep worked out as My SETSTRA does; kept mornings from before are scored again
+RULES = 3  # 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; kept mornings from before are scored again
 READINESS_INPUTS = ("sleep_hours", "hrv_overnight", "heart_rate_variability", "resting_heart_rate", "respiratory_rate",
                     "wrist_temperature", "blood_oxygen", "exercise_minutes")
 
