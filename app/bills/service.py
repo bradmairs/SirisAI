@@ -173,6 +173,7 @@ def upcoming(siris: "SirisAI", include_closed: bool = False, now: datetime | Non
         stmt = select(Bill)
         if not include_closed:
             stmt = stmt.where(Bill.status == "open")
+        stmt = stmt.where(Bill.status != "removed")  # 4.61: deleted in Life Admin; the row stays so a rescan doesn't add it back
         rows = [_serialize(r) for r in session.scalars(stmt)]
     rows = [r for r in rows if include_closed or not r["due_date"] or r["due_date"] >= (today - timedelta(days=1)).isoformat()]
     for r in rows:
@@ -209,6 +210,12 @@ def set_status(siris: "SirisAI", bill_id: int, status: str) -> dict[str, Any]:
         row.status = status
         session.commit()
         return _serialize(row)
+
+
+def remove(siris: "SirisAI", bill_id: int) -> None:
+    """4.61: deleted from Life Admin. Gone from every list and from Needs you; the email is kept so it isn't found again."""
+    set_status(siris, bill_id, "removed")
+    check(siris)
 
 
 def _act(status: str) -> Any:

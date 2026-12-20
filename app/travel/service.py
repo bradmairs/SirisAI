@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 AWAY_KEY = "travel:away"  # {start, end, trip}
+HIDDEN_KEY = "travel:hidden"  # 4.61: trips deleted from Life Admin, by key; the calendar is left alone
 _TRIP_WORDS = re.compile(r"\b(flight|fly(?:ing)? to|trip|holiday|vacation|travel|hotel|airbnb|conference|getaway|camping)\b|✈", re.I)
 _TO_PLACE = re.compile(r"\bto\s+([A-Z][\w'-]+(?:\s+[A-Z][\w'-]+){0,2})")
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -99,7 +100,17 @@ def find_trips(siris: "SirisAI", now: datetime | None = None, days: int | None =
             first["title"] = f"{first['title']}; {trip['title']}"
             continue
         merged[key] = trip
-    return list(merged.values())
+    hidden = set(siris.state.get(HIDDEN_KEY) or [])
+    return [t for t in merged.values() if t["key"] not in hidden]
+
+
+def hide(siris: "SirisAI", key: str) -> None:
+    """4.61: a trip taken out of Life Admin and Needs you. Its calendar event stays; keys of trips long gone are let go."""
+    keep = [k for k in (siris.state.get(HIDDEN_KEY) or []) if k != key][-199:]
+    siris.state.set(HIDDEN_KEY, [*keep, key])
+    if (siris.state.get(AWAY_KEY) or {}).get("trip") == key:
+        siris.state.set(AWAY_KEY, {})
+    check(siris)
 
 
 def weather_for(siris: "SirisAI", place: str, start: date, end: date) -> list[dict[str, Any]]:
