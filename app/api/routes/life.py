@@ -180,13 +180,15 @@ class ThingIn(BaseModel):
     return_until: str | None = None
     manual: str | None = None
     notes: str | None = None
+    document_id: int | None = None  # 4.55: the kept receipt it came with
 
 
 @router.get("/things")
 def list_things(q: str = "", siris: SirisAI = Depends(get_siris)) -> list[dict[str, Any]]:
     from app.things import service
 
-    return service.find(siris, q, limit=200)
+    service.link_receipts_once(siris)
+    return service.find(siris, q, limit=500)
 
 
 @router.get("/email/status")
@@ -219,6 +221,21 @@ def add_thing(request: ThingIn, siris: SirisAI = Depends(get_siris)) -> dict[str
     try:
         return service.add(siris, request.model_dump(exclude_none=True))
     except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/things/{thing_id}/receipt")
+async def attach_receipt(thing_id: int, file: UploadFile = File(...), siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """4.55: a photo or PDF kept as this thing's receipt."""
+    from app.documents import service as documents
+    from app.things import service
+
+    data = await file.read(documents.MAX_BYTES + 1)
+    try:
+        return await asyncio.to_thread(service.attach_receipt, siris, thing_id, file.filename or "receipt", file.content_type or "", data)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="No such thing") from exc
+    except documents.DocumentError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

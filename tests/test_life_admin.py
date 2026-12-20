@@ -566,3 +566,70 @@ def test_a_receipt_added_by_hand_is_kept_when_the_model_is_down(monkeypatch: pyt
 def test_receipts_route_refuses_what_it_cannot_read(client) -> None:  # type: ignore[no-untyped-def]
     r = client.post("/siris/documents/receipts", files={"file": ("receipt.docx", b"PK..", "application/msword")})
     assert r.status_code == 422 and "PDF" in r.json()["detail"]
+
+
+# -- every thing carries its receipt (4.55) ------------------------------------
+
+def test_each_thing_on_a_receipt_carries_it_and_one_there_without_one_is_given_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.things import from_email, service as things
+
+    tag = uuid.uuid4().hex[:6]
+    siris = _receipt_setup(monkeypatch, {tag: {"title": f"Bunnings {tag}", "shop": "Bunnings", "date": "2026-12-19", "total": 348,
+                                               "items": [{"name": f"Drill {tag}", "price": 199}, {"name": f"Sander {tag}", "price": 149}]}})
+    bare = things.add(siris, {"name": f"Drill {tag}", "bought": "2026-12-20"})  # e.g. told to SirisAI in chat
+    doc = asyncio.run(from_email.upload(siris, "r.txt", "text/plain", f"BUNNINGS {tag}".encode(), now=datetime(2026, 12, 20, 9, tzinfo=UTC)))
+    assert [t["name"] for t in doc["things"]] == [f"Sander {tag}"] and doc["already"] == 1 and doc["linked"] == [{"id": bare["id"], "name": f"Drill {tag}"}]
+    for name in ("Drill", "Sander"):
+        thing = things.find(siris, f"{name} {tag}")[0]
+        assert thing["document_id"] == doc["id"] and thing["receipt"]["sender"] == "Bunnings"
+        things.delete(siris, thing["id"])
+
+
+def test_a_tax_invoice_filed_as_a_bill_keeps_its_file_for_its_things(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.things import service as things
+
+    tag = uuid.uuid4().hex[:6]
+    siris = _receipt_setup(monkeypatch, {tag: {"title": f"Invoice {tag}", "sender": "JB Hi-Fi", "kind": "bill", "summary": "A TV.", "due": [], "date": "2026-12-19",
+                                               "items": [{"name": f"TV {tag}", "price": 999}]}})
+    doc = asyncio.run(documents.ingest(siris, "tv.txt", "text/plain", f"TAX INVOICE {tag}".encode(), now=datetime(2026, 12, 20, tzinfo=UTC)))
+    assert doc["kind"] == "bill" and doc["receipt_file"] == "tv.txt" and doc["things"][0]["document_id"] == doc["id"]
+    things.delete(siris, doc["things"][0]["id"])
+
+
+def test_things_with_no_receipt_find_the_one_they_came_from_and_only_when_sure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.things import service as things
+
+    tag = uuid.uuid4().hex[:6]
+    siris = _receipt_setup(monkeypatch, {})
+
+    def keep(shop: str, text: str, day: int) -> int:
+        return documents.keep_receipt(siris, title=f"{shop} {day}", sender=shop, summary="", text=text, when=datetime(2026, 12, day))["id"]
+
+    right = keep(f"Shop{tag}", f"1x KETTLE-{tag} 1,089.50", 10)
+    keep(f"Shop{tag}", "toaster 45.00", 11)
+    twins = [keep(f"Twin{tag}", "lamp 30.00", d) for d in (10, 11)]
+    added = [things.add(siris, {"name": f"Kettle {tag}", "shop": f"Shop{tag}", "price": 1089.5, "bought": "2026-12-10"}),
+             things.add(siris, {"name": f"Nothing like it {tag}", "shop": f"Shop{tag}", "bought": "2026-12-10"}),   # only the shop agrees
+             things.add(siris, {"name": f"Desk {tag}", "shop": f"Twin{tag}", "price": 30, "bought": "2026-12-10"}),  # two could be it
+             things.add(siris, {"name": f"Kettle {tag}", "shop": f"Shop{tag}", "price": 1089.5, "bought": "2025-01-10"})]  # years apart
+    assert things.link_receipts(siris) == 1
+    mine = {t["id"]: t["document_id"] for t in things.find(siris, tag)}
+    assert [mine[t["id"]] for t in added] == [right, None, None, None] and twins
+    documents.delete(siris, right)
+    assert next(t for t in things.find(siris, tag) if t["id"] == added[0]["id"])["receipt"] is None
+    for t in added:
+        things.delete(siris, t["id"])
+
+
+def test_a_receipt_can_be_attached_to_a_thing(client) -> None:  # type: ignore[no-untyped-def]
+    tag = uuid.uuid4().hex[:6]
+    thing = client.post("/siris/things", json={"name": f"Couch {tag}", "shop": "Freedom", "price": 1200, "bought": "2026-12-01"}).json()
+    r = client.post(f"/siris/things/{thing['id']}/receipt", files={"file": ("scan.pdf", b"%PDF-1.4 a scan with no words", "application/pdf")})
+    assert r.status_code == 200 and r.json()["receipt"]["summary"] == "Freedom, 1 Dec 2026, $1,200.00"
+    doc = client.get(f"/siris/documents/{r.json()['document_id']}").json()
+    assert doc["kind"] == "receipt" and doc["receipt_file"] == "scan.pdf"
+    assert next(t for t in client.get("/siris/things", params={"q": tag}).json() if t["id"] == thing["id"])["document_id"] == doc["id"]
+    assert client.post("/siris/things/99999999/receipt", files={"file": ("a.png", b"x", "image/png")}).status_code == 404
+    assert client.post(f"/siris/things/{thing['id']}/receipt", files={"file": ("a.docx", b"x", "application/msword")}).status_code == 422
+    client.delete(f"/siris/documents/{doc['id']}")
+    client.delete(f"/siris/things/{thing['id']}")

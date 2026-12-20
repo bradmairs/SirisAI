@@ -61,7 +61,6 @@ SEEN_KEY = "things_email_seen"  # emails whose things have been added
 KEPT_KEY = "things_email_kept"  # emails looked at for a receipt to keep
 LAST_KEY = "things_email_last"
 MAX_SEEN = 5000
-SAME_PURCHASE_DAYS = 14
 LINK_DAYS = 3
 # Not a purchase of a thing: where a parcel is, money coming back, or a subscription (app/bills has those).
 _NOT_A_PURCHASE = re.compile(r"shipped|dispatched|delivered|on its way|out for delivery|tracking|refund|return|cancel|survey|review|rate your|feedback|renew|subscription|statement", re.I)
@@ -109,14 +108,6 @@ def _bought(answer: dict[str, Any], sent: date) -> str:
     except ValueError:
         return sent.isoformat()
     return found.isoformat() if found <= sent else sent.isoformat()  # a receipt can't be from after it was sent
-
-
-def _already_there(siris: "SirisAI", name: str, bought: str) -> bool:
-    day = date.fromisoformat(bought)
-    for t in things.find(siris, name, limit=20):
-        if t["name"].casefold() == name.casefold() and t.get("bought") and abs((date.fromisoformat(t["bought"]) - day).days) <= SAME_PURCHASE_DAYS:
-            return True
-    return False
 
 
 def _why_not(exc: Exception) -> str:
@@ -291,8 +282,9 @@ async def _scan(siris: "SirisAI", client: Any, days: int, now: datetime, max_rea
             linked += _link_earlier(siris, subject, bought, doc["id"])
             continue
         seen.append(key)
-        new = [i for i in items if not _already_there(siris, str(i["name"])[:120], bought)]
-        added += things.from_receipt(siris, new, bought, shop, doc["id"], _note(subject), return_days=things.return_days(answer))
+        got = things.from_receipt(siris, items, bought, shop, doc["id"], _note(subject), return_days=things.return_days(answer))
+        added += got["added"]
+        linked += len(got["linked"])
     siris.state.set(SEEN_KEY, seen[-MAX_SEEN:])
     siris.state.set(KEPT_KEY, kept[-MAX_SEEN:])
     set_aside = 0
@@ -368,7 +360,7 @@ def status(siris: "SirisAI") -> dict[str, Any]:
 async def upload(siris: "SirisAI", filename: str, content_type: str, data: bytes, now: datetime | None = None) -> dict[str, Any]:
     """4.54: a receipt you add yourself (a photo of a paper one, or a PDF), kept like one from email: the file itself is
     the receipt, and what was bought that's worth keeping track of goes into Things with its warranty and return window.
-    Something already in Things from the same purchase (bought within two weeks, same name) isn't added again."""
+    Something already in Things from the same purchase (bought within two weeks, same name) isn't added again, but is given this receipt if it had none (4.55)."""
     if not data:
         raise documents.DocumentError("The file is empty.")
     if len(data) > documents.MAX_BYTES:
@@ -387,11 +379,10 @@ async def upload(siris: "SirisAI", filename: str, content_type: str, data: bytes
                                   text=text, when=datetime.combine(date.fromisoformat(bought), datetime.min.time()),
                                   files=[{"filename": filename or "receipt", "data": data}], receipt=filename or "receipt")
     items = [i for i in answer.get("items") or [] if isinstance(i, dict) and str(i.get("name") or "").strip()]
-    new = [i for i in items if not _already_there(siris, str(i["name"])[:120], bought)]
-    added = things.from_receipt(siris, new, bought, shop, doc["id"], "From a receipt you added.", return_days=things.return_days(answer))
+    got = things.from_receipt(siris, items, bought, shop, doc["id"], "From a receipt you added.", return_days=things.return_days(answer))
     out = {**doc, "things": [{"id": t["id"], "name": t["name"], "shop": t.get("shop"), "bought": t.get("bought"), "warranty_until": t.get("warranty_until"),
-                              "return_until": t.get("return_until")} for t in added],
-           "already": len(items) - len(new)}
+                              "return_until": t.get("return_until"), "document_id": t.get("document_id")} for t in got["added"]],
+           "already": len(got["already"]), "linked": [{"id": t["id"], "name": t["name"]} for t in got["linked"]]}
     if not answer:
         out["problem"] = "The local model didn't answer, so the receipt is kept but nothing was added to Things. Add them by hand, or try again later."
     return out

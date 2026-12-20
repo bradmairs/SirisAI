@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.55.0 — 2026-12-20
+
+- Every thing from a receipt carries its receipt, and things without one can be given it
+- A thing already in the list with no receipt is given the one just added, instead of being skipped
+- A tax invoice read as a bill keeps its file, so the things from it open the receipt
+- Things with no receipt are matched once, then daily, to a kept receipt: only when two of its name, price and shop agree and the dates are within two weeks
+- `POST /siris/things/{id}/receipt` keeps a photo or PDF as a thing's receipt; `PUT /siris/things/{id}` takes `document_id`; `GET /siris/things` carries `receipt` and lists up to 500
+
 ## 4.54.0 — 2026-12-20
 
 - Receipts added by hand: a photo or PDF kept with its file, and what was bought added to Things
