@@ -39,6 +39,7 @@ class DailyJob:
 def _things(siris: "SirisAI", now: datetime) -> Any:
     from app.things import service
 
+    service.link_receipts(siris)  # 4.55: things with no receipt, given theirs when one that's surely it has come in
     return service.check(siris, now)
 
 
