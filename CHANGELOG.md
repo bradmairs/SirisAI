@@ -8,6 +8,11 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.58.2 — 2026-12-20
+
+- Siris notes: a clash between two saves keeps both sides, instead of leaving conflict markers in the note or blocking every save
+- "What have I watched?" is always your own Plex account, whoever's name came up before
+
 ## 4.58.1 — 2026-12-20
 
 - Learning from a chat: when the model is busy SirisAI waits and tries again, instead of saving something vague from the weaker model

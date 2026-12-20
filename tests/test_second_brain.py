@@ -1018,6 +1018,40 @@ def test_batched_commits_land_together(tmp_path: Path) -> None:
     assert client.last_push_ok is not None
 
 
+@needs_git
+def test_a_clash_while_saving_keeps_both_sides_and_leaves_no_markers(tmp_path: Path) -> None:
+    """4.58.2: on 20 Dec 2026 a pull over unsaved changes left "<<<<<<<" in .deleted.json, and nothing could be saved."""
+    remote, clone = _synced_pair(tmp_path)
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", str(remote), str(other))
+    (other / ".deleted.json").write_text(json.dumps([{"title": "Old"}], indent=1) + "\n")
+    (other / "Note.md").write_text("# Note\n\n## Updates\n- first\n")
+    _git(other, "add", "-A"); _git(other, "commit", "-m", "start"); _git(other, "push")
+    _git(clone, "pull")
+    (other / ".deleted.json").write_text(json.dumps([{"title": "Old"}, {"title": "Theirs"}], indent=1) + "\n")
+    (other / "Note.md").write_text("# Note\n\n## Updates\n- theirs\n- first\n")
+    _git(other, "commit", "-am", "theirs"); _git(other, "push")
+
+    client = SecondBrainClient(str(clone), git_sync=True, commit_interval=60)
+    (clone / ".deleted.json").write_text(json.dumps([{"title": "Old"}, {"title": "Ours"}], indent=1) + "\n")
+    (clone / "Note.md").write_text("# Note\n\n## Updates\n- ours\n- first\n")
+    client._locked_pull()
+    client.flush()
+    assert client.last_sync_error is None and _git(clone, "status", "--porcelain") == ""
+    assert [e["title"] for e in json.loads((clone / ".deleted.json").read_text())] == ["Old", "Theirs", "Ours"]
+    note = (clone / "Note.md").read_text()
+    assert "- theirs" in note and "- ours" in note and note.count("- first") == 1 and "<<<<" not in note and "====" not in note
+    assert _git(remote, "show", "main:Note.md") == note.strip()
+
+
+def test_joining_json_respects_what_was_taken_out() -> None:
+    from app.second_brain.client import _join_json
+
+    assert json.loads(_join_json("[1, 2]", "[1, 2, 3]", "[2, 4]")) == [2, 3, 4]
+    assert json.loads(_join_json('{"a": 1, "b": 1}', '{"a": 2, "b": 1, "c": 3}', '{"a": 1, "d": 4}')) == {"a": 2, "c": 3, "d": 4}
+    assert _join_json(None, "[1]", "not json") is None
+
+
 def test_git_file_lock_is_shared(tmp_path: Path) -> None:
     import fcntl
     vault = _vault(tmp_path)
