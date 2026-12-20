@@ -140,6 +140,7 @@ class FakeHAStates:
             st("binary_sensor.laundry_leak", "off", friendly_name="Laundry leak", device_class="moisture"),
             st("binary_sensor.motion", "on", device_class="motion"),
             st("person.brad", "Gym", friendly_name="Brad", latitude=-36.38, longitude=145.4, gps_accuracy=12),
+            st("person.alex", "home", friendly_name="Alex"),
             st("sensor.washer_run_state", "Rinsing", friendly_name="Washer run state"),
             st("sensor.washer_energy", "1.2", friendly_name="Washer energy", unit_of_measurement="kWh", device_class="energy"),
             st("sensor.brads_iphone_activity", "Automotive"),
@@ -164,7 +165,12 @@ def test_home_watch_and_whereabouts(client: TestClient, monkeypatch) -> None:
         where = client.get("/siris/hub/v1/whereabouts", headers=H).json()
         assert where == {"guest_mode": False, "available": True, "person": "person.brad", "zone": "Gym", "driving": True,
                          "since": "2026-12-03T09:00:00+00:00", "latitude": -36.38, "longitude": 145.4, "accuracy_m": 12.0,
-                         "zones": ["GVW Office", "Snap Fitness"]}
+                         "zones": ["GVW Office", "Snap Fitness"],
+                         "people": [{"id": "person.brad", "name": "Brad"}, {"id": "person.alex", "name": "Alex"}]}
+        # 4.56: SirisOS says which person is you; one Home Assistant doesn't have falls back to the first
+        other = client.get("/siris/hub/v1/whereabouts", params={"person": "person.alex"}, headers=H).json()
+        assert (other["person"], other["zone"]) == ("person.alex", "home")
+        assert client.get("/siris/hub/v1/whereabouts", params={"person": "person.gone"}, headers=H).json()["person"] == "person.brad"
         siris._home_assistant_client = None
         assert client.get("/siris/hub/v1/whereabouts", headers=H).json()["available"] is False
     finally:
