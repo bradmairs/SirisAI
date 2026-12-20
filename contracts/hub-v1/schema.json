@@ -144,6 +144,12 @@
     "health_sleep_plan": {
       "$ref": "#/$defs/SleepPlan"
     },
+    "health_sleep_debt_request": {
+      "$ref": "#/$defs/SleepDebtChange"
+    },
+    "health_sleep_debt": {
+      "$ref": "#/$defs/SleepDebtSettings"
+    },
     "health_rested_request": {
       "$ref": "#/$defs/RestedRating"
     },
@@ -2272,8 +2278,22 @@
             }
           ],
           "default": null,
-          "description": "need, last_night (hours, stages, start, end), score, debt_7d, bedtime_spread_min, average_7d, nights",
+          "description": "need, last_night (hours, stages, start, end), score, debt_7d, debt_h (4.60: hours owed against debt_target_h over the last 14 nights, null with fewer than 7 on file), debt_nights, debt_target_h, debt_in_readiness, bedtime_spread_min, average_7d, nights",
           "title": "Sleep"
+        },
+        "sleep_debt_settings": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The sleep debt settings (4.60): target_h, in_readiness, updated_at",
+          "title": "Sleep Debt Settings"
         },
         "activity": {
           "anyOf": [
@@ -4405,6 +4425,132 @@
         }
       },
       "title": "SensorStates",
+      "type": "object"
+    },
+    "SleepDebtChange": {
+      "additionalProperties": false,
+      "description": "Change the sleep debt settings (4.60), from SirisOS or My SETSTRA. The newer change wins: one older than the\nsettings kept changes nothing, and the answer has the newer ones for the app to take.",
+      "properties": {
+        "target_h": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 6,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The hours a night sleep debt is counted against",
+          "title": "Target H"
+        },
+        "in_readiness": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether significant sleep debt counts against readiness",
+          "title": "In Readiness"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it was changed (ISO 8601) in the app that changed it; now when left out",
+          "title": "Updated At"
+        }
+      },
+      "title": "SleepDebtChange",
+      "type": "object"
+    },
+    "SleepDebtSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_mode": {
+          "title": "Guest Mode",
+          "type": "boolean"
+        },
+        "target_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target H"
+        },
+        "in_readiness": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "In Readiness"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When they were last changed, in either app; null while never changed",
+          "title": "Updated At"
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "After a change: whether it changed them (false when the kept ones were newer)",
+          "title": "Changed"
+        },
+        "rescored": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "After a change: how many kept mornings' readiness changed",
+          "title": "Rescored"
+        }
+      },
+      "required": [
+        "guest_mode"
+      ],
+      "title": "SleepDebtSettings",
       "type": "object"
     },
     "SleepPlan": {

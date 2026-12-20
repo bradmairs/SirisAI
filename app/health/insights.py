@@ -29,7 +29,8 @@ goes with, tonight's bedtime, and goals tied to a health number.
 - **Bedtime** (each evening): wake time is your usual (the median of the
   last two weeks' wake-ups) or earlier when tomorrow's first event needs it
   (SIRISAI_HEALTH_MORNING_BUFFER_MINUTES, 75, before it). Bedtime is wake
-  time minus what you need plus half this week's sleep debt (up to an hour)
+  time minus what you need plus some of your sleep debt (4.60: half an hour
+  for each 7 hours owed over two weeks, up to half an hour)
   and 15 minutes to fall asleep. SIRISAI_HEALTH_WIND_DOWN_MINUTES (45)
   before it, the feed and phone say so, with **Wind down** (the wind_down
   protocol: lights dimmed, a reminder) or, with SIRISAI_HEALTH_WIND_DOWN
@@ -339,7 +340,9 @@ def bedtime(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | N
     data = overview.days(siris, on, 30)
     if not any(m.get("sleep_hours") for m in data.values()):
         return None
-    sleep = scores.sleep(data, siris.health.sleep_times((on - timedelta(days=40)).isoformat()), on)
+    from app.health import sleep_debt
+
+    sleep = scores.sleep(data, siris.health.sleep_times((on - timedelta(days=40)).isoformat()), on, rule=sleep_debt.rule(siris))
     wakes = []
     for night in sleep["nights"]:
         end = _parse(night.get("end"))
@@ -377,16 +380,16 @@ def bedtime(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | N
         moved = because != "your usual wake-up" and bed.strftime("%H:%M") != p["bed"]
         text = (f"Lights out {bed:%H:%M} for {p['target_h']:g} h before {because} ({wake:%H:%M})." if moved else p["text"])
         return {"bedtime": bed.strftime("%H:%M"), "bedtime_at": bed.isoformat(), "wake": wake.strftime("%H:%M") if moved else p["wake"],
-                "sleep_target_h": p["target_h"], "debt_7d": sleep["debt_7d"], "because": because if moved else "your 8-hour plan",
+                "sleep_target_h": p["target_h"], "debt_7d": sleep["debt_7d"], "debt_h": sleep["debt_h"], "because": because if moved else "your 8-hour plan",
                 "text": text, "plan": True, "caffeine_by": p["caffeine_by"]}
-    extra = min(1.0, sleep["debt_7d"]) / 2
+    extra = min(1.0, (sleep["debt_h"] or 0) / scores.DEBT_SIGNIFICANT_H) / 2  # 4.60: from the hours owed
     target = sleep["need"] + extra
     bed = wake - timedelta(hours=target, minutes=15)
     return {
         "bedtime": bed.strftime("%H:%M"), "bedtime_at": bed.isoformat(), "wake": wake.strftime("%H:%M"),
-        "sleep_target_h": round(target, 2), "debt_7d": sleep["debt_7d"], "because": because,
+        "sleep_target_h": round(target, 2), "debt_7d": sleep["debt_7d"], "debt_h": sleep["debt_h"], "because": because,
         "text": f"Bed by {bed:%H:%M} for {target:.1f} h before {because} ({wake:%H:%M})"
-        + (f", catching up {extra * 60:.0f} min of this week's sleep debt." if extra >= 0.1 else "."),
+        + (f", catching up {extra * 60:.0f} min of your sleep debt." if extra >= 0.1 else "."),
     }
 
 

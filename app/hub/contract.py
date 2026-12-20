@@ -419,7 +419,8 @@ class HealthOverview(_Model):
     sleep_week: dict[str, Any] | None = Field(None, description="The week's sleep report (4.03): nights, average, need, debt, bedtime_spread_min, short_nights, best, worst, factors, tip")
     setup: dict[str, Any] | None = Field(None, description="Health Auto Export set up right (4.03): connected, metrics and workouts (what the last exports looked like), problems (each names the setting to change)")
     energy: dict[str, Any] | None = Field(None, description="Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated")
-    sleep: dict[str, Any] | None = Field(None, description="need, last_night (hours, stages, start, end), score, debt_7d, bedtime_spread_min, average_7d, nights")
+    sleep: dict[str, Any] | None = Field(None, description="need, last_night (hours, stages, start, end), score, debt_7d, debt_h (4.60: hours owed against debt_target_h over the last 14 nights, null with fewer than 7 on file), debt_nights, debt_target_h, debt_in_readiness, bedtime_spread_min, average_7d, nights")
+    sleep_debt_settings: dict[str, Any] | None = Field(None, description="The sleep debt settings (4.60): target_h, in_readiness, updated_at")
     activity: dict[str, Any] | None = Field(None, description="steps, energy, exercise, load (ratio, zone), series, workouts")
     vitals: list[dict[str, Any]] | None = None
     weight: dict[str, Any] | None = Field(None, description="latest, trend (smoothed), per_week, goal_kg, to_go_kg, weeks_to_goal, series")
@@ -438,6 +439,24 @@ class SleepPlanChange(_Model):
     target_h: float | None = Field(None, ge=6, le=10)
     wake: str | None = Field(None, pattern=r"^\d{2}:\d{2}$", description="HH:MM; leave out to keep, send null (with clear_wake) for the usual wake-up")
     clear_wake: bool = False
+
+
+class SleepDebtChange(_Model):
+    """Change the sleep debt settings (4.60), from SirisOS or My SETSTRA. The newer change wins: one older than the
+    settings kept changes nothing, and the answer has the newer ones for the app to take."""
+
+    target_h: float | None = Field(None, ge=6, le=10, description="The hours a night sleep debt is counted against")
+    in_readiness: bool | None = Field(None, description="Whether significant sleep debt counts against readiness")
+    updated_at: str | None = Field(None, description="When it was changed (ISO 8601) in the app that changed it; now when left out")
+
+
+class SleepDebtSettings(_Model):
+    guest_mode: bool
+    target_h: float | None = None
+    in_readiness: bool | None = None
+    updated_at: str | None = Field(None, description="When they were last changed, in either app; null while never changed")
+    changed: bool | None = Field(None, description="After a change: whether it changed them (false when the kept ones were newer)")
+    rescored: int | None = Field(None, description="After a change: how many kept mornings' readiness changed")
 
 
 class SleepPlan(_Model):
@@ -991,6 +1010,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "health_workouts": HealthWorkouts,
     "health_sleep_plan_request": SleepPlanChange,
     "health_sleep_plan": SleepPlan,
+    "health_sleep_debt_request": SleepDebtChange,
+    "health_sleep_debt": SleepDebtSettings,
     "health_rested_request": RestedRating,
     "health_rested": RestedRecorded,
     "controls": Controls,

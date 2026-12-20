@@ -8,6 +8,19 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.60.0 — 2026-12-20
+
+- Sleep debt is the hours owed against 7.5 h a night over 14 nights, with a sleep target and an on/off for readiness, kept in step with My SETSTRA
+- Sleep debt is now the total owed, not an average: the sum of (target − hours slept) over the nights on file in the
+  last 14 (at least 7), never below nothing. It counts in readiness (15%) from 7 h owed, which scores 80; 35 h scores
+  nothing.
+- New settings `health_sleep_debt` (target_h, 7.5 by default; in_readiness, on by default), with
+  `GET`/`PUT /siris/hub/v1/health/sleep-debt`. The newer change wins (`updated_at`), so SirisOS and My SETSTRA stay in
+  step whichever app changed them. A change scores every kept readiness morning again, this morning's included.
+- The overview's `sleep` carries `debt_h`, `debt_nights`, `debt_target_h`, `debt_in_readiness`, and the overview has
+  `sleep_debt_settings`. Tonight's bedtime and the bedtime nags use the hours owed.
+- Readiness `RULES` is 5, so the kept mornings are scored again once by the new rule.
+
 ## 4.59.0 — 2026-12-20
 
 - Cron jobs can be added, changed, switched off, watched and removed from SirisOS's Server tab (needs SirisOS 12.58)
