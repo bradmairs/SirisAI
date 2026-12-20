@@ -40,11 +40,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DONE_KEY = "learned_from_chats"   # {conversation id: how many messages it had when it was read}
+LATER_KEY = "learn_from_chats_later"   # chats the model was too busy to read
 PREFERENCE = "Preference: "
 LESSON = "Lesson: "
 NOTE_TITLE = "What SirisAI Has Learned About Me"
 MAX_TRANSCRIPT = 9000
 MAX_EACH = 5
+RETRY_SECONDS = (6, 20)
 
 # ---- being asked to ----
 
@@ -98,7 +100,7 @@ Each item has "quote": a few words copied exactly from one line of the conversat
 preference that is Brad's own line.
 Write "text" as one or two sentences that make sense on their own a year from now.
 Leave out what was watched, played, open, on or running, weather, readings, workouts, passwords, questions, and \
-anything you would be guessing. Most conversations have nothing to keep; empty lists are right then."""
+anything you would be guessing. Use people's names, not he or she. Most conversations have nothing to keep; empty lists are right then."""
 
 
 def _list_of(*extra: str) -> dict[str, Any]:
@@ -111,6 +113,10 @@ SCHEMA = {"type": "object", "required": ["facts", "preferences", "lessons"],
           "properties": {"facts": _list_of("about"), "preferences": _list_of(), "lessons": _list_of("why")}}
 
 
+class CouldNotRead(RuntimeError):
+    """The model was down or busy: the conversation stays unread, to be read later."""
+
+
 async def _ask(siris: "SirisAI", text: str) -> dict[str, Any] | None:
     """The model that describes pictures reads conversations best of the local ones: on Brad's own "learn from this" it
     found the right lesson each time, where the chat model (llama3.1:8b) missed it half the time and filed what was on
@@ -120,17 +126,20 @@ async def _ask(siris: "SirisAI", text: str) -> dict[str, Any] | None:
         return None
     extra: dict[str, Any] = {"format": SCHEMA, "options": {"temperature": 0.2, "num_ctx": 8192}}
     reader = siris.settings.vision_model if not siris.settings.vision_base_url else ""
-    tries = [{**extra, "model": reader, "think": False}] if reader else []
-    for more in [*tries, extra]:
+    if reader:
+        extra |= {"model": reader, "think": False}
+    # 4.58.1: when it's busy, wait and ask it again. Handing the chat to the chat model instead saved two empty lessons.
+    for wait in (0, *RETRY_SECONDS):
+        await asyncio.sleep(wait)
         try:
-            reply = await llm.generate([{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}], **more)
+            reply = await llm.generate([{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}], **extra)
             found = json.loads(reply.text or "")
-        except Exception:  # noqa: BLE001 - try the chat model, then give up until next time
-            logger.warning("Reading a conversation with %s failed", more.get("model") or "the chat model", exc_info=True)
+        except Exception:  # noqa: BLE001
+            logger.warning("Reading a conversation with %s failed", reader or "the chat model", exc_info=True)
             continue
         if isinstance(found, dict):
             return found
-    return None
+    raise CouldNotRead("no local model could read the conversation")
 
 
 def _transcript(messages: list[dict[str, Any]], limit: int = MAX_TRANSCRIPT) -> str:
@@ -242,16 +251,30 @@ def _clean(found: dict[str, Any], known: dict[str, str], messages: list[dict[str
         if jobs.momentary(item) or jobs.workout_log(item) or jobs.too_thin(item, set(known)) or pointless(item):
             continue
         facts.append(item)
-    return {"facts": facts[:MAX_EACH], "preferences": [t for _, t in rows("preferences", brads)][:MAX_EACH],
-            "lessons": [t for _, t in rows("lessons", anyone)][:MAX_EACH]}
+    return {"facts": facts[:MAX_EACH], "preferences": [t for _, t in rows("preferences", brads) if t.startswith("Brad")][:MAX_EACH],
+            "lessons": [t for _, t in rows("lessons", anyone) if _NAMES.search(t)][:MAX_EACH]}
+
+
+def _without_asking(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The conversation without "learn from this" and what was said back to it, which isn't what to learn from."""
+    out, skipping = [], False
+    for m in messages:
+        if m["role"] == "user":
+            skipping = asked(m["content"] or "")
+        if not skipping:
+            out.append(m)
+    return out
+
+
+# A lesson has to name something: "check the correct user's history" helps nobody next time.
+_NAMES = re.compile(r"(?<=[a-z,;:'\"(] )['\"(]?(?!SirisAI\b|Brad\b|I\b)[A-Z][\w'-]+|\b\w*\d\w*\b|^(?!SirisAI|Brad|When|The|If|A|An|It|For|Always|Never|Use|Check|In)[A-Z][\w'-]+")
 
 
 async def read(siris: "SirisAI", conversation_id: str, start: int = 0) -> dict[str, list[Any]]:
     """What's worth keeping from a conversation, in three lists; all empty when there's nothing (or no model here).
     `start` leaves out what was read before."""
     messages = siris.conversation.get_messages(conversation_id)[start:]
-    while messages and messages[-1]["role"] == "user" and asked(messages[-1]["content"] or ""):
-        messages.pop()   # "learn from this" itself isn't part of what to learn from
+    messages = _without_asking(messages)
     text = _transcript(messages)
     if not text:
         return {"facts": [], "preferences": [], "lessons": []}
@@ -355,6 +378,21 @@ async def learn(siris: "SirisAI", conversation_id: str, *, automatic: bool = Fal
     kept = await asyncio.to_thread(keep, siris, found, f"SirisAI conversation, {day}")
     _done(siris, conversation_id, len(messages))
     return kept
+
+
+async def learn_from_quiet(siris: "SirisAI", conversation_ids: list[str]) -> None:
+    """Read the chats that have gone quiet, and any the model was too busy for last time (4.58.1)."""
+    waiting = list(siris.state.get(LATER_KEY) or [])
+    later: list[str] = []
+    for conversation_id in dict.fromkeys([*waiting, *conversation_ids]):
+        try:
+            await learn(siris, conversation_id, automatic=True)
+        except CouldNotRead:
+            later.append(conversation_id)
+        except Exception:  # noqa: BLE001 - one chat mustn't stop the rest
+            logger.exception("Learning from conversation %s failed", conversation_id)
+    if later != waiting:
+        siris.state.set(LATER_KEY, later[-50:])
 
 
 def reply(kept: dict[str, list[Any]], found_any: bool = True) -> str:

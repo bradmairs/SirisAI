@@ -8,6 +8,11 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.58.1 — 2026-12-20
+
+- Learning from a chat: when the model is busy SirisAI waits and tries again, instead of saving something vague from the weaker model
+- "Learn from this" itself, and what was said back to it, is no longer part of what's learned; a lesson has to name who or what it's about
+
 ## 4.58.0 — 2026-12-20
 
 - Siris keeps what Brad tells it, not what he asks
