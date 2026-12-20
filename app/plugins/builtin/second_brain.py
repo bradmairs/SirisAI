@@ -26,6 +26,7 @@ from typing import Any
 from app.plugins.base import Tool, ToolPermission, ToolVerification
 from app.second_brain import lookup
 from app.second_brain.client import SecondBrainClient, SecondBrainError
+from app.second_brain.worth_keeping import pointless
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,9 @@ def mirror_to_brain(brain: SecondBrainClient | None, title: str, content: str, *
     `remember`."""
     if brain is None or not content.strip():
         return None
+    why = pointless({"title": title, "content": content})
+    if why:   # still in SirisAI's own memory; it just isn't a note
+        return {"saved": False, "skipped": why}
     try:
         tags = sorted({MEMORY_TAG, *fields.pop("tags", [])})
         result = brain.learn([{"title": title, "content": content, "tags": tags, **fields}])[0]
@@ -461,7 +465,8 @@ class BrainLearnTool(Tool):
         "'Home Server'). If a note with that title or alias exists, this appends a dated update instead of "
         "duplicating it; it never overwrites. Anything new waits in the brain's inbox (still searchable) "
         "until the nightly sort files it as a new note, merges it into a note on the same topic, or splits it "
-        "across the notes it's about when it covers several things. Name "
+        "across the notes it's about when it covers several things. Only for something Brad told you or asked you to "
+        "keep: never the answer to a question he asked, what someone watched on Plex, a device's state or health numbers. Name "
         "related things in the content: existing notes get linked automatically."
     )
     permission = ToolPermission.SAFE_ACTION
@@ -523,6 +528,9 @@ class BrainLearnTool(Tool):
         if hollow(title, content):   # 4.57: "Learn from this" was filed with nothing in it
             return {"saved": False, "error": "That says nothing about what was learned. Title it as the person, project or "
                                              "thing it's about, and write the actual facts from the conversation in full."}
+        why = pointless({"title": title, "content": content, "tags": tags})
+        if why:
+            return {"saved": False, "skipped": f"Not kept in Siris: {why}."}
         result = self._client.learn([self._item(title, content, tags, source, type, links)])[0]
         return {"saved": True, **result}
 

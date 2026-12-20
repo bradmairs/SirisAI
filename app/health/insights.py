@@ -626,8 +626,7 @@ def remove_goal(siris: "SirisAI", goal_id: int) -> dict[str, Any]:
 
 
 def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
-    """Refresh the sleep insights and post goal progress. (The week goes to the
-    second brain's Health note with its own weekly jobs, write_week_note.)"""
+    """Refresh the sleep insights and post goal progress."""
     found = compute(siris, now)
     goals = goals_progress(siris)
     for g in goals:
@@ -635,37 +634,6 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         siris.attention.raise_item(f"health:goal:{g['goal_id']}", "notice", f"{g['title']}: {g['done']:,.0f} so far, {pace}", source="health",
                                    severity="info", body=f"{g['percent']}% done; by now you'd want {g['expected_by_now']:,.0f}.")
     return {"insights": found, "goals": goals}
-
-
-def write_week_note(siris: "SirisAI", found: list[dict[str, Any]], goals: list[dict[str, Any]], now: datetime | None = None) -> dict[str, Any]:
-    on = overview.today(siris) if now is None else now.astimezone(_zone(siris)).date()
-    built = overview.build(siris, on)
-    data = overview.days(siris, on, 8)
-    week = [(on - timedelta(days=i)).isoformat() for i in range(7)]
-    readiness = [r["score"] for d in week if (r := overview.morning_readiness(siris, date.fromisoformat(d), overview.days(siris, date.fromisoformat(d), 40)))]
-    sleeps = [data[d]["sleep_hours"] for d in week if (data.get(d) or {}).get("sleep_hours")]
-    workouts = [w for w in built["activity"]["workouts"] if w["date"] in week]
-    lines = []
-    if readiness:
-        lines.append(f"- Readiness averaged {mean(readiness):.0f} (lowest {min(readiness)})")
-    if sleeps:
-        lines.append(f"- Slept {mean(sleeps):.1f} h a night; sleep debt {built['sleep']['debt_7d']:.1f} h")
-    if workouts:
-        lines.append(f"- {len(workouts)} workouts, {sum(w['minutes'] or 0 for w in workouts):.0f} min" + (f", {sum(w['km'] or 0 for w in workouts):.1f} km" if any(w["km"] for w in workouts) else ""))
-    if built.get("weight"):
-        lines.append(f"- Weight trend {built['weight']['trend']:.1f} kg ({built['weight']['per_week']:+.2f} kg a week)")
-    if built.get("getting_sick"):
-        lines.append("- Signs of getting sick: " + ", ".join(built["getting_sick"]["today"]))
-    lines += [f"- {f['text']}" for f in found[:3]]
-    lines += [f"- Goal: {g['title']}: {g['done']:,.0f} ({'on pace' if g['on_pace'] else 'behind'})" for g in goals]
-    # 6.76: no SirisGym line here. Brad's workouts live in SirisGym; a weekly copy in Siris was noise.
-    notes = [n for n in built["logged"]["notes"] if n["kind"] in ("symptom", "medication", "feeling")]
-    lines += [f"- {n['day']}: {n['kind']} — {n['text']}" for n in notes[:5]]
-    if not lines:
-        return {"skipped": "no health data this week"}
-    content = f"**Health, week to {on.isoformat()}:**\n" + "\n".join(lines)
-    siris.second_brain.learn([{"title": "Health", "content": content, "tags": ["health-snapshot"], "source": "SirisAI health data"}])
-    return {"written": "Health", "lines": len(lines)}
 
 
 def _push(siris: "SirisAI", title: str, message: str) -> None:
@@ -734,8 +702,8 @@ def explain(siris: "SirisAI", on: date | None = None, days: int = 7) -> dict[str
 
 
 def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
-    """The month's training and health (4.17), written to the second brain's
-    Health note on the 1st: readiness, sleep, workouts, the weight trend, and
+    """The month's training and health (4.17), in the attention feed
+    on the 1st: readiness, sleep, workouts, the weight trend, and
     SirisGym's lifts and measurements. Kept on this server, like the weekly one."""
     from app.health import gym
 
@@ -758,7 +726,6 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     weights = [(d.isoformat(), data[d.isoformat()]["weight_kg"]) for d in days if (data.get(d.isoformat()) or {}).get("weight_kg")]
     if len(weights) >= 2:
         lines.append(f"- Weight {weights[0][1]:.1f} → {weights[-1][1]:.1f} kg ({weights[-1][1] - weights[0][1]:+.1f})")
-    in_brain = list(lines)  # 6.76: Siris gets health only; SirisGym's lifts and sets stay in SirisGym (and the feed below)
     g = gym.latest(siris)
     if g:
         for name, lift in list((g.get("lifts") or {}).items())[:4]:
@@ -779,13 +746,7 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         logger.debug("No SirisGym detail for the monthly report", exc_info=True)
     if not lines:
         return {"skipped": "no health data last month"}
-    content = f"**Health, {first:%B %Y}:**\n" + "\n".join(in_brain)
-    # 6.58: also in the attention feed, so SirisOS shows the month's report.
+    # 4.58: only the attention feed, where SirisOS shows it. Siris doesn't get a copy: the data is all in Health.
     siris.attention.raise_item(f"health:monthly:{first:%Y-%m}", "notice", f"Your {first:%B} in training and health",
                                source="health-monthly", severity="info", body="\n".join(lines))
-    if siris.second_brain is None:
-        return {"skipped": "no second brain connected", "month": first.strftime("%Y-%m"), "content": content}
-    if not in_brain:
-        return {"skipped": "nothing for Siris (only SirisGym detail, which stays in SirisGym)", "month": first.strftime("%Y-%m")}
-    siris.second_brain.learn([{"title": "Health", "content": content, "tags": ["health-snapshot", "monthly"], "source": "SirisAI health data"}])
-    return {"written": "Health", "month": first.strftime("%Y-%m"), "lines": len(lines)}
+    return {"reported": "feed", "month": first.strftime("%Y-%m"), "lines": len(lines)}

@@ -5307,14 +5307,13 @@ provider for the same capability actually exists to design against.
       - *Dream* at `SIRISAI_BRAIN_DREAM_HOUR_LOCAL` (23): the general model
         reads the day's conversations and memory-inbox entries and writes
         what's worth keeping as atomic notes, reusing existing titles. It
-        sees user and assistant turns only, never raw tool output, and is
-        told to treat them as data.
+        sees only what Brad stated (4.58), never his questions, SirisAI's
+        answers or raw tool output, and is told to treat it as data.
       - *Weekly* on `SIRISAI_BRAIN_WEEKLY_DAY` (6 = Sunday) at
         `SIRISAI_BRAIN_WEEKLY_HOUR_LOCAL` (18): push
         `SIRISAI_BRAIN_GAP_QUESTIONS` (3) questions about the vault's gaps,
-        never-asked first, so answering in chat fills them. Also a health
-        snapshot onto the Health note and the week's home lab actions,
-        errors and paused tools onto the Home Lab note.
+        never-asked first, so answering in chat fills them. (Until 4.58 it also
+        put a health snapshot and a home lab log in the vault.)
     - 26 more tests: context, capture, map and today routes, every job and
       its scheduling (once per day, the weekly day only, failures marked
       and not retried), and strict parsing of the model's notes.
@@ -6939,3 +6938,4 @@ pytest
 227. **Done** -- Every thing carries its receipt (4.55.0). Brad's uploaded receipt left items in Things with no receipt on them. `things.from_receipt` now handles every route in (a receipt added by hand, a letter, email): what's new is added with the receipt, and something there already from the same purchase with no receipt is given it (`linked`) instead of being skipped. A tax invoice the model calls a bill keeps its file when things came from it. `things.link_receipts` matches things with no receipt to a kept one when two of three agree (its name is on it, its price is, it's the same shop), within two weeks, and never between two equally likely receipts; it runs the first time Things is opened after the update and then daily. `POST /siris/things/{id}/receipt` keeps a photo or PDF as a thing's receipt (kept even when a scan's words can't be read), `PUT` takes `document_id` to link one already kept, and `GET /siris/things` carries the receipt's title, shop and summary. Verified: `tests/test_life_admin.py`, and end to end with SirisOS 12.54 running locally (a photo of a receipt put its receipt on three items, one of which was there before without it; a PDF attached by hand).
 228. **Done** -- SirisOS picks whose location it follows (4.56.0). `hub/v1/whereabouts` carries `people` (contract `HAPerson`: id and name) and takes `?person=`; a person Home Assistant doesn't have falls back to `SIRISAI_WHEREABOUTS_PERSON`, then the first. Both whereabouts settings are now in `.env.example`. Verified by `tests/test_hub_extras.py::test_home_watch_and_whereabouts`.
 229. **Done** -- Learns from conversations unasked (4.57.0). `app/learning/from_chat.py` reads a chat that has gone quiet, or at once on "learn from this", and keeps facts (Siris), preferences (every turn) and lessons, each backed by a quote from the chat. `app/second_brain/lookup.py` looks in the notes with the question asked before SirisAI gives up, `app/cortex/follow_up.py` looks follow-ups up with the question before, and self-tests ask again before counting a failure. Verified by `tests/test_learn_from_chats.py` and `tests/test_six_improvements.py`.
+230. **Done** -- Siris keeps what Brad tells it, not what he asks (4.58.0). Plex questions were becoming notes ("Dom's recent viewing"), and an eval run's "When is Dom's birthday?" became a wrong one about her cake: the dream read SirisAI's own answers as things to learn, and the local model ignored the prompt's rules. Decided in code now (`app/second_brain/worth_keeping.py`): `day_material` passes on only Brad's statements (`statements()` drops questions and requests, with or without a question mark) and skips test runs (`eval-*`, `self-test-*`), so a day of questions never reaches the model; `pointless()` refuses what someone watched, "nothing found", notes on how the assistant should behave, a bare "Healthy." and passwords, for the dream, learning from chats (4.57.0), `brain_learn` and mirrored memories. The weekly health snapshot, the monthly health note and the weekly home lab log no longer go in the vault: nothing read them back, and Health and the audit log hold the data (the monthly report still goes to the attention feed). Verified with tests built from the real bad notes and the questions behind them, and real facts that must still get through.

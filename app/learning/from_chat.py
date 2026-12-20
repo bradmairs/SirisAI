@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.core import clock, secrets_guard, taint
 from app.llm import local
+from app.second_brain.worth_keeping import machine_conversation, pointless, statements
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -216,6 +217,8 @@ def _clean(found: dict[str, Any], known: dict[str, str], messages: list[dict[str
     conversation. `known` is every note title and alias, lower case, to the note's title."""
     from app.second_brain import jobs
 
+    # A fact has to come from something he stated: "what did Dom watch last" without its question mark isn't (4.58).
+    told = [_plain(t) for m in messages if m["role"] == "user" and (t := statements(str(m["content"] or "")))]
     brads = [_plain(m["content"]) for m in messages if m["role"] == "user" and not str(m["content"] or "").strip().endswith("?")]
     anyone = [_plain(line) for line in _transcript(messages).splitlines()]
 
@@ -232,11 +235,11 @@ def _clean(found: dict[str, Any], known: dict[str, str], messages: list[dict[str
         return out
 
     facts = []
-    for x, text in rows("facts", brads):
+    for x, text in rows("facts", told):
         item = {"title": _about(str(x.get("about") or ""), known), "content": text}
         if not item["title"] or "?" in item["title"] or hollow(item["title"], text):
             continue
-        if jobs.momentary(item) or jobs.workout_log(item) or jobs.too_thin(item, set(known)):
+        if jobs.momentary(item) or jobs.workout_log(item) or jobs.too_thin(item, set(known)) or pointless(item):
             continue
         facts.append(item)
     return {"facts": facts[:MAX_EACH], "preferences": [t for _, t in rows("preferences", brads)][:MAX_EACH],
@@ -335,7 +338,7 @@ async def learn(siris: "SirisAI", conversation_id: str, *, automatic: bool = Fal
     if automatic:
         if not siris.settings.learn_from_chats or not siris.settings.auto_memory_extraction_enabled:
             return None
-        if conversation_id.startswith("self-test") or already_read(siris, conversation_id) >= len(messages):
+        if machine_conversation(conversation_id) or already_read(siris, conversation_id) >= len(messages):
             return None
         fresh = messages[already_read(siris, conversation_id):]
         if not worth_reading(fresh):

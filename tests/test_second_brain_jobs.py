@@ -281,51 +281,15 @@ def test_gap_question_wording() -> None:
     assert jobs._gap_question({"title": "Frigate", "kind": "unwritten", "detail": "linked from Home Lab"}).startswith('What\'s "Frigate"?')
 
 
-def test_health_snapshot_goes_on_the_health_note() -> None:
+def test_weekly_puts_no_health_or_home_lab_numbers_in_the_brain(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 4.58: Health and the audit log already hold them; copies in Siris were noise.
     siris = _siris()
     brain = siris.second_brain = FakeBrain()
     for offset in range(5):
-        siris.health.record({"sleep_hours": 7.0 + offset * 0.1}, day=date(2026, 10, 2 + offset).isoformat())
-    assert jobs.write_health_snapshot(siris, DAY)["written"] == "Health"
-    assert brain.learned[0]["title"] == "Health" and "a night" in brain.learned[0]["content"]
-
-
-def test_home_lab_log_summarises_the_week() -> None:
-    siris = _siris()
-    brain = siris.second_brain = FakeBrain()
-
-    class FakeAudit:
-        def since(self, since: datetime, limit: int = 500) -> list[dict]:
-            return [
-                {"tool_name": "docker_restart_container", "arguments": {"name": "plex"}, "error": None},
-                {"tool_name": "docker_restart_container", "arguments": {"name": "plex"}, "error": None},
-                {"tool_name": "unifi_list_devices", "arguments": {}, "error": "timeout"},
-                {"tool_name": "weather_current", "arguments": {}, "error": "boom"},  # not home lab
-            ]
-
-        def recent_outcomes(self, since: datetime) -> dict:
-            return {}
-
-    siris.audit = FakeAudit()
-    assert jobs.write_home_lab_log(siris, DAY, _at(18)) == {"written": "Home Lab"}
-    content = brain.learned[0]["content"]
-    assert "docker_restart_container plex ×2" in content and "unifi_list_devices ×1" in content
-    assert "weather" not in content
-
-
-def test_quiet_home_lab_week_writes_nothing() -> None:
-    siris = _siris()
-    siris.second_brain = FakeBrain()
-
-    class QuietAudit:
-        def since(self, since: datetime, limit: int = 500) -> list[dict]:
-            return []
-
-        def recent_outcomes(self, since: datetime) -> dict:
-            return {}
-
-    siris.audit = QuietAudit()
-    assert jobs.write_home_lab_log(siris, DAY, _at(18)) == {"skipped": "a quiet week"}
+        siris.health.record({"sleep_hours": 7.0}, day=date(2026, 10, 2 + offset).isoformat())
+    out = jobs.run_weekly(siris, DAY, _at(18))
+    assert "health" not in out and "home_lab" not in out
+    assert not [i for i in brain.learned if i["title"] in ("Health", "Home Lab")]
 
 
 # ---------- upkeep ----------

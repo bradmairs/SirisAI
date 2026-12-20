@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.58.0 — 2026-12-20
+
+- Siris keeps what Brad tells it, not what he asks
+- The nightly dream, and learning from a quiet chat, use only Brad's statements: not his questions (with or without a question mark), SirisAI's answers, or test runs.
+- Notes about what someone watched, "nothing found", how the assistant should behave, passing status and passwords are refused, in chat too.
+- The weekly health snapshot, monthly health note and weekly home lab log no longer go in Siris. Health and the audit log already have them; the monthly report still shows in SirisOS.
+
 ## 4.57.0 — 2026-12-20
 
 - Learns from conversations by itself: once a chat has been quiet for half an hour it files lasting facts on the right Siris note and remembers your preferences and corrections. "Learn from this" does the same at once, instead of saving an empty note
