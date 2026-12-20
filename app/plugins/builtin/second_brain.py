@@ -24,6 +24,7 @@ import re
 from typing import Any
 
 from app.plugins.base import Tool, ToolPermission, ToolVerification
+from app.second_brain import lookup
 from app.second_brain.client import SecondBrainClient, SecondBrainError
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,9 @@ class BrainSearchTool(Tool):
         self._client = client
 
     def run(self, query: str = "", limit: int = 8, **kwargs: Any) -> Any:
-        return self._client.search(query, limit=limit)
+        # 4.57: the question itself is searched too, and never for just one note: "raised in" with limit 1 gave
+        # Melbourne for "What town was I raised in?".
+        return lookup.hits(self._client, query, max(int(limit or 8), 4))
 
 
 class BrainPastProjectsTool(Tool):
@@ -170,7 +173,9 @@ class BrainGetNoteTool(Tool):
     def run(self, title: str = "", **kwargs: Any) -> Any:
         note = self._client.get_note(title)
         if note is None:
-            return {"found": False, "title": title, "hint": "Try brain_search to find the right title."}
+            close = lookup.from_notes(self._client, title)
+            return {"found": False, "title": title, "hint": "Try brain_search to find the right title.",
+                    **({"these_may_answer_it": close} if close else {})}
         return {"found": True, **note}
 
 

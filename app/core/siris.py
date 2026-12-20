@@ -718,7 +718,7 @@ class SirisAI:
         self.tools.register(RecallTool(self.memory, brain=self.second_brain))
         self.tools.register(DeleteMemoryTool(self.memory))
         self.tools.register(RememberEntityFactTool(self.entities, brain=mirror))
-        self.tools.register(RecallEntityFactsTool(self.entities))
+        self.tools.register(RecallEntityFactsTool(self.entities, brain=self.second_brain))
         self.tools.register(RememberEntityRelationshipTool(self.entities))
         self.tools.register(RecallEntityRelationshipsTool(self.entities))
         self.tools.register(LogEventTool(self.events))
