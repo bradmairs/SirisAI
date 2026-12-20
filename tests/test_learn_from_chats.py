@@ -135,6 +135,39 @@ def test_asked_to_learn_it_reads_twice_before_saying_theres_nothing():
     assert "dominique814" in asyncio.run(Cortex().process(siris, _chat(siris), "learn from this")).response
 
 
+def test_a_busy_model_is_asked_again_and_otherwise_the_chat_stays_unread(monkeypatch):
+    monkeypatch.setattr(from_chat, "RETRY_SECONDS", (0,))
+    siris = _siris(LLM("not json", FOUND), Brain())
+    assert asyncio.run(from_chat.learn(siris, _chat(siris), automatic=True))["facts"]
+    siris = _siris(LLM("not json"), Brain())
+    cid = _chat(siris)
+    with pytest.raises(from_chat.CouldNotRead):
+        asyncio.run(from_chat.learn(siris, cid, automatic=True))
+    assert from_chat.already_read(siris, cid) == 0 and siris.memory.list_all() == []
+    assert "couldn't save that just now" in asyncio.run(Cortex().process(siris, cid, "learn from this")).response
+
+
+def test_a_chat_the_model_was_too_busy_for_is_read_next_time(monkeypatch):
+    monkeypatch.setattr(from_chat, "RETRY_SECONDS", ())
+    brain = Brain()
+    siris = _siris(LLM("not json", FOUND), brain)
+    siris.state.delete(from_chat.LATER_KEY)
+    cid = _chat(siris)
+    asyncio.run(from_chat.learn_from_quiet(siris, [cid]))
+    assert siris.state.get(from_chat.LATER_KEY) == [cid] and brain.learned == []
+    asyncio.run(from_chat.learn_from_quiet(siris, []))
+    assert siris.state.get(from_chat.LATER_KEY) == [] and any(i["title"] == "Dom" for i in brain.learned)
+
+
+def test_the_asking_and_its_reply_are_left_out_and_vague_lessons_dropped():
+    said = [{"role": "user", "content": "Dom's account is dominique814"}, {"role": "user", "content": "Learn from this then"},
+            {"role": "assistant", "content": "I've added a note."}, {"role": "user", "content": "That's not what I wanted"}]
+    assert [m["content"] for m in from_chat._without_asking(said)] == [said[0]["content"], said[3]["content"]]
+    lesson = lambda t: from_chat._clean({"lessons": [{"why": "x", "text": t, "quote": "account is dominique814"}]}, {}, said)["lessons"]
+    assert lesson("When looking up recent viewing history, make sure to check the correct user's history, not an empty one.") == []
+    assert lesson("Dom's Plex account is called dominique814.") and lesson("When asked about the shed, search Frigate for it.")
+
+
 def test_questions_alone_are_not_read():
     llm = LLM(FOUND)
     siris = _siris(llm, Brain())

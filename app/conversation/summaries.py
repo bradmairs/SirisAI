@@ -91,17 +91,17 @@ async def summarize(siris: "SirisAI", conversation_id: str) -> dict[str, Any] | 
 
 
 async def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]:
-    done = []
+    done: list[dict[str, Any]] = []
+    learn_from: list[str] = []
     for conversation_id in due(siris, now):
         result = await summarize(siris, conversation_id)
         if result:
             done.append(result)
-        try:   # 4.57: nobody has to say "remember this"
-            from app.learning import from_chat
+        learn_from.append(conversation_id)
+    # 4.57: nobody has to say "remember this".
+    from app.learning import from_chat
 
-            await from_chat.learn(siris, conversation_id, automatic=True)
-        except Exception:  # noqa: BLE001 - its title and summary still stand
-            logger.exception("Learning from conversation %s failed", conversation_id)
+    await from_chat.learn_from_quiet(siris, learn_from)
     return done
 
 
