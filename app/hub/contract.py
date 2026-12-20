@@ -871,6 +871,13 @@ class Whereabouts(_Model):
     longitude: float | None = None
     accuracy_m: float | None = Field(default=None, description="4.41: the GPS accuracy in metres.")
     zones: list[str] = Field(default_factory=list, description="4.45: the names of Home Assistant's zones (not home), as the person's state shows them, so SirisOS can ask which are the gym and work.")
+    people: list["HAPerson"] = Field(default_factory=list, description="4.56: Home Assistant's people, so SirisOS can ask which is you and send it back as ?person=.")
+
+
+class HAPerson(_Model):
+    """4.56: someone in Home Assistant."""
+    id: str = Field(description="The entity, e.g. person.alex.")
+    name: str
 
 
 class FixRequest(_Model):

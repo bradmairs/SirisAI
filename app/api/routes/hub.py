@@ -734,10 +734,10 @@ async def hub_home_watch(siris: SirisAI = Depends(get_siris)) -> c.HomeWatch:
 
 
 @router.get("/whereabouts", response_model=c.Whereabouts)
-async def hub_whereabouts(siris: SirisAI = Depends(get_siris)) -> c.Whereabouts:
+async def hub_whereabouts(person: str | None = Query(default=None, max_length=120), siris: SirisAI = Depends(get_siris)) -> c.Whereabouts:
     from app.hub import homewatch
 
-    return await asyncio.to_thread(homewatch.whereabouts, siris)
+    return await asyncio.to_thread(homewatch.whereabouts, siris, person)
 
 
 @router.post("/fix", response_model=c.FixResult)

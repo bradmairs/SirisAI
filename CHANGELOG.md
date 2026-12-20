@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.56.0 — 2026-12-20
+
+- Where you are: SirisOS can pick which Home Assistant person is you
+- `GET /siris/hub/v1/whereabouts` lists `people`, and `?person=` follows that one; `SIRISAI_WHEREABOUTS_PERSON` is used when none is picked
+- `.env.example` has the two whereabouts lines, which worked but were never listed
+
 ## 4.55.0 — 2026-12-20
 
 - Every thing from a receipt carries its receipt, and things without one can be given it

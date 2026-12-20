@@ -6,6 +6,7 @@
 - **whereabouts**: the zone your person entity is in (home, Work, Gym...) and whether your phone's activity sensor
   says you're driving, so SirisOS's Home can lead with what fits. 4.41: with the person's latitude and longitude, for
   SirisOS's places you've been; and appliances' own state sensors (the washing's done). SIRISAI_WHEREABOUTS_PERSON picks the person
+  (4.56: or SirisOS does, with ?person= from the `people` listed)
   (the first person.* otherwise) and SIRISAI_WHEREABOUTS_ACTIVITY the activity sensor (the first sensor.*_activity).
 """
 
@@ -82,7 +83,8 @@ def watch(siris: "SirisAI") -> c.HomeWatch:
     return c.HomeWatch(sensors=out)
 
 
-def whereabouts(siris: "SirisAI") -> c.Whereabouts:
+def whereabouts(siris: "SirisAI", who: str | None = None) -> c.Whereabouts:
+    """`who` (4.56) is the person SirisOS picked; one Home Assistant doesn't have is ignored."""
     if compose._guest(siris)[0]:  # noqa: SLF001
         return c.Whereabouts(guest_mode=True)
     ha = _ha(siris)
@@ -92,9 +94,9 @@ def whereabouts(siris: "SirisAI") -> c.Whereabouts:
         states = ha.list_states()
     except Exception:  # noqa: BLE001
         return c.Whereabouts(available=False)
-    want = os.getenv("SIRISAI_WHEREABOUTS_PERSON", "").strip()
     people = [s for s in states if str(s.get("entity_id", "")).startswith("person.")]
-    person = next((s for s in people if s["entity_id"] == want), people[0] if people else None)
+    by_id = {s["entity_id"]: s for s in people}
+    person = by_id.get(who or "") or by_id.get(os.getenv("SIRISAI_WHEREABOUTS_PERSON", "").strip()) or (people[0] if people else None)
     act_id = os.getenv("SIRISAI_WHEREABOUTS_ACTIVITY", "").strip()
     acts = [s for s in states if re.fullmatch(r"sensor\.\w+_activity", str(s.get("entity_id", "")))]
     act = next((s for s in acts if s["entity_id"] == act_id), acts[0] if acts else None)
@@ -111,5 +113,6 @@ def whereabouts(siris: "SirisAI") -> c.Whereabouts:
     zones = sorted({str((s.get("attributes") or {}).get("friendly_name") or s["entity_id"].split(".", 1)[1])
                     for s in states if str(s.get("entity_id", "")).startswith("zone.") and s["entity_id"] != "zone.home"})
     return c.Whereabouts(person=person["entity_id"] if person else None, zone=zone, driving=driving, zones=zones,
+                         people=[c.HAPerson(id=s["entity_id"], name=str((s.get("attributes") or {}).get("friendly_name") or s["entity_id"].split(".", 1)[1])) for s in people],
                          since=person.get("last_changed") if person else None,
                          latitude=num("latitude"), longitude=num("longitude"), accuracy_m=num("gps_accuracy"))

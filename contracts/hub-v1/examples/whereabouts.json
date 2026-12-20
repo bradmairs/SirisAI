@@ -11,5 +11,11 @@
   "zones": [
     "Gym",
     "Work"
+  ],
+  "people": [
+    {
+      "id": "person.brad",
+      "name": "Brad"
+    }
   ]
 }
