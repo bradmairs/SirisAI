@@ -45,6 +45,8 @@ screen, daily brief, search, inbox and controls on.
     PUT  /siris/hub/v1/tracking                 {kind, name, tracked, why?}
     GET  /siris/hub/v1/health/days?days=7       health metrics per day, oldest first (up to 400 days)
     PUT  /siris/hub/v1/health/sleep-plan        the 8-hour plan: on, target hours, wake-up time (4.49)
+    GET  /siris/hub/v1/health/sleep-debt        the sleep debt settings: target hours, in readiness (4.60)
+    PUT  /siris/hub/v1/health/sleep-debt        change them (the newer change wins); every kept readiness is scored again
     POST /siris/hub/v1/health/rested            how rested you feel this morning, 1 to 5 (4.49)
     GET  /siris/hub/v1/forecast/hourly          (7.3) hour by hour, sunrise and sunset, rain already fallen (past_days)
     GET  /siris/hub/v1/watch                    Plex on deck and new unwatched, Sonarr episodes and Radarr films coming up
@@ -652,6 +654,31 @@ def hub_health_sleep_plan(body: c.SleepPlanChange, siris: SirisAI = Depends(get_
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return c.SleepPlan(guest_mode=False, plan=compose.sleep_plan(siris))
+
+
+@router.get("/health/sleep-debt", response_model=c.SleepDebtSettings)
+def hub_health_sleep_debt(siris: SirisAI = Depends(get_siris)) -> c.SleepDebtSettings:
+    """The sleep debt settings (4.60): the hours a night it's counted against, and whether it counts in readiness."""
+    from app.health import sleep_debt
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.SleepDebtSettings(guest_mode=True)
+    return c.SleepDebtSettings(guest_mode=False, **sleep_debt.settings(siris))
+
+
+@router.put("/health/sleep-debt", response_model=c.SleepDebtSettings)
+def hub_health_sleep_debt_change(body: c.SleepDebtChange, siris: SirisAI = Depends(get_siris)) -> c.SleepDebtSettings:
+    """Change the sleep debt settings (4.60), from SirisOS or My SETSTRA: the newer change wins, and a change scores
+    every kept morning's readiness again, this morning's included."""
+    from app.health import sleep_debt
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.SleepDebtSettings(guest_mode=True)
+    try:
+        kept = sleep_debt.save(siris, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return c.SleepDebtSettings(guest_mode=False, **kept)
 
 
 @router.post("/health/rested", response_model=c.RestedRecorded)

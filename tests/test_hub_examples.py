@@ -201,13 +201,15 @@ def produced(client: TestClient) -> dict[str, Any]:
 
         from app.core import clock as core_clock
 
-        from app.health import sleep_plan
+        from app.health import sleep_debt, sleep_plan
 
         siris.state.delete(sleep_plan.PLAN_KEY)  # 4.49: the plan from scratch, whatever other tests left
+        siris.state.delete(sleep_debt.KEY)  # 4.60: the sleep debt settings too
         noon = datetime.combine(today, datetime.min.time()).replace(hour=12, tzinfo=UTC)
         with mock.patch.object(core_clock, "now_local", lambda tz=None: noon):
             out["health_overview"] = client.get("/siris/hub/v1/health/overview", headers=hx).json()
             out["health_sleep_plan"] = client.put("/siris/hub/v1/health/sleep-plan", json={"target_h": 8, "wake": "06:15"}, headers=hx).json()
+            out["health_sleep_debt"] = client.put("/siris/hub/v1/health/sleep-debt", json={"target_h": 7.5, "in_readiness": True, "updated_at": f"{today.isoformat()}T09:00:00Z"}, headers=hx).json()
             out["health_rested"] = client.post("/siris/hub/v1/health/rested", json={"rating": 4, "date": today.isoformat()}, headers=hx).json()
         out["health_workouts"] = client.get("/siris/hub/v1/health/workouts", params={"days": 7}, headers=hx).json()
 

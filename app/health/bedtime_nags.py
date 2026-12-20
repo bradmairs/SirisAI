@@ -42,7 +42,7 @@ LINES: list[tuple[str, int, str]] = [
     ("event", 2, "{event} at {event_at} tomorrow. Do you want to walk in tired? Bed now gives you {left}."),
     ("event-sharp", 2, "You'll want to be sharp for {event} at {event_at}. That starts with going to bed now."),
     ("foggy", 2, "Short sleep means a foggy head, slower thinking and a shorter fuse tomorrow. {left} left if you go now."),
-    ("debt", 2, "You're already {debt} short on sleep this week. Tonight was meant to win some back."),
+    ("debt", 2, "You already owe {debt} of sleep over the last two weeks. Tonight was meant to win some back."),
     ("made", 2, "You've made lights out on {made} nights this week. You need {needed}. Don't let this one slip."),
     ("rested", 2, "You've been rating your mornings {rested}% rested. This is exactly how that number stays low."),
     ("tired-all-the-time", 2, "This is the bit where 'tired all the time' comes from. Lights off."),
@@ -97,8 +97,8 @@ def facts(siris: "SirisAI", plan: dict[str, Any], now: datetime, zone: Any) -> d
     event = _first_event(siris, wake.date(), zone)
     if event:
         out["event"], out["event_at"] = event
-    debt = float(plan.get("debt_7d") or 0)
-    if debt >= 1:
+    debt = float(plan.get("debt_h") or 0)  # 4.60: the hours owed over two weeks
+    if debt >= 2:
         out["debt"] = _hm(debt)
     try:
         from app.health import sleep_plan

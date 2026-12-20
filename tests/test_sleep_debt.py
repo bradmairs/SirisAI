@@ -1,6 +1,6 @@
-"""Sleep debt in readiness (4.53): the average a night short of 8 hours over the last 14 nights. Only significant debt
-(0.75 h a night or more) counts, as a factor of its own. The expected values are shared with My SETSTRA's
-ReadinessTests.swift (`testSleepDebt...`), so both work out the same score."""
+"""Sleep debt in readiness (4.60): the hours owed against 7.5 hours a night (unless changed) over the last 14 nights.
+Only significant debt (7 h owed or more) counts, as a factor of its own, and it can be turned off. The expected values
+are shared with My SETSTRA's ReadinessTests.swift (`testSleepDebt...`), so both work out the same score."""
 
 from datetime import date, timedelta
 
@@ -10,10 +10,11 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.core.siris import SirisAI
 from app.core.user_context import set_current_user_id
-from app.health import overview, scores
+from app.health import overview, scores, sleep_debt
 
 ON = date(2026, 12, 19)
 USER = "sleep-debt"
+EIGHT, OFF = scores.DebtRule(target_h=8.0), scores.DebtRule(in_readiness=False)
 
 
 def days(sleep, today_sleep: float, nights: int = 30) -> scores.Days:
@@ -31,15 +32,32 @@ def parts(r: dict) -> list[tuple[str, int]]:
     return [(c["key"], c["score"]) for c in r["contributors"]]
 
 
-def test_a_fortnight_of_seven_hour_nights_counts_against_readiness() -> None:
+def test_a_fortnight_of_seven_hour_nights_owes_seven_hours() -> None:
     d = days(lambda i: 6.5 + 0.5 * (i % 3), 7.0)
-    assert scores.sleep_debt(d, ON) == (1.0, 14)
+    assert scores.sleep_debt(d, ON) == (7.0, 14)
     r = scores.readiness(d, ON)
-    assert r["score"] == 65 and r["band"] == "Steady"
-    assert parts(r) == [("heart_rate_variability", 37), ("sleep_debt", 60), ("resting_heart_rate", 67), ("sleep_hours", 100)]
+    assert r["score"] == 68 and r["band"] == "Steady"
+    assert parts(r) == [("heart_rate_variability", 37), ("resting_heart_rate", 67), ("sleep_debt", 80), ("sleep_hours", 100)]
     debt = next(c for c in r["contributors"] if c["key"] == "sleep_debt")
-    assert debt["text"] == "Sleep debt: 1.0 h a night short of 8 h over the last 14 nights"
-    assert (debt["value"], debt["baseline"], debt["label"], debt["unit"]) == (1.0, 8.0, "Sleep debt", "h")
+    assert debt["text"] == "Sleep debt: 7.0 h owed against 7.5 h a night over the last 14 nights"
+    assert (debt["value"], debt["baseline"], debt["label"], debt["unit"]) == (7.0, 7.5, "Sleep debt", "h")
+
+
+def test_a_higher_target_owes_more() -> None:
+    d = days(lambda i: 6.5 + 0.5 * (i % 3), 7.0)
+    assert scores.sleep_debt(d, ON, EIGHT) == (14.0, 14)
+    r = scores.readiness(d, ON, EIGHT)
+    assert r["score"] == 65
+    assert parts(r) == [("heart_rate_variability", 37), ("sleep_debt", 60), ("resting_heart_rate", 67), ("sleep_hours", 100)]
+    assert next(c for c in r["contributors"] if c["key"] == "sleep_debt")["text"] == "Sleep debt: 14.0 h owed against 8 h a night over the last 14 nights"
+
+
+def test_turned_off_it_is_left_out_of_readiness() -> None:
+    d = days(lambda i: 5.5 + 0.25 * (i % 2), 6.0)
+    assert scores.sleep_debt(d, ON, OFF) == (25.75, 14)
+    r = scores.readiness(d, ON, OFF)
+    assert r["score"] == 54
+    assert parts(r) == [("heart_rate_variability", 37), ("sleep_hours", 64), ("resting_heart_rate", 67)]
 
 
 def test_enough_sleep_leaves_it_out() -> None:
@@ -58,20 +76,19 @@ def test_it_needs_seven_nights() -> None:
 
 def test_heavy_debt_leads_the_summary() -> None:
     d = days(lambda i: 5.5 + 0.25 * (i % 2), 6.0)
-    debt, nights = scores.sleep_debt(d, ON)
-    assert round(debt, 4) == 2.3393 and nights == 14
+    assert scores.sleep_debt(d, ON) == (25.75, 14)
     r = scores.readiness(d, ON)
-    assert r["score"] == 46
-    assert parts(r) == [("sleep_debt", 6), ("heart_rate_variability", 37), ("sleep_hours", 64), ("resting_heart_rate", 67)]
-    assert r["summary"] == "Sleep debt: 2.3 h a night short of 8 h over the last 14 nights"
+    assert r["score"] == 49
+    assert parts(r) == [("sleep_debt", 26), ("heart_rate_variability", 37), ("sleep_hours", 64), ("resting_heart_rate", 67)]
+    assert r["summary"] == "Sleep debt: 25.8 h owed against 7.5 h a night over the last 14 nights"
 
 
 def test_a_long_night_pays_some_back_and_it_never_goes_below_nothing() -> None:
-    d = {(ON - timedelta(days=i)).isoformat(): {"sleep_hours": 6.0 if i % 2 else 10.0} for i in range(14)}
+    d = {(ON - timedelta(days=i)).isoformat(): {"sleep_hours": 5.0 if i % 2 else 10.0} for i in range(14)}
     assert scores.sleep_debt(d, ON) == (0.0, 14)
     d = {(ON - timedelta(days=i)).isoformat(): {"sleep_hours": 7.0 if i < 13 else 3.0} for i in range(14)}
-    assert scores.sleep_debt(d, ON) == (pytest.approx(18 / 14), 14)
-    assert scores.sleep_debt({**d, (ON - timedelta(days=14)).isoformat(): {"sleep_hours": 0.0}}, ON) == (pytest.approx(18 / 14), 14)
+    assert scores.sleep_debt(d, ON) == (pytest.approx(11.0), 14)
+    assert scores.sleep_debt({**d, (ON - timedelta(days=14)).isoformat(): {"sleep_hours": 0.0}}, ON) == (pytest.approx(11.0), 14)
 
 
 @pytest.fixture
@@ -91,5 +108,46 @@ def test_kept_mornings_are_scored_again_with_sleep_debt(siris: SirisAI) -> None:
     siris.state.set(f"health_readiness_rules:{USER}", 2)  # scored by 4.52's rules
     overview.rescore_once(siris)
     kept = siris.state.get(f"health_readiness:{USER}")[yesterday]
-    assert kept["rules"] == overview.RULES >= 3
-    assert any(c["key"] == "sleep_debt" and c["score"] == 20 for c in kept["contributors"])  # 2 h a night short
+    assert kept["rules"] == overview.RULES >= 5
+    # 1.5 h a night short of 7.5 h for 14 nights: 21 h owed.
+    assert any(c["key"] == "sleep_debt" and c["value"] == 21.0 and c["score"] == 40 for c in kept["contributors"])
+
+
+def test_changing_the_settings_scores_every_kept_morning_again(siris: SirisAI) -> None:
+    on = overview.today(siris)
+    siris.health.record_days({(on - timedelta(days=i)).isoformat(): {"sleep_hours": 6.0, "resting_heart_rate": 55.0, "hrv_overnight": 60.0}
+                              for i in range(0, 40)}, USER, "sirisos")
+    siris.state.set(f"health_readiness_rules:{USER}", overview.RULES)
+    days_kept = [(on - timedelta(days=i)).isoformat() for i in range(0, 3)]
+    siris.state.set(f"health_readiness:{USER}", {d: {"score": 99, "locked": True, "locked_at": "x", "rules": overview.RULES} for d in days_kept})
+    out = sleep_debt.save(siris, {"in_readiness": False})
+    assert out["changed"] and out["rescored"] == 3 and out["in_readiness"] is False and out["updated_at"]
+    kept = siris.state.get(f"health_readiness:{USER}")
+    assert all(not any(c["key"] == "sleep_debt" for c in kept[d]["contributors"]) for d in days_kept), "this morning's too"
+    off = kept[on.isoformat()]["score"]
+    sleep_debt.save(siris, {"in_readiness": True, "target_h": 8.0})
+    kept = siris.state.get(f"health_readiness:{USER}")
+    debt = next(c for c in kept[on.isoformat()]["contributors"] if c["key"] == "sleep_debt")
+    assert (debt["value"], debt["baseline"]) == (28.0, 8.0) and kept[on.isoformat()]["score"] < off
+
+
+def test_the_newer_change_wins_whichever_app_made_it(siris: SirisAI) -> None:
+    siris.state.set(sleep_debt.KEY, {})
+    first = sleep_debt.save(siris, {"target_h": 8.0, "updated_at": "2026-12-20T09:00:00Z"})
+    assert first["changed"] and first["updated_at"] == "2026-12-20T09:00:00Z"
+    stale = sleep_debt.save(siris, {"target_h": 7.0, "in_readiness": False, "updated_at": "2026-12-20T08:00:00+00:00"})
+    assert not stale["changed"] and (stale["target_h"], stale["in_readiness"]) == (8.0, True)
+    newer = sleep_debt.save(siris, {"in_readiness": False, "updated_at": "2026-12-20T20:00:00+10:00"})  # 10:00 UTC
+    assert newer["changed"] and (newer["target_h"], newer["in_readiness"], newer["updated_at"]) == (8.0, False, "2026-12-20T10:00:00Z")
+    with pytest.raises(ValueError):
+        sleep_debt.save(siris, {"target_h": 12})
+
+
+def test_the_hub_route(siris: SirisAI, client: TestClient) -> None:
+    siris.state.set(sleep_debt.KEY, {})
+    got = client.get("/siris/hub/v1/health/sleep-debt").json()
+    assert (got["target_h"], got["in_readiness"], got["updated_at"]) == (7.5, True, None)
+    put = client.put("/siris/hub/v1/health/sleep-debt", json={"target_h": 7.0}).json()
+    assert put["target_h"] == 7.0 and put["changed"] is True
+    assert client.put("/siris/hub/v1/health/sleep-debt", json={"target_h": 5}).status_code == 422
+    siris.state.set(sleep_debt.KEY, {})
