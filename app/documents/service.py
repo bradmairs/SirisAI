@@ -279,12 +279,17 @@ async def ingest(siris: "SirisAI", filename: str, content_type: str, data: bytes
         session.add(row)
         session.commit()
         doc_id = row.id
+    if doc["kind"] == "receipt":  # 4.54: kept with its file, so it can be opened and downloaded like an emailed one
+        write_receipt_files(siris, doc_id, text, "", [{"filename": filename or "receipt", "data": data}], filename or "receipt")
     if doc.get("items"):
+        from app.things.from_email import _already_there
+
         try:
             bought = date.fromisoformat(doc["date"]).isoformat() if doc.get("date") else today.isoformat()
         except ValueError:
             bought = today.isoformat()
-        doc["things"] = things.from_receipt(siris, doc["items"], bought, doc["sender"], doc_id, return_days=doc.get("return_days"))
+        new = [i for i in doc["items"] if str(i.get("name") or "").strip() and not _already_there(siris, str(i["name"])[:120], bought)]
+        doc["things"] = things.from_receipt(siris, new, bought, doc["sender"], doc_id, return_days=doc.get("return_days"))
     from app.core import undo
 
     undo.add(siris, f"filed \"{doc['title']}\"", [{"document_id": doc_id}]

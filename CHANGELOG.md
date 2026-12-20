@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.54.0 — 2026-12-20
+
+- Receipts added by hand: a photo or PDF kept with its file, and what was bought added to Things
+- `POST /siris/documents/receipts` (`from_email.upload`): things already in Things from the same purchase aren't added again; kept even when the local model's down
+- A letter that turns out to be a receipt keeps its file and skips things already there
+
 ## 4.53.1 — 2026-12-19
 
 - Readiness kept from part of last night is worked out again when the night arrives; a night counts once it's 3 hours

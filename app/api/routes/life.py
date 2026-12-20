@@ -30,6 +30,19 @@ async def add_document(file: UploadFile = File(...), siris: SirisAI = Depends(ge
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.post("/documents/receipts")
+async def add_receipt(file: UploadFile = File(...), siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """4.54: a receipt added by hand (a photo or PDF): kept with its file, and what was bought added to Things."""
+    from app.documents import service
+    from app.things import from_email
+
+    data = await file.read(service.MAX_BYTES + 1)
+    try:
+        return await from_email.upload(siris, file.filename or "receipt", file.content_type or "", data)
+    except service.DocumentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/documents")
 def list_documents(q: str = "", limit: int = 30, kind: str = "", not_kind: str = "", siris: SirisAI = Depends(get_siris)) -> list[dict[str, Any]]:
     from app.documents import service
