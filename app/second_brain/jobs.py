@@ -173,6 +173,8 @@ def day_material(siris: "SirisAI", day: date) -> str:
     """Today's conversations (user and assistant turns only, never raw tool
     output), capped in size. Memory-inbox entries aren't included: the
     upkeep job files those, so they'd otherwise land twice."""
+    from app.learning.from_chat import already_read
+
     tz, iso = siris.settings.timezone, day.isoformat()
     parts: list[str] = []
     for convo in siris.conversation.recent_conversations(limit=40):
@@ -180,6 +182,8 @@ def day_material(siris: "SirisAI", day: date) -> str:
             continue
         if str(convo.get("conversation_id", "")).startswith(SELF_TEST_PREFIX):
             continue   # the nightly self-test's own questions ("what day is it?") aren't Brad's
+        if already_read(siris, str(convo.get("conversation_id", ""))):
+            continue   # 4.57: learned from when it went quiet (app/learning/from_chat.py), so not twice
         turns = [
             f"{'User' if m['role'] == 'user' else 'SirisAI'}: {(m['content'] or '').strip()[:600]}"
             for m in siris.conversation.get_messages(convo["conversation_id"])

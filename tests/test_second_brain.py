@@ -596,7 +596,7 @@ def test_context_includes_strong_brain_matches_only() -> None:
     assert "Relevant notes from Siris" in text
     assert "[Melbourne Marathon 2026 10 km, as of 2026-10-05] Target under 1:10:00" in text
     assert "[Home]" not in text
-    assert siris.second_brain.queries == [("how's my 10 km prep going?", 3)]
+    assert siris.second_brain.queries == [("how's my 10 km prep going?", 6)]
 
 
 @needs_db

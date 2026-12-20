@@ -1,0 +1,42 @@
+{"key": "weather_tomorrow", "ask": ["What's the weather tomorrow?"], "expect": ["weather_forecast"]}
+{"key": "rain_weekend", "ask": ["Will it rain this weekend?"], "expect": ["weather_forecast"]}
+{"key": "lights_on", "ask": ["Are any lights on right now?"], "expect": ["home_assistant_list_entities", "home_assistant_resolve_entity", "house_status_check"]}
+{"key": "front_door", "ask": ["Is the front door locked?"], "expect": ["house_status_check", "home_assistant_resolve_entity", "home_assistant_list_entities"]}
+{"key": "garage", "ask": ["Is the garage door open?"], "expect": ["house_status_check", "home_assistant_resolve_entity", "home_assistant_list_entities"]}
+{"key": "inside_temp", "ask": ["What's the temperature inside the house?"], "expect": ["home_assistant_list_entities", "home_assistant_resolve_entity", "house_status_check"]}
+{"key": "cal_week", "ask": ["What's on my calendar this week?"], "expect": ["calendar_upcoming_events"]}
+{"key": "cal_tomorrow", "ask": ["Do I have anything on tomorrow?"], "expect": ["calendar_upcoming_events"]}
+{"key": "plex_dom", "ask": ["What did Dom watch last on Plex?"], "expect": ["tautulli_recent_history"]}
+{"key": "plex_now", "ask": ["Is anyone watching Plex right now?"], "expect": ["tautulli_current_activity", "plex_now_playing"]}
+{"key": "email", "ask": ["Do I have any unread emails?"], "expect": ["email_list_unread"]}
+{"key": "sleep", "ask": ["How did I sleep last night?"], "expect": ["health_overview", "health_summary", "health_history"]}
+{"key": "readiness", "ask": ["What's my readiness today?"], "expect": ["health_overview", "health_summary"]}
+{"key": "weight", "ask": ["How has my weight changed this month?"], "expect": ["health_history", "health_overview", "health_summary"]}
+{"key": "server", "ask": ["Is the home server healthy?"], "expect": ["server_health_check", "system_info"]}
+{"key": "updates", "ask": ["Which containers have updates available?"], "expect": ["docker_check_updates"]}
+{"key": "disk", "ask": ["How much disk space is left on the server?"], "expect": ["system_info", "disk_forecast", "server_health_check"]}
+{"key": "who_home", "ask": ["Who's home right now?"], "expect": ["presence_check", "people_last_seen", "home_assistant_list_entities"]}
+{"key": "decision", "ask": ["What did we decide about the Ollama vision model?"], "expect": ["brain_search", "brain_get_note", "recall", "recall_entity_facts"]}
+{"key": "notes_kilmore", "ask": ["Find my notes on the Kilmore project"], "expect": ["brain_search", "brain_get_note", "engineering_projects"]}
+{"key": "proj_status", "ask": ["What's the status of the SirisOS project?"], "expect": ["brain_search", "brain_get_note", "engineering_projects"]}
+{"key": "maths", "ask": ["What's 15% of 2,480?"], "expect": []}
+{"key": "capital", "ask": ["What's the capital of New Zealand?"], "expect": []}
+{"key": "pm", "ask": ["Who is the current Prime Minister of Australia?"], "expect": ["web_search"]}
+{"key": "reminders", "ask": ["What reminders do I have?"], "expect": ["list_reminders"]}
+{"key": "bills", "ask": ["What bills are due soon?"], "expect": ["bills_upcoming"]}
+{"key": "parcels", "ask": ["Are any parcels on the way?"], "expect": ["parcel_list"]}
+{"key": "music", "ask": ["What music is playing?"], "expect": ["music_now_playing"]}
+{"key": "energy", "ask": ["How much electricity have we used today?"], "expect": ["energy_status", "energy_report"]}
+{"key": "tv_next", "ask": ["When's the next episode of the shows I follow?"], "expect": ["sonarr_calendar"]}
+{"key": "downloads", "ask": ["What movies are downloading?"], "expect": ["radarr_queue"]}
+{"key": "time_london", "ask": ["What time is it in London?"], "expect": ["get_current_time"]}
+{"key": "gym", "ask": ["What did I do at the gym this week?"], "expect": ["gym_sessions", "gym_progress"]}
+{"key": "new_devices", "ask": ["Any new devices on the network?"], "expect": ["new_device_alert", "unifi_list_clients", "network_map"]}
+{"key": "dom_bday", "ask": ["When is Dom's birthday?"], "expect": ["people_upcoming", "recall_entity_facts", "recall", "brain_get_note", "brain_search"]}
+{"key": "overnight", "ask": ["What did you do overnight?"], "expect": ["what_did_you_do", "audit_digest"]}
+{"key": "cpeng", "ask": ["How is my CPEng chartership going?"], "expect": ["career_chartership_status"]}
+{"key": "standards", "ask": ["Which standards cover pressure testing water mains?"], "expect": ["engineering_standards_search"]}
+{"key": "goals", "ask": ["What are my current goals?"], "expect": ["list_goals"]}
+{"key": "joke", "ask": ["Tell me a short joke."], "expect": []}
+{"key": "followup_weather", "ask": ["What's the weather right now?", "And tomorrow?"], "expect": ["weather_forecast"]}
+{"key": "followup_lights", "ask": ["Are any lights on right now?", "Which of them are in the lounge?"], "expect": ["home_assistant_list_entities", "home_assistant_get_state", "home_assistant_resolve_entity"]}

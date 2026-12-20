@@ -76,3 +76,16 @@ def role_for(user_id: str | None, roles: str) -> str:
             return role.strip()
     return "adult"
 
+
+
+# The user's own words this turn (4.57, app/cortex/orchestrator.py), so a lookup can search for what was asked as
+# well as for the few words the model passed it (app/second_brain/lookup.py). Blank outside a chat turn.
+_turn_question: ContextVar[str] = ContextVar("siris_turn_question", default="")
+
+
+def get_turn_question() -> str:
+    return _turn_question.get()
+
+
+def set_turn_question(text: str) -> None:
+    _turn_question.set((text or "").strip()[:500])

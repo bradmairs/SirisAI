@@ -36,6 +36,23 @@ def is_tracked(siris: "SirisAI", kind: str, name: str) -> bool:
     return f"{kind}:{norm(name)}" not in untracked(siris)
 
 
+_LEFTOVER = re.compile(r"^/?([0-9a-f]{12})_(.+)$")
+
+
+def leftover_of(name: Any) -> str | None:
+    """4.49: 'radarr' for '0c740a6eb2e3_radarr': docker compose renames the old container like that while it
+    recreates one, and a recreate that stops halfway leaves it under that name, still running."""
+    m = _LEFTOVER.match(str(name or ""))
+    return m.group(2) if m else None
+
+
+def leftovers_running(containers: list[dict[str, Any]], name: str) -> list[str]:
+    """Running containers that are a compose leftover of `name`."""
+    want = norm(name)
+    return [n.lstrip("/") for c in containers if c.get("state") == "running" for n in c.get("names") or []
+            if leftover_of(n) and norm(leftover_of(n)) == want]
+
+
 def tracked_containers(siris: "SirisAI", containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The containers still tracked: one is untracked when any of its names is."""
     off = {k.split(":", 1)[1] for k in untracked(siris) if k.startswith("container:")}

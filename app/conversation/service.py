@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
+from app.core import secrets_guard
 from app.db.models import Conversation, Message
 
 
@@ -42,12 +43,25 @@ class ConversationStore:
                 Message(
                     conversation_id=conversation_id,
                     role=role,
-                    content=content,
+                    content=secrets_guard.redact(content),   # 4.49: no secrets kept in the chat history
                     tool_name=tool_name,
-                    tool_arguments=json.dumps(tool_arguments) if tool_arguments is not None else None,
+                    tool_arguments=secrets_guard.redact(json.dumps(tool_arguments)) if tool_arguments is not None else None,
                 )
             )
             session.commit()
+
+    def replace_answer(self, conversation_id: str, old: str, new: str) -> bool:
+        """4.57: an answer that was corrected before it was shown is corrected in the history too, so the next turn
+        doesn't build on "I couldn't find that". Only when the last thing said is exactly `old`."""
+        with self._session_factory() as session:
+            row = session.scalars(
+                select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id.desc()).limit(1)
+            ).first()
+            if row is None or row.role != "assistant" or (row.content or "") != (secrets_guard.redact(old) or ""):
+                return False
+            row.content = secrets_guard.redact(new)
+            session.commit()
+            return True
 
     def search_messages(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """What the user and SirisAI actually said, newest first, for

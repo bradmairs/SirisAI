@@ -40,6 +40,16 @@ def due(siris: "SirisAI") -> bool:
     return done.get("version") != __version__ and time.monotonic() - _started >= siris.settings.release_check_delay_seconds
 
 
+def _title(version: str, newly: list[str], wrong: list[dict[str, Any]], error: str | None) -> str:
+    """Short enough to read on a phone (4.57): the answers themselves are in the body."""
+    bits = [f"{newly[0]} isn't reachable" if len(newly) == 1 else f"{len(newly)} services aren't reachable"] if newly else []
+    if wrong:
+        bits.append("a self-test question went wrong" if len(wrong) == 1 else f"{len(wrong)} self-test questions went wrong")
+    if error:
+        bits.append("the self-test didn't run")
+    return f"After updating to {version}: " + " and ".join(bits)
+
+
 def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | None:
     from app import __version__
     from app.upkeep.alerts import raise_alert
@@ -66,7 +76,7 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | None:
     wrong = [r for r in (test or {}).get("results") or [] if not r.get("right")]
     # 4.27.1: what broke with this version first, and in the title; what was already down before, after it.
     problems = [f"{name} isn't reachable" for name in down if name in newly]
-    problems += [f"the self-test got the {r['name']} wrong (said: {r['answer'][:120]})" for r in wrong]
+    problems += [f"the self-test got \"{r['question']}\" wrong twice (said: {r['answer'][:120]})" for r in wrong]
     if test and test.get("error"):
         problems.append(f"the self-test didn't run ({test['error'][:120]})")
     already = [name for name in down if name not in newly]
@@ -74,7 +84,7 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | None:
               "self_test": {"passed": (test or {}).get("passed"), "failed": (test or {}).get("failed")}, "problems": problems + [f"{n} isn't reachable (it wasn't before either)" for n in already]}
     siris.state.set(STATE_KEY, record)
     if newly or wrong or (test and test.get("error")):
-        raise_alert(siris, FEED_KEY, f"After updating to {__version__}: " + "; ".join(problems[:2]) + ("..." if len(problems) > 2 else ""),
+        raise_alert(siris, FEED_KEY, _title(__version__, newly, wrong, (test or {}).get("error")),
                     "\n".join(f"- {p}" for p in problems)
                     + (f"\nStill down from before the update: {', '.join(already)}." if already else "")
                     + (f"\nThe last version was {before['version']}." if before.get("version") else ""),
