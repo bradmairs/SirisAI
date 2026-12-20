@@ -282,7 +282,7 @@ def test_gap_question_wording() -> None:
 
 
 def test_weekly_puts_no_health_or_home_lab_numbers_in_the_brain(monkeypatch: pytest.MonkeyPatch) -> None:
-    # 4.57: Health and the audit log already hold them; copies in Siris were noise.
+    # 4.58: Health and the audit log already hold them; copies in Siris were noise.
     siris = _siris()
     brain = siris.second_brain = FakeBrain()
     for offset in range(5):

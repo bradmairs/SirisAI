@@ -1,6 +1,7 @@
 """6.0: the nightly self-test, approvals from anywhere, and the two-machine split."""
 
-from datetime import UTC, datetime
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -57,7 +58,7 @@ def _siris(answers: dict[str, str], monkeypatch: pytest.MonkeyPatch, temperature
 
     async def ask(_siris: SirisAI, conversation_id: str, question: str) -> str:
         asked.append(question)
-        assert conversation_id == "self-test-2026-11-12"
+        assert re.fullmatch(r"self-test-2026-11-1\d(-again)?", conversation_id)
         return next(v for k, v in answers.items() if k in question.lower())
 
     monkeypatch.setattr(self_test, "_ask", ask)
@@ -89,11 +90,14 @@ def test_a_wrong_answer_goes_to_sundays_report_and_three_nights_running_to_the_f
     assert _open(siris) == []
     logged = [i["text"] for i in siris.state.get(week_review.LOG_KEY) or [] if i["kind"] == "wrong"]
     assert len(logged) == 3 and any("14.2 °C" in t for t in logged)
-    for _ in range(2):
+    for _ in range(3):   # 4.57: more runs the same day (an update runs it too) aren't more nights
         self_test.run(siris, NOW)
+    assert _open(siris) == []
+    for nights in (1, 2):
+        self_test.run(siris, NOW + timedelta(days=nights))
     items = {i["key"]: i for i in _open(siris)}
     assert set(items) == {"self_test:weather", "self_test:home", "self_test:date"}
-    assert "3 nights running" in items["self_test:home"]["title"] and "light.lounge is off" in items["self_test:home"]["body"]
+    assert "3 nights running" in items["self_test:home"]["body"] and "light.lounge is off" in items["self_test:home"]["body"]
 
     siris = _siris({"temperature": "13.5 degrees", "lounge": "Off.", "day": "Friday"}, monkeypatch, light="off")
     assert self_test.run(siris, NOW)["passed"] == 3
@@ -247,25 +251,50 @@ def test_questions_about_brad_are_checked_against_his_notes(monkeypatch: pytest.
                     "puppy": "Around March 2027.", "grow up": "Auckland, I think."}, monkeypatch)
     siris.second_brain = Brain()
     result = self_test.run(siris, NOW)
-    brain = {r["question"]: r["right"] for r in result["results"] if r["name"].startswith("brain")}
+    brain = {r["question"]: r["right"] for r in result["results"] if r["name"].startswith("notes:")}
     assert brain == {"What's my brother's name?": True, "When are we getting a puppy?": True, "Where did I grow up?": False}
     from app.upkeep import week_review
 
     logged = [i["text"] for i in siris.state.get(week_review.LOG_KEY) or [] if i["kind"] == "wrong"]  # 4.30.0: the report
     assert any("your notes say Moutere" in t for t in logged)
+    # 4.57: the one it got wrong is asked again the next night, whichever three the rotation would have picked
+    assert siris.state.get(self_test.RETRY_KEY) == ["where did I grow up?"]
+    again = self_test._brain_check_for(0)(siris, NOW + timedelta(days=1))
+    assert again["question"] == "Where did I grow up?" and again["name"] == "notes:where-did-i-grow-up"
+
+
+def test_wrong_once_then_right_is_a_line_on_sunday_not_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.upkeep import week_review
+
+    siris = _siris({"temperature": "It's 14 degrees.", "lounge": "It's off.", "day": "Friday"}, monkeypatch, light="off")
+    asked: list[str] = []
+
+    async def ask(_siris: Any, conversation: str, question: str) -> str:
+        asked.append(conversation)
+        if "ounge" in question:
+            return "It's off." if conversation.endswith("-again") else "I couldn't find it."
+        return "It's 14 degrees." if "temperature" in question else "Friday"
+
+    monkeypatch.setattr(self_test, "_ask", ask)
+    result = self_test.run(siris, NOW)
+    assert result["failed"] == 0 and asked[-1].endswith("-again")
+    assert [r["name"] for r in result["results"] if r.get("second_try")] == ["home"]
+    logged = [i["text"] for i in siris.state.get(week_review.LOG_KEY) or [] if i["kind"] == "wrong"]
+    assert any("right when asked again" in t for t in logged)
 
 
 def test_the_card_lists_the_tools_a_wrong_answer_used(monkeypatch: pytest.MonkeyPatch) -> None:
     """4.42: "Check the tool it used" meant digging the conversation out; the card now says which tools and what they gave."""
     siris = _siris({"temperature": "It's 14 degrees.", "lounge": "I couldn't find it.", "day": "Friday"}, monkeypatch, light="off")
-    calls = iter([[], ["home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'"], []] * 3)
+    looked = ["home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'"]
+    monkeypatch.setattr(self_test, "CHECKS", [c for c in self_test.CHECKS if c.__name__ == "_home_check"])
 
     def fake_calls(_siris, _conversation, _before):
-        return next(calls)
+        return looked
 
     monkeypatch.setattr(self_test, "_calls_since", fake_calls)
-    for _ in range(3):
-        result = self_test.run(siris, NOW)
-    assert result["results"][1]["tools"] == ["home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'"]
+    for night in range(3):
+        result = self_test.run(siris, NOW + timedelta(days=night))
+    assert result["results"][0]["tools"] == ["home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'"]
     body = {i["key"]: i for i in _open(siris)}["self_test:home"]["body"]
     assert "Tools it used:\n- home_assistant_get_state(entity_id='lounge') -> There's no entity 'lounge'" in body

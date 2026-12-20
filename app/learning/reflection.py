@@ -12,8 +12,9 @@
 3. **Memory proposals.** With a model configured, it reads the day's
    corrections and failures and proposes up to three short, lasting facts
    ("'the big light' means light.living_room_main"). Each goes to the
-   attention feed as "Remember this?" with Remember / No thanks; nothing is
-   remembered without a yes. If you keep saying no, it proposes fewer.
+   memories straight away (4.57); with SIRISAI_LEARNING_ASK_FIRST=true
+   each is "Remember this?" in the attention feed instead, and nothing is
+   remembered without a yes.
 4. **A short report**, kept in history (`GET /siris/learning/reflections`)
    and raised as an info item in the feed when there's something worth
    reading.
@@ -29,6 +30,7 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from app.core import secrets_guard
 from app.hub.attention import action, register_action
 from app.learning import feedback, observe
 
@@ -113,7 +115,12 @@ def propose_memories(siris: "SirisAI", corrections: list[dict[str, Any]], failur
         return []
     proposals = []
     for f in _parse_facts(response.text)[:n]:
-        if _already_known(siris, f["fact"]):
+        if _already_known(siris, f["fact"]) or secrets_guard.holds_secret(f["fact"]):
+            continue
+        if not siris.settings.learning_ask_first:
+            # 4.57: Brad asked not to be asked: what a correction showed is just remembered (delete_memory undoes it).
+            siris.memory.remember(f["fact"])
+            proposals.append(f)
             continue
         item = siris.attention.raise_item(
             f"learning:memory:{f['fact'].lower()[:200]}",
@@ -195,6 +202,8 @@ def reflect(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         lines.append(f"You've been saying yes again, so I'll go back to doing these myself: {', '.join(_label(siris, k) for k in released[:3])}.")
     if corrections:
         lines.append(f"You corrected me {_n(len(corrections), 'time')}" + (f"; {_n(len(cases), 'new eval case')} came of it." if cases else "."))
+    if proposals and not siris.settings.learning_ask_first:
+        lines.append("I'll remember: " + "; ".join(p["fact"].rstrip(".") for p in proposals) + ".")
     if failures:
         lines.append(f"{_n(len(failures), 'action')} didn't check out afterwards: {', '.join(sorted({f['tool'] for f in failures}))[:200]}.")
     if lines:

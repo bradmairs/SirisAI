@@ -1,4 +1,4 @@
-"""4.57: what a chat may put in Siris. The cases are the notes it really wrote, and the questions behind them."""
+"""4.58: what a chat may put in Siris. The cases are the notes it really wrote, and the questions behind them."""
 
 import asyncio
 from datetime import date
@@ -105,3 +105,20 @@ def test_the_chat_tools_refuse_too() -> None:
     assert out["saved"] is False and "Plex" in out["skipped"]
     assert mirror_to_brain(brain, "", "User prefers to confirm assumptions before re-running a query")["saved"] is False  # type: ignore[arg-type,index]
     assert brain.learned == []
+
+
+def test_learning_from_a_quiet_chat_follows_the_same_rules() -> None:
+    from app.learning import from_chat
+
+    siris = _siris()
+    said = [{"role": "user", "content": "What did Dom watch last"}, {"role": "assistant", "content": "Dom hasn't watched anything."},
+            {"role": "user", "content": "Dom's mum is visiting us in June."}]
+    found = {"facts": [{"about": "Dom", "text": "Dom last watched MobLand a week ago.", "quote": "What did Dom watch last"},
+                       {"about": "Dom", "text": "Dom's mum is visiting Brad and Dom in June.", "quote": "Dom's mum is visiting us in June"}]}
+    assert [f["content"] for f in from_chat._clean(found, {}, said)["facts"]] == ["Dom's mum is visiting Brad and Dom in June."]
+
+    class Convos:
+        def get_messages(self, cid: str) -> list[dict]:
+            return said
+    siris.conversation = Convos()
+    assert asyncio.run(from_chat.learn(siris, "eval-final-dom", automatic=True)) is None

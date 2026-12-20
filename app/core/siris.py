@@ -295,7 +295,7 @@ from app.skills.builtin.server_health import ServerHealthSkill
 from app.sonarr.client import SonarrClient
 from app.speedtest.client import SpeedTestClient
 from app.synology.client import SynologyClient
-from app.core import identity, secrets
+from app.core import identity, secrets, secrets_guard
 from app.learning import tool_failures
 from app.tautulli.client import TautulliClient
 from app.unifi.client import UniFiClient
@@ -718,7 +718,7 @@ class SirisAI:
         self.tools.register(RecallTool(self.memory, brain=self.second_brain))
         self.tools.register(DeleteMemoryTool(self.memory))
         self.tools.register(RememberEntityFactTool(self.entities, brain=mirror))
-        self.tools.register(RecallEntityFactsTool(self.entities))
+        self.tools.register(RecallEntityFactsTool(self.entities, brain=self.second_brain))
         self.tools.register(RememberEntityRelationshipTool(self.entities))
         self.tools.register(RecallEntityRelationshipsTool(self.entities))
         self.tools.register(LogEventTool(self.events))
@@ -1516,6 +1516,11 @@ class SirisAI:
                 self.audit.record(name, arguments, error=message, duration_ms=(time.monotonic() - start) * 1000,
                                   conversation_id=conversation_id, trigger=trigger, evidence=evidence)
                 raise ValueError(message)
+        if tool is not None and (kept := secrets_guard.refuse_to_keep(name, arguments)) is not None:
+            # 4.49: a password told to SirisAI was kept as a fact and written into Siris
+            self.audit.record(name, {"withheld": "arguments held a secret"}, error=kept, duration_ms=(time.monotonic() - start) * 1000,
+                              conversation_id=conversation_id, trigger=trigger, evidence=None)
+            raise ValueError(kept)
         if tool is None:
             duration_ms = (time.monotonic() - start) * 1000
             self.audit.record(

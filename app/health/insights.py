@@ -746,7 +746,7 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         logger.debug("No SirisGym detail for the monthly report", exc_info=True)
     if not lines:
         return {"skipped": "no health data last month"}
-    # 4.57: only the attention feed, where SirisOS shows it. Siris doesn't get a copy: the data is all in Health.
+    # 4.58: only the attention feed, where SirisOS shows it. Siris doesn't get a copy: the data is all in Health.
     siris.attention.raise_item(f"health:monthly:{first:%Y-%m}", "notice", f"Your {first:%B} in training and health",
                                source="health-monthly", severity="info", body="\n".join(lines))
     return {"reported": "feed", "month": first.strftime("%Y-%m"), "lines": len(lines)}

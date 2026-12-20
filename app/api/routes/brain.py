@@ -496,6 +496,20 @@ def purge_note(request: NoteRequest, siris: SirisAI = Depends(get_siris)) -> dic
     return _note_write(_brain(siris).purge_note, request.title)
 
 
+@router.get("/archived")
+def archived_notes(siris: SirisAI = Depends(get_siris)) -> list[dict]:
+    """Every note in the archive (4.57), newest first, for SirisOS's Archive list: title, where it's kept
+    (Inbox: captures already filed; Merged: folded into another note; History: a live note's older updates), when it was
+    last added to and its opening words. /delete removes one, restorable like any other."""
+    found = _note_write(_brain(siris).recent, "04-Archive", 1000)
+    return [
+        {"title": n.get("title"), "path": n.get("path"), "type": n.get("type"), "date": n.get("as_of") or "",
+         "folder": (str(n.get("path")).split("/") + ["", ""])[1] if str(n.get("path")).count("/") > 1 else "",
+         "excerpt": str(n.get("excerpt") or "")[:200]}
+        for n in found
+    ]
+
+
 @router.get("/deleted")
 def deleted_notes(siris: SirisAI = Depends(get_siris)) -> list[dict]:
     """Deleted notes, newest first, and whether each can be restored."""

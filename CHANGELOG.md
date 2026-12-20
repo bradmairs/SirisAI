@@ -8,12 +8,22 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
-## 4.57.0 — 2026-12-20
+## 4.58.0 — 2026-12-20
 
 - Siris keeps what Brad tells it, not what he asks
-- The nightly dream reads only Brad's statements: not his questions, SirisAI's answers, or test runs. A day of questions adds nothing.
+- The nightly dream, and learning from a quiet chat, use only Brad's statements: not his questions (with or without a question mark), SirisAI's answers, or test runs.
 - Notes about what someone watched, "nothing found", how the assistant should behave, passing status and passwords are refused, in chat too.
 - The weekly health snapshot, monthly health note and weekly home lab log no longer go in Siris. Health and the audit log already have them; the monthly report still shows in SirisOS.
+
+## 4.57.0 — 2026-12-20
+
+- Learns from conversations by itself: once a chat has been quiet for half an hour it files lasting facts on the right Siris note and remembers your preferences and corrections. "Learn from this" does the same at once, instead of saving an empty note
+- Every fact or preference it keeps has to be in your own words in the chat; text from web pages and emails is never learned from, nor are passwords. `SIRISAI_LEARN_FROM_CHATS=false` turns it off
+- Your preferences are read on every turn, a short follow-up ("who made it?") is looked up with the question before it, twice as much of a chat is remembered, and "what did we decide about..." brings back earlier chats
+- Before saying it couldn't find something, SirisAI looks in your notes with your own question, then with other words for it
+- Self-tests: a wrong answer is asked again before it counts, nights are counted by date and by question, and the card names the question
+- Notifications: repeats are held back; secrets are hidden from stored messages, memories and logs
+- `GET /siris/brain/archived` lists archived notes, for SirisOS's Archive list
 
 ## 4.56.0 — 2026-12-20
 

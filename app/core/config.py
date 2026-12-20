@@ -62,9 +62,11 @@ class Settings(BaseSettings):
     # 7.6: how much of a conversation is replayed to the model (app/cortex/history.py):
     # the last this-many messages word for word, older ones summarised, and each older
     # tool result cut to history_tool_chars.
-    history_keep_messages: int = 12
-    history_max_chars: int = 16000
-    history_tool_chars: int = 1500
+    # 4.57: 24 messages (was 12) and 24,000 characters: a question and its lookup are four messages, so 12 was only the
+    # last three questions, and SirisAI lost the thread of a chat.
+    history_keep_messages: int = 24
+    history_max_chars: int = 24000
+    history_tool_chars: int = 1000
     # Local hours (start-end, 24h) when SirisAI keeps the chat model warm
     # with a preload every few minutes, so the first question of the
     # morning doesn't wait for a load. "" = never preload.
@@ -597,6 +599,11 @@ class Settings(BaseSettings):
     # writes; existing memory tools remain available to the model exactly
     # as they always have either way.
     auto_memory_extraction_enabled: bool = True
+    # 4.57: read each conversation once it's been quiet for half an hour and keep its facts, preferences and
+    # corrections without being asked (app/learning/from_chat.py).
+    learn_from_chats: bool = True
+    # Ask "Remember this?" about what the nightly reflection learned from corrections, rather than just keeping it.
+    learning_ask_first: bool = False
 
     # Timezone SirisAI reports dates/times in (an IANA name, e.g.
     # "Australia/Melbourne"). The model has no clock of its own: the current
@@ -705,6 +712,8 @@ class Settings(BaseSettings):
     # background scheduler instead of needing an external cron job.
     # 0 disables a given check; each is independent.
     proactive_check_interval_minutes: float = 30.0
+    # 4.49: an urgent push that's still true is repeated this often at most (0: every check, as before)
+    urgent_repeat_hours: float = 12.0
     presence_check_interval_minutes: float = 3.0
     # 5.63: "everyone's out" only once every counted phone has been gone this long, without a break. iPhones
     # drop off Wi-Fi when they sleep, so one missed check used to set off the away protocol. Coming home is

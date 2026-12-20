@@ -169,10 +169,12 @@ def too_thin(item: dict[str, Any], existing: set[str]) -> bool:
 
 
 def day_material(siris: "SirisAI", day: date) -> str:
-    """What Brad told SirisAI today, capped in size. Only his statements (4.57): questions, requests and
+    """What Brad told SirisAI today, capped in size. Only his statements (4.58): questions, requests and
     SirisAI's own answers aren't things to learn, and a test run's questions aren't his at all
     (app/second_brain/worth_keeping.py). "" on a day he only asked things, so the model isn't even called.
     Memory-inbox entries aren't included: the upkeep job files those, so they'd otherwise land twice."""
+    from app.learning.from_chat import already_read
+
     tz, iso = siris.settings.timezone, day.isoformat()
     parts: list[str] = []
     for convo in siris.conversation.recent_conversations(limit=40):
@@ -180,6 +182,8 @@ def day_material(siris: "SirisAI", day: date) -> str:
             continue
         if machine_conversation(convo.get("conversation_id")):
             continue   # the self-test's and the evals' own questions ("what day is it?") aren't Brad's
+        if already_read(siris, str(convo.get("conversation_id", ""))):
+            continue   # 4.57: learned from when it went quiet (app/learning/from_chat.py), so not twice
         turns = [
             f"User: {told[:600]}"
             for m in siris.conversation.get_messages(convo["conversation_id"])

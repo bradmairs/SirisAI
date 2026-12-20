@@ -81,6 +81,8 @@ def for_model(output: Any) -> str:
     """A tool's result as the model reads it. An empty one says plainly that the lookup worked and found none:
     given a bare [] for "what bills are due soon?", llama3.1 said it couldn't check and asked for the user's
     billing logins."""
+    from app.core import secrets_guard
+
     if output == [] or output == {}:
         return json.dumps({"results": [], "meaning": "The lookup worked and found nothing: there are none to report."})
-    return json.dumps(output, default=str)
+    return secrets_guard.redact(json.dumps(secrets_guard.redact_deep(output), default=str))   # 4.49: the model can't repeat a secret it never saw

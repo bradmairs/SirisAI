@@ -48,6 +48,7 @@ from app.memory.events import EventMemoryStore
 from app.memory.service import MemoryStore
 from app.plugins.base import Tool, ToolPermission
 from app.plugins.builtin.second_brain import mirror_to_brain
+from app.second_brain import lookup
 from app.second_brain.client import SecondBrainClient
 
 
@@ -107,18 +108,9 @@ class RecallTool(Tool):
             return memories
         # 4.48.3: "which kennel is the puppy coming from?" went to recall, which only had an unrelated memory, so
         # the self-test was wrong four nights running while Siris's "Getting a Puppy" note said Glenbrook. A
-        # question about Brad's world looks in his notes too, whichever of the two tools the model picks.
-        try:
-            notes = self._brain.search(query, limit=3) or []
-        except Exception:  # noqa: BLE001 - the vault being down mustn't break memory
-            return memories
-        return {
-            "memories": memories,
-            "from_your_notes": [
-                {"title": n.get("title"), "excerpts": list(n.get("excerpts") or [])[:2]} for n in notes if isinstance(n, dict)
-            ],
-            "note": "Answer from whichever of these actually answers the question; cite a note by its title.",
-        }
+        # question about Brad's world looks in his notes too, whichever of the tools the model picks.
+        notes = lookup.from_notes(self._brain, query)
+        return {"memories": memories, "from_your_notes": notes, "note": lookup.NOTE} if notes else memories
 
 
 class DeleteMemoryTool(Tool):
@@ -188,11 +180,14 @@ class RecallEntityFactsTool(Tool):
         "required": ["entity_name"],
     }
 
-    def __init__(self, entities: EntityMemoryStore) -> None:
+    def __init__(self, entities: EntityMemoryStore, brain: Any = None) -> None:
         self._entities = entities
+        self._brain = brain
 
     def run(self, entity_name: str = "", **kwargs: Any) -> Any:
-        return self._entities.facts_about(entity_name)
+        facts = self._entities.facts_about(entity_name)
+        notes = lookup.from_notes(self._brain, entity_name)   # 4.57: "my car" has no facts; the Vehicles note does
+        return {"facts": facts, "from_your_notes": notes, "note": lookup.NOTE} if notes else facts
 
 
 class LogEventTool(Tool):

@@ -67,10 +67,26 @@ class ServerHealthSkill(Skill):
             else:
                 from app.homelab import tracking
 
+                # 4.49: "radarr is exited" pushed as urgent 22 times overnight while radarr ran the whole time as
+                # 0c740a6eb2e3_radarr, the name docker compose gives the old container while it recreates one; a
+                # recreate that stops halfway leaves it so. That's said once, calmly, as something to tidy.
+                names = {tracking.norm(n) for c in containers for n in c.get("names") or []}
+                running = {tracking.norm(n) for c in containers if c.get("state") == "running" for n in c.get("names") or []}
+                tidy = lambda original, alias: (f"Container '{original}' is running as '{alias}', the name docker compose "
+                                                f"left from an update that didn't finish: `docker compose up -d` in its folder tidies it")
                 for container in tracking.tracked_containers(siris, containers):  # 5.51: not the ones you've stopped tracking
-                    if container["state"] != "running":
-                        label = container["names"][0] if container["names"] else container["id"]
-                        warnings.append(f"Container '{label}' is {container['state']} (removed on purpose? say \"stop tracking {label}\")")
+                    label = container["names"][0].lstrip("/") if container["names"] else container["id"]
+                    original = tracking.leftover_of(label)
+                    if container["state"] == "running":
+                        if original and tracking.norm(original) not in names:
+                            warnings.append(tidy(original, label))
+                        continue
+                    if original and tracking.norm(original) in running:
+                        continue   # the stopped half of a recreate that did finish: nothing is down
+                    if alias := tracking.leftovers_running(containers, label):
+                        warnings.append(tidy(label, alias[0]))
+                        continue
+                    warnings.append(f"Container '{label}' is {container['state']} (removed on purpose? say \"stop tracking {label}\")")
 
         # Homelab power draw (milestone 47's cost/resource dashboard) --
         # this codebase has no power sensor of its own, so it reuses the

@@ -353,7 +353,7 @@ def test_why_readiness_was_low_and_the_monthly_report(client: TestClient) -> Non
     siris.second_brain = SimpleNamespace(learn=lambda items: learned.extend(items))  # type: ignore[assignment]
     r = insights.monthly(siris, datetime(2026, 11, 1, 19, tzinfo=timezone.utc))
     assert r["month"] == "2026-10" and r["reported"] == "feed" and r["lines"] >= 1
-    assert learned == []  # 4.57: health numbers stay in Health
+    assert learned == []  # 4.58: health numbers stay in Health
 
 
 def test_a_sirisgym_session_links_to_the_watch_and_each_set_gets_its_heart_rate(client: TestClient) -> None:

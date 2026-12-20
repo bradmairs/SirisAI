@@ -161,7 +161,8 @@ class SirisHydroAskTool(Tool):
         "Ask SirisHydro, SirisOS's civil/water engineering assistant, a question answered only from Brad's "
         "standards library, with numbered citations. Returns the answer (when the library holds enough evidence), "
         "the cited pages, and whether the evidence was sufficient. Prefer it over answering standards questions "
-        "from memory; if it says the evidence is insufficient, say so rather than guessing."
+        "from memory; if it says the evidence is insufficient, say so rather than guessing. Not for how the SirisHydro "
+        "project itself is going (its status or plans): that's in Brad's notes, with brain_search."
     )
     permission = ToolPermission.READ
     parameters = {
