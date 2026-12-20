@@ -518,6 +518,11 @@ class BrainLearnTool(Tool):
     ) -> Any:
         if not title.strip() or not content.strip():
             return {"saved": False, "error": "Both a title and some content are needed."}
+        from app.learning.from_chat import hollow
+
+        if hollow(title, content):   # 4.57: "Learn from this" was filed with nothing in it
+            return {"saved": False, "error": "That says nothing about what was learned. Title it as the person, project or "
+                                             "thing it's about, and write the actual facts from the conversation in full."}
         result = self._client.learn([self._item(title, content, tags, source, type, links)])[0]
         return {"saved": True, **result}
 

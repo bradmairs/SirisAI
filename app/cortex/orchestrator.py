@@ -69,14 +69,18 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from app.core import secrets_guard, taint
+from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
+from app.cortex import follow_up
 from app.cortex import history as conversation_history
 from app.cortex import numbers, persona, quick, timings, trial
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal
+from app.learning import from_chat
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
 from app.llm.streaming import EventCallback, generate_with_events
 from app.planning.planner import Planner
 from app.plugins.base import ConfirmationRequired, ToolPermission
+from app.second_brain import lookup
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -123,7 +127,7 @@ _MEMORY_EXTRACTION_SYSTEM_PROMPT = (
 _STATEMENT_RE = re.compile(
     r"\b(i am|i'm|i\u2019m|i've|i\u2019ve|i have|i like|i love|i hate|i prefer|i work|i live|i use|i own|"
     r"i moved|i bought|i got|my [a-z' ]{1,30} (is|are|was|were)|remember (that|this)|call me|"
-    r"from now on|always|never|we (are|have|use)|our [a-z' ]{1,30} (is|are))\b",
+    r"from now on|always|never|next time|in (?:the )?future|i'd rather|i\u2019d rather|we (are|have|use|decided)|our [a-z' ]{1,30} (is|are))\b",
     re.IGNORECASE,
 )
 
@@ -274,6 +278,7 @@ class Cortex:
         real answer comes back, runs automatic memory extraction (see
         module docstring) as a side effect before returning it."""
         self.timer = timings.TurnTimer()
+        set_turn_question("")
         result = await self._process_inner(
             siris,
             conversation_id,
@@ -287,7 +292,11 @@ class Cortex:
         # The answer is complete here -- tell a streaming client now, so it
         # doesn't sit waiting on memory extraction (a whole extra LLM pass)
         # to see it.
-        await numbers.check(siris, result, prompt)   # 7.27: the numbers must be in the data
+        said = result.response
+        if not await self._rescue(siris, prompt, result):   # 4.57: before "I couldn't find that", look in the notes
+            await numbers.check(siris, result, prompt)   # 7.27: the numbers must be in the data
+        if said and result.response and result.response != said:
+            siris.conversation.replace_answer(conversation_id, said, result.response)
         self._finalize(siris, result)
         self._learn_quick(siris, prompt, result)
         result.timings = timings.record(siris, self.timer)
@@ -298,6 +307,41 @@ class Cortex:
         except Exception:
             logger.info("History summary failed", exc_info=True)
         return result
+
+    async def _rescue(self, siris: "SirisAI", prompt: str, result: CortexResult) -> bool:
+        if result.error or result.pending_confirmation or not result.response:
+            return False
+        try:
+            better = await lookup.rescue(siris, get_turn_question() or prompt, result.response)
+        except Exception:  # noqa: BLE001 - the first answer stands
+            logger.exception("Looking in the notes before giving up failed")
+            return False
+        if not better:
+            return False
+        result.response = better
+        return True
+
+    async def _learn_from_chat(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"Learn from this": read the conversation back and file what it showed (app/learning/from_chat.py)."""
+        if not from_chat.asked(prompt) or get_turn_role() != "adult":
+            return None
+        if len(siris.conversation.get_messages(conversation_id)) < 3:
+            return None   # nothing before it to learn from; the model can ask what they mean
+        self.timer.path = "learn"
+        await self._emit({"type": "tool_start", "name": "learn_from_conversation", "arguments": {}})
+        await self._emit({"type": "status", "message": "Reading back over this conversation"})
+        try:
+            kept = await from_chat.learn(siris, conversation_id)
+        except Exception:  # noqa: BLE001
+            logger.exception("Learning from the conversation failed")
+            kept = None
+        await self._emit({"type": "tool_end", "name": "learn_from_conversation", "status": "ok" if kept is not None else "error"})
+        text = from_chat.reply(kept) if kept is not None else (
+            "I couldn't save that just now: something went wrong while I was reading back over the conversation. I'll read it "
+            "again by itself once we've finished talking.")
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="learn")
 
     async def _quick(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """A plain home command answered without the model (app/cortex/quick.py)."""
@@ -359,10 +403,17 @@ class Cortex:
         stored_prompt = prompt if image_note is None else f"{prompt}\n\n[[image: {image_note}]]"
         siris.conversation.add_message(conversation_id, role="user", content=stored_prompt)
         if use_tools and not images:
+            learned = await self._learn_from_chat(siris, conversation_id, prompt)
+            if learned is not None:
+                return learned
             quick_result = await self._quick(siris, conversation_id, prompt)
             if quick_result is not None:
                 return quick_result
         messages = self._load_messages(siris, conversation_id)
+        # 4.57: "and tomorrow?" or "who watched it?" says little by itself: tools, memories and notes are looked up
+        # with the question it follows on from.
+        about = follow_up.in_full(prompt, messages)
+        set_turn_question(about)
 
         # Choosing tools doesn't depend on the context, so it runs alongside
         # gathering it (4.6) instead of after.
@@ -376,7 +427,7 @@ class Cortex:
 
             async def choose_tools() -> list[dict[str, Any]]:
                 with self.timer.stage("tools"):
-                    return await asyncio.to_thread(siris.available_tool_specs, prompt, recent_tools)
+                    return await asyncio.to_thread(siris.available_tool_specs, about, recent_tools)
 
             tools_task = asyncio.create_task(choose_tools())
 
@@ -398,7 +449,7 @@ class Cortex:
         if use_context:
             await self._emit({"type": "status", "message": "Gathering context"})
             with self.timer.stage("context"):
-                context_text = await asyncio.to_thread(siris.context.build, siris, prompt)
+                context_text = await asyncio.to_thread(siris.context.build, siris, about)
             if context_text:
                 context_messages.append({"role": "system", "content": f"Context (may or may not be relevant):\n{context_text}"})
         user_text = "\n".join(_IMAGE_NOTE_RE.sub("", m["content"] or "") for m in messages if m.get("role") == "user")

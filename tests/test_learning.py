@@ -213,8 +213,20 @@ def test_plain_follow_ups_are_not_corrections() -> None:
     assert not observe.CORRECTION_RE.match("now the kitchen")
 
 
-def test_reflection_proposes_facts_and_remembers_only_on_a_yes() -> None:
+def test_reflection_just_remembers_what_a_correction_showed() -> None:
+    """4.57: nobody has to say yes to it (SIRISAI_LEARNING_ASK_FIRST brings the question back)."""
     siris = _siris(llm_provider="ollama")
+    fact = f"'The reading light' means light.lounge_lamp ({uuid.uuid4().hex[:6]})"
+    siris.llm = FakeLLM(f'[{{"fact": "{fact}", "why": "You corrected me twice."}}]')
+    _corrected_conversation(siris, f"reading light {uuid.uuid4().hex[:6]}")
+    report = reflection.reflect(siris)
+    assert report["memory_proposals"] == [fact] and f"I'll remember: {fact}" in report["summary"]
+    assert any(m["content"] == fact for m in siris.memory.list_all())
+    assert not any(i["title"].startswith("Remember this?") and fact in i["title"] for i in siris.attention.list())
+
+
+def test_reflection_proposes_facts_and_remembers_only_on_a_yes() -> None:
+    siris = _siris(llm_provider="ollama", learning_ask_first=True)
     fact = f"'The big light' means light.living_room_main ({uuid.uuid4().hex[:6]})"
     siris.llm = FakeLLM(f'Sure: [{{"fact": "{fact}", "why": "You corrected me twice."}}]')
     _corrected_conversation(siris, f"big light {uuid.uuid4().hex[:6]}")

@@ -30,7 +30,7 @@ def test_recall_also_looks_in_the_notes():
     assert out["memories"][0]["id"] == 17
     assert out["from_your_notes"] == [{"title": "Getting a Puppy", "excerpts": [
         "We're hoping to get a puppy around March 2027, from Glenbrook Kennels.", "b"]}]
-    assert brain.asked == [("kennel where puppy is coming from", 3)]
+    assert brain.asked == [("kennel where puppy is coming from", 6)]
 
 
 def test_recall_without_notes_or_query_is_unchanged():

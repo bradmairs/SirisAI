@@ -100,19 +100,23 @@ def test_a_repeated_self_test_error_is_pushed_then_filed(client: TestClient, mon
 
     siris = get_siris()
     siris.state.delete(self_test.STREAK_KEY)
+    siris.state.delete(self_test.STREAK_KEY + "_days")
     calls: list[dict[str, Any]] = []
-    monkeypatch.setattr("app.upkeep.alerts.raise_alert", lambda s, key, title, body, **kw: calls.append({"title": title, **kw}))
+    raised = calls
+    monkeypatch.setattr("app.upkeep.alerts.raise_alert", lambda s, key, title, body, **kw: raised.append({"title": title, **kw}))
     broken = [{"name": "plex", "question": "What have I watched?", "answer": "(no answer: slice indices must be integers)", "right": False, "truth": "x"}]
-    for _ in range(3):
-        self_test._escalate(siris, broken, "self-test-x", datetime.now(UTC))
+    for night in range(3):
+        for _ in range(2):   # 4.57: twice in one day is still one night
+            self_test._escalate(siris, broken, "self-test-x", datetime.now(UTC) + timedelta(days=night))
+    calls = [c for i, c in enumerate(calls) if i % 2 == 0]   # each night's alert, raised again by the second run
     assert [c["title"] for c in calls] == ["The plex self-test has failed 2 nights running", "The plex self-test has failed 3 nights running"]
     assert calls[0]["push"] and not calls[0]["issue"] and calls[1]["issue"]
     wrong_only = [{**broken[0], "answer": "You watched Love Island", "truth": "Tautulli says Dune"}]
     siris.state.delete(self_test.STREAK_KEY)
-    calls.clear()
+    raised.clear()
     for _ in range(3):
         self_test._escalate(siris, wrong_only, "self-test-none", datetime.now(UTC))
-    assert calls == []     # a wrong answer without an error stays a feed card
+    assert raised == []     # a wrong answer without an error stays a feed card
     siris.state.delete(self_test.STREAK_KEY)
 
 

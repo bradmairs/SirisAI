@@ -13,6 +13,7 @@ tool both use it.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +25,7 @@ from app.llm import local
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
+logger = logging.getLogger(__name__)
 IDLE_MINUTES = 30
 BACKFILL_DAYS = 30
 PER_RUN = 5
@@ -94,6 +96,12 @@ async def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, A
         result = await summarize(siris, conversation_id)
         if result:
             done.append(result)
+        try:   # 4.57: nobody has to say "remember this"
+            from app.learning import from_chat
+
+            await from_chat.learn(siris, conversation_id, automatic=True)
+        except Exception:  # noqa: BLE001 - its title and summary still stand
+            logger.exception("Learning from conversation %s failed", conversation_id)
     return done
 
 

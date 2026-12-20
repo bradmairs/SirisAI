@@ -50,6 +50,19 @@ class ConversationStore:
             )
             session.commit()
 
+    def replace_answer(self, conversation_id: str, old: str, new: str) -> bool:
+        """4.57: an answer that was corrected before it was shown is corrected in the history too, so the next turn
+        doesn't build on "I couldn't find that". Only when the last thing said is exactly `old`."""
+        with self._session_factory() as session:
+            row = session.scalars(
+                select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id.desc()).limit(1)
+            ).first()
+            if row is None or row.role != "assistant" or (row.content or "") != (secrets_guard.redact(old) or ""):
+                return False
+            row.content = secrets_guard.redact(new)
+            session.commit()
+            return True
+
     def search_messages(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """What the user and SirisAI actually said, newest first, for
         'what did we talk about' questions. Tool rows are skipped."""

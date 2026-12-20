@@ -143,6 +143,7 @@ class SecondBrainClient:
 
     def _write(self, args: list[str], message: Callable[[Any], str], stdin: str | None = None, raw: bool = False) -> Any:
         """Run an engine command that changes the vault, then commit and push it."""
+        self.lookup_cache: dict[str, Any] = {}   # app/second_brain/lookup.py: what was found may have changed
         self._maybe_pull()
         with self._lock:
             result = self._engine_call(args, stdin=stdin, raw=raw)
