@@ -187,26 +187,41 @@ class CronHostsClient:
                 return i
         raise ValueError(f"No matching crontab line: {target!r}")
 
-    def add_job(self, host_label: str, schedule: str, command: str, comment: str = "") -> dict[str, Any]:
-        line = job_line(schedule, command)
+    def add_job(self, host_label: str, schedule: str, command: str, comment: str = "", watch: bool = False) -> dict[str, Any]:
+        line = job_line(schedule, wrap(command) if watch and command.strip() else command)
+        comment = job_name(comment)
 
         def change(lines: list[str]) -> list[str]:
             if any(raw.strip().lstrip("#").strip() == line for raw in lines):
                 raise ValueError("That job is already there.")
-            return [*lines, *([f"# {comment.strip()}"] if comment.strip() else []), line]
+            return [*lines, *([f"# {comment}"] if comment else []), line]
 
         self._rewrite(host_label, change)
         return {"host": host_label, "line": line, "enabled": True}
 
-    def change_job(self, host_label: str, line: str, schedule: str | None = None, command: str | None = None) -> dict[str, Any]:
+    def change_job(self, host_label: str, line: str, schedule: str | None = None, command: str | None = None,
+                   comment: str | None = None) -> dict[str, Any]:
+        """`comment` (4.59): the job's name, the comment line above it; "" takes it away, None leaves it."""
         m = _CRON_LINE_RE.match(line.strip())
         if not m:
             raise ValueError(f"Not a cron line: {line!r}")
-        new = job_line(schedule or m.group("schedule"), command or m.group("command"))
+        if command and unwrap(m.group("command"))[1] and not unwrap(command)[1]:
+            command = wrap(command)  # a watched job stays watched when its command changes
+        new = (job_line(schedule or m.group("schedule"), command) if command  # an unchanged command isn't judged again
+               else f"{job_line(schedule, 'x')[:-2]} {m.group('command')}" if schedule else line.strip())
+        name = None if comment is None else job_name(comment)
 
         def change(lines: list[str]) -> list[str]:
             i = self._index(lines, line)
+            if new != line.strip() and any(_bare(raw) == new for raw in lines):
+                raise ValueError("That job is already there.")
             lines[i] = new if not lines[i].strip().startswith("#") else f"# {new}"
+            if name is not None and name != _name_above(lines, i):
+                own = [f"# {name}"] if name else []
+                if _name_above(lines, i) and _ends_group(lines, i):
+                    lines[i - 1:i] = own
+                else:  # no name yet, or one that heads a group of jobs: that stays, and this job gets its own
+                    lines[i:i] = own
             return lines
 
         self._rewrite(host_label, change)
@@ -215,7 +230,9 @@ class CronHostsClient:
     def delete_job(self, host_label: str, line: str) -> dict[str, Any]:
         def change(lines: list[str]) -> list[str]:
             i = self._index(lines, line)
-            return lines[:i] + lines[i + 1:]
+            # 4.59: its name goes with it, unless more jobs follow under the same comment
+            first = i - 1 if _name_above(lines, i) and _ends_group(lines, i) else i
+            return lines[:first] + lines[i + 1:]
 
         self._rewrite(host_label, change)
         return {"host": host_label, "deleted": line.strip()}
@@ -235,6 +252,38 @@ class CronHostsClient:
 
         self._rewrite(host_label, change)
         return {"host": host_label, "line": new, "watched": watched}
+
+
+def _bare(raw: str) -> str:
+    stripped = raw.strip()
+    return stripped.lstrip("#").strip() if stripped.startswith("#") else stripped
+
+
+def is_job(raw: str) -> bool:
+    """Whether a crontab line is a job, switched on or off. A comment is only a switched-off job when it starts with a
+    real schedule (4.59): "# Weekly reboot, Sunday midnight, by hand" has five words and more, but is just a comment."""
+    from app.cron.schedule import valid
+
+    m = _CRON_LINE_RE.match(_bare(raw))
+    return bool(m) and (not raw.strip().startswith("#") or valid(m.group("schedule")))
+
+
+def _name_above(lines: list[str], i: int) -> str:
+    """The comment line right above a job: its name."""
+    above = lines[i - 1].strip() if i > 0 else ""
+    return above.lstrip("#").strip() if above.startswith("#") and not is_job(above) else ""
+
+
+def _ends_group(lines: list[str], i: int) -> bool:
+    """No other job straight after this one, under the same comment."""
+    return i + 1 >= len(lines) or not lines[i + 1].strip() or not is_job(lines[i + 1])
+
+
+def job_name(text: str) -> str:
+    name = " ".join(text.split()).lstrip("#").strip()
+    if name and is_job(f"# {name}"):
+        raise ValueError("That name reads like a cron job. Start it with a word.")
+    return name
 
 
 _WRAP_RE = re.compile(r"^\( (?P<inner>.+) \); logger -t siris-cron \"job=(?P<id>[0-9a-f]{8}) exit=\$\?\"$")
@@ -258,6 +307,27 @@ def unwrap(command: str) -> tuple[str, str | None]:
     return (m.group("inner"), m.group("id")) if m else (command.strip(), None)
 
 
+_UNESCAPED_PERCENT = re.compile(r"(?<!\\)%")
+_NEEDS_ROOT = re.compile(r"(?:^|[;&|(]\s*)(?:/\S*/)?(shutdown|reboot|poweroff|halt|apt|apt-get|dpkg|systemctl)\b")
+_LOOKS_ONLY = re.compile(r"systemctl\s+(?:--user|status|is-active|is-enabled|is-failed|show|list-\S+)")
+
+
+def advice(command: str, user: str) -> list[str]:
+    """What would likely stop this command working from cron (4.59), in plain words."""
+    inner, _ = unwrap(command)
+    out = []
+    root = _NEEDS_ROOT.search(inner)
+    if root and user != "root" and not _LOOKS_ONLY.search(inner):
+        out.append(f"{root.group(1)} usually needs root, and this runs as {user}, so it will probably fail. It belongs in root's crontab.")
+    if re.search(r"(?:^|[;&|(]\s*)sudo\s+(?!-n\b)", inner) and user != "root":
+        out.append(f"cron can't type a password, so sudo only works if {user} may run this without one.")
+    if _UNESCAPED_PERCENT.search(inner):
+        out.append("cron treats % as a new line: write it as \\%.")
+    if re.match(r"\.\.?/", inner):
+        out.append("cron starts in the home folder, so use the whole path instead of ./")
+    return out
+
+
 def job_line(schedule: str, command: str) -> str:
     from app.cron.schedule import valid
 
@@ -266,14 +336,15 @@ def job_line(schedule: str, command: str) -> str:
         raise ValueError(f"{schedule!r} isn't a cron schedule (five fields, e.g. '0 3 * * *', or @daily, @reboot).")
     if not command or "\n" in command or "\r" in command:
         raise ValueError("The command must be one line.")
-    if "%" in command and "\\%" not in command:
+    if _UNESCAPED_PERCENT.search(command):
         raise ValueError("cron treats % as a new line: write it as \\% in the command.")
     return f"{schedule} {command}"
 
 
 def _parse_crontab(host_label: str, content: str) -> list[dict[str, Any]]:
     jobs = []
-    for raw_line in content.splitlines():
+    lines = content.splitlines()
+    for i, raw_line in enumerate(lines):
         stripped = raw_line.strip()
         if not stripped:
             continue
@@ -283,7 +354,7 @@ def _parse_crontab(host_label: str, content: str) -> list[dict[str, Any]]:
         # aren't schedule-shaped -- skip anything that doesn't parse as
         # <schedule> <command>, rather than misreporting them as jobs.
         match = _CRON_LINE_RE.match(candidate)
-        if not match:
+        if not match or not is_job(raw_line):
             continue
         jobs.append(
             {
@@ -292,6 +363,7 @@ def _parse_crontab(host_label: str, content: str) -> list[dict[str, Any]]:
                 "command": match.group("command"),
                 "line": candidate,
                 "enabled": enabled,
+                "name": _name_above(lines, i),
             }
         )
     return jobs
@@ -348,7 +420,7 @@ def _last_run(runs: list[tuple[str, str, str]], command: str, user: str | None) 
 
 
 def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
-    from app.cron.schedule import describe, next_run
+    from app.cron.schedule import describe, next_run, valid
 
     parts = _sections(output)
     info = parts.get("info", [])
@@ -380,7 +452,7 @@ def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
     user_lines = parts.get("user", [])
     if not any("no crontab for" in line.lower() for line in user_lines):
         for job in _parse_crontab(host.label, "\n".join(user_lines)):
-            add({**job, "source": "crontab", "run_as": host.user, "editable": True}, host.user)
+            add({**job, "source": "crontab", "run_as": host.user, "editable": True, "advice": advice(job["command"], host.user)}, host.user)
     for key, lines in parts.items():
         if not key.startswith("file "):
             continue
@@ -392,7 +464,7 @@ def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
             enabled = not stripped.startswith("#")
             candidate = stripped if enabled else stripped.lstrip("#").strip()
             m = _SYSTEM_LINE_RE.match(candidate)
-            if not m or "=" in m.group("schedule"):
+            if not m or "=" in m.group("schedule") or (not enabled and not valid(m.group("schedule"))):
                 continue
             # run-parts lines are the cron.daily/weekly folders: name them as such.
             command = m.group("command")

@@ -231,7 +231,7 @@ def test_list_cron_jobs_route_reflects_the_configured_cron_client() -> None:
     with patch("app.cron.client.subprocess.run", return_value=_FakeCompletedProcess(stdout="0 3 * * * /bin/true\n")):
         jobs = siris.cron_client.list_jobs()
     assert jobs == [
-        {"host": "root@pi.local", "schedule": "0 3 * * *", "command": "/bin/true", "line": "0 3 * * * /bin/true", "enabled": True}
+        {"host": "root@pi.local", "schedule": "0 3 * * *", "command": "/bin/true", "line": "0 3 * * * /bin/true", "enabled": True, "name": ""}
     ]
 
 
@@ -395,7 +395,7 @@ def test_jobs_can_be_added_changed_watched_and_deleted() -> None:
         client.set_watched("brad@nas", watched, False)
         assert fake.content.splitlines()[-1] == "30 4 * * 1 /usr/bin/backup.sh"
         client.delete_job("brad@nas", "30 4 * * 1 /usr/bin/backup.sh")
-        assert fake.content == "# nightly backup\n"
+        assert fake.content.strip() == ""  # 4.59: its name went with it
         with pytest.raises(ValueError, match="No matching"):
             client.delete_job("brad@nas", "30 4 * * 1 /usr/bin/backup.sh")
 
@@ -519,3 +519,107 @@ def test_ssh_connections_are_reused_when_on(tmp_path: Path) -> None:
     assert all("ControlMaster=no" in c and c.endswith("uptime") for c in calls[2:]) and len(calls) == 4  # checked once
     assert reuse.options(0) == []
     reuse.forget()
+
+
+# -- 4.59: the SirisOS cron screen: names, advice, previews and one edit route --------------
+
+BRADS = """# Siris Second Brain: pull new/edited notes from the old vaults (hourly)
+17 * * * * sh "$HOME/sync.sh"
+# Weekly reboot, Sunday midnight, by hand
+0 0 * * 0 /sbin/shutdown -r now
+# Backups
+0 1 * * * /bin/a
+0 2 * * * /bin/b
+"""
+
+
+def test_comments_are_names_not_switched_off_jobs() -> None:
+    from app.cron.client import _parse_crontab
+
+    jobs = _parse_crontab("brad@nas", BRADS)
+    assert [(j["command"], j["enabled"]) for j in jobs] == [('sh "$HOME/sync.sh"', True), ("/sbin/shutdown -r now", True), ("/bin/a", True), ("/bin/b", True)]
+    assert [j["name"] for j in jobs] == ["Siris Second Brain: pull new/edited notes from the old vaults (hourly)",
+                                         "Weekly reboot, Sunday midnight, by hand", "Backups", ""]
+
+
+def test_names_change_and_go_with_their_job_but_a_group_heading_stays() -> None:
+    client = CronHostsClient([CronHost(user="brad", host="nas")])
+    fake = _FakeCrontab(BRADS)
+    with patch("app.cron.client.subprocess.run", side_effect=fake):
+        client.change_job("brad@nas", "0 0 * * 0 /sbin/shutdown -r now", comment="Reboot")
+        assert "\n# Reboot\n0 0 * * 0 /sbin/shutdown -r now\n" in fake.content and "by hand" not in fake.content
+        client.change_job("brad@nas", "0 1 * * * /bin/a", schedule="0 4 * * *", comment="A")
+        assert fake.content.endswith("# Backups\n# A\n0 4 * * * /bin/a\n0 2 * * * /bin/b\n")
+        client.delete_job("brad@nas", "0 4 * * * /bin/a")  # more jobs follow: comments stay
+        client.delete_job("brad@nas", "0 0 * * 0 /sbin/shutdown -r now")
+        assert "Reboot" not in fake.content and "# Backups" in fake.content
+        with pytest.raises(ValueError, match="already there"):
+            client.change_job("brad@nas", "0 2 * * * /bin/b", schedule="17 * * * *", command='sh "$HOME/sync.sh"')
+        with pytest.raises(ValueError, match="reads like a cron job"):
+            client.change_job("brad@nas", "0 2 * * * /bin/b", comment="0 3 * * * x")
+
+
+def test_a_watched_job_stays_watched_and_an_old_percent_doesnt_block_a_new_time() -> None:
+    from app.cron.client import wrap
+
+    client = CronHostsClient([CronHost(user="brad", host="nas")])
+    fake = _FakeCrontab("0 1 * * * mail x%hello\n")
+    with patch("app.cron.client.subprocess.run", side_effect=fake):
+        client.add_job("brad@nas", "0 3 * * *", "/bin/x", "X", watch=True)
+        client.change_job("brad@nas", "0 3 * * * " + wrap("/bin/x"), command="/bin/y")
+        assert fake.content.splitlines()[-1] == "0 3 * * * " + wrap("/bin/y")
+        client.change_job("brad@nas", "0 1 * * * mail x%hello", schedule="5  1 * * *")
+        assert fake.content.splitlines()[0] == "5 1 * * * mail x%hello"
+        with pytest.raises(ValueError, match="isn't a cron schedule"):
+            client.change_job("brad@nas", "5 1 * * * mail x%hello", schedule="soon")
+        with pytest.raises(ValueError, match="%"):
+            client.add_job("brad@nas", "@daily", "date +\\%F %H")  # one escaped, one not
+
+
+def test_advice_says_what_would_stop_it() -> None:
+    from app.cron.client import advice, wrap
+
+    assert "needs root" in advice("/sbin/shutdown -r now", "brad")[0] and advice("/sbin/shutdown -r now", "root") == []
+    assert "needs root" in advice(wrap("cd /x && apt-get upgrade -y"), "brad")[0]
+    assert advice("systemctl --user restart x", "brad") == advice("sudo -n reboot-helper", "brad") == []
+    assert "password" in advice("sudo /bin/x", "brad")[0]
+    assert "%" in advice("date +%F", "brad")[0] and advice("date +\\%F", "brad") == []
+    assert "whole path" in advice("./x.sh", "brad")[0]
+
+
+def test_preview_and_edit_routes(client: TestClient, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.core import guest
+
+    siris = get_siris()
+    ok = client.post("/siris/cron_jobs/preview", json={"schedule": "0 3 * * *", "command": "reboot", "host": "brad@nas"}).json()
+    assert ok["valid"] and ok["description"] == "Every day at 03:00" and len(ok["next_runs"]) == 3 and "root" in ok["advice"][0]
+    assert client.post("/siris/cron_jobs/preview", json={"schedule": "0 3 * *"}).json()["valid"] is False
+    assert "never" in client.post("/siris/cron_jobs/preview", json={"schedule": "0 0 31 2 *"}).json()["error"]
+    assert client.post("/siris/cron_jobs/preview", json={"schedule": "@reboot"}).json()["valid"] is True
+
+    def edit(**body):  # type: ignore[no-untyped-def]
+        return client.post("/siris/cron_jobs/edit", json={"host": "brad@nas", **body})
+
+    monkeypatch.setattr(siris, "cron_client", None)
+    assert edit(action="delete", line="x").status_code == 409
+    monkeypatch.setattr(siris, "cron_client", CronHostsClient([CronHost(user="brad", host="nas")]))
+    fake = _FakeCrontab("0 1 * * * /bin/a\n")
+    with patch("app.cron.client.subprocess.run", side_effect=fake):
+        made = edit(action="add", schedule="0 3 * * *", command="/bin/b", name="Bee", watch=False)
+        assert made.status_code == 200 and fake.content == "0 1 * * * /bin/a\n# Bee\n0 3 * * * /bin/b\n"
+        line = made.json()["line"]
+        assert edit(action="disable", line=line).json()["enabled"] is False and "# 0 3 * * * /bin/b" in fake.content
+        assert edit(action="enable", line=line).status_code == 200
+        assert "siris-cron" in edit(action="watch", line=line).json()["line"]
+        before = fake.content
+        assert edit(action="change", line="9 9 * * * /gone", schedule="@daily").status_code == 422
+        assert edit(action="add", schedule="0 3 * * *", command="/bin/x\n* * * * * /bin/evil").status_code == 422
+        assert edit(action="change", line="0 1 * * * /bin/a", name="x\n* * * * * /bin/evil").status_code == 422
+        assert edit(action="change", line="", schedule="@daily").status_code == 422 and fake.content == before
+        assert edit(action="add", host="root@elsewhere", schedule="@daily", command="/bin/x").status_code == 422
+        monkeypatch.setattr(guest, "is_on", lambda s: True)
+        assert edit(action="delete", line="0 1 * * * /bin/a").status_code == 403 and fake.content == before
+    monkeypatch.undo()
+    monkeypatch.setattr(siris, "cron_client", CronHostsClient([CronHost(user="brad", host="nas")]))
+    with patch("app.cron.client.subprocess.run", return_value=_FakeCompletedProcess(returncode=255, stderr="No route to host")):
+        assert edit(action="delete", line="0 1 * * * /bin/a").status_code == 502
