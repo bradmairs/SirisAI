@@ -9,12 +9,30 @@ file, it has a real, immediate effect on another person's Plex playback,
 not just a query.
 """
 
+import re
 from collections.abc import Callable
 from typing import Any
 
 from app.core import identity
+from app.core.user_context import get_turn_question
 from app.plugins.base import Tool, ToolPermission, ToolVerification
 from app.tautulli.client import TautulliClient
+
+
+_ABOUT_ME = re.compile(r"\b(?:have|did|do|was|am|had|should|could|can) i\b|\bi(?:'ve| have| was| am|'m)\b|\bmy (?:own |recent |latest |last |plex |most )*"
+                       r"(?:plex|watch\w*|viewing|history|streams?|shows?|movies?)\b", re.I)
+
+
+def _asked_about_me(who: str, named: list[str]) -> bool:
+    """4.58.2: "What have I watched?" is about the user whoever's account the model passed: after learning that Dom's is
+    dominique814 it passed that. Not when the question names the person too ("has Dom seen what I watched?")."""
+    question = get_turn_question().replace("\u2019", "'")
+    if not _ABOUT_ME.search(question):
+        return False
+    words = set(re.findall(r"[a-z0-9]+", question.lower()))
+    people = {w for n in (who, *named) for w in re.findall(r"[a-z0-9]+", n.lower()) if len(w) > 2}
+    # "Dom" for dominique814: a word of the question that starts a name counts as naming them.
+    return not any(p.startswith(w) or w.startswith(p) for p in people for w in words if len(w) > 2)
 
 
 class _Mine:
@@ -130,6 +148,8 @@ class TautulliRecentHistoryTool(_Mine, Tool):
         # "Dom" found nothing, and SirisAI said Dom hadn't watched anything. 4.48.1: close spellings too, and a name
         # nobody has says so (with who is on Plex) instead of an empty history read as "watched nothing".
         ids, names, missing = _person(self._client, who)
+        if _asked_about_me(who, names):
+            return self.run(length=length, user="me")
         if missing:
             return missing
         rows = self._client.recent_history(length=length, user_ids=ids)

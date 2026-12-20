@@ -37,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -49,6 +50,32 @@ Runner = Callable[..., subprocess.CompletedProcess]
 
 class SecondBrainError(RuntimeError):
     """The engine refused or failed a request (bad vault path, engine error)."""
+
+
+MAX_REBASE_STEPS = 20
+
+
+def _join_json(base: str | None, theirs: str, ours: str) -> str | None:
+    """Both sides' entries of a JSON list or object, each once; what one side took out stays out. None if it isn't JSON."""
+    try:
+        b, t, o = (json.loads(x) if x else None for x in (base, theirs, ours))
+    except ValueError:
+        return None
+    joined: Any
+    if isinstance(t, list) and isinstance(o, list):
+        def key(x: Any) -> str:
+            return json.dumps(x, sort_keys=True, ensure_ascii=False)
+
+        was = {key(x) for x in b} if isinstance(b, list) else set()
+        in_t, in_o = {key(x) for x in t}, {key(x) for x in o}
+        joined = [x for x in t if key(x) in in_o or key(x) not in was] + [x for x in o if key(x) not in in_t and key(x) not in was]
+    elif isinstance(t, dict) and isinstance(o, dict):
+        was_d = b if isinstance(b, dict) else {}
+        joined = {k: (o[k] if k in o and o[k] != was_d.get(k) else t.get(k, o.get(k))) for k in [*t, *(k for k in o if k not in t)]
+                  if not (k in was_d and (k not in t or k not in o))}
+    else:
+        return None
+    return json.dumps(joined, indent=1, ensure_ascii=False) + "\n"
 
 
 class SecondBrainClient:
@@ -563,16 +590,18 @@ class SecondBrainClient:
 
     def _flush_commits(self) -> None:
         with self._lock:
-            messages, self._pending_messages = self._pending_messages, []
-            if not messages:
+            summary = self._pending_summary()
+            if not summary:
                 return
-            if len(messages) == 1:
-                summary = messages[0]
-            else:
-                parts = list(dict.fromkeys(m.removeprefix("siris: ") for m in messages))
-                summary = f"siris: {len(messages)} changes -- " + "; ".join(parts)
             self._commit(summary)
         self._schedule_push()
+
+    def _pending_summary(self) -> str:
+        messages, self._pending_messages = self._pending_messages, []
+        if len(messages) <= 1:
+            return messages[0] if messages else ""
+        parts = list(dict.fromkeys(m.removeprefix("siris: ") for m in messages))
+        return f"siris: {len(messages)} changes -- " + "; ".join(parts)
 
     def _sync_failed(self, what: str, proc: subprocess.CompletedProcess) -> None:
         self.last_sync_error = f"git {what} failed: {(proc.stderr or proc.stdout).strip()[:300]}"
@@ -591,12 +620,61 @@ class SecondBrainClient:
     def _locked_pull(self) -> None:
         with self._lock:
             self._pull()
+        if self._push_pending.is_set():   # changes were committed on the way
+            self._schedule_push()
 
     def _pull(self) -> None:
-        proc = self._git("pull", "--rebase", "--autostash", "--quiet")
+        # 4.58.2: commit first. Commits are gathered for a while, so a pull used to set unsaved changes aside and put them
+        # back afterwards; when both sides had touched a file that left "<<<<<<<" in it, and the next commit kept it. Seven
+        # files had that, and on 20 Dec 2026 the broken .deleted.json stopped every save.
+        pending = self._pending_summary()
+        if self._git("status", "--porcelain").stdout.strip():
+            self._commit(pending or "siris: local changes before syncing")
+            self._push_pending.set()
+        proc = self._git("pull", "--rebase", "--quiet")
         self._last_pull = time.monotonic()
+        for _ in range(MAX_REBASE_STEPS):
+            if proc.returncode == 0 or not self._unmerged():
+                break
+            if not self._join_both_sides():
+                break
+            proc = self._git("-c", "core.editor=true", "rebase", "--continue")
         if proc.returncode != 0:
             self._sync_failed("pull", proc)
+            if (self.path / ".git" / "rebase-merge").exists() or (self.path / ".git" / "rebase-apply").exists():
+                self._git("rebase", "--abort")   # as it was before; nothing half merged
+
+    def _unmerged(self) -> list[str]:
+        return [f for f in self._git("diff", "--name-only", "--diff-filter=U", "-z").stdout.split("\0") if f]
+
+    def _join_both_sides(self) -> bool:
+        """Settle a clash by keeping what each side added: lines of a note, entries of a JSON list. False when it can't."""
+        for name in self._unmerged():
+            sides = []
+            for stage in (1, 2, 3):   # what both started from, theirs, ours
+                shown = self._git("show", f":{stage}:{name}")
+                sides.append(shown.stdout if shown.returncode == 0 else None)
+            base, theirs, ours = sides
+            if theirs is None or ours is None:   # one side deleted it: keep the copy there is
+                joined = theirs if theirs is not None else ours
+            elif name.endswith(".json"):
+                joined = _join_json(base, theirs, ours)
+            else:
+                joined = self._join_lines(base or "", theirs, ours)
+            if joined is None:
+                return False
+            (self.path / name).write_text(joined, encoding="utf-8")
+            if self._git("add", "--", name).returncode != 0:
+                return False
+        return True
+
+    def _join_lines(self, base: str, theirs: str, ours: str) -> str | None:
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / n for n in ("theirs", "base", "ours")]
+            for path, text in zip(paths, (theirs, base, ours), strict=True):
+                path.write_text(text, encoding="utf-8")
+            proc = self._git("merge-file", "-p", "--union", *map(str, paths))
+        return proc.stdout if proc.returncode == 0 else None
 
     def _commit(self, message: str) -> None:
         self._git("add", "-A")

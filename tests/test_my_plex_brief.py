@@ -79,3 +79,20 @@ def test_the_brief_asks_for_only_mine() -> None:
     assert calls == [{"length": 5, "user": "me"}]
     assert "You recently watched: The Bear - S03E01." in briefing["summary"]  # once, not twice
     assert "(Brad)" not in briefing["summary"]
+
+
+def test_a_question_about_me_is_never_answered_with_someone_elses() -> None:
+    """4.58.2: "What have I watched?" passed Dom's account once SirisAI had learned its name."""
+    from app.plugins.builtin.tautulli import _asked_about_me
+    from app.core.user_context import set_turn_question
+
+    try:
+        set_turn_question("What have I watched on Plex recently?")
+        assert _asked_about_me("dominique814", ["dominique814"])
+        set_turn_question("Show my recent watch history")
+        assert _asked_about_me("dominique814", ["dominique814"])
+        for about_dom in ("What has Dom watched?", "Has Dom seen what I watched last?", "What did Dom and I watch?", "What has dominique814 watched?"):
+            set_turn_question(about_dom)
+            assert not _asked_about_me("dominique814", ["dominique814"]), about_dom
+    finally:
+        set_turn_question("")
