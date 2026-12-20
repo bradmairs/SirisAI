@@ -296,6 +296,23 @@ def test_scan_raises_whats_coming_up_and_done_closes_it() -> None:
     assert all(b["service"] != f"Stream{tag}" for b in bills.upcoming(siris, now=now))
 
 
+def test_a_deleted_bill_is_gone_and_not_found_again() -> None:
+    """4.61: deleted from Life Admin, it leaves every list and Needs you, and checking email again doesn't add it back."""
+    siris = SirisAI(settings=Settings(timezone="UTC", bills_warn_days=4))
+    now = datetime(2026, 11, 6, 9, tzinfo=UTC)
+    tag = uuid.uuid4().hex[:6]
+    mail = FakeMail([{"uid": "1", "from": f"Box{tag} <no-reply@box{tag}.com>", "subject": f"Box{tag} renews soon",
+                      "date": "Thu, 05 Nov 2026 10:00:00 +0000", "body": "Your subscription will renew on 8 November 2026 for $9.99."}])
+    bills.scan(siris, client=mail, now=now)
+    bill = next(b for b in bills.upcoming(siris, now=now) if b["service"] == f"Box{tag}")
+    bills.remove(siris, bill["id"])
+    assert all(b["service"] != f"Box{tag}" for b in bills.upcoming(siris, include_closed=True, now=now))
+    assert not [i for i in siris.attention.list() if i["source"] == "bills" and tag in i["title"]]
+    assert bills.scan(siris, client=mail, now=now)["added"] == 0
+    with pytest.raises(KeyError):
+        bills.remove(siris, 10**9)
+
+
 # -- travel -------------------------------------------------------------------------
 
 
@@ -337,6 +354,27 @@ def test_finds_trips_and_builds_the_lists(monkeypatch: pytest.MonkeyPatch) -> No
     assert travel.away_active(siris, datetime(2026, 11, 9, tzinfo=UTC))
     assert not travel.away_active(siris, datetime(2026, 11, 20, tzinfo=UTC))
     siris.state.set(travel.AWAY_KEY, {})
+
+
+def test_a_deleted_trip_leaves_life_admin_but_not_the_calendar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """4.61: hidden by its key; the calendar is untouched, and Away while I'm gone for it is turned off."""
+    siris = SirisAI(settings=Settings(timezone="Australia/Melbourne", travel_home_city="Melbourne"))
+    events = [{"summary": "Flight to Sydney", "start": "2026-11-08T07:00:00+11:00", "end": "2026-11-08T08:30:00+11:00", "location": None},
+              {"summary": "Trip to Hobart", "start": "2026-11-15", "end": "2026-11-17", "location": "Hobart, TAS"}]
+    siris.calendar = FakeCalendar(events)  # type: ignore[assignment]
+    monkeypatch.setattr(travel, "transport", httpx.MockTransport(lambda r: httpx.Response(200, json={})))
+    now = datetime(2026, 11, 6, 8, tzinfo=UTC)
+    sydney = travel.find_trips(siris, now)[0]
+    travel.set_away(siris, sydney)
+    try:
+        travel.hide(siris, sydney["key"])
+        assert [t["destination"] for t in travel.find_trips(siris, now)] == ["Hobart"]
+        assert len(events) == 2
+        assert siris.state.get(travel.AWAY_KEY) == {}
+        assert not [i for i in siris.attention.list() if i["source"] == "travel" and "Sydney" in i["title"]]
+    finally:
+        siris.state.set(travel.HIDDEN_KEY, [])
+        siris.state.set(travel.AWAY_KEY, {})
 
 
 def test_a_trip_makes_away_mode_run_by_itself(monkeypatch: pytest.MonkeyPatch) -> None:

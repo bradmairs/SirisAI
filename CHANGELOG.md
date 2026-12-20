@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.61.0 — 2026-12-21
+
+- Bills and calendar trips can be deleted from Life Admin
+- `DELETE /siris/bills/{id}`: the bill is kept as `removed`, so it leaves every list (even `?all=true`) and Needs you,
+  and checking email again doesn't add it back.
+- `POST /siris/travel/hide {key}`: a trip from the calendar leaves Life Admin and Needs you. The calendar event isn't
+  touched, and "Away while I'm gone" for that trip is turned off.
+
 ## 4.60.0 — 2026-12-20
 
 - Sleep debt is the hours owed against 7.5 h a night over 14 nights, with a sleep target and an on/off for readiness, kept in step with My SETSTRA

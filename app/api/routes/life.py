@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.auth import require_api_key
 from app.core.siris import SirisAI, get_siris
@@ -140,6 +140,31 @@ def bill_status(bill_id: int, request: BillStatus, siris: SirisAI = Depends(get_
         raise HTTPException(status_code=404, detail="No such bill") from exc
     service.check(siris)
     return bill
+
+
+@router.delete("/bills/{bill_id}")
+def delete_bill(bill_id: int, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """4.61: deleted from Life Admin (kept as removed, so checking email again doesn't add it back)."""
+    from app.bills import service
+
+    try:
+        service.remove(siris, bill_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="No such bill") from exc
+    return {"deleted": bill_id}
+
+
+class TripKey(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+
+
+@router.post("/travel/hide")
+async def hide_trip(request: TripKey, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """4.61: a trip deleted from Life Admin. The calendar event is left as it is."""
+    from app.travel import service
+
+    await asyncio.to_thread(service.hide, siris, request.key)
+    return {"hidden": request.key}
 
 
 @router.get("/travel")
