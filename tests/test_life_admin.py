@@ -524,3 +524,45 @@ def test_a_refused_login_is_said_plainly_and_status_hides_the_password(monkeypat
     assert "app password" in asyncio.run(from_email.scan(siris, client=Refused([])))["skipped"]
     assert from_email.status(siris)["connected"] is False
     assert asyncio.run(from_email.scan(siris))["skipped"] == "email isn't set up"
+
+
+# -- receipts added by hand (4.54) ---------------------------------------------
+
+def test_a_receipt_added_by_hand_is_kept_with_its_file_and_adds_what_was_bought(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.things import from_email, service as things
+
+    tag = uuid.uuid4().hex[:6]
+    siris = _receipt_setup(monkeypatch, {tag: {"is_receipt": True, "title": f"Harvey Norman: fridge {tag}", "shop": "Harvey Norman", "date": "2026-12-18",
+                                               "total": 1899, "return_days": 30, "items": [{"name": f"Fridge {tag}", "brand": "LG", "price": 1899, "warranty_months": 24}]}})
+    paper = f"HARVEY NORMAN TAX INVOICE {tag}\nLG fridge 1899.00\nMilk 3.20\nChange of mind returns within 30 days".encode()
+    now = datetime(2026, 12, 20, 9, tzinfo=UTC)
+    doc = asyncio.run(from_email.upload(siris, "IMG_2201.txt", "text/plain", paper, now=now))
+    assert doc["kind"] == "receipt" and doc["sender"] == "Harvey Norman" and doc["title"] == f"Harvey Norman: fridge {tag}"
+    assert doc["summary"] == "Harvey Norman, 18 Dec 2026, $1,899.00" and doc["receipt_file"] == "IMG_2201.txt"
+    assert documents.file_path(siris, doc["id"], "IMG_2201.txt").read_bytes() == paper
+    assert [t["name"] for t in doc["things"]] == [f"Fridge {tag}"] and doc["already"] == 0
+    thing = things.find(siris, f"Fridge {tag}")[0]
+    assert (thing["document_id"], thing["bought"], thing["warranty_until"], thing["return_until"]) == (doc["id"], "2026-12-18", "2028-12-18", "2027-01-17")
+    # The same receipt again (a second photo of it) keeps it but doesn't add the fridge twice.
+    again = asyncio.run(from_email.upload(siris, "IMG_2202.txt", "text/plain", paper, now=now))
+    assert again["things"] == [] and again["already"] == 1 and len(things.find(siris, f"Fridge {tag}")) == 1
+    things.delete(siris, thing["id"])
+
+
+def test_a_receipt_added_by_hand_is_kept_when_the_model_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.llm import local
+    from app.things import from_email
+
+    async def nothing(*a: Any, **k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(local, "ask_json", nothing)
+    monkeypatch.setattr(from_email, "MODEL_RETRY_S", 0)
+    siris = SirisAI(settings=Settings(timezone="UTC"))
+    doc = asyncio.run(from_email.upload(siris, "bunnings-receipt.txt", "text/plain", b"BUNNINGS drill 199.00", now=datetime(2026, 12, 20, tzinfo=UTC)))
+    assert doc["kind"] == "receipt" and doc["title"] == "bunnings receipt" and doc["things"] == [] and "didn't answer" in doc["problem"]
+
+
+def test_receipts_route_refuses_what_it_cannot_read(client) -> None:  # type: ignore[no-untyped-def]
+    r = client.post("/siris/documents/receipts", files={"file": ("receipt.docx", b"PK..", "application/msword")})
+    assert r.status_code == 422 and "PDF" in r.json()["detail"]

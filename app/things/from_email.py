@@ -363,3 +363,35 @@ def status(siris: "SirisAI") -> dict[str, Any]:
     return {"connected": client is not None, "address": client.address if client else None, "can_send": bool(siris.settings.email_smtp_host) if client else False,
             "drafts_replies": siris.settings.triage_hour_local is not None if client else False, "label": siris.settings.receipts_label if client else None,
             "last": siris.state.get(LAST_KEY)}
+
+
+async def upload(siris: "SirisAI", filename: str, content_type: str, data: bytes, now: datetime | None = None) -> dict[str, Any]:
+    """4.54: a receipt you add yourself (a photo of a paper one, or a PDF), kept like one from email: the file itself is
+    the receipt, and what was bought that's worth keeping track of goes into Things with its warranty and return window.
+    Something already in Things from the same purchase (bought within two weeks, same name) isn't added again."""
+    if not data:
+        raise documents.DocumentError("The file is empty.")
+    if len(data) > documents.MAX_BYTES:
+        raise documents.DocumentError("That file is over 20 MB.")
+    today = things._today(siris, now)
+    text = await asyncio.to_thread(documents.read_text, siris, filename, content_type, data)
+    answer = await local.ask_json(siris, _READ, f"From: (a receipt added by hand, file {filename})\n\n{text[:8000]}")
+    if answer is None:  # busy: once more after a pause, then keep the receipt anyway, without its things
+        await asyncio.sleep(MODEL_RETRY_S)
+        answer = await local.ask_json(siris, _READ, f"From: (a receipt added by hand, file {filename})\n\n{text[:8000]}")
+    answer = answer or {}
+    bought = _bought(answer, today)
+    shop = str(answer.get("shop") or "").strip()[:120]
+    title = str(answer.get("title") or "").strip() or (f"{shop}: receipt" if shop else re.sub(r"[_-]+", " ", filename.rsplit(".", 1)[0]).strip() or "Receipt")
+    doc = await asyncio.to_thread(documents.keep_receipt, siris, title=title[:120], sender=shop, summary=_summary(shop or "Added by hand", bought, answer.get("total")),
+                                  text=text, when=datetime.combine(date.fromisoformat(bought), datetime.min.time()),
+                                  files=[{"filename": filename or "receipt", "data": data}], receipt=filename or "receipt")
+    items = [i for i in answer.get("items") or [] if isinstance(i, dict) and str(i.get("name") or "").strip()]
+    new = [i for i in items if not _already_there(siris, str(i["name"])[:120], bought)]
+    added = things.from_receipt(siris, new, bought, shop, doc["id"], "From a receipt you added.", return_days=things.return_days(answer))
+    out = {**doc, "things": [{"id": t["id"], "name": t["name"], "shop": t.get("shop"), "bought": t.get("bought"), "warranty_until": t.get("warranty_until"),
+                              "return_until": t.get("return_until")} for t in added],
+           "already": len(items) - len(new)}
+    if not answer:
+        out["problem"] = "The local model didn't answer, so the receipt is kept but nothing was added to Things. Add them by hand, or try again later."
+    return out
