@@ -333,7 +333,7 @@ def test_a_dry_run_keeps_nothing_and_the_inspector_shows_each_source(client: Tes
 
 
 def test_why_readiness_was_low_and_the_monthly_report(client: TestClient) -> None:
-    """4.17: health_explain names the low mornings and what came before; monthly writes the month to the Health note."""
+    """4.17: health_explain names the low mornings and what came before; monthly posts the month to the feed, not to Siris."""
     from app.health import insights
 
     siris = _siris()
@@ -352,8 +352,8 @@ def test_why_readiness_was_low_and_the_monthly_report(client: TestClient) -> Non
     from datetime import timezone
     siris.second_brain = SimpleNamespace(learn=lambda items: learned.extend(items))  # type: ignore[assignment]
     r = insights.monthly(siris, datetime(2026, 11, 1, 19, tzinfo=timezone.utc))
-    assert r["month"] == "2026-10" and "Health, October 2026" in learned[0]["content"] and "Slept" in learned[0]["content"]
-    assert "1RM" not in learned[0]["content"]  # 6.76: SirisGym detail stays in SirisGym
+    assert r["month"] == "2026-10" and r["reported"] == "feed" and r["lines"] >= 1
+    assert learned == []  # 4.57: health numbers stay in Health
 
 
 def test_a_sirisgym_session_links_to_the_watch_and_each_set_gets_its_heart_rate(client: TestClient) -> None:

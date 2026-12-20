@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.57.0 — 2026-12-20
+
+- Siris keeps what Brad tells it, not what he asks
+- The nightly dream reads only Brad's statements: not his questions, SirisAI's answers, or test runs. A day of questions adds nothing.
+- Notes about what someone watched, "nothing found", how the assistant should behave, passing status and passwords are refused, in chat too.
+- The weekly health snapshot, monthly health note and weekly home lab log no longer go in Siris. Health and the audit log already have them; the monthly report still shows in SirisOS.
+
 ## 4.56.0 — 2026-12-20
 
 - Where you are: SirisOS can pick which Home Assistant person is you
