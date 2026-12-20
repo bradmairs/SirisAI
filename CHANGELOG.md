@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.59.0 — 2026-12-20
+
+- Cron jobs can be added, changed, switched off, watched and removed from SirisOS's Server tab (needs SirisOS 12.58)
+- A job's name is the comment above it: it can be changed, and it goes when the job does
+- Jobs say what would stop them working: a reboot that needs root, sudo, a % that isn't escaped, a ./ path
+- An ordinary comment is no longer listed as a switched-off job
+- A watched job stays watched when its command changes
+
 ## 4.58.2 — 2026-12-20
 
 - Siris notes: a clash between two saves keeps both sides, instead of leaving conflict markers in the note or blocking every save

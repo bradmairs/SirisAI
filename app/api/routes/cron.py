@@ -6,13 +6,18 @@
                                          the schedule in words, next and last run
     POST   /siris/cron_jobs/hosts        {"target": "brad@192.168.0.127", "pin": ...}: add a server
     DELETE /siris/cron_jobs/hosts/{label}  ?pin=...: stop watching one
+    POST   /siris/cron_jobs/preview      a schedule in words, its next runs, and what would stop the command working
+    POST   /siris/cron_jobs/edit         add, change, delete, enable, disable, watch or unwatch one job (4.59)
 
 Adding or removing a server is a settings change (SIRISAI_CRON_HOSTS), so it
-takes the PIN when one is set and is refused in guest mode. Toggling a job
-stays the cron_set_job_enabled tool, which asks first.
+takes the PIN when one is set and is refused in guest mode. In chat, changing a
+job is the cron_edit_job tool, which asks first. `/edit` is for an app where the
+person pressed Save themselves: SirisOS asks for a fresh 2FA code before it calls it.
+Every change is in the audit log, and guest mode refuses it.
 """
 
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -22,6 +27,8 @@ from app.core.auth import require_api_key
 from app.core.siris import SirisAI, get_siris
 from app.core.user_context import resolve_user_id
 from app.cron import hosts as cron_hosts
+from app.cron.client import CronHostError, CronHostsClient, _offset_minutes, advice, job_line
+from app.cron.schedule import describe, next_run, valid
 
 router = APIRouter(
     prefix="/siris/cron_jobs", tags=["cron"], dependencies=[Depends(require_api_key), Depends(resolve_user_id)]
@@ -72,3 +79,76 @@ def remove_cron_host(label: str, pin: str | None = None, siris: SirisAI = Depend
         return cron_hosts.remove(siris, label)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+class Preview(BaseModel):
+    schedule: str = Field(..., max_length=200)
+    command: str = Field("", max_length=4000)
+    host: str = Field("", max_length=300)
+
+
+@router.post("/preview")
+def preview_cron_job(body: Preview, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Nothing is changed and no server is asked: the time offset is the one last seen."""
+    from app.cron import watch
+
+    schedule = " ".join(body.schedule.split())
+    if not valid(schedule):
+        return {"valid": False, "description": None, "next_runs": [], "advice": [],
+                "error": "That isn't a cron schedule: it needs five parts (minute, hour, day, month, weekday), like 0 3 * * *."}
+    kept = next((h for h in ((watch.cached(siris) or {}).get("hosts") or []) if h.get("host") == body.host), {})
+    offset = _offset_minutes(kept.get("utc_offset") or "")
+    runs: list[str] = []
+    at = datetime.now(UTC)
+    while len(runs) < 3 and (upcoming := next_run(schedule, at, offset)):
+        runs.append(upcoming.isoformat())
+        at = upcoming + timedelta(seconds=1)
+    never = not runs and schedule.lower() != "@reboot"
+    return {"valid": not never, "description": describe(schedule), "next_runs": runs,
+            "advice": advice(body.command, body.host.partition("@")[0]) if body.command.strip() else [],
+            "error": "That date never comes, so it would never run." if never else None}
+
+
+class Edit(BaseModel):
+    action: Literal["add", "change", "delete", "enable", "disable", "watch", "unwatch"]
+    host: str = Field(..., max_length=300)
+    line: str = Field("", max_length=5000, description="The job's exact `line` from the overview (all but add)")
+    schedule: str | None = Field(None, max_length=200)
+    command: str | None = Field(None, max_length=4000)
+    name: str | None = Field(None, max_length=200, description="The comment above it")
+    watch: bool = Field(False, description="add: say when a run fails")
+
+
+def _edit(client: CronHostsClient, body: Edit) -> dict[str, Any]:
+    if body.action == "add":
+        job_line(body.schedule or "", body.command or "")  # checked before the server is asked
+        return client.add_job(body.host, body.schedule or "", body.command or "", body.name or "", watch=body.watch)
+    if not body.line.strip():
+        raise ValueError("Which job? Its line is missing.")
+    if body.action == "change":
+        return client.change_job(body.host, body.line, body.schedule, body.command, body.name)
+    if body.action == "delete":
+        return client.delete_job(body.host, body.line)
+    if body.action in ("enable", "disable"):
+        return client.set_job_enabled(body.host, body.line, body.action == "enable")
+    return client.set_watched(body.host, body.line, body.action == "watch")
+
+
+@router.post("/edit")
+def edit_cron_job(body: Edit, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    from app.core import guest
+
+    if guest.is_on(siris):
+        raise HTTPException(status_code=403, detail="Cron jobs can't be changed in guest mode.")
+    if siris.cron_client is None:
+        raise HTTPException(status_code=409, detail="No cron servers are set up yet.")
+    if any("\n" in (v or "") or "\r" in (v or "") for v in (body.line, body.schedule, body.command, body.name)):
+        raise HTTPException(status_code=422, detail="A job is one line.")
+    asked = body.model_dump(exclude_none=True)
+    try:
+        out = _edit(siris.cron_client, body)
+    except (ValueError, CronHostError) as exc:
+        siris.audit.record("cron_edit_job", asked, error=str(exc), trigger="app: cron jobs screen")
+        raise HTTPException(status_code=422 if isinstance(exc, ValueError) else 502, detail=str(exc)) from None
+    siris.audit.record("cron_edit_job", asked, result=out, trigger="app: cron jobs screen")
+    return out
