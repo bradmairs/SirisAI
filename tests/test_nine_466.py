@@ -374,3 +374,23 @@ def test_the_main_loop_is_known_without_the_scheduler() -> None:
     with TestClient(app):
         get_siris()
         assert scheduler.MAIN_LOOP is not None and scheduler.MAIN_LOOP.is_running()
+
+
+# ---- 4.66.1: found by the first run of the weekly fault tests ----
+
+def test_a_blank_name_and_a_nas_or_ear_that_sends_nothing(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.people import service
+    from app.synology.client import SynologyClient
+    from app.voice.openai_compatible import OpenAICompatibleSTTClient
+
+    siris = SirisAI(settings=Settings(_env_file=None))
+    assert isinstance(siris.tools.get("people_upcoming").run(name="  "), list)
+    with pytest.raises(ValueError):
+        service.last_seen(siris, " ")
+    nas = SynologyClient("http://nas", "u", "p", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"success": True, "data": None})))
+    with pytest.raises(RuntimeError, match="no session"):
+        nas.login()
+    assert nas.get_system_status() == {} and nas.get_storage_info() == {} and nas.get_backup_tasks() == []
+    ear = OpenAICompatibleSTTClient("http://ear", "m")
+    ear._client = httpx.AsyncClient(base_url="http://ear", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"text": None})))
+    assert asyncio.run(ear.transcribe(b"x")) == ""

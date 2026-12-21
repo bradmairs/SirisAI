@@ -25,7 +25,7 @@ class OpenAICompatibleSTTClient(SpeechToTextClient):
             files={"file": (filename, audio, content_type)},
         )
         response.raise_for_status()
-        return response.json()["text"]
+        return response.json().get("text") or ""   # nothing heard
 
     async def aclose(self) -> None:
         await self._client.aclose()

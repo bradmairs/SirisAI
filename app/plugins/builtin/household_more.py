@@ -70,7 +70,7 @@ class PeopleUpcomingTool(Tool):
     def run(self, name: str = "", **kwargs: Any) -> Any:
         from app.people import service
 
-        if name:
+        if name.strip():
             people = [p for p in service.everyone(self._siris) if p["name"].lower().startswith(name.lower().split()[0])]
             return [{**p, "gift_ideas": service.gift_ideas(self._siris, p["name"])} for p in people]
         return service.everyone(self._siris)[:10]
