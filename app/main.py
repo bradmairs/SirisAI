@@ -1,12 +1,16 @@
 """FastAPI application entrypoint."""
 
 import asyncio
+import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 import psutil
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app.api.routes import (
     brain,
@@ -38,10 +42,12 @@ from app import __version__
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core import scheduler
+from app.core import plain_errors
 from app.core.siris import get_siris
 from app.db.base import Base
 from app.db.migrate import apply_column_patches, apply_index_patches
 from app.db.session import engine
+from app.second_brain.client import SecondBrainError
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -87,11 +93,25 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
     if not settings.api_key:
         # 6.59: the code is public, so anyone who can reach this port knows every route. Without a key only this machine gets in (6.68).
-        import logging
-
         logging.getLogger("sirisai").warning(
             "SIRISAI_API_KEY isn't set: only this machine can use the /siris routes "
             "(or anyone, with SIRISAI_ALLOW_UNAUTHENTICATED=true). Set it (openssl rand -hex 32), or run deploy/setup.sh, which makes one.")
+
+    @app.exception_handler(OverflowError)
+    async def _too_big(_request: Request, _exc: OverflowError) -> JSONResponse:
+        return JSONResponse({"detail": "A number in that request is far too big."}, status_code=422)
+
+    @app.exception_handler(SecondBrainError)
+    async def _vault_failed(_request: Request, exc: SecondBrainError) -> JSONResponse:
+        logging.getLogger("sirisai").error("Siris's engine failed: %s", exc)
+        return JSONResponse({"detail": "Siris couldn't do that just now."}, status_code=502)
+
+    # 4.64.0: Docker, ntfy or the model failing was a bare 500, as if SirisAI itself had broken.
+    @app.exception_handler(httpx.HTTPError)
+    @app.exception_handler(json.JSONDecodeError)
+    async def _service_failed(request: Request, exc: Exception) -> JSONResponse:
+        logging.getLogger("sirisai").error("%s %s: a service failed", request.method, request.url.path, exc_info=exc)
+        return JSONResponse({"detail": plain_errors.say(exc)}, status_code=502)
 
     app.include_router(health.router)
     app.include_router(siris.router)

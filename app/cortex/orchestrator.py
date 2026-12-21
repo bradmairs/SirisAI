@@ -68,7 +68,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from app.core import secrets_guard, taint
+from app.core import plain_errors, secrets_guard, taint
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
@@ -700,7 +700,7 @@ class Cortex:
             # English-only chat UI (see app/web/static/index.html) isn't
             # supposed to show. Falls back to the old hard-error shape
             # only if synthesis itself isn't available or fails too.
-            return await self._recover(siris, conversation_id, name, arguments, {"error": str(exc)}, model_role=model_role,
+            return await self._recover(siris, conversation_id, name, arguments, {"error": plain_errors.say(exc, name)}, model_role=model_role,
                                        messages=messages, llm_client=llm_client, tools=tools, hops=hops)
 
         await self._emit({"type": "tool_end", "name": name, "status": "ok"})

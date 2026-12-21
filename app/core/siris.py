@@ -691,6 +691,7 @@ class SirisAI:
                 git_sync=self.settings.brain_git_sync,
                 pull_interval=self.settings.brain_pull_interval_seconds,
                 commit_interval=self.settings.brain_commit_interval_seconds,
+                keep_warm=self.settings.brain_keep_warm,
                 engine_env={
                     "BRAIN_TZ": self.settings.timezone,
                     **(

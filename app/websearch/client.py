@@ -103,7 +103,7 @@ class WebSearchClient:
                 response.raise_for_status()
                 return [
                     {"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", "")}
-                    for r in response.json().get("results", [])[:limit]
+                    for r in (response.json().get("results") or [])[:limit]
                 ]
             response = client.post("https://html.duckduckgo.com/html/", data={"q": query})
             response.raise_for_status()

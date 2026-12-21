@@ -30,7 +30,7 @@ class DockerClient:
         return [
             {
                 "id": c["Id"][:12],
-                "names": [n.lstrip("/") for n in c.get("Names", [])],
+                "names": [n.lstrip("/") for n in (c.get("Names") or [])],
                 "image": c.get("Image"),
                 "state": c.get("State"),
                 "status": c.get("Status"),

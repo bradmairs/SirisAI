@@ -119,7 +119,7 @@ class SynologyClient:
         data = response.json()
         if not data.get("success"):
             raise RuntimeError(f"SYNO.Core.Storage disk_smart_info_get failed: {data}")
-        return data["data"].get("disks", [])
+        return (data.get("data") or {}).get("disks") or []
 
     def get_backup_tasks(self) -> list[dict]:
         """Get Hyper Backup task status via SYNO.Core.Backup (or SYNO.Backup.Task)."""
@@ -134,7 +134,7 @@ class SynologyClient:
                 )
                 data = response.json()
                 if data.get("success"):
-                    return data["data"].get("tasks", [])
+                    return (data["data"].get("tasks") or [])
             except Exception:
                 continue
         return []

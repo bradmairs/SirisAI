@@ -34,7 +34,11 @@ class DocumentsSearchTool(Tool):
         from app.documents import service
 
         if id:
-            return service.get(self._siris, int(id))
+            try:
+                return service.get(self._siris, int(id))
+            except KeyError:   # a made-up id: look for it by its words instead
+                if not query:
+                    return {"error": f"There's no document with id {id}. Search with a query first, then use an id from the results."}
         return service.list_documents(self._siris, query, limit=10)
 
 

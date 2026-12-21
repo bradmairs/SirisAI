@@ -26,7 +26,8 @@ def _events(siris: "SirisAI", days: int = 7) -> list[dict[str, Any]]:
     for name, args in (("calendar_upcoming_events", {"days_ahead": days}), ("home_assistant_get_calendar_events", {"days": days})):
         if siris.tools.get(name) is not None:
             try:
-                return list(siris.run_tool(name, args) or [])
+                found = siris.run_tool(name, args)
+                return found if isinstance(found, list) else []   # {"error": ...}: no calendar to read
             except Exception as exc:  # noqa: BLE001
                 logger.info("Calendar unavailable for the training plan: %s", exc)
     return []

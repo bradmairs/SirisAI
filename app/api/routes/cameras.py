@@ -21,7 +21,11 @@ def list_cameras(siris: SirisAI = Depends(get_siris)) -> list[dict]:
     """Frigate's cameras, or [] when Frigate isn't configured."""
     if siris._frigate_client is None:
         return []
-    return siris._frigate_client.list_cameras()
+    try:
+        return siris._frigate_client.list_cameras()
+    except Exception:
+        logger.exception("Listing the cameras failed")
+        raise HTTPException(status_code=502, detail="Frigate isn't answering.") from None
 
 
 @router.get("/{camera}/latest.jpg")

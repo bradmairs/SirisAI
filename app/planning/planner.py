@@ -45,6 +45,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from app.core import plain_errors
 from app.cortex.guards import ERROR_NUDGE, failed, fallback_answer, for_model, refusal
 from app.llm.base import LLMClient
 from app.llm.streaming import EventCallback, generate_with_events
@@ -147,7 +148,7 @@ class Planner:
                     # 4.48: a failed step used to end the plan with no answer at all (SirisOS showed nothing for
                     # "What's on my calendar this week?"). Now the model reads the error and tries another way.
                     await self._emit_tool_end(call.name, "error")
-                    output = {"error": str(exc)}
+                    output = {"error": plain_errors.say(exc, call.name)}
                 else:
                     await self._emit_tool_end(call.name, "error" if failed(output) else "ok")
 

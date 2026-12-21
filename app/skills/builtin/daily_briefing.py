@@ -37,12 +37,40 @@ still lists what was cleared, so the response is honest about what this
 particular briefing surfaced.
 """
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from app.skills.base import Skill
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+
+
+def _todays(events: Any, timezone: str) -> list[dict[str, Any]] | None:
+    """Only what's on today, local time (4.64.0). The calendar tools answer for the next 24 hours, so the 7 am brief
+    read tomorrow's 6 am flight out as today's. None when the calendar couldn't be read (an {"error"} answer)."""
+    from app.core import clock
+
+    if not isinstance(events, list):
+        return None
+    today = clock.now_local(timezone).date().isoformat()
+    kept = []
+    for e in events:
+        start, end = str(e.get("start") or ""), str(e.get("end") or "")
+        if len(start) > 10:
+            try:
+                moment = datetime.fromisoformat(start.replace("Z", "+00:00"))
+                start = (moment.astimezone(clock.get_zone(timezone)) if moment.tzinfo else moment).isoformat()
+            except ValueError:
+                pass
+        if start[:10] <= today or not start:   # one still running from an earlier day counts too
+            kept.append({**e, "start": start or None, "end": end or None})
+    return kept
+
+
+def _at(event: dict[str, Any]) -> str:
+    start = str(event.get("start") or "")
+    return start[11:16] if len(start) > 10 else "all day"
 
 
 class DailyBriefingSkill(Skill):
@@ -90,6 +118,8 @@ class DailyBriefingSkill(Skill):
                 briefing["calendar"] = siris.run_tool("home_assistant_get_calendar_events", {"days": 1})
             except Exception:
                 pass
+        if "calendar" in briefing:
+            briefing["calendar"] = _todays(briefing["calendar"], getattr(getattr(siris, "settings", None), "timezone", "UTC"))
 
         if siris.tools.get("home_assistant_get_todo_items") is not None:
             try:
@@ -129,13 +159,13 @@ class DailyBriefingSkill(Skill):
 
         queued = siris.pending_notifications.list_pending()
         briefing["queued_notifications"] = [item["message"] for item in queued]
-        if queued:
-            siris.pending_notifications.clear()
 
         briefing["active_goals"] = [
             g["title"] for g in siris.goals.list_goals(status="active")
         ]
         briefing["summary"] = self._compose_summary(briefing)
+        if queued:   # only once they're in the brief: cleared before it, a failure lost them (4.64.0)
+            siris.pending_notifications.clear()
         try:  # 6.58: what changed first, your order, what you've left out
             from app.core import clock
             from app.skills.builtin.briefing_adapt import adapt
@@ -151,9 +181,8 @@ class DailyBriefingSkill(Skill):
 
         weather = briefing.get("weather")
         if weather is not None:
-            lines.append(
-                f"Weather: {weather['temperature_c']}°C, {weather['conditions']}."
-            )
+            if weather.get("temperature_c") is not None:
+                lines.append(f"Weather: {weather['temperature_c']}°C, {weather['conditions']}.")
 
         forecast = briefing.get("forecast")
         if forecast is not None:
@@ -171,7 +200,7 @@ class DailyBriefingSkill(Skill):
         calendar = briefing.get("calendar")
         if calendar is not None:
             if calendar:
-                events = "; ".join(f"{e['summary']} ({e['start']})" for e in calendar)
+                events = "; ".join(f"{e.get('summary') or 'Untitled'} ({_at(e)})" for e in calendar)
                 lines.append(f"Today: {events}.")
             else:
                 lines.append("Nothing on the calendar today.")

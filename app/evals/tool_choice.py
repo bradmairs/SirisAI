@@ -15,7 +15,6 @@ Cases learned from real corrections (app/learning/reflection.py) join the
 checked-in ones in every run.
 """
 
-import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -100,7 +99,9 @@ def choice_report(siris: "SirisAI", cases: list[dict[str, Any]] | None = None, l
             results.append({**case, "chosen": chosen, "ok": _ok(case, chosen)})
         return results
 
-    results = asyncio.run(run_all())
+    from app.core.scheduler import run_on_main_loop
+
+    results = run_on_main_loop(run_all(), timeout=3600)
     passed = sum(r["ok"] for r in results)
     return {
         "errors": sum(1 for r in results if str(r["chosen"]).startswith("error:")),  # 4.37.0: the model didn't answer

@@ -54,9 +54,9 @@ class FrigateClient:
         recent activity."""
         response = self._client.get("/api/config")
         response.raise_for_status()
-        cameras = response.json().get("cameras", {})
+        cameras = (response.json().get("cameras") or {})
         return [
-            {"name": name, "enabled": cfg.get("enabled", True)}
+            {"name": name, "enabled": (cfg or {}).get("enabled", True)}
             for name, cfg in cameras.items()
         ]
 
@@ -82,7 +82,7 @@ class FrigateClient:
                 "id": event.get("id"),
                 "camera": event.get("camera"),
                 "label": event.get("label"),
-                "zones": event.get("zones", []),
+                "zones": (event.get("zones") or []),
                 "top_score": event.get("top_score"),
                 "start_time": _to_iso(event.get("start_time")),
                 "end_time": _to_iso(event.get("end_time")),
@@ -116,7 +116,7 @@ class FrigateClient:
                     "camera": event.get("camera"),
                     "label": event.get("label"),
                     "sub_label": sub[0] if isinstance(sub, list) and sub else sub,
-                    "zones": event.get("zones", []),
+                    "zones": (event.get("zones") or []),
                     "start_time": _to_iso(event.get("start_time")),
                     "description": ((event.get("data") or {}).get("description") or "").strip() or None,
                 }
