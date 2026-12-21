@@ -264,7 +264,7 @@ async def ingest(siris: "SirisAI", filename: str, content_type: str, data: bytes
     today = clock.now_local(siris.settings.timezone).date() if now is None else now.astimezone(clock.get_zone(siris.settings.timezone)).date()
     embed = None
     brain = getattr(siris, "second_brain", None)
-    if brain is not None:
+    if brain is not None and not is_record(doc):   # 4.64: a receipt gets no note, so its photo sat in Siris unused; it's kept below
         try:
             embed = brain.save_attachment(f"{today.isoformat()} {filename}", data)
         except Exception:  # noqa: BLE001
@@ -279,7 +279,7 @@ async def ingest(siris: "SirisAI", filename: str, content_type: str, data: bytes
         session.add(row)
         session.commit()
         doc_id = row.id
-    if doc["kind"] == "receipt" or doc.get("items"):  # 4.54: kept with its file; 4.55: a tax invoice read as a bill too, when things came from it
+    if is_record(doc) or doc.get("items"):  # 4.64: a bill's file too, now it isn't put in Siris; 4.54: kept with its file; 4.55: a tax invoice read as a bill too, when things came from it
         write_receipt_files(siris, doc_id, text, "", [{"filename": filename or "receipt", "data": data}], filename or "receipt")
     if doc.get("items"):
         try:

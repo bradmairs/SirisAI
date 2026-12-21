@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.64.0 — 2026-12-21
+
+- Looks after Siris: checks the notes for faults every night (the morning brief says if something needs you), makes photos smaller before keeping them, only files something from the day's chats when it can quote you saying it, and once a week raises notes that disagree so you can say which is right
+
 ## 4.63.1 — 2026-12-21
 
 - Second Brain: no more nightly "cleared (empty)" saves when nothing was cleared, and the nightly digest counts only what the brain kept.

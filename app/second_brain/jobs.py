@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
-from app.plugins.builtin.second_brain import MEMORY_INBOX_TITLE
+from app.plugins.builtin.second_brain import MEMORY_INBOX_TITLE, MEMORY_TAG
 from app.second_brain.worth_keeping import machine_conversation, pointless, statements
 
 if TYPE_CHECKING:
@@ -76,7 +76,8 @@ Apple Health already keep all of that; a training goal or a plan is fine.
 When unsure, leave it out. Most days produce a few notes or none.
 
 Reply with JSON only, no prose: {"notes": [{"title": "...", "content": "...", "type": "note", "tags": ["..."], \
-"links": ["..."]}]}
+"links": ["..."], "quote": "..."}]}
+- quote: a few words copied exactly from what the user said, the ones that show it's true. No quote, no note.
 - One idea or thing per note, at most 10 notes. An empty list is a fine answer.
 - Titles name the thing, never a day, date or session: today's workout goes on "Gym Training", a day at work on \
 the employer's or project's note.
@@ -130,6 +131,9 @@ async def run_due(siris: "SirisAI", now: datetime | None = None) -> dict[str, An
         jobs.append(("topics", lambda: topic_summaries(siris)))
     if local_now.weekday() == s.brain_weekly_day and due("tidy", s.brain_weekly_hour_local):
         jobs.append(("tidy", lambda: tidy_big_notes(siris)))
+    if local_now.weekday() == s.brain_weekly_day and due("disagree", s.brain_weekly_hour_local):
+        from app.second_brain import disagree
+        jobs.append(("disagree", lambda: disagree.check(siris)))
     if local_now.weekday() == s.brain_weekly_day and due("cpeng-drafts", s.brain_weekly_hour_local):
         jobs.append(("cpeng-drafts", lambda: cpeng_drafts(siris)))
 
@@ -254,12 +258,22 @@ def parse_notes(text: str | None) -> list[dict[str, Any]]:
         if n.get("type") in _NOTE_TYPES:
             item["type"] = n["type"]   # otherwise the vault's router decides
         item["tags"] = [str(t).strip().lower() for t in (n.get("tags") or []) if str(t).strip()][:8]
+        if str(n.get("quote") or "").strip():
+            item["quote"] = " ".join(str(n["quote"]).split()).strip("\"'“”")[:300]
         links = [str(link).strip() for link in (n.get("links") or []) if str(link).strip()][:8]
         if links:
             item["links"] = links
         if not momentary(item) and not workout_log(item) and not pointless(item):
             items.append(item)
     return items[:_MAX_DREAM_NOTES]
+
+
+def said_so(quote: str | None, material: str) -> bool:
+    """Whether the quote is really in what Brad said (4.64): "Three exited containers." went on a project's note with
+    nothing to show where it came from. What can't be pointed at was made up, or read off a status."""
+    plain = lambda t: " ".join(re.findall(r"[a-z0-9]+", re.sub(r"['’]", "", t.lower())))  # noqa: E731
+    words = plain(quote or "")
+    return len(words.split()) >= 3 and f" {words} " in f" {plain(material)} "
 
 
 async def dream(siris: "SirisAI", day: date) -> dict[str, Any]:
@@ -276,9 +290,14 @@ async def dream(siris: "SirisAI", day: date) -> dict[str, Any]:
         {"role": "user", "content": "Existing note titles: " + "; ".join(t["title"] for t in titles[:400])
             + f"\n\nToday ({day.isoformat()}):\n{material}"},
     ])
-    known = {t["title"].lower() for t in titles} | {a.lower() for t in titles for a in t.get("aliases") or []}
-    items = [i for i in parse_notes(response.text) if not too_thin(i, known)]
+    known = {a.lower(): t["title"] for t in titles for a in t.get("aliases") or []} | {t["title"].lower(): t["title"] for t in titles}
+    items = [i for i in parse_notes(response.text) if not too_thin(i, set(known)) and said_so(i.get("quote"), material)]
     for item in items:
+        quote, note = item.pop("quote"), known.get(item["title"].lower())
+        if note and not await _fits(siris.second_brain, note, f"{item['content']} {quote}"):
+            item["title"] = MEMORY_INBOX_TITLE   # that note isn't about it: the nightly filing finds the one that is
+            item["tags"].append(MEMORY_TAG)
+        item["content"] += f"\n\n*Brad said: “{quote}”*"
         item["tags"] = sorted({*item["tags"], "siris-dream"})
         item["source"] = f"SirisAI conversations, {day.isoformat()}"
         item["inbox_if_new"] = True   # new notes are filed (or merged) by the upkeep sort
@@ -1421,6 +1440,29 @@ async def growth_check(siris: "SirisAI", now: datetime) -> dict[str, Any]:
             "quiet": not learned, "dream": siris.state.get(LAST_DREAM_KEY)}
 
 
+HEALTH_KEY = "second_brain_health"   # {date, problems, tidy}: last night's check, for the morning brief
+
+
+def _findings(found: list[dict[str, Any]]) -> str:
+    return "; ".join(f"{x['what']} ({', '.join(str(i) for i in x['items'][:2])})" for x in found[:3])
+
+
+async def brain_health(siris: "SirisAI") -> dict[str, Any]:
+    """The brain's nightly check of itself (4.64, engine 3.31). The `new_` lists are what wasn't there last night."""
+    try:
+        r = await asyncio.to_thread(siris.second_brain.doctor)
+    except Exception as exc:  # noqa: BLE001
+        if "invalid choice" in str(exc):
+            return {"skipped": "the brain's engine is from before 3.31"}
+        raise
+    before = siris.state.get(HEALTH_KEY) or {}
+    old = {(x["check"], i) for x in [*(before.get("problems") or []), *(before.get("tidy") or [])] for i in x["items"]}
+    new = lambda found: [x for x in found if any((x["check"], i) not in old for i in x["items"])]  # noqa: E731
+    siris.state.set(HEALTH_KEY, {"date": clock.now_local(siris.settings.timezone).date().isoformat(),
+                                 "problems": r["problems"], "tidy": r["tidy"]})
+    return {"problems": r["problems"], "new_problems": new(r["problems"]), "new_tidy": new(r["tidy"]), "fixed": r["fixed"]}
+
+
 async def recall_check(siris: "SirisAI") -> dict[str, Any]:
     """The vault's recall check, with the change since last night."""
     result = await asyncio.to_thread(siris.second_brain.recall_check)
@@ -1484,6 +1526,11 @@ def _upkeep_message(out: dict[str, Any]) -> str | None:
         if recall.get("previous") is not None and recall["previous"] != recall["score"]:
             line += f" ({'+' if recall['score'] > recall['previous'] else '−'}{abs(round((recall['score'] - recall['previous']) * 100))} since last night)"
         parts.append(line + ".")
+    health = out.get("health") or {}
+    if health.get("fixed"):
+        parts.append(f"Put right {sum(health['fixed'].values())} leftovers in the notes.")
+    if health.get("new_tidy"):
+        parts.append(f"Worth a tidy: {_findings(health['new_tidy'])}.")
     failed = [k for k, v in out.items() if isinstance(v, dict) and v.get("error")]
     if failed:
         parts.append("Failed: " + ", ".join(failed) + ".")
@@ -1500,6 +1547,8 @@ def _upkeep_alert(out: dict[str, Any]) -> str | None:
     if recall.get("previous") is not None and recall.get("score") is not None and recall["score"] < recall["previous"] - 0.05:
         alerts.append(f"Recall dropped from {round(recall['previous'] * 100)}% to {round(recall['score'] * 100)}%: "
                       "a recent change made the brain worse at finding answers.")
+    if new := (out.get("health") or {}).get("new_problems"):   # said once here; the morning brief repeats it until it's fixed
+        alerts.append(f"Siris' check of itself found: {_findings(new)}.")
     return " ".join(alerts) or None
 
 
@@ -1531,6 +1580,7 @@ async def upkeep(siris: "SirisAI", now: datetime) -> dict[str, Any]:
         ("relink", lambda: asyncio.to_thread(siris.second_brain.relink)),
         # Confident links are made for Brad; unsure ones wait in insights' suggestions.
         ("autolink", lambda: asyncio.to_thread(siris.second_brain.autolink)),
+        ("health", lambda: brain_health(siris)),   # after everything that writes
         ("recall", lambda: recall_check(siris)),
         ("growth", lambda: growth_check(siris, now)),
     ):
@@ -1626,6 +1676,11 @@ def _month_lines(body: str, month: date, pattern: str) -> list[str]:
     return [l.strip()[2:] for l in body.splitlines() if l.strip().startswith("- ") and re.search(pattern % key, l)]
 
 
+def _lessons(brain: Any) -> str:
+    """Both lessons pages: engine 3.31 keeps the ones about apps on a page of their own."""
+    return "\n".join((brain.get_note(t) or {}).get("body") or "" for t in ("Lessons Learned", "App Lessons"))
+
+
 def _monthly_facts(siris: "SirisAI", first: date, last: date) -> dict[str, Any]:
     brain = siris.second_brain
     facts: dict[str, Any] = {"month": first.strftime("%B %Y")}
@@ -1653,8 +1708,7 @@ def _monthly_facts(siris: "SirisAI", first: date, last: date) -> dict[str, Any]:
         pass
     log = brain.get_note("Decision Log") or {}
     facts["decisions"] = _month_lines(log.get("body") or "", first, r"\*\*%s-\d\d\*\*")
-    lessons = brain.get_note("Lessons Learned") or {}
-    facts["lessons"] = _month_lines(lessons.get("body") or "", first, r", %s-\d\d\)$")[:15]
+    facts["lessons"] = _month_lines(_lessons(brain), first, r", %s-\d\d\)$")[:15]
     learned: list[str] = []
     day = first
     while day <= last:
@@ -1718,7 +1772,7 @@ def _weekly_facts(siris: "SirisAI", day: date, found: dict[str, Any]) -> dict[st
         "tasks_done": [clean(e["line"]) for e in log if e["line"].startswith("✅")][:15],
         "decisions": [clean(e["line"]) for e in log if e["line"].startswith("⚖️")][:10],
     }
-    lessons = (brain.get_note("Lessons Learned") or {}).get("body") or ""
+    lessons = _lessons(brain)
     you["lessons"] = [m.group(1) for m in re.finditer(r"^- (.+?) \(\[\[[^\]]+\]\], (\d{4}-\d{2}-\d{2})\)$", lessons, re.M)
                       if in_week(m.group(2))][:10]
     debrief = dict(siris.state.get(DEBRIEF_KEY) or {})
