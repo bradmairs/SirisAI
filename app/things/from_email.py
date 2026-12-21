@@ -341,7 +341,9 @@ def _finish(siris: "SirisAI", now: datetime, result: dict[str, Any]) -> dict[str
 
 
 def daily(siris: "SirisAI", now: datetime) -> dict[str, Any]:
-    result = asyncio.run(scan(siris, now=now, max_read=DAILY_READ))
+    from app.core.scheduler import run_on_main_loop
+
+    result = run_on_main_loop(scan(siris, now=now, max_read=DAILY_READ), timeout=3600)
     if result.get("added"):
         names = ", ".join(t["name"] for t in result["things"][:4])
         siris.attention.raise_item(f"things:email:{now.date().isoformat()}", "notice", f"Added to Things from your email: {names}", source="things", severity="info",

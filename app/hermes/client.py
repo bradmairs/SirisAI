@@ -45,7 +45,7 @@ class HermesClient:
         choices = response.json().get("choices") or []
         if not choices:
             return ""
-        return choices[0].get("message", {}).get("content") or ""
+        return (choices[0].get("message") or {}).get("content") or ""
 
     def check_status(self) -> dict[str, Any]:
         """Confirms Hermes is actually reachable and lists whatever models

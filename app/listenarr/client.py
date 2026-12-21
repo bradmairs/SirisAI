@@ -37,7 +37,7 @@ class ListenarrClient:
     def queue(self) -> list[dict]:
         response = self._client.get("/api/v1/queue")
         response.raise_for_status()
-        return response.json().get("records", [])
+        return (response.json().get("records") or [])
 
     def close(self) -> None:
         self._client.close()

@@ -49,7 +49,8 @@ class HomeAssistantClient:
     def list_states(self, domain: str | None = None) -> list[dict]:
         response = self._client.get("/api/states")
         response.raise_for_status()
-        states = response.json()
+        # An entity with no attributes or state (4.65.0) no longer fails every list it's in.
+        states = [{**s, "attributes": s.get("attributes") or {}, "state": s.get("state") or "unknown"} for s in response.json()]
         if domain:
             states = [s for s in states if s["entity_id"].startswith(f"{domain}.")]
         return states
@@ -88,7 +89,7 @@ class HomeAssistantClient:
         response = self._client.post("/api/services/todo/get_items", params={"return_response": "true"}, json=payload)
         response.raise_for_status()
         body = response.json()
-        items = (body.get("service_response") or {}).get(entity_id, {}).get("items", [])
+        items = ((body.get("service_response") or {}).get(entity_id) or {}).get("items") or []
         return [
             {"summary": i.get("summary"), "status": i.get("status"), "due": i.get("due"), "description": i.get("description")}
             for i in items

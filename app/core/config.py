@@ -871,6 +871,8 @@ class Settings(BaseSettings):
     brain_pull_interval_seconds: float = 60.0
     # Commit the vault's changes together at most this often (0 = one commit per write).
     brain_commit_interval_seconds: float = 900.0
+    # Keep Siris's engine loaded for lookups (app/second_brain/warm_engine.py), instead of starting it for each one.
+    brain_keep_warm: bool = True
     # Brain watch (app/second_brain/watch.py): alert when a job goes quiet. Hours of silence
     # before an alert: Obsidian sync, unpushed commits, server inventory, secrets backup.
     brain_watch_sync_hours: float = 3.0

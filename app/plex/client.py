@@ -24,7 +24,7 @@ class PlexClient:
     def now_playing(self) -> list[dict]:
         response = self._client.get("/status/sessions")
         response.raise_for_status()
-        sessions = response.json().get("MediaContainer", {}).get("Metadata", [])
+        sessions = ((response.json().get("MediaContainer") or {}).get("Metadata") or [])
         results = []
         for session in sessions:
             duration = session.get("duration")
@@ -38,10 +38,10 @@ class PlexClient:
                 {
                     "title": session.get("title"),
                     "type": session.get("type"),
-                    "user": session.get("User", {}).get("title"),
+                    "user": (session.get("User") or {}).get("title"),
                     # 7.17: the server owner's own session (Plex gives the owner account id 1)
-                    "owner": str(session.get("User", {}).get("id")) == "1",
-                    "state": session.get("Player", {}).get("state"),
+                    "owner": str((session.get("User") or {}).get("id")) == "1",
+                    "state": (session.get("Player") or {}).get("state"),
                     "progress_percent": progress_percent,
                 }
             )
@@ -50,7 +50,7 @@ class PlexClient:
     def library_sections(self) -> list[dict]:
         response = self._client.get("/library/sections")
         response.raise_for_status()
-        directories = response.json().get("MediaContainer", {}).get("Directory", [])
+        directories = ((response.json().get("MediaContainer") or {}).get("Directory") or [])
         return [
             {"key": d.get("key"), "title": d.get("title"), "type": d.get("type")}
             for d in directories
@@ -67,7 +67,7 @@ class PlexClient:
         walk the nested Hub/Metadata structure itself."""
         response = self._client.get("/hubs/search", params={"query": query})
         response.raise_for_status()
-        hubs = response.json().get("MediaContainer", {}).get("Hub", [])
+        hubs = ((response.json().get("MediaContainer") or {}).get("Hub") or [])
         return [
             {
                 "title": item.get("title"),
@@ -103,7 +103,7 @@ class PlexClient:
         """What the owner is part-way through (Continue Watching), 7.17."""
         response = self._client.get("/library/onDeck")
         response.raise_for_status()
-        return [self._item(m) for m in response.json().get("MediaContainer", {}).get("Metadata", []) or []]
+        return [self._item(m) for m in ((response.json().get("MediaContainer") or {}).get("Metadata") or [])]
 
     def recently_added(self, limit: int = 50) -> list[dict]:
         """Newest additions across the libraries; `watched` is the owner's view count, 7.17."""
@@ -111,7 +111,7 @@ class PlexClient:
             "/library/recentlyAdded", params={"X-Plex-Container-Start": 0, "X-Plex-Container-Size": limit}
         )
         response.raise_for_status()
-        return [self._item(m) for m in response.json().get("MediaContainer", {}).get("Metadata", []) or []]
+        return [self._item(m) for m in ((response.json().get("MediaContainer") or {}).get("Metadata") or [])]
 
     def close(self) -> None:
         self._client.close()

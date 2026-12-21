@@ -56,9 +56,9 @@ def trial(siris: "SirisAI", model: str, now: datetime | None = None) -> dict[str
         candidate = tool_choice.choice_report(siris, llm=candidate_llm)
     finally:
         try:
-            import asyncio
+            from app.core.scheduler import run_on_main_loop
 
-            asyncio.run(candidate_llm.aclose())
+            run_on_main_loop(candidate_llm.aclose())
         except Exception:  # noqa: BLE001 - closing a scratch client is best-effort
             pass
     better_or_equal = candidate["accuracy"] >= baseline["accuracy"] and candidate["cases"] > 0

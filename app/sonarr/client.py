@@ -41,7 +41,7 @@ class SonarrClient:
         ]
 
     def queue(self) -> list[dict]:
-        response = self._client.get("/api/v3/queue")
+        response = self._client.get("/api/v3/queue", params={"pageSize": 200})   # 4.65.0: it gives 10 unless asked
         response.raise_for_status()
         return [
             {
@@ -52,7 +52,7 @@ class SonarrClient:
                 "size": r.get("size"),
                 "sizeleft": r.get("sizeleft"),
             }
-            for r in response.json().get("records", [])
+            for r in (response.json().get("records") or [])
         ]
 
     def search_series(self, series_id: int) -> dict:
@@ -136,7 +136,7 @@ class SonarrClient:
         response.raise_for_status()
         return [
             {
-                "series_title": e.get("series", {}).get("title"),
+                "series_title": (e.get("series") or {}).get("title"),
                 "episode_title": e.get("title"),
                 "season_number": e.get("seasonNumber"),
                 "episode_number": e.get("episodeNumber"),

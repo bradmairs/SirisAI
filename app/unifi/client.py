@@ -328,7 +328,7 @@ class UniFiClient:
     def _unwrap(data: object) -> list[dict]:
         """The Integration API wraps list responses as {"data": [...]}."""
         if isinstance(data, dict):
-            return data.get("data", [])
+            return data.get("data") or []
         return data if isinstance(data, list) else []
 
     def close(self) -> None:

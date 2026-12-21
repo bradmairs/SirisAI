@@ -31,7 +31,7 @@ class BazarrClient:
         response.raise_for_status()
         return [
             {"title": r.get("title"), "missing_subtitles": r.get("missing_subtitles")}
-            for r in response.json().get("data", [])
+            for r in (response.json().get("data") or [])
         ]
 
     def wanted_episodes(self) -> list[dict]:
@@ -43,7 +43,7 @@ class BazarrClient:
                 "episode_title": r.get("episode_title") or r.get("title"),
                 "missing_subtitles": r.get("missing_subtitles"),
             }
-            for r in response.json().get("data", [])
+            for r in (response.json().get("data") or [])
         ]
 
     def search_wanted_subtitles(self) -> dict:

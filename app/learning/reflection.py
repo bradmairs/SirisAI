@@ -23,7 +23,6 @@ Runs once a night at SIRISAI_REFLECTION_HOUR_LOCAL (default 3), and on
 demand at `POST /siris/learning/reflect`.
 """
 
-import asyncio
 import json
 import logging
 import re
@@ -108,8 +107,10 @@ def propose_memories(siris: "SirisAI", corrections: list[dict[str, Any]], failur
     lines = [f"- Asked: \"{c['request'][:200]}\". It ran {c['wrong_tool']}. User said: \"{c['correction'][:200]}\"" + (f" Then {c['right_tool']} ran." if c.get("right_tool") else "") for c in corrections[:10]]
     lines += [f"- {f['tool']} didn't work: {str(f.get('why') or '')[:200]}" for f in failures[:10]]
     messages = [{"role": "user", "content": _PROPOSAL_PROMPT.format(n=n, examples="\n".join(lines))}]
+    from app.core.scheduler import run_on_main_loop
+
     try:
-        response = asyncio.run(siris.llm.generate(messages))
+        response = run_on_main_loop(siris.llm.generate(messages))
     except Exception:
         logger.exception("Reflection's memory proposal call failed")
         return []

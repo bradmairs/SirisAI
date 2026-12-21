@@ -36,6 +36,7 @@ STATE_KEY = "breakage_watch"     # {key: {"title", "since", "pushed"}}
 FEED_PREFIX = "breakage:"
 WINDOW = timedelta(hours=1)
 MIN_SPREAD = timedelta(minutes=20)
+STUCK_AFTER = timedelta(hours=2)
 REPEAT_EVERY = timedelta(days=1)
 MIN_TOOL_FAILURES = 3
 MIN_JOB_FAILURES = 2
@@ -94,6 +95,14 @@ def find(siris: "SirisAI", now: datetime | None = None) -> dict[str, dict[str, A
                 if not f.get("slow") and datetime.fromisoformat(f["at"]) >= since]
     for status in scheduler.job_status():
         name = str(status["name"])
+        # 4.65.0: a job that never came back raised nothing, because failures are only counted when it ends.
+        started = status.get("last_start")
+        if status.get("running") and status.get("slow") and started and now - datetime.fromisoformat(str(started)) >= STUCK_AFTER:
+            hours = (now - datetime.fromisoformat(str(started))).total_seconds() / 3600
+            out[f"stuck:{name}"] = {
+                "title": f"The {name.replace('_', ' ')} job is stuck",
+                "body": f"It started {hours:.0f} hours ago and hasn't finished, so it isn't running again. Restarting SirisAI clears it.",
+            }
         error = status.get("last_error")
         if not error:
             continue

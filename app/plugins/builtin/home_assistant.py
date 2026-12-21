@@ -990,7 +990,7 @@ class HomeAssistantGetCalendarEventsTool(Tool):
         events: list[dict[str, Any]] = []
         for cal in calendars:
             for ev in self._client.get_calendar_events(cal["entity_id"], now, end):
-                start = ev.get("start", {})
+                start = ev.get("start") or {}
                 stamp = start.get("dateTime") or start.get("date") or ""
                 events.append(
                     {

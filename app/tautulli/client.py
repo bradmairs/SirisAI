@@ -28,10 +28,13 @@ class TautulliClient:
             # 4.27.1: httpx puts the whole URL in its message, and Tautulli's key is in the URL. The message can reach
             # the model, the audit log and the inbox, so the key is taken out of it.
             raise RuntimeError(str(exc).replace(self._api_key, "<key>") if self._api_key else str(exc)) from None
-        return response.json()["response"]["data"]
+        answer = response.json().get("response") or {}
+        if answer.get("result") == "error":   # 4.65.0: its data is empty then, which read as "nobody watched anything"
+            raise RuntimeError(f"Tautulli refused that: {answer.get('message') or 'no reason given'}".replace(self._api_key or "\0", "<key>"))
+        return answer.get("data") or {}
 
     def current_activity(self) -> list[dict]:
-        sessions = self._call("get_activity").get("sessions", [])
+        sessions = (self._call("get_activity").get("sessions") or [])
         return [
             {
                 "session_id": s.get("session_id"),  # needed by terminate_session()
@@ -51,14 +54,14 @@ class TautulliClient:
         if user_ids:
             rows: list[dict] = []
             for uid in user_ids:
-                rows += self._call("get_history", length=length, user_id=uid).get("data", [])
+                rows += (self._call("get_history", length=length, user_id=uid).get("data") or [])
             rows.sort(key=lambda r: r.get("date") or 0, reverse=True)
             rows = rows[: int(length)]
         else:
             params: dict[str, Any] = {"length": length}
             if user:
                 params["user"] = user
-            rows = self._call("get_history", **params).get("data", [])
+            rows = (self._call("get_history", **params).get("data") or [])
         out = []
         for r in rows:
             # 4.48.1: the name Brad calls them in Tautulli ("Dom"), beside the Plex username ("dominique814").
@@ -77,7 +80,7 @@ class TautulliClient:
         extra = {"user_id": user_id} if user_id is not None else {}  # 7.17: one person's stats
         categories = self._call("get_home_stats", time_range=days, stats_count=count, **extra)
         return [
-            {"stat_id": c.get("stat_id"), "title": c.get("stat_title"), "rows": c.get("rows", [])}
+            {"stat_id": c.get("stat_id"), "title": c.get("stat_title"), "rows": (c.get("rows") or [])}
             for c in categories
         ]
 

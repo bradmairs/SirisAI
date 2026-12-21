@@ -119,7 +119,10 @@ async def post_gym_session(request: Request, siris: SirisAI = Depends(get_siris)
     """A SirisGym session with each set's time (4.28), for linking to the Watch workout and the effort analysis."""
     from app.health import gym_effort
 
-    body = await request.json()
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Send JSON.") from None
     if not isinstance(body, dict) or not body.get("id") or len(str(body)) > 300_000:
         raise HTTPException(status_code=422, detail="Send the session as a JSON object with an id.")
     gym_effort.keep_session(siris, body)

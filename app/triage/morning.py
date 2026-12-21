@@ -14,7 +14,6 @@ At SIRISAI_TRIAGE_HOUR_LOCAL (6am, an hour before the briefing) SirisAI:
   replies are waiting, the day's events, and any that overlap.
 """
 
-import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
@@ -50,8 +49,10 @@ def _draft(siris: "SirisAI", message: dict[str, Any]) -> str | None:
         {"role": "system", "content": _DRAFT_PROMPT.format(name=name)},
         {"role": "user", "content": f"From: {message.get('from')}\nSubject: {message.get('subject')}\n\n{str(message.get('body') or '')[:6000]}"},
     ]
+    from app.core.scheduler import run_on_main_loop
+
     try:
-        response = asyncio.run(siris.llm.generate(messages))
+        response = run_on_main_loop(siris.llm.generate(messages))
     except Exception:
         logger.exception("Drafting a reply failed")
         return None

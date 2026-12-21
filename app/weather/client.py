@@ -56,7 +56,7 @@ class WeatherClient:
             },
         )
         response.raise_for_status()
-        current = response.json().get("current", {})
+        current = (response.json().get("current") or {})
         code = current.get("weather_code")
         return {
             "temperature_c": current.get("temperature_2m"),
@@ -84,10 +84,10 @@ class WeatherClient:
         )
         response.raise_for_status()
         body = response.json()
-        daily = body.get("daily", {})
+        daily = (body.get("daily") or {})
         windows = _uv_windows(body.get("hourly") or {})
         out = []
-        for i, day in enumerate(daily.get("time", [])):
+        for i, day in enumerate((daily.get("time") or [])):
             code = (daily.get("weather_code") or [None] * (i + 1))[i]
             out.append(
                 {

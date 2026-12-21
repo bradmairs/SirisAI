@@ -56,6 +56,86 @@ class SecondBrainError(RuntimeError):
 
 MAX_REBASE_STEPS = 20
 
+# Lookups that only read, answered by the engine kept loaded (warm_engine.py).
+WARM_COMMANDS = frozenset({"search", "show", "recent"})
+
+
+class _WarmEngine:
+    """The child process that keeps Siris's engine loaded (4.65.0). One question at a time; started when first
+    needed, and again when the engine's own code changes or it has died."""
+
+    def __init__(self, engine: Path, python: str, env: dict[str, str]) -> None:
+        self._engine, self._python, self._env = engine, python, env
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen[str] | None = None
+        self._mark: int | None = None
+
+    def ask(self, args: list[str], timeout: float) -> dict[str, Any] | None:
+        """The engine's reply, or None when this one isn't free or didn't work (the caller runs the engine the
+        ordinary way). Raises TimeoutExpired when it took too long: starting again would only take as long."""
+        if not self._lock.acquire(timeout=2.0):
+            return None
+        try:
+            proc = self._running()
+            assert proc.stdin is not None and proc.stdout is not None
+            proc.stdin.write(json.dumps({"args": args}) + "\n")
+            proc.stdin.flush()
+            too_long = threading.Event()
+
+            def give_up() -> None:
+                too_long.set()
+                proc.kill()   # ends the readline below
+
+            late = threading.Timer(timeout, give_up)
+            late.start()
+            try:
+                line = proc.stdout.readline()
+            finally:
+                late.cancel()
+            if not line:
+                self._stop()
+                if too_long.is_set():
+                    raise subprocess.TimeoutExpired(["brain.py", *args], timeout)
+                return None
+            return json.loads(line)
+        except subprocess.TimeoutExpired:
+            self._stop()
+            raise
+        except Exception:  # noqa: BLE001 - the ordinary way still works
+            logger.info("The warm engine failed; running it the ordinary way", exc_info=True)
+            self._stop()
+            return None
+        finally:
+            self._lock.release()
+
+    def _running(self) -> "subprocess.Popen[str]":
+        mark = self._engine.stat().st_mtime_ns
+        if self._proc is not None and (self._proc.poll() is not None or mark != self._mark):
+            self._stop()
+        if self._proc is None:
+            self._proc = subprocess.Popen(
+                [self._python, str(Path(__file__).with_name("warm_engine.py")), str(self._engine)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                cwd=str(self._engine.parent.parent), env={**os.environ, **self._env},
+            )
+            self._mark = mark
+        return self._proc
+
+    def _stop(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        with contextlib.suppress(Exception):
+            proc.kill()
+            proc.wait(timeout=5)
+        for pipe in (proc.stdin, proc.stdout):
+            with contextlib.suppress(Exception):
+                pipe.close()   # type: ignore[union-attr]
+
+    def close(self) -> None:
+        with self._lock:
+            self._stop()
+
 
 def _join_json(base: str | None, theirs: str, ours: str) -> str | None:
     """Both sides' entries of a JSON list or object, each once; what one side took out stays out. None if it isn't JSON."""
@@ -93,6 +173,7 @@ class SecondBrainClient:
         engine_env: dict[str, str] | None = None,
         runner: Runner = subprocess.run,
         commit_interval: float = 0.0,
+        keep_warm: bool = False,
     ) -> None:
         self.path = Path(path)
         self.git_sync = git_sync
@@ -103,6 +184,7 @@ class SecondBrainClient:
         self._run = runner
         # e.g. BRAIN_EMBED_URL / BRAIN_EMBED_MODEL, so the engine links by meaning with the same Ollama.
         self._engine_env = dict(engine_env or {})
+        self._warm = _WarmEngine(self.engine, python, self._engine_env) if keep_warm else None
         self._lock = threading.Lock()  # one engine write or git operation at a time
         # None until the first pull: 0.0 read as "pulled at boot", so for the first minute after the
         # machine started (time.monotonic() < pull_interval) nothing was pulled at all (7.50).
@@ -129,15 +211,23 @@ class SecondBrainClient:
             raise SecondBrainError(
                 f"No brain engine at {self.engine} -- is SIRISAI_BRAIN_PATH a checkout of Siris-Second-Brain?"
             )
-        proc = self._run(
-            [self._python, str(self.engine), *args],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            timeout=self._timeout,
-            cwd=str(self.path),
-            env={**os.environ, **self._engine_env},
-        )
+        args = [a.replace("\0", "") for a in args]   # no program can be given one
+        try:
+            if self._warm is not None and args[0] in WARM_COMMANDS and stdin is None:
+                reply = self._warm.ask(args, self._timeout)
+                if reply is not None and reply.get("code") == 0:
+                    return reply["out"] if raw else json.loads(reply["out"])
+            proc = self._run(
+                [self._python, str(self.engine), *args],
+                input=stdin,
+                capture_output=True,
+                text=True,
+                timeout=self._timeout,
+                cwd=str(self.path),
+                env={**os.environ, **self._engine_env},
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise SecondBrainError(f"Siris's engine took more than {self._timeout:g} s to {args[0]}") from exc
         if proc.returncode != 0:
             raise SecondBrainError((proc.stderr or proc.stdout or f"brain.py exited {proc.returncode}").strip())
         return proc.stdout if raw else json.loads(proc.stdout)
@@ -734,3 +824,5 @@ class SecondBrainClient:
 
     def close(self) -> None:
         self.flush(timeout=10.0)
+        if self._warm is not None:
+            self._warm.close()

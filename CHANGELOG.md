@@ -8,6 +8,20 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.65.0 — 2026-12-21
+
+- A stability sweep of every tool, route and job, and what it found. All 248 tools and 241 routes were run against stand-ins for every service answering well, wrongly, emptily and not at all.
+- **Background jobs no longer lose the model.** Email reply drafts, memory suggestions, the memory tidy-up, receipts and the nightly tool-choice check each opened the model's connections in a way that failed every second call ("Event loop is closed"). They share the app's now.
+- **Faster answers.** Siris's engine stays loaded for lookups (`SIRISAI_BRAIN_KEEP_WARM`, on), so the notes lookup before each answer is about five times quicker. It uses about 60 MB of memory.
+- **The daily brief:** "Today" is only today's events (it read the next 24 hours, so tomorrow's early flight sounded like today's), times read as 09:30 or "all day", and queued notifications are cleared only once they're in the brief.
+- **Radarr and Sonarr's whole download queue is read,** not the first 10.
+- **Tautulli refusing a request says so,** instead of "nothing watched".
+- **Failures in plain words.** A tool says "Plex refused SirisAI's key or login (error 401); it may have expired", not the raw error with its address. The audit log keeps the original.
+- **A job stuck for two hours is reported** in the breakage alerts. Before, a job that never finished raised nothing.
+- Missing or empty fields from Home Assistant, Plex, Docker, Frigate, UniFi and others no longer fail the whole tool, and a failing service gives a clear 502 instead of "Internal Server Error".
+- Numbers that are far too big, made-up document ids and unreadable request bodies are refused clearly.
+- FastAPI, Starlette, python-multipart, pypdf and Pillow are updated, clearing their known security advisories.
+
 ## 4.64.0 — 2026-12-21
 
 - Looks after Siris: checks the notes for faults every night (the morning brief says if something needs you), makes photos smaller before keeping them, only files something from the day's chats when it can quote you saying it, and once a week raises notes that disagree so you can say which is right

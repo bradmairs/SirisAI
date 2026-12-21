@@ -17,7 +17,6 @@ A memory you keep isn't asked about again for a year.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import re
@@ -114,7 +113,9 @@ def review(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     for m in stale(memories, now):
         card(f"stale:{m['id']}", f"Still true? {m['content'][:120]}", f"I'm asking because {m['why']}.",
              [action("keep", "Still true"), action("forget", "Forget it", "primary")], {"id": m["id"]}, "stale")
-    for a, b, why in asyncio.run(_conflicts(siris, memories)) if cards < MAX_CARDS else []:
+    from app.core.scheduler import run_on_main_loop
+
+    for a, b, why in run_on_main_loop(_conflicts(siris, memories)) if cards < MAX_CARDS else []:
         older, newer = sorted((by_id[a], by_id[b]), key=lambda m: m["created_at"])
         card(f"conflict:{older['id']}:{newer['id']}", f"These disagree: {newer['content'][:80]}",
              f"Newer: {newer['content']}\nOlder: {older['content']}" + (f"\n({why})" if why else ""),

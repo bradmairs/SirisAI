@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+MAX_NUMBER = 10**15   # past any id, count or size; still room for a time in milliseconds
 _TRUE, _FALSE = {"true", "yes", "on", "1"}, {"false", "no", "off", "0"}
 
 
@@ -106,6 +107,9 @@ def problems(arguments: dict[str, Any], schema: Any) -> list[str]:
         if allowed and value not in allowed:
             out.append(f"'{name}' must be one of {', '.join(map(str, allowed))}")
         if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if not -MAX_NUMBER <= value <= MAX_NUMBER:   # 4.65.0: it failed deep in the tool, or in SQLite
+                out.append(f"'{name}' is far too big")
+                continue
             if spec.get("minimum") is not None and value < spec["minimum"]:
                 out.append(f"'{name}' must be at least {spec['minimum']}")
             if spec.get("maximum") is not None and value > spec["maximum"]:
