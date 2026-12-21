@@ -114,6 +114,7 @@ def test_kept_mornings_are_scored_again_with_sleep_debt(siris: SirisAI) -> None:
 
 
 def test_changing_the_settings_scores_every_kept_morning_again(siris: SirisAI) -> None:
+    siris.state.set(sleep_debt.KEY, {})  # the suite shares one database: start from the defaults, whatever ran before
     on = overview.today(siris)
     siris.health.record_days({(on - timedelta(days=i)).isoformat(): {"sleep_hours": 6.0, "resting_heart_rate": 55.0, "hrv_overnight": 60.0}
                               for i in range(0, 40)}, USER, "sirisos")

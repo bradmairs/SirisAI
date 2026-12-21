@@ -9,6 +9,7 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 numbered milestones hold the detailed history.
 
 ## 4.62.0 — 2026-12-21
+- Fixed a test that failed only in the full run: the sleep-debt rescore test now starts from the default settings, as the suite shares one database.
 
 - Gym effort: SETSTRA's own score, sent by SirisOS with the workout, is reported as it is
 
