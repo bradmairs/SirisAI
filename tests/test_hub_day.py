@@ -66,7 +66,8 @@ def test_presence_says_when_nobody_has_checked(use) -> None:
     from app.skills.builtin.presence import _PRESENCE_ENTITY_NAME
 
     if not siris.events.recent_events(entity_name=_PRESENCE_ENTITY_NAME, limit=1):
-        assert client.get("/siris/hub/v1/presence").json() == {"home": None, "checked_at": None, "since": None}
+        body = client.get("/siris/hub/v1/presence").json()   # (it also lists `phones`)
+        assert (body["home"], body["checked_at"], body["since"]) == (None, None, None)
     siris.events.log_event("presence_changed", entity_name=_PRESENCE_ENTITY_NAME, data={"home": False})
     body = c.Presence.model_validate(client.get("/siris/hub/v1/presence").json())
     assert body.home is False and body.checked_at

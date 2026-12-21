@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.63.1 — 2026-12-21
+
+- Second Brain: no more nightly "cleared (empty)" saves when nothing was cleared, and the nightly digest counts only what the brain kept.
+
 ## 4.63.0 — 2026-12-21
 
 - Readiness scores last night's sleep against the sleep target set in Health (7.5 h unless changed), not what you
