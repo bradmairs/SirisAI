@@ -19,6 +19,11 @@ there's no attendee list to search by instead). An event with no summary
 gets no search rather than searching on an empty string, which would
 match everything and surface noise instead of anything actually related.
 
+4.66: with Siris set up it reads the notes there (not only over Obsidian's
+API), your open tasks about it, who's coming and when you last met, and
+`check` puts that on one card shortly before the meeting starts
+(app/meetings/prep.py).
+
 Obsidian is optional enrichment (best-effort, same "an unreachable
 source shouldn't take the whole result down" precedent
 `DailyBriefingSkill` already established for weather/Plex) -- skipped
@@ -44,8 +49,8 @@ _MAX_RELATED_MEMORIES = 3
 class MeetingPrepSkill(Skill):
     name = "meeting_prep"
     description = (
-        "For calendar events coming up in the next few hours, surface related Obsidian notes and "
-        "remembered facts matching the event's title. Read-only."
+        "Prepare for the meetings coming up in the next few hours: notes from Siris about them, open tasks, who's coming, "
+        "when you last met and remembered facts. Read-only."
     )
     parameters = {
         "type": "object",
@@ -93,8 +98,13 @@ class MeetingPrepSkill(Skill):
             else []
         )
 
-        return {
+        found = {
             "event": event,
             "related_notes": related_notes,
             "related_memories": [m["content"] for m in related_memories],
         }
+        if title and getattr(siris, "second_brain", None) is not None:
+            from app.meetings import prep
+
+            found.update(prep.gather(siris, event))
+        return found

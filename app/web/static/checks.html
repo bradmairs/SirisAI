@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>SirisAI Checks</title>
+<link rel="stylesheet" href="/siris-glass.css">
+<style>
+  html, body { min-height: 100%; margin: 0; color: var(--ink-2); font: 15px/1.5 var(--font); }
+  main { position: relative; max-width: 860px; margin: 0 auto; padding: calc(var(--safe-top) + 24px) 16px calc(var(--safe-bottom) + 48px); display: grid; gap: 16px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h1, h2, h3 { color: var(--ink); margin: 0; }
+  h1 { font-size: 26px; } h2 { font-size: 18px; }
+  h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); }
+  a { color: var(--accent); text-decoration: none; }
+  section { padding: 18px; border-radius: var(--r-lg); min-width: 0; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  p { margin: 6px 0 0; }
+  button { font: inherit; font-weight: 600; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: var(--r-pill); min-height: 44px; padding: 0 18px; cursor: pointer; white-space: nowrap; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--hairline); overflow-wrap: anywhere; }
+  li b { color: var(--ink); font-weight: 600; }
+  li .more { grid-column: 1 / -1; font-size: 14px; }
+  .num { font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+  .bad { color: var(--critical); } .good { color: var(--good); } .slow { color: var(--warning); }
+  .muted { color: var(--ink-3); font-size: 13px; }
+  .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--hairline); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  @media (max-width: 520px) { .top { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<div class="wallpaper" aria-hidden="true"><div class="wallpaper__blob"></div><div class="wallpaper__blob"></div><div class="wallpaper__blob"></div><div class="wallpaper__blob"></div><div class="wallpaper__grain"></div></div>
+<main>
+  <header><h1>Checks</h1><a href="/">Back to SirisAI</a></header>
+  <section class="glass">
+    <div class="top"><h2>Services</h2><button id="test">Test my services</button></div>
+    <p id="services-say" role="status">Reads something small from everything that's set up. Nothing is changed.</p>
+    <ul id="services"></ul><p id="missing" class="muted"></p>
+  </section>
+  <section class="glass">
+    <h2>Speed</h2>
+    <p id="speed-say">Loading…</p>
+    <ul id="parts"></ul>
+    <div id="slowest-box" hidden><h3>Slowest questions since the last restart</h3><ul id="slowest"></ul></div>
+    <div id="tools-box" hidden><h3>Slowest lookups this week</h3><ul id="tools"></ul></div>
+  </section>
+  <section class="glass">
+    <div class="top"><h2>Models</h2><button id="compare">Compare models</button></div>
+    <p id="models-say" role="status">Tries each model on your Ollama machine with your own questions. It takes several minutes, and replies are slower meanwhile.</p>
+    <div id="progress" class="bar" hidden><i></i></div>
+    <ul id="models"></ul>
+    <div id="differ-box" hidden><h3>Your questions they answered differently</h3><ul id="differ"></ul></div>
+  </section>
+</main>
+<script>
+  // Open once as /checks?key=YOUR_API_KEY to store the key in this browser (same as /hud and /brain).
+  const params = new URLSearchParams(location.search);
+  if (params.get("key")) { localStorage.setItem("sirisai_api_key", params.get("key")); history.replaceState(null, "", "/checks"); }
+  const key = localStorage.getItem("sirisai_api_key") || "";
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const secs = (ms) => ms == null ? "" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+  const words = (tool) => esc(String(tool).replaceAll("_", " "));
+
+  async function api(path, method = "GET") {
+    const r = await fetch(`/siris/upkeep/${path}`, { method, headers: key ? { Authorization: `Bearer ${key}` } : {} });
+    if (r.status === 401) throw new Error("Open this page once as /checks?key=YOUR_API_KEY.");
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || `That didn't work (${r.status}).`);
+    return body;
+  }
+
+  function services(found) {
+    if (!found.services) return;
+    $("services-say").textContent = `${found.summary} Tested ${new Date(found.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}.`;
+    $("services").innerHTML = found.services.map((s) => `<li><b>${esc(s.name)}</b>
+      <span class="num ${s.ok ? (s.slow ? "slow" : "good") : "bad"}">${s.ok ? (s.slow ? "Slow" : "OK") : "Not working"}${s.ms == null ? "" : ` · ${secs(s.ms)}`}</span>
+      <span class="more">${esc(s.found)}${s.fix ? ` ${esc(s.fix)}` : ""}</span></li>`).join("");
+    $("missing").textContent = found.not_set_up?.length ? `Not set up: ${found.not_set_up.join(", ")}.` : "";
+  }
+
+  function speed(found) {
+    $("speed-say").textContent = found.where.verdict;
+    $("parts").innerHTML = found.where.parts.map((p) => `<li><span>${esc(p.what)}</span><span class="num">${p.share}% · ${secs(p.typical_ms)}</span>
+      <span class="bar"><i style="width:${Math.max(p.share, 1)}%"></i></span></li>`).join("");
+    $("slowest-box").hidden = !found.slowest.length;
+    $("slowest").innerHTML = found.slowest.map((t) => `<li><b>${esc(t.question || "(no text)")}</b><span class="num">${secs(t.stages.total)}</span>
+      <span class="more muted">${t.mostly ? `Mostly ${esc(t.mostly[0].toLowerCase() + t.mostly.slice(1))} (${secs(t.mostly_ms)})` : ""}${t.tools.length ? `. Used ${t.tools.map(words).join(", ")}` : ""}</span></li>`).join("");
+    $("tools-box").hidden = !found.slow_tools.length;
+    $("tools").innerHTML = found.slow_tools.map((t) => `<li><span>${words(t.tool)}</span><span class="num">${secs(t.typical_ms)} · worst ${secs(t.worst_ms)}</span></li>`).join("");
+  }
+
+  let timer;
+  function models(m) {
+    clearTimeout(timer);
+    $("compare").disabled = !!m.running;
+    $("progress").hidden = !m.running;
+    if (m.running) {
+      const pct = m.of ? Math.round(100 * m.done / m.of) : 0;
+      $("models-say").textContent = `Trying ${m.now || "the first model"}: ${pct}% done. You can close this page; a card says how it went.`;
+      $("progress").firstElementChild.style.width = `${pct}%`;
+      timer = setTimeout(() => api("models/compare").then(models).catch(() => {}), 5000);
+    } else if (m.error) $("models-say").textContent = `The last comparison didn't finish: ${m.error}`;
+    else if (m.verdict) $("models-say").textContent = m.verdict + (m.recommend ? " The card in the feed has a button to switch." : "");
+    if (!m.models?.length) return;
+    $("models").innerHTML = m.models.map((x) => `<li><b>${esc(x.model)}${x.in_use ? " (in use)" : ""}</b>
+      <span class="num">${x.error ? "" : `${secs(x.seconds * 1000)} a choice`}</span>
+      <span class="more">${x.error ? `<span class="bad">${esc(x.error)}</span>` : `Right tool ${x.accuracy}%${x.own == null ? "" : `, ${x.own}% on your own questions`}`}</span></li>`).join("")
+      + (m.tool_list ? `<li><span>Shorter tool list</span><span class="num">${m.tool_list.shorter.accuracy}% · ${secs(m.tool_list.shorter.seconds * 1000)}</span></li>
+      <li><span>Longer tool list</span><span class="num">${m.tool_list.longer.accuracy}% · ${secs(m.tool_list.longer.seconds * 1000)}</span></li>` : "");
+    $("differ-box").hidden = !m.differ?.length;
+    $("differ").innerHTML = (m.differ || []).map((d) => `<li><b>${esc(d.prompt)}</b><span class="more muted">${Object.entries(d.picks).map(([n, t]) => `${esc(n)}: ${words(t || "no tool")}`).join("; ")}</span></li>`).join("");
+  }
+
+  $("test").onclick = async () => {
+    $("test").disabled = true;
+    $("services-say").textContent = "Testing… this can take up to a minute.";
+    try { services(await api("live-check", "POST")); } catch (e) { $("services-say").textContent = e.message; }
+    $("test").disabled = false;
+  };
+  $("compare").onclick = async () => {
+    $("compare").disabled = true;
+    try { await api("models/compare", "POST"); setTimeout(() => api("models/compare").then(models), 1000); }
+    catch (e) { $("models-say").textContent = e.message; $("compare").disabled = false; }
+  };
+  api("live-check").then(services).catch((e) => { $("services-say").textContent = e.message; });
+  api("speed").then(speed).catch((e) => { $("speed-say").textContent = e.message; });
+  api("models/compare").then(models).catch(() => {});
+</script>
+</body>
+</html>

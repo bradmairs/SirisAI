@@ -377,6 +377,10 @@ async def learn(siris: "SirisAI", conversation_id: str, *, automatic: bool = Fal
     day = datetime.now(UTC).astimezone(clock.get_zone(siris.settings.timezone)).date().isoformat()
     kept = await asyncio.to_thread(keep, siris, found, f"SirisAI conversation, {day}")
     _done(siris, conversation_id, len(messages))
+    if any(kept.values()):   # 4.66: for "Learned" in the weekly summary
+        from app.upkeep import week_review
+
+        week_review.log(siris, "learned", ", ".join(dict.fromkeys(str(f["title"]) for f in kept["facts"])) or "how you like things")
     return kept
 
 

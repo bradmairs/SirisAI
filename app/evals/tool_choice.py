@@ -15,6 +15,7 @@ Cases learned from real corrections (app/learning/reflection.py) join the
 checked-in ones in every run.
 """
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -63,7 +64,8 @@ def selection_report(siris: "SirisAI", cases: list[dict[str, Any]] | None = None
 async def _choose(siris: "SirisAI", prompt: str, llm: Any = None) -> str | None:
     llm = llm or siris.llm
     assert llm is not None
-    tools = siris.available_tool_specs(prompt)
+    # In a thread: this runs on the app's loop, and matching by meaning waits for the embedding model (4.66).
+    tools = await asyncio.to_thread(siris.available_tool_specs, prompt)
     messages = [
         {"role": "system", "content": "You are SirisAI, a home assistant. Use a tool when one fits the request."},
         {"role": "user", "content": prompt},

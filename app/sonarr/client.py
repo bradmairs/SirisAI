@@ -13,15 +13,18 @@ searches every monitored episode of a series, which covers the common
 feature this milestone doesn't need.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import httpx
+
+from app.core.clock import get_zone
 
 
 class SonarrClient:
     def __init__(
-        self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
+        self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None, timezone: str = "UTC"
     ) -> None:
+        self._timezone = timezone
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"X-Api-Key": api_key}, transport=transport
         )
@@ -127,7 +130,7 @@ class SonarrClient:
         return {"deleted": True, "series_id": series_id, "files_deleted": delete_files}
 
     def calendar(self, days_ahead: int = 7) -> list[dict]:
-        start = datetime.now(UTC)
+        start = datetime.now(get_zone(self._timezone))   # 4.66: your today; UTC's is yesterday on a Melbourne morning
         end = start + timedelta(days=days_ahead)
         response = self._client.get(
             "/api/v3/calendar",

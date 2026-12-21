@@ -28,6 +28,7 @@ import logging
 import math
 import re
 from collections.abc import Callable, Iterable
+from contextvars import ContextVar
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
                   "subtitle subtitles bazarr plex watch watched watching watchlist tautulli library libraries stream streaming audiobook".split()),
         ("plex_", "tautulli_", "radarr_", "sonarr_", "bazarr_", "cleanuparr_", "listenarr_", "watchlist", "watchlist_"),
     ),
+    # 4.66: "download the movie Dune" was offered the queues but nothing that adds a film.
+    (frozenset("download grab".split()), ("radarr_lookup_movie", "radarr_add_movie")),
     (
         frozenset("network wifi wi-fi unifi client clients device devices router gateway internet speed bandwidth ping latency online offline reachable endpoint".split()),
         ("unifi_", "run_speed_test", "check_service_endpoint", "new_device_alert"),
@@ -110,6 +113,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     # as its answer (found by the nightly self-test).
     (frozenset("on off open closed shut locked unlocked state status reading temperature humidity currently right now".split()),
      ("home_assistant_get_state", "home_assistant_resolve_entity")),
+    (frozenset("test services everything check".split()), ("test_my_services",)),   # 4.66
+    (frozenset("model models compare llama qwen".split()), ("compare_models",)),
     (frozenset("integration integrations working broken health status".split()), ("integration_health",)),
     # Felt temperature: "it's freezing in here" is a heating request.
     (frozenset("cold freezing chilly warm warmer cooler stuffy heating heat".split()), ("home_assistant_",)),
@@ -178,6 +183,15 @@ _HINT_WEIGHT = 4.0
 _PER_GROUP = 2
 _SEMANTIC_TOP = 12
 _SEMANTIC_WEIGHT = 5.0
+# 4.66: fewer still when some tools clearly fit better: one scoring under this share of the best is left out, always
+# keeping the best few by score, the few closest in meaning and the best of each family the message hints at. On the eval cases 0.4 lost nothing; 0.5 did.
+_NEAR_BEST = 0.4
+_ALWAYS_BEST = 5
+_ALWAYS_CLOSEST = 3
+_ALWAYS_HINTED = 1
+_FORGET = frozenset("forget delete remove wrong erase".split())
+# The model comparison (app/evals/compare.py) turns the narrowing off for one question at a time.
+NARROW: ContextVar[bool | None] = ContextVar("tool_narrowing", default=None)
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -201,8 +215,9 @@ def _spec_name(spec: dict[str, Any]) -> str:
 
 
 class ToolSelector:
-    def __init__(self, max_tools: int = 20, embed: Embedder | None = None) -> None:
+    def __init__(self, max_tools: int = 20, embed: Embedder | None = None, narrow: bool = False) -> None:
         self.max_tools = max_tools
+        self.narrow = narrow
         self.embed = embed
         self._doc_cache: dict[str, set[str]] = {}
         self._idf: dict[str, float] = {}
@@ -274,23 +289,34 @@ class ToolSelector:
                 score += _HINT_WEIGHT
             scores[name] = score + semantic.get(name, 0.0)
 
-        keep: set[str] = {n for n in CORE_TOOLS} | set(recent_tool_names)
+        recent = set(recent_tool_names)
+        keep: set[str] = {n for n in CORE_TOOLS} | recent
         by_name = {_spec_name(s): s for s in specs}
         keep &= set(by_name)
         # Every family the message points at gets its best couple of tools
         # first: "who's at the front door?" hints both Home Assistant (17
         # tools) and the cameras, and on a tie the bigger family used to
         # fill the whole cap (found by the tool-choice evals).
+        hinted: set[str] = set()   # each family's best, which narrowing below leaves alone
         for prefixes in groups:
             members = [n for n in scores if any(n == h or (h.endswith("_") and n.startswith(h)) for h in prefixes)]
             for name in sorted(members, key=lambda n: -scores[n])[:_PER_GROUP]:
                 if len(keep) < self.max_tools:
                     keep.add(name)
+            hinted |= set(sorted(members, key=lambda n: -scores[n])[:_ALWAYS_HINTED])
         for name, score in sorted(scores.items(), key=lambda kv: -kv[1]):
             if len(keep) >= self.max_tools:
                 break
             if score > 0:
                 keep.add(name)
+        override = NARROW.get()
+        if self.narrow if override is None else override:
+            extra = sorted((n for n in keep if n not in CORE_TOOLS and n not in recent), key=lambda n: -scores[n])
+            closest = set(sorted(semantic, key=lambda n: -semantic[n])[:_ALWAYS_CLOSEST])
+            floor = _NEAR_BEST * scores[extra[0]] if extra else 0.0
+            keep -= {n for i, n in enumerate(extra) if i >= _ALWAYS_BEST and scores[n] < floor and n not in closest and n not in hinted}
+            if "delete_memory" not in recent and not raw_words & _FORGET:
+                keep.discard("delete_memory")
         # 4.48: a tool that's only right when asked for by name gives way to the everyday one beside it.
         for name, (instead, words) in _GIVES_WAY.items():
             if name in keep and instead in by_name and not raw_words & words:

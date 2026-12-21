@@ -60,6 +60,13 @@ def brain_map(request: Request, settings: Settings = Depends(get_settings)) -> R
     return _page(request, settings, _STATIC / "brain.html")
 
 
+@router.get("/checks", response_class=HTMLResponse)
+def checks(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    """Test the real services, see where the time goes and compare models
+    (app/web/static/checks.html, 4.66)."""
+    return _page(request, settings, _STATIC / "checks.html")
+
+
 @router.get("/hud", response_class=HTMLResponse)
 def hud(request: Request, settings: Settings = Depends(get_settings)) -> Response:
     """Full-screen wall-tablet dashboard (app/web/static/hud.html). Open once

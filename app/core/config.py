@@ -626,6 +626,8 @@ class Settings(BaseSettings):
     # and 20, 98.6% at 16, 84.5% at 12 and 56% at 10; 20 sends ~1,600 fewer
     # prompt tokens per model call than 32 (~1.5 s a tool turn on the 3060).
     tool_selection_max: int = 20
+    # 4.66: fewer than that when some tools clearly fit better than the rest (about 16% fewer tool tokens).
+    tool_selection_narrow: bool = True
     # 7.27: tools never offered to the model (comma-separated), usually from the monthly
     # "tools you haven't used" proposal. They still run from the feed, routines and the API.
     hidden_tools: str = ""
@@ -685,6 +687,8 @@ class Settings(BaseSettings):
     github_issues_mode: str = "ask"
     # Eval-gated model upgrades: comma-separated Ollama models to try weekly.
     candidate_models: str = ""
+    # 4.66: a card with what your notes say this many minutes before a meeting (0 = off).
+    meeting_prep_minutes: int = 30
     model_trial_day: int = 6
     model_trial_hour_local: int | None = 1
 

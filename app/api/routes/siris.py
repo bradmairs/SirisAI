@@ -756,6 +756,17 @@ def get_conversation(
     ]
 
 
+@router.get("/conversations/{conversation_id}/why")
+def why_that_answer(conversation_id: str, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """What the last answer in a conversation was based on: tools, notes, memories (4.66, app/cortex/why.py)."""
+    from app.cortex import why
+
+    turn = why.last(siris, conversation_id)
+    if turn is None:
+        raise HTTPException(status_code=404, detail="Nothing kept for that conversation.")
+    return {**turn, "text": why.explain(turn)}
+
+
 class ActivityEntryResponse(BaseModel):
     id: int
     conversation_id: str | None

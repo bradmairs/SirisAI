@@ -88,14 +88,23 @@ class UniFiClient:
         known = [entry.get("internalReference") or entry.get("name") for entry in sites]
         raise ValueError(f"UniFi site '{self._site}' not found (known sites: {known})")
 
-    def list_devices(self) -> list[dict]:
+    def _all(self, what: str) -> list[dict]:
+        """Every page (4.66): the API gives 200 at most, so anything past that was missing."""
         site_id = self._resolve_site_id()
-        response = self._client.get(
-            f"/proxy/network/integration/v1/sites/{site_id}/devices",
-            params={"limit": 200},
-        )
-        response.raise_for_status()
-        items = self._unwrap(response.json())
+        items: list[dict] = []
+        for _ in range(50):
+            response = self._client.get(f"/proxy/network/integration/v1/sites/{site_id}/{what}", params={"limit": 200, "offset": len(items)})
+            response.raise_for_status()
+            body = response.json()
+            page = self._unwrap(body)
+            items += page
+            total = body.get("totalCount") if isinstance(body, dict) else None
+            if len(page) < 200 or (isinstance(total, int) and len(items) >= total):
+                break
+        return items
+
+    def list_devices(self) -> list[dict]:
+        items = self._all("devices")
         return [
             {
                 "id": item.get("id"),  # needed by restart_device()
@@ -107,13 +116,7 @@ class UniFiClient:
         ]
 
     def list_clients(self) -> list[dict]:
-        site_id = self._resolve_site_id()
-        response = self._client.get(
-            f"/proxy/network/integration/v1/sites/{site_id}/clients",
-            params={"limit": 200},
-        )
-        response.raise_for_status()
-        items = self._unwrap(response.json())
+        items = self._all("clients")
         return [
             {
                 "id": item.get("id"),  # needed by block_client()/unblock_client()
