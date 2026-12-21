@@ -183,3 +183,51 @@ def test_my_setstra_mornings_are_used_as_they_are(siris: SirisAI, client: TestCl
     overview.keep_app_mornings(siris, [morning], scores.DebtRule(target_h=8.0).signature)
     assert overview.app_morning(siris, on - timedelta(days=1)) is None
     siris.state.set(overview._app_key(), {})  # noqa: SLF001
+
+
+def _usually_seven_three(siris: SirisAI) -> str:
+    """Brad's own case: 7.3 h most nights against a 7.5 h target."""
+    on = overview.today(siris)
+    siris.state.set(sleep_debt.KEY, {})
+    siris.state.set(overview._app_key(), {})  # noqa: SLF001
+    days = {(on - timedelta(days=i)).isoformat(): {"sleep_hours": 7.3, "resting_heart_rate": 55.0, "hrv_overnight": 60.0} for i in range(40)}
+    siris.health.record_days(days, USER, "sirisos")
+    return on.isoformat()
+
+
+def test_a_change_of_rules_scores_this_morning_again_too(siris: SirisAI) -> None:
+    """4.66.3: on the day 4.63's rules arrived, this morning kept 100 for 7.3 h of sleep until the next day."""
+    today = _usually_seven_three(siris)
+    old = {"date": today, "score": 91, "band": "Primed", "locked": True, "locked_at": "x", "rules": 6,
+           "contributors": [{"key": "sleep_hours", "value": 7.3, "baseline": 7.3, "score": 100}]}
+    siris.state.set(f"health_readiness:{USER}", {today: old})
+    siris.state.set(f"health_readiness_rules:{USER}", 6)
+    recent = overview.recent_readiness(siris, overview.today(siris), 1)  # whoever asks first
+    kept = siris.state.get(f"health_readiness:{USER}")[today]
+    part = next(c for c in kept["contributors"] if c["key"] == "sleep_hours")
+    assert (part["score"], part["baseline"], kept["locked_at"]) == (93, 7.5, "x")
+    assert any(c["key"] == "sleep_debt" for c in kept["contributors"]) and recent[0]["score"] == kept["score"]
+
+
+def test_a_morning_the_app_scored_by_the_old_rule_waits_for_its_new_score(siris: SirisAI) -> None:
+    today = _usually_seven_three(siris)
+    part = {"key": "sleep_hours", "label": "Sleep", "unit": "h", "value": 7.3, "usual": 7.3, "score": 100, "text": ""}
+    morning = {"day": today, "score": 97, "band": "Primed", "parts": [part]}
+    overview.keep_app_mornings(siris, [morning], scores.DebtRule().signature, "0.84.1")
+    on = overview.today(siris)
+    ready = overview.morning_readiness(siris, on, overview.days(siris, on))
+    assert next(c for c in ready["contributors"] if c["key"] == "sleep_hours")["score"] == 93
+    overview.keep_app_mornings(siris, [{**morning, "score": 92, "parts": [{**part, "usual": 7.5, "score": 93}]}], scores.DebtRule().signature, "0.84.2")
+    assert overview.morning_readiness(siris, on, overview.days(siris, on))["score"] == 92
+    siris.state.set(overview._app_key(), {})  # noqa: SLF001
+
+
+def test_the_sleep_score_and_the_week_go_by_the_target(siris: SirisAI) -> None:
+    today = _usually_seven_three(siris)
+    on = overview.today(siris)
+    data = overview.days(siris, on)
+    s = scores.sleep(data, {}, on)
+    duration = next(p for p in s["parts"] if p["key"] == "duration")
+    assert today and (duration["score"], duration["text"], s["need"]) == (93, "7.3 h of your 7.5 h target", 7.5)
+    assert scores.sleep(data, {}, on, rule=EIGHT)["need"] == 8.0
+    assert scores.sleep_week(data, {}, on, rule=EIGHT)["need"] == 8.0

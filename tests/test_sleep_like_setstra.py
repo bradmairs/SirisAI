@@ -67,7 +67,7 @@ def test_the_iphone_and_the_watch_recording_the_same_night_count_it_once() -> No
     assert p["sleep"]["2026-12-02"] == {"start": "2026-12-01 23:00:00" + Z, "end": "2026-12-02 06:00:00" + Z}
 
 
-def test_the_history_is_scored_again_by_the_new_rules_but_not_this_morning(siris: SirisAI) -> None:
+def test_the_history_is_scored_again_by_the_new_rules_this_morning_included(siris: SirisAI) -> None:
     user = USER
     on = overview.today(siris)
     days = {(on - timedelta(days=i)).isoformat(): {"sleep_hours": 7.5, "resting_heart_rate": 55.0, "hrv_overnight": 60.0}
@@ -80,7 +80,7 @@ def test_the_history_is_scored_again_by_the_new_rules_but_not_this_morning(siris
     overview.rescore_once(siris)
     kept = siris.state.get(f"health_readiness:{user}")
     assert kept[yesterday]["score"] != 12 and kept[yesterday]["locked_at"] == "x" and kept[yesterday]["rules"] == overview.RULES
-    assert kept[today]["score"] == 13  # kept as it was this morning
+    assert kept[today]["score"] == 13  # nothing on file for today yet, so nothing to score it from
     first = kept[yesterday]["score"]
     # A night sent again (shorter, counted once now) moves that morning's score with it.
     before = siris.health.days(yesterday, yesterday)

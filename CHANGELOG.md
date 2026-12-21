@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.66.3 — 2026-12-21
+
+- Every kept morning is scored again by the new sleep rules, this morning's included, and all sleep is scored against your target.
+- This morning was left out when the rules changed, so 7.3 h against a 7.5 h target still scored 100 for the rest of the day. It's now scored again with the rest of the history (up to 120 mornings) the first time readiness is asked for after the update.
+- A morning My SETSTRA scored by the old rule isn't used until the app sends it scored again.
+- The sleep score's Duration, the week's report, "You need", the bedtime suggestion and the gym coach's sleep advice go by the sleep target set in Health (7.5 h unless changed). They went by what you usually sleep.
+
 ## 4.66.2 — 2026-12-21
 
 - A date that doesn't exist, such as 30 February, is refused clearly instead of answering with a server error.

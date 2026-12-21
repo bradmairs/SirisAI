@@ -46,7 +46,7 @@ def _weekly(metrics: dict[str, float] | None = None, n: int = 7, readiness: list
     with mock.patch.object(gym_coach.overview, "days", return_value=days), \
             mock.patch.object(gym_coach.overview, "recent_readiness", return_value=[{"score": s} for s in readiness or []]), \
             mock.patch.object(gym_coach.gym, "latest", return_value=summary):
-        return gym_coach.weekly(SimpleNamespace(), ON)   # type: ignore[arg-type]
+        return gym_coach.weekly(SimpleNamespace(state={}), ON)   # type: ignore[arg-type]
 
 
 def test_weekly_says_when_it_cannot_tell_rather_than_guess() -> None:
