@@ -394,3 +394,9 @@ def test_a_blank_name_and_a_nas_or_ear_that_sends_nothing(client: TestClient, mo
     ear = OpenAICompatibleSTTClient("http://ear", "m")
     ear._client = httpx.AsyncClient(base_url="http://ear", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"text": None})))
     assert asyncio.run(ear.transcribe(b"x")) == ""
+
+
+def test_a_date_that_doesnt_exist_is_refused_everywhere(client: TestClient) -> None:
+    """4.66.2: from the weekly fault tests. Any other ValueError is still a fault of SirisAI's own."""
+    for answer in (client.put("/siris/hub/v1/health/tags", json={"date": "2026-02-30", "tags": {}}), client.get("/siris/hub/v1/health/tags?date=2026-13-01")):
+        assert answer.status_code == 422 and answer.json()["detail"] == "There's no such date or time."
