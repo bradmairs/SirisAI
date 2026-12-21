@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -101,6 +102,14 @@ def create_app() -> FastAPI:
     @app.exception_handler(OverflowError)
     async def _too_big(_request: Request, _exc: OverflowError) -> JSONResponse:
         return JSONResponse({"detail": "A number in that request is far too big."}, status_code=422)
+
+    # 4.66.2: "2026-02-30" looks like a date, so it got past the checks on its shape and failed as a bare 500.
+    @app.exception_handler(ValueError)
+    async def _no_such_date(request: Request, exc: ValueError) -> JSONResponse:
+        if not re.search(r"day is out of range|day \d+ must be in range|month must be in|Invalid isoformat string|does not match format '%Y", str(exc)):
+            raise exc
+        logging.getLogger("sirisai").warning("%s %s: %s", request.method, request.url.path, exc)
+        return JSONResponse({"detail": "There's no such date or time."}, status_code=422)
 
     @app.exception_handler(SecondBrainError)
     async def _vault_failed(_request: Request, exc: SecondBrainError) -> JSONResponse:

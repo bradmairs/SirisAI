@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.66.2 — 2026-12-21
+
+- A date that doesn't exist, such as 30 February, is refused clearly instead of answering with a server error.
+
 ## 4.66.1 — 2026-12-21
 
 - Three crashes the first weekly fault tests found: a blank name when asking about people, a Synology that sends no details, and speech-to-text that hears nothing.
