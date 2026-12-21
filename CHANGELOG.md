@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.62.0 — 2026-12-21
+
+- Gym effort: SETSTRA's own score, sent by SirisOS with the workout, is reported as it is
+
 ## 4.61.0 — 2026-12-21
 
 - Bills and calendar trips can be deleted from Life Admin

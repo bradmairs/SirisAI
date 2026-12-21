@@ -368,6 +368,14 @@ def analyse(siris: "SirisAI", session_id: str, personal: bool = True) -> dict[st
                 basis = "rated" if hard else "personal"
         e["hard"] = bool(rpe is not None and rpe >= RATED_HARD)
         effort = round(mean([v for v in (hr_effort, rpe) if v is not None]), 1) if (hr_effort is not None or rpe is not None) else None
+        # 4.62: the effort SETSTRA worked out (heart rate, weight and how it felt, against the exercise's own history),
+        # sent by SirisOS with the workout: reported as it is, so SETSTRA, SirisOS and SirisAI give the same number.
+        given = (session.get("effort") or {}).get(e["id"] or "") if isinstance(session.get("effort"), dict) else None
+        if isinstance(given, dict) and isinstance(given.get("effort"), (int, float)):
+            effort = round(float(given["effort"]), 1)
+            basis = "setstra"
+            if isinstance(given.get("usual_top"), (int, float)):
+                top = float(given["usual_top"])
         ex_out.append({"id": e["id"], "exercise": e["exercise"], "sets": e["sets"], "peak_mean": round(peak, 1) if peak else None,
                        "effort_basis": basis, "hr_low": round(low) if low is not None else None, "hr_high": round(high) if high is not None else None,
                        "usual_top": round(top) if top else None, "rated_hard": e.get("hard", False), "method": EFFORT_METHOD,

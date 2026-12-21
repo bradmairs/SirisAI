@@ -424,6 +424,23 @@ def test_effort_is_against_what_each_exercise_usually_gets_your_heart_rate_to(cl
     assert len(rows) == 4 and rows["s1"][1] == 150.0
 
 
+def test_setstras_own_effort_is_reported_as_it_is(client: TestClient) -> None:
+    """4.62: SirisOS sends SETSTRA's effort with the workout (heart rate, weight and how it felt, against the exercise's
+    own history), and SirisAI reports that number, so the app, SirisOS and SirisAI agree."""
+    test_a_sirisgym_session_links_to_the_watch_and_each_set_gets_its_heart_rate(client)  # the Watch workout and session s1
+    utc = lambda hhmmss: f"2026-11-02T{hhmmss}+00:00"  # noqa: E731
+    sets = [{"exercise": "bench-press", "name": "Bench Press", "set": 1, "weight": 80, "reps": 8, "at": utc("07:04:40")},
+            {"exercise": "back-squat", "name": "Back Squat", "set": 1, "weight": 120, "reps": 5, "at": utc("07:15:40")}]
+    client.post("/siris/health/gym/session", headers=H, json={
+        "id": "s3", "title": "Push", "started_at": utc("07:00:00"), "ended_at": utc("07:30:00"), "sets": sets,
+        "effort": {"bench-press": {"effort": 7.8, "basis": "personal", "usual_top": 150}}})
+    a = client.get("/siris/health/gym/session/s3/analysis", headers=H).json()
+    by = {e["id"]: e for e in a["exercises"]}
+    assert by["bench-press"]["effort"] == 7.8 and by["bench-press"]["effort_basis"] == "setstra" and by["bench-press"]["usual_top"] == 150
+    assert by["bench-press"]["peak_hr"] == 150  # its heart rate is still SirisAI's own reading
+    assert by["back-squat"]["effort_basis"] != "setstra"  # one SETSTRA didn't score keeps SirisAI's
+
+
 def test_each_heart_rate_reading_lines_sets_up_finely_and_finds_the_settle_time(client: TestClient) -> None:
     """4.39: Health Metrics heart rate sent reading by reading is used instead of the workout's minute-by-minute heart rate."""
     from datetime import datetime, timedelta
