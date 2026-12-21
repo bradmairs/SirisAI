@@ -242,7 +242,9 @@ class HealthHistoryTool(_HealthTool):
             out[k] = {"average": round(avg, 1), "lowest": round(min(vals), 1), "highest": round(max(vals), 1), "days": len(vals),
                       "usual_before": round(mean(b), 1) if b and len(b) >= 5 else None,
                       "change_pct": round((avg - mean(b)) / mean(b) * 100, 1) if b and len(b) >= 5 and mean(b) else None}
-        kept = self._siris.state.get(f"health_readiness:{get_current_user_id()}") or {}
+        from app.health import overview as _overview
+
+        kept = {**(self._siris.state.get(f"health_readiness:{get_current_user_id()}") or {}), **_overview.app_mornings(self._siris)}
         readiness = {d: r["score"] for d, r in sorted(kept.items()) if first.isoformat() <= d <= last.isoformat()}
         workouts = [w for w in self._siris.health.workouts(first.isoformat()) if w["date"] <= last.isoformat()]
         return {"from": first.isoformat(), "to": last.isoformat(), "metrics": out, "readiness_by_day": readiness,

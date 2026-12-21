@@ -623,3 +623,100 @@ def test_preview_and_edit_routes(client: TestClient, monkeypatch) -> None:  # ty
     monkeypatch.setattr(siris, "cron_client", CronHostsClient([CronHost(user="brad", host="nas")]))
     with patch("app.cron.client.subprocess.run", return_value=_FakeCompletedProcess(returncode=255, stderr="No route to host")):
         assert edit(action="delete", line="0 1 * * * /bin/a").status_code == 502
+
+
+HERMES_JSON = """{
+  "jobs": [
+    {"id": "a1b2c3", "name": "Morning digest", "prompt": "Summarise my inbox",
+     "schedule": {"kind": "cron", "expr": "0 7 * * *", "display": "0 7 * * *"}, "schedule_display": "0 7 * * *",
+     "enabled": true, "state": "scheduled", "next_run_at": "2026-12-22T07:00:00+11:00",
+     "last_run_at": "2026-12-21T07:00:02+11:00", "last_status": "error", "last_error": "model timed out"},
+    {"id": "d4e5f6", "name": "", "prompt": "Check the backups finished",
+     "schedule": {"kind": "interval", "minutes": 60, "display": "every 60m"}, "schedule_display": "every 60m",
+     "enabled": true, "state": "paused", "paused_at": "2026-12-20T10:00:00+11:00"}
+  ]
+}"""
+
+
+def test_hermes_jobs_and_system_access_show_in_the_overview() -> None:
+    from datetime import UTC, datetime
+
+    from app.cron.client import overview_for
+    from app.cron.watch import problems
+
+    out = OVERVIEW_OUTPUT.replace("##log\n", "##access\nsudo\n##hermes /home/brad/.hermes/cron/jobs.json\n" + HERMES_JSON
+                                  + "\n##hermes /home/brad/.hermes/profiles/work/cron/jobs.json\n{\"jobs\": []}\n##log\n")
+    host = overview_for(CronHost(user="brad", host="nas"), out, datetime(2026, 11, 11, 1, 0, tzinfo=UTC))
+    assert host["system_access"] == "sudo"
+    certbot = next(j for j in host["jobs"] if j["command"] == "certbot -q renew")
+    assert certbot["editable"] and certbot["kind"] == "system" and certbot["file"] == "/etc/cron.d/certbot"
+    digest, backups = host["hermes"]
+    assert (digest["id"], digest["name"], digest["schedule"], digest["enabled"]) == ("a1b2c3", "Morning digest", "0 7 * * *", True)
+    assert digest["home"] == "/home/brad/.hermes" and digest["source"] == "Hermes Agent" and digest["last_error"] == "model timed out"
+    assert backups["name"] == "Check the backups finished" and backups["enabled"] is False and backups["next_run"] is None
+    # a Hermes job that failed is raised like a cron job that failed
+    titles = [p["title"] for p in problems([host], datetime(2026, 11, 11, 1, 0, tzinfo=UTC))]
+    assert any("Hermes job Morning digest" in t for t in titles)
+    # without root or sudo, the system files stay read only
+    plain = overview_for(CronHost(user="brad", host="nas"), OVERVIEW_OUTPUT, datetime(2026, 11, 11, 1, 0, tzinfo=UTC))
+    assert not next(j for j in plain["jobs"] if j["command"] == "certbot -q renew")["editable"] and plain["hermes"] == []
+
+
+def test_a_system_job_can_be_changed_and_removed() -> None:
+    client = CronHostsClient([CronHost(user="brad", host="nas")])
+    calls: list[tuple[str, str | None]] = []
+    content = "SHELL=/bin/sh\n0 */12 * * * root certbot -q renew\n"
+
+    def fake_run(args, input=None, **kwargs):  # type: ignore[no-untyped-def]
+        calls.append((args[-1], input))
+        return _FakeCompletedProcess(stdout=content if args[-1].startswith("cat ") else "")
+
+    with patch("app.cron.client.subprocess.run", side_effect=fake_run):
+        out = client.edit_system("brad@nas", "/etc/cron.d/certbot", "0 */12 * * * root certbot -q renew", "change", schedule="0 4 * * *")
+        assert out["line"] == "0 4 * * * root certbot -q renew"
+        assert calls[-1] == ("sudo -n tee /etc/cron.d/certbot >/dev/null", "SHELL=/bin/sh\n0 4 * * * root certbot -q renew\n")
+        client.edit_system("brad@nas", "/etc/cron.d/certbot", "0 */12 * * * root certbot -q renew", "delete")
+        assert calls[-1][1] == "SHELL=/bin/sh\n"
+        client.edit_system("brad@nas", "/etc/cron.d/certbot", "0 */12 * * * root certbot -q renew", "disable")
+        assert calls[-1][1] == "SHELL=/bin/sh\n# 0 */12 * * * root certbot -q renew\n"
+    with pytest.raises(ValueError):
+        client.edit_system("brad@nas", "/etc/passwd", "0 */12 * * * root certbot -q renew", "delete")
+
+
+def test_a_hermes_job_is_changed_through_its_own_command() -> None:
+    client = CronHostsClient([CronHost(user="brad", host="nas")])
+    seen: list[str] = []
+
+    def fake_run(args, **kwargs):  # type: ignore[no-untyped-def]
+        seen.append(args[-1])
+        return _FakeCompletedProcess(stdout="Updated\n")
+
+    with patch("app.cron.client.subprocess.run", side_effect=fake_run):
+        client.edit_hermes("brad@nas", "/home/brad/.hermes/profiles/work", "a1b2c3", "change", schedule="0 8 * * *", prompt="It's 'quoted'")
+        client.edit_hermes("brad@nas", "/home/brad/.hermes", "a1b2c3", "delete")
+        client.edit_hermes("brad@nas", "/home/brad/.hermes", "a1b2c3", "disable")
+    assert "HERMES_HOME=/home/brad/.hermes/profiles/work" in seen[0]
+    assert "cron edit a1b2c3 --schedule '0 8 * * *' --prompt " in seen[0] and "'\"'\"'quoted'\"'\"'" in seen[0]
+    assert seen[1].endswith("cron remove a1b2c3") and seen[2].endswith("cron pause a1b2c3")
+    for bad in (("/etc", "a1b2c3"), ("/home/brad/.hermes", "a1; rm -rf ~")):
+        with pytest.raises(ValueError):
+            client.edit_hermes("brad@nas", bad[0], bad[1], "delete")
+
+
+def test_the_edit_route_reaches_hermes_and_system_jobs(client: TestClient, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    siris = get_siris()
+    monkeypatch.setattr(siris, "cron_client", CronHostsClient([CronHost(user="root", host="pi")]))
+    seen: list[str] = []
+
+    def fake_run(args, **kwargs):  # type: ignore[no-untyped-def]
+        seen.append(args[-1])
+        return _FakeCompletedProcess(stdout="0 3 * * * root /opt/x.sh\n" if args[-1].startswith("cat ") else "")
+
+    with patch("app.cron.client.subprocess.run", side_effect=fake_run):
+        r = client.post("/siris/cron_jobs/edit", json={"action": "run", "host": "root@pi", "hermes_id": "a1b2c3",
+                                                        "hermes_home": "/root/.hermes"})
+        assert r.status_code == 200 and seen[-1].endswith("cron run a1b2c3")
+        r = client.post("/siris/cron_jobs/edit", json={"action": "delete", "host": "root@pi", "file": "/etc/crontab",
+                                                        "line": "0 3 * * * root /opt/x.sh"})
+        assert r.status_code == 200 and seen[-1] == "tee /etc/crontab >/dev/null"
+        assert client.post("/siris/cron_jobs/edit", json={"action": "run", "host": "root@pi", "line": "x"}).status_code == 422

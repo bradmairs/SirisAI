@@ -50,6 +50,8 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     one kept from a sync that had only the first 20 minutes of the night said "Slept 0.3 h" all day."""
     now = now or clock.now_local(siris.settings.timezone).replace(tzinfo=None)
     rescore_once(siris)
+    if (theirs := app_morning(siris, on)) is not None:  # 4.63: My SETSTRA's own, so the two never differ
+        return theirs
     key = f"health_readiness:{get_current_user_id()}"
     kept = dict(siris.state.get(key) or {})
     mine = kept.get(on.isoformat())
@@ -75,7 +77,7 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     return kept[on.isoformat()]
 
 
-RULES = 5  # 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; 4.60: sleep debt as hours owed; kept mornings from before are scored again
+RULES = 6  # 4.63: sleep against the target set in Health, and any sleep debt takes points off; 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; 4.60: sleep debt as hours owed; kept mornings from before are scored again
 READINESS_INPUTS = ("sleep_hours", "hrv_overnight", "heart_rate_variability", "resting_heart_rate", "respiratory_rate",
                     "wrist_temperature", "blood_oxygen", "exercise_minutes")
 
@@ -137,10 +139,80 @@ def rescore_changed(siris: "SirisAI", before: scores.Days, after: scores.Days) -
 
 
 def recent_readiness(siris: "SirisAI", on: date, n: int = 5) -> list[dict[str, Any]]:
-    """The kept readiness of the last n mornings, oldest first (4.06)."""
-    kept = dict(siris.state.get(f"health_readiness:{get_current_user_id()}") or {})
+    """The kept readiness of the last n mornings, oldest first (4.06). 4.63: My SETSTRA's, where it sent them."""
+    kept = {**dict(siris.state.get(f"health_readiness:{get_current_user_id()}") or {}), **app_mornings(siris)}
     days = [(on - timedelta(days=i)).isoformat() for i in range(n - 1, -1, -1)]
     return [{"date": d, "score": kept[d].get("score"), "band": kept[d].get("band")} for d in days if isinstance(kept.get(d), dict)]
+
+
+# -- 4.63: My SETSTRA's own mornings. It reads Apple Health on the iPhone itself, a little differently from the import
+# (HRV samples, when the night starts), so worked out twice the two could differ by a few points (91 and 93, Brad,
+# 2026-12-21). It sends what it worked out instead (PUT /siris/hub/v1/health/readiness/app), and those are used here as
+# they are: SirisOS, chat, the brief and My SETSTRA all show the same score. Days it hasn't sent are worked out here.
+
+APP_KEY = "health_readiness_app"
+
+
+def _app_key() -> str:
+    return f"{APP_KEY}:{get_current_user_id()}"
+
+
+def _from_app(day: dict[str, Any]) -> dict[str, Any] | None:
+    """SETSTRA's `Readiness` (day, score, band, advice, early, parts, summary, flags) in this module's shape."""
+    try:
+        score = int(day["score"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    parts = []
+    for p in day.get("parts") or []:
+        if isinstance(p, dict) and p.get("key"):
+            parts.append({"key": str(p["key"]), "label": str(p.get("label") or ""), "unit": str(p.get("unit") or ""),
+                          "value": p.get("value"), "baseline": p.get("usual"), "score": p.get("score"), "text": str(p.get("text") or "")})
+    return {"date": str(day.get("day")), "score": max(0, min(100, score)),
+            "band": str(day.get("band") or ("Primed" if score >= 70 else "Steady" if score >= 45 else "Recover")),
+            "advice": str(day.get("advice") or ""), "early": bool(day.get("early")), "contributors": parts,
+            "summary": str(day.get("summary") or ""), "flags": [str(f) for f in day.get("flags") or []],
+            "locked": True, "source": "My SETSTRA"}
+
+
+def keep_app_mornings(siris: "SirisAI", days: list[dict[str, Any]], signature: str, app_version: str = "") -> dict[str, Any]:
+    """Keep the mornings My SETSTRA sent, replacing what it sent before for those days. They count only while they were
+    scored by the sleep debt settings in use here (`signature`), which the two keep in step: a change scores everything
+    again on both sides, and the app sends them again."""
+    kept = dict(siris.state.get(_app_key()) or {})
+    mornings = dict(kept.get("days") or {})
+    took = 0
+    for day in days:
+        mine = _from_app(day) if isinstance(day, dict) else None
+        if mine is None or not _is_day(mine["date"]):
+            continue
+        mornings[mine["date"]] = mine
+        took += 1
+    for d in sorted(mornings)[:-150]:
+        mornings.pop(d)
+    siris.state.set(_app_key(), {"days": mornings, "signature": signature, "app_version": app_version,
+                                 "at": datetime.now(UTC).isoformat(timespec="seconds")})
+    return {"kept": took, "days": len(mornings), "used": signature == sleep_debt.rule(siris).signature}
+
+
+def _is_day(text: str) -> bool:
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def app_mornings(siris: "SirisAI") -> dict[str, dict[str, Any]]:
+    """The mornings My SETSTRA sent, by day, when they're by the sleep debt settings in use now."""
+    kept = siris.state.get(_app_key()) or {}
+    if not isinstance(kept, dict) or kept.get("signature") != sleep_debt.rule(siris).signature:
+        return {}
+    return {d: m for d, m in (kept.get("days") or {}).items() if isinstance(m, dict)}
+
+
+def app_morning(siris: "SirisAI", on: date) -> dict[str, Any] | None:
+    return app_mornings(siris).get(on.isoformat())
 
 
 def today(siris: "SirisAI") -> date:
@@ -221,6 +293,8 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
         "strain": strain.build(siris, ready, on),
         "sleep": scores.sleep(data, siris.health.sleep_times((on - timedelta(days=40)).isoformat()), on, rule=sleep_debt.rule(siris)),
         "sleep_debt_settings": sleep_debt.settings(siris),  # 4.60
+        "rested_learning": _safe_learning(siris, on),  # 4.63: how the scores line up with How rested you feel
+        "tags": _safe_tags(siris, on),  # 4.63: yesterday's tags, for the morning card
         "sleep_week": scores.sleep_week(data, siris.health.sleep_times((on - timedelta(days=8)).isoformat()), on, _factors(siris)),
         "setup": setup_check(siris, now),
         "activity": {
@@ -241,6 +315,25 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
             "notes": siris.health.notes((on - timedelta(days=7)).isoformat())[:20],
         },
     }
+
+
+def _safe_learning(siris: "SirisAI", on: date) -> dict[str, Any] | None:
+    from app.health import rested_learning
+
+    try:
+        return rested_learning.build(siris, on)
+    except Exception:  # noqa: BLE001 - one section never blanks the page
+        return None
+
+
+def _safe_tags(siris: "SirisAI", on: date) -> dict[str, Any] | None:
+    from app.health import sleep_tags
+
+    try:
+        day = on - timedelta(days=1)
+        return {"date": day.isoformat(), "tags": sleep_tags.for_day(siris, day)}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def text(overview: dict[str, Any]) -> str:

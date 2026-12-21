@@ -12,15 +12,16 @@ doesn't rewrite it. How the day is going is the energy score
 - Heart rate variability while asleep against your last 30 nights (35%):
   higher than your usual is good.
 - Resting heart rate against your usual (20%): lower is good.
-- Last night's sleep against what you need (30%): what you usually sleep,
-  but at least 7 hours and no more than 9.
-- Sleep debt (15%, 4.53; hours owed since 4.60), only when it's significant:
-  the hours owed against the sleep target (7.5 h a night unless changed)
-  over the last 14 nights, at least 7 on file; a long night pays some back,
-  and it's never below nothing. 7 h owed (about a night's sleep) scores 80,
-  35 h nothing. Below 7 h it's left out, so good sleep never inflates the
-  score. It can be left out of readiness altogether (`DebtRule.in_readiness`,
-  a setting kept in step with My SETSTRA: app/health/sleep_debt.py).
+- Last night's sleep against the sleep target set in Health (30%; 7.5 h unless
+  changed, 4.63: it was what you usually sleep, so a short night after a run
+  of short nights still scored 100). 60% of the target scores 0, all of it 100.
+- Sleep debt (4.53; hours owed since 4.60; 4.63 any of it): the hours owed
+  against the same target over the last 14 nights, at least 7 on file; a long
+  night pays some back, and it's never below nothing. It takes points off the
+  score, 3 for every 7 hours owed, up to 15 (35 h owed), so having none never
+  lifts the score. It can be left out of readiness altogether
+  (`DebtRule.in_readiness`, a setting kept in step with My SETSTRA:
+  app/health/sleep_debt.py).
 - Vitals (10%): respiratory rate a breath a minute over your usual, wrist
   temperature 0.5 °C over, or blood oxygen under 94% each count against you.
   Together they're an early sign of getting sick.
@@ -108,8 +109,9 @@ def sleep_need(days: Days, on: date) -> float:
 
 SLEEP_TARGET_H = 7.5  # 4.60: sleep debt is the hours owed against 7.5 hours a night (8 in 4.53), unless changed
 DEBT_NIGHTS, DEBT_MIN_NIGHTS = 14, 7
-DEBT_SIGNIFICANT_H = 7.0  # 4.60: hours owed from which it counts against readiness (about a night's sleep)
+DEBT_SIGNIFICANT_H = 7.0  # about a night's sleep owed (insights' earlier bedtime; readiness counted only from here to 4.62)
 DEBT_ZERO_H = 35.0        # hours owed that score nothing
+DEBT_MAX_POINTS = 15.0    # 4.63: points sleep debt takes off readiness at most (at DEBT_ZERO_H owed), in proportion below
 
 
 @dataclass(frozen=True)
@@ -178,15 +180,21 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
         add("resting_heart_rate", 0.2, 60 - 22 * z, round(rhr[1]), round(base[0]),
             f"Resting heart rate {rhr[1]:.0f}, {'up on' if z > 0.3 else 'down on' if z < -0.3 else 'in line with'} your usual {base[0]:.0f}")
     sleep = latest(days, "sleep_hours", on, back=0)
-    if sleep:
-        need = sleep_need(days, on)
-        ratio = sleep[1] / need
-        add("sleep_hours", 0.3, (ratio - 0.6) / 0.4 * 100, round(sleep[1], 1), need,
-            f"Slept {sleep[1]:.1f} h of the {need:.1f} h you need" if ratio < 0.95 else f"Slept {sleep[1]:.1f} h, enough")
+    if sleep:  # 4.63: against the sleep target set in Health, not what you usually sleep
+        target = rule.target_h
+        ratio = sleep[1] / target
+        add("sleep_hours", 0.3, (ratio - 0.6) / 0.4 * 100, round(sleep[1], 1), target,
+            f"Slept {sleep[1]:.1f} h of your {_hours(target)} h target" if round(sleep[1], 1) < target
+            else f"Slept {sleep[1]:.1f} h, your {_hours(target)} h target met")
     debt = sleep_debt(days, on, rule) if rule.in_readiness else None
-    if debt and debt[0] >= DEBT_SIGNIFICANT_H:  # only significant debt counts, so good sleep never inflates it
-        add("sleep_debt", 0.15, 100 - 100 * debt[0] / DEBT_ZERO_H, round(debt[0], 1), rule.target_h,
-            f"Sleep debt: {debt[0]:.1f} h owed against {_hours(rule.target_h)} h a night over the last {debt[1]} nights")
+    penalty = 0.0
+    if debt and debt[0] > 0:  # 4.63: any debt takes points off; none never adds any
+        penalty = min(DEBT_MAX_POINTS, DEBT_MAX_POINTS * debt[0] / DEBT_ZERO_H)
+        label, unit = LABELS["sleep_debt"]
+        debt_score = round(clamp(100 - 100 * debt[0] / DEBT_ZERO_H))
+        debt_part = {"key": "sleep_debt", "label": label, "unit": unit, "value": round(debt[0], 1), "baseline": rule.target_h,
+                     "score": debt_score, "points": -round(penalty, 1),
+                     "text": f"Sleep debt: {debt[0]:.1f} h owed against {_hours(rule.target_h)} h a night over the last {debt[1]} nights"}
     if not any(p[0] in ("heart_rate_variability", "sleep_hours") for p in parts):
         return None
     flags = []
@@ -207,9 +215,10 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
         add("load", 0.05, 100 if z < 1 else 100 - 30 * (z - 1), round(float(load_y)), round(load_b[0]),
             f"Yesterday {load_y:.0f} min of exercise" + (", a big day" if z >= 1.5 else ""))
     total = sum(w for _, w, _, _ in parts)
-    score = round(sum(w * s for _, w, s, _ in parts) / total)
+    score = round(clamp(sum(w * s for _, w, s, _ in parts) / total - penalty))
     band = "Primed" if score >= 70 else "Steady" if score >= 45 else "Recover"
-    contributors = sorted((d for *_, d in parts), key=lambda d: d["score"])
+    details = [d for *_, d in parts] + ([debt_part] if penalty > 0 else [])
+    contributors = sorted(details, key=lambda d: d["score"])  # a tie keeps the order they were added in
     advice = {
         "Primed": "A good day to push: a hard session or a long run will land well.",
         "Steady": "Train as planned, but keep the hard efforts measured.",

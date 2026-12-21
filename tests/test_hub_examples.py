@@ -205,12 +205,22 @@ def produced(client: TestClient) -> dict[str, Any]:
 
         siris.state.delete(sleep_plan.PLAN_KEY)  # 4.49: the plan from scratch, whatever other tests left
         siris.state.delete(sleep_debt.KEY)  # 4.60: the sleep debt settings too
+        siris.state.delete("health_readiness_app:example-health")  # 4.63: and My SETSTRA's mornings
         noon = datetime.combine(today, datetime.min.time()).replace(hour=12, tzinfo=UTC)
         with mock.patch.object(core_clock, "now_local", lambda tz=None: noon):
             out["health_overview"] = client.get("/siris/hub/v1/health/overview", headers=hx).json()
             out["health_sleep_plan"] = client.put("/siris/hub/v1/health/sleep-plan", json={"target_h": 8, "wake": "06:15"}, headers=hx).json()
             out["health_sleep_debt"] = client.put("/siris/hub/v1/health/sleep-debt", json={"target_h": 7.5, "in_readiness": True, "updated_at": f"{today.isoformat()}T09:00:00Z"}, headers=hx).json()
             out["health_rested"] = client.post("/siris/hub/v1/health/rested", json={"rating": 4, "date": today.isoformat()}, headers=hx).json()
+            # 4.63: My SETSTRA's kept mornings, used as they are
+            app_morning = {"day": (today - timedelta(days=1)).isoformat(), "score": 82, "band": "Primed", "advice": "A good day to push: a hard session will land well.",
+                           "early": False, "summary": "Slept 7.6 h, your 7.5 h target met", "flags": [],
+                           "parts": [{"key": "sleep_hours", "label": "Sleep", "unit": "h", "value": 7.6, "usual": 7.5, "score": 100, "text": "Slept 7.6 h, your 7.5 h target met"}]}
+            out["health_readiness_app_request"] = {"days": [app_morning], "signature": "7.50:on", "rules": 5, "app_version": "0.83.0"}
+            out["health_readiness_app"] = client.put("/siris/hub/v1/health/readiness/app", json=out["health_readiness_app_request"], headers=hx).json()
+            siris.state.delete("health_readiness_app:example-health")
+            out["health_tags_request"] = {"date": (today - timedelta(days=1)).isoformat(), "tags": {"late_screen": True, "alcohol": False}}
+            out["health_tags"] = client.put("/siris/hub/v1/health/tags", json=out["health_tags_request"], headers=hx).json()
         out["health_workouts"] = client.get("/siris/hub/v1/health/workouts", params={"days": 7}, headers=hx).json()
 
         notify_confirmation_needed(siris, "routine 'morning heat'", switch.name, {"domain": "switch", "service": "turn_on", "entity_id": "switch.heater"})

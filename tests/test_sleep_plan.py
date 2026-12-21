@@ -224,9 +224,9 @@ def test_caffeine_after_2pm_costs_sleep_and_rest() -> None:
         _night(siris, morning, "23:00", hours=6.6 if late else 7.5)
         sleep_plan.record_rested(siris, 2 if late else 4, morning.isoformat())
     found = sleep_factors.find(siris, on)
-    late = next(f for f in found["factors"] if f["factor"] == "caffeine after 2pm")
+    late = next(f for f in found["factors"] if f["factor"] == "late caffeine")
     assert late["sleep_diff_h"] < -0.8 and late["rested_diff"] == -40 and late["costs"]
-    assert late["text"].startswith("After caffeine after 2pm you slept 54 minutes less") and "40% less rested" in late["text"]
+    assert late["text"].startswith("After late caffeine you slept 54 minutes less") and "40% less rested" in late["text"]
 
 
 def test_apple_health_late_caffeine_food_alcohol_and_breathing_come_in() -> None:

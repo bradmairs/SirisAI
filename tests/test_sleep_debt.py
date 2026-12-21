@@ -1,5 +1,6 @@
 """Sleep debt in readiness (4.60): the hours owed against 7.5 hours a night (unless changed) over the last 14 nights.
-Only significant debt (7 h owed or more) counts, as a factor of its own, and it can be turned off. The expected values
+4.63: last night's sleep is scored against the same target, and any debt takes points off (3 for every 7 h owed, up to
+15), shown as a part of its own; it can be turned off. The expected values
 are shared with My SETSTRA's ReadinessTests.swift (`testSleepDebt...`), so both work out the same score."""
 
 from datetime import date, timedelta
@@ -36,10 +37,11 @@ def test_a_fortnight_of_seven_hour_nights_owes_seven_hours() -> None:
     d = days(lambda i: 6.5 + 0.5 * (i % 3), 7.0)
     assert scores.sleep_debt(d, ON) == (7.0, 14)
     r = scores.readiness(d, ON)
-    assert r["score"] == 68 and r["band"] == "Steady"
-    assert parts(r) == [("heart_rate_variability", 37), ("resting_heart_rate", 67), ("sleep_debt", 80), ("sleep_hours", 100)]
+    assert r["score"] == 57 and r["band"] == "Steady"
+    assert parts(r) == [("heart_rate_variability", 37), ("resting_heart_rate", 67), ("sleep_debt", 80), ("sleep_hours", 83)]
     debt = next(c for c in r["contributors"] if c["key"] == "sleep_debt")
-    assert debt["text"] == "Sleep debt: 7.0 h owed against 7.5 h a night over the last 14 nights"
+    assert debt["text"] == "Sleep debt: 7.0 h owed against 7.5 h a night over the last 14 nights" and debt["points"] == -3.0
+    assert next(c for c in r["contributors"] if c["key"] == "sleep_hours")["text"] == "Slept 7.0 h of your 7.5 h target"
     assert (debt["value"], debt["baseline"], debt["label"], debt["unit"]) == (7.0, 7.5, "Sleep debt", "h")
 
 
@@ -47,8 +49,8 @@ def test_a_higher_target_owes_more() -> None:
     d = days(lambda i: 6.5 + 0.5 * (i % 3), 7.0)
     assert scores.sleep_debt(d, ON, EIGHT) == (14.0, 14)
     r = scores.readiness(d, ON, EIGHT)
-    assert r["score"] == 65
-    assert parts(r) == [("heart_rate_variability", 37), ("sleep_debt", 60), ("resting_heart_rate", 67), ("sleep_hours", 100)]
+    assert r["score"] == 49
+    assert parts(r) == [("heart_rate_variability", 37), ("sleep_debt", 60), ("resting_heart_rate", 67), ("sleep_hours", 69)]
     assert next(c for c in r["contributors"] if c["key"] == "sleep_debt")["text"] == "Sleep debt: 14.0 h owed against 8 h a night over the last 14 nights"
 
 
@@ -56,8 +58,8 @@ def test_turned_off_it_is_left_out_of_readiness() -> None:
     d = days(lambda i: 5.5 + 0.25 * (i % 2), 6.0)
     assert scores.sleep_debt(d, ON, OFF) == (25.75, 14)
     r = scores.readiness(d, ON, OFF)
-    assert r["score"] == 54
-    assert parts(r) == [("heart_rate_variability", 37), ("sleep_hours", 64), ("resting_heart_rate", 67)]
+    assert r["score"] == 48
+    assert parts(r) == [("heart_rate_variability", 37), ("sleep_hours", 50), ("resting_heart_rate", 67)]
 
 
 def test_enough_sleep_leaves_it_out() -> None:
@@ -65,22 +67,33 @@ def test_enough_sleep_leaves_it_out() -> None:
     assert scores.sleep_debt(d, ON) == (0.0, 14)
     r = scores.readiness(d, ON)
     assert r["score"] == 66
-    assert parts(r) == [("heart_rate_variability", 37), ("resting_heart_rate", 67), ("sleep_hours", 98)]
+    assert parts(r) == [("heart_rate_variability", 37), ("resting_heart_rate", 67), ("sleep_hours", 100)]
+    assert r["contributors"][-1]["text"] == "Slept 8.2 h, your 7.5 h target met"
 
 
 def test_it_needs_seven_nights() -> None:
     d = days(lambda i: 5.0, 5.0, nights=5)
     assert scores.sleep_debt(d, ON) is None
-    assert scores.readiness(d, ON)["score"] == 41
+    assert scores.readiness(d, ON)["score"] == 37
 
 
 def test_heavy_debt_leads_the_summary() -> None:
     d = days(lambda i: 5.5 + 0.25 * (i % 2), 6.0)
     assert scores.sleep_debt(d, ON) == (25.75, 14)
     r = scores.readiness(d, ON)
-    assert r["score"] == 49
-    assert parts(r) == [("sleep_debt", 26), ("heart_rate_variability", 37), ("sleep_hours", 64), ("resting_heart_rate", 67)]
+    assert r["score"] == 37
+    assert parts(r) == [("sleep_debt", 26), ("heart_rate_variability", 37), ("sleep_hours", 50), ("resting_heart_rate", 67)]
     assert r["summary"] == "Sleep debt: 25.8 h owed against 7.5 h a night over the last 14 nights"
+
+
+def test_a_little_short_of_the_target_with_a_little_debt_is_not_full_marks() -> None:
+    """Brad, 2026-12-21: 7.3 h against a 7.5 h target, about 5 h owed over two weeks, and sleep still scored 100."""
+    d = days(lambda i: 7.5 - (5 / 14 if i < 14 else 0), 7.3)
+    r = scores.readiness(d, ON)
+    assert round(scores.sleep_debt(d, ON)[0], 1) == 4.8
+    assert r["score"] == 62
+    assert parts(r) == [("heart_rate_variability", 37), ("resting_heart_rate", 67), ("sleep_debt", 86), ("sleep_hours", 93)]
+    assert next(c for c in r["contributors"] if c["key"] == "sleep_debt")["points"] == -2.1
 
 
 def test_a_long_night_pays_some_back_and_it_never_goes_below_nothing() -> None:
@@ -152,3 +165,21 @@ def test_the_hub_route(siris: SirisAI, client: TestClient) -> None:
     assert put["target_h"] == 7.0 and put["changed"] is True
     assert client.put("/siris/hub/v1/health/sleep-debt", json={"target_h": 5}).status_code == 422
     siris.state.set(sleep_debt.KEY, {})
+
+
+def test_my_setstra_mornings_are_used_as_they_are(siris: SirisAI, client: TestClient) -> None:
+    """4.63: My SETSTRA sends the mornings it worked out, and SirisOS shows those, so the two never differ."""
+    siris.state.set(sleep_debt.KEY, {})
+    on = overview.today(siris)
+    day = (on - timedelta(days=1)).isoformat()
+    morning = {"day": day, "score": 93, "band": "Primed", "advice": "A good day to push.", "early": False, "summary": "Slept 7.3 h",
+               "parts": [{"key": "sleep_hours", "label": "Sleep", "unit": "h", "value": 7.3, "usual": 7.5, "score": 93, "text": "Slept 7.3 h"}],
+               "flags": []}
+    out = overview.keep_app_mornings(siris, [morning, {"day": "nonsense", "score": 50}], scores.DebtRule().signature, "0.83.0")
+    assert out == {"kept": 1, "days": 1, "used": True}
+    assert overview.morning_readiness(siris, on - timedelta(days=1), overview.days(siris, on))["score"] == 93
+    assert {"date": day, "score": 93, "band": "Primed"} in overview.recent_readiness(siris, on, 3)
+    # scored by other sleep debt settings: they wait until the app sends them again
+    overview.keep_app_mornings(siris, [morning], scores.DebtRule(target_h=8.0).signature)
+    assert overview.app_morning(siris, on - timedelta(days=1)) is None
+    siris.state.set(overview._app_key(), {})  # noqa: SLF001

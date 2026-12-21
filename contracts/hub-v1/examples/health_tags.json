@@ -1,0 +1,66 @@
+{
+  "guest_mode": false,
+  "date": "2026-12-20",
+  "tags": [
+    {
+      "key": "late_caffeine",
+      "label": "Late caffeine",
+      "on": false,
+      "source": null
+    },
+    {
+      "key": "alcohol",
+      "label": "Alcohol",
+      "on": false,
+      "source": "you"
+    },
+    {
+      "key": "enough_water",
+      "label": "Enough water",
+      "on": false,
+      "source": "apple_health"
+    },
+    {
+      "key": "late_meal",
+      "label": "Late meal",
+      "on": false,
+      "source": null
+    },
+    {
+      "key": "late_screen",
+      "label": "Late screen time",
+      "on": true,
+      "source": "you"
+    },
+    {
+      "key": "late_workout",
+      "label": "Late workout",
+      "on": true,
+      "source": "apple_health"
+    },
+    {
+      "key": "stressed",
+      "label": "Stressed",
+      "on": false,
+      "source": null
+    },
+    {
+      "key": "nap",
+      "label": "Nap",
+      "on": false,
+      "source": null
+    },
+    {
+      "key": "sick",
+      "label": "Feeling sick",
+      "on": false,
+      "source": null
+    },
+    {
+      "key": "travel",
+      "label": "Travel",
+      "on": false,
+      "source": null
+    }
+  ]
+}

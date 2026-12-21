@@ -220,6 +220,9 @@ def build(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | Non
     from app.health import sleep_factors
 
     factors = sleep_factors.find(siris, on)
+    from app.health import rested_learning
+
+    learned = rested_learning.build(siris, on)
     step_text = (f"Lights out {_fmt(bed)}: {target:g} hours asleep before {_fmt(wake)} ({wake_from}), with 15 minutes to fall asleep."
                  if at_goal else
                  f"Lights out {_fmt(bed)} this week, on the way to {_fmt(goal)} for {target:g} hours before {_fmt(wake)} ({wake_from}). "
@@ -233,6 +236,7 @@ def build(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | Non
         "month": {"average_h": round(mean(month_hours), 2) if month_hours else None, "nights": len(month_hours), "at_target": eight},
         "caffeine_by": _fmt(caffeine), "caffeine_text": f"Last coffee by {_fmt(caffeine)}, {CAFFEINE_HOURS} hours before lights out.",
         "rested": rested(siris, on, 30), "factors": factors, "gp": _gp(siris, on, target), "text": step_text,
+        "learned": learned,  # 4.63: the scores against How rested you feel
     }
 
 

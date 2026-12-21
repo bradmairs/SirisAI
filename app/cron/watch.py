@@ -104,6 +104,14 @@ def problems(hosts: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]
                     "body": f"Its last run{' at ' + at.strftime('%a %H:%M') if at else ''} ended with exit code {job['last_exit']}. "
                             "It clears when the next run succeeds.",
                 })
+        for job in host.get("hermes") or []:  # 4.63: Hermes Agent's own jobs report their last run themselves
+            if job.get("enabled") and job.get("last_status") == "error":
+                wanted.append({
+                    "key": f"cron:{host['host']}:hermes:{job['id']}:failed", "kind": "alert", "severity": "attention",
+                    "title": f"Hermes job {job['name'][:60]} on {host['host']} failed",
+                    "body": f"Its last run{' at ' + job['last_run'][:16].replace('T', ' ') if job.get('last_run') else ''} ended in an error"
+                            + (f": {job['last_error'][:200]}" if job.get("last_error") else ".") + " It clears when the next run succeeds.",
+                })
     return wanted
 
 

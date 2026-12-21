@@ -47,6 +47,9 @@ screen, daily brief, search, inbox and controls on.
     PUT  /siris/hub/v1/health/sleep-plan        the 8-hour plan: on, target hours, wake-up time (4.49)
     GET  /siris/hub/v1/health/sleep-debt        the sleep debt settings: target hours, in readiness (4.60)
     PUT  /siris/hub/v1/health/sleep-debt        change them (the newer change wins); every kept readiness is scored again
+    PUT  /siris/hub/v1/health/readiness/app     My SETSTRA's kept mornings, used as they are (4.63)
+    GET  /siris/hub/v1/health/tags              an evening's tags (late caffeine, alcohol, ...), yesterday's by default (4.63)
+    PUT  /siris/hub/v1/health/tags              set them
     POST /siris/hub/v1/health/rested            how rested you feel this morning, 1 to 5 (4.49)
     GET  /siris/hub/v1/forecast/hourly          (7.3) hour by hour, sunrise and sunset, rain already fallen (past_days)
     GET  /siris/hub/v1/watch                    Plex on deck and new unwatched, Sonarr episodes and Radarr films coming up
@@ -679,6 +682,43 @@ def hub_health_sleep_debt_change(body: c.SleepDebtChange, siris: SirisAI = Depen
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return c.SleepDebtSettings(guest_mode=False, **kept)
+
+
+@router.get("/health/tags", response_model=c.SleepTags)
+def hub_health_tags(date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), siris: SirisAI = Depends(get_siris)) -> c.SleepTags:
+    """An evening's tags (4.63), yesterday's unless `date`: yours, or ticked from Apple Health where it knows."""
+    from app.health import sleep_tags
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.SleepTags(guest_mode=True)
+    day = sleep_tags.parse_day(date, siris)
+    return c.SleepTags(guest_mode=False, date=day.isoformat(), tags=sleep_tags.for_day(siris, day))
+
+
+@router.put("/health/tags", response_model=c.SleepTags)
+def hub_health_tags_set(body: c.SleepTagsChange, siris: SirisAI = Depends(get_siris)) -> c.SleepTags:
+    """Set an evening's tags (4.63); SirisAI weighs them against the next night's sleep (sleep factors)."""
+    from app.health import sleep_tags
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.SleepTags(guest_mode=True)
+    day = sleep_tags.parse_day(body.date, siris)
+    try:
+        tags = sleep_tags.save(siris, day, body.tags)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return c.SleepTags(guest_mode=False, date=day.isoformat(), tags=tags)
+
+
+@router.put("/health/readiness/app", response_model=c.AppReadinessKept)
+def hub_health_readiness_app(body: c.AppReadiness, siris: SirisAI = Depends(get_siris)) -> c.AppReadinessKept:
+    """My SETSTRA's kept mornings (4.63): used as they are, so SirisOS and the app always show the same readiness."""
+    from app.health import overview
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.AppReadinessKept(guest_mode=True)
+    out = overview.keep_app_mornings(siris, [d.model_dump() for d in body.days], body.signature, body.app_version)
+    return c.AppReadinessKept(guest_mode=False, **out)
 
 
 @router.post("/health/rested", response_model=c.RestedRecorded)
