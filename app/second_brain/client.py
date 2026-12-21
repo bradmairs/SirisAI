@@ -165,8 +165,14 @@ class SecondBrainClient:
         type?, links?, aliases?}. Returns what the engine did per item
         (`action` created/updated, `title`, `path`, `links`)."""
         results = self._write(["learn", "--json", "-", "--output", "json"], stdin=json.dumps(items),
-                              message=lambda r: "siris: learned " + (", ".join(dict.fromkeys(x["title"] for x in r)) or "notes"))
+                              message=lambda r: self._learned_message(r))
         return results
+
+    @staticmethod
+    def _learned_message(results: list[dict]) -> str:
+        """What was learned, without what the engine skipped (nothing in it, or a note Brad deleted)."""
+        titles = dict.fromkeys(x["title"] for x in results if x.get("action") != "skipped")
+        return "siris: learned " + ", ".join(titles) if titles or not results else ""
 
     def _write(self, args: list[str], message: Callable[[Any], str], stdin: str | None = None, raw: bool = False) -> Any:
         """Run an engine command that changes the vault, then commit and push it."""
@@ -174,12 +180,13 @@ class SecondBrainClient:
         self._maybe_pull()
         with self._lock:
             result = self._engine_call(args, stdin=stdin, raw=raw)
-            if self.git_sync:
+            note = message(result)
+            if self.git_sync and note:
                 if self._commit_interval > 0:
-                    self._pending_messages.append(message(result))
+                    self._pending_messages.append(note)
                 else:
-                    self._commit(message(result))
-        if self.git_sync:
+                    self._commit(note)
+        if self.git_sync and note:   # no message: the engine changed nothing, so there's nothing to commit
             if self._commit_interval > 0:
                 self._schedule_commit()
             else:
@@ -475,7 +482,7 @@ class SecondBrainClient:
         """Delete (restorably) inbox captures with nothing in them, older than `days` days: the
         sort can't file them, so they'd wait for ever. Needs the vault engine 3.06."""
         return self._write(["empty-captures", "--days", str(days), "--apply"],
-                           message=lambda r: "siris: cleared " + ", ".join(x["title"] for x in r) + " (empty)")
+                           message=lambda r: "siris: cleared " + ", ".join(x["title"] for x in r) + " (empty)" if r else "")
 
     def summaries(self, limit: int = 10) -> list[dict]:
         """Busy notes whose short summary is missing or older than their newest update:

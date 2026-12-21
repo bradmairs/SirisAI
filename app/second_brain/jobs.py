@@ -286,6 +286,7 @@ async def dream(siris: "SirisAI", day: date) -> dict[str, Any]:
         siris.state.set(LAST_DREAM_KEY, {"date": day.isoformat(), "learned": 0, "note": "nothing worth keeping"})
         return {"learned": []}
     results = await asyncio.to_thread(siris.second_brain.learn, items)
+    results = [r for r in results if r.get("action") != "skipped"]   # the engine found nothing in it
     siris.state.set(LAST_DREAM_KEY, {"date": day.isoformat(), "learned": len(results)})
     return {"learned": [r["title"] for r in results]}
 

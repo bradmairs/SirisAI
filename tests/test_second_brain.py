@@ -486,6 +486,21 @@ def test_learn_commits_and_pushes(tmp_path: Path) -> None:
     assert client.last_sync_error is None
 
 
+@needs_git
+def test_nothing_changed_makes_no_commit(tmp_path: Path) -> None:
+    """The nightly clean-up committed "siris: cleared  (empty)" every night, with nothing cleared."""
+    _, clone = _synced_pair(tmp_path)
+    client = SecondBrainClient(str(clone), git_sync=True, commit_interval=60)
+    client._engine_call = lambda args, stdin=None, raw=False: []  # type: ignore[method-assign]
+    assert client.clear_empty_captures() == []
+    client._engine_call = lambda args, stdin=None, raw=False: [{"action": "skipped", "title": "Plex"}]  # type: ignore[method-assign]
+    client.learn([{"title": "Plex", "content": "No information available."}])
+    assert client._pending_messages == []
+    client._engine_call = lambda args, stdin=None, raw=False: [{"title": "Blank"}]  # type: ignore[method-assign]
+    client.clear_empty_captures()
+    assert client._pending_messages == ["siris: cleared Blank (empty)"]
+
+
 def test_inbox_file_clear_and_relink(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
     client = SecondBrainClient(str(vault))
