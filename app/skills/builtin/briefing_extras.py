@@ -106,7 +106,18 @@ def _dinner(siris: "SirisAI") -> str | None:
     return meals.tonight(siris)
 
 
-EXTRAS: list[Callable[["SirisAI"], str | None]] = [_email, _health, _training, _car, _parcels, _sirisos_apps, _on_this_day, _birthdays, _dinner]
+def _brain_health(siris: "SirisAI") -> str | None:
+    """What last night's check of Siris found that needs Brad (4.64); nothing when it's well."""
+    from app.second_brain.jobs import HEALTH_KEY, _findings
+
+    problems = (siris.state.get(HEALTH_KEY) or {}).get("problems") or []
+    if siris.second_brain is None or not problems:
+        return None
+    return f"Siris needs a look: {_findings(problems)}."
+
+
+EXTRAS: list[Callable[["SirisAI"], str | None]] = [_email, _health, _training, _car, _parcels, _sirisos_apps, _on_this_day, _birthdays, _dinner,
+                                                   _brain_health]
 
 
 def briefing_lines(siris: "SirisAI") -> list[str]:
