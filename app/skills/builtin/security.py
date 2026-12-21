@@ -34,7 +34,7 @@ def run_backup_check(siris: "SirisAI", now: datetime | None = None) -> dict[str,
     detailed = []
     for task in tasks:
         status = client.get_backup_task_status(task.get("task_id")) if task.get("task_id") is not None else {}
-        detailed.append({**task, **status})
+        detailed.append({**task, **(status or {})})
     zone = clock.get_zone(siris.settings.timezone)
     evaluated = backups.evaluate(detailed, now or datetime.now(UTC), siris.settings.backup_max_age_hours, zone)
     warnings = [f"Backup '{t['name']}' needs attention: {t['problem']}" for t in evaluated if not t["ok"]]

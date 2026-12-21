@@ -42,7 +42,7 @@ class VisionClient:
         }
         response = self._client.post("/api/chat", json=payload)
         response.raise_for_status()
-        return (response.json().get("message", {}).get("content") or "").strip()
+        return ((response.json().get("message") or {}).get("content") or "").strip()
 
     def close(self) -> None:
         self._client.close()
