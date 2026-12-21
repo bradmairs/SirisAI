@@ -7,7 +7,8 @@
     POST   /siris/cron_jobs/hosts        {"target": "brad@192.168.0.127", "pin": ...}: add a server
     DELETE /siris/cron_jobs/hosts/{label}  ?pin=...: stop watching one
     POST   /siris/cron_jobs/preview      a schedule in words, its next runs, and what would stop the command working
-    POST   /siris/cron_jobs/edit         add, change, delete, enable, disable, watch or unwatch one job (4.59)
+    POST   /siris/cron_jobs/edit         add, change, delete, enable, disable, watch or unwatch one job (4.59);
+                                         4.63: also a system file's job (`file`) and Hermes Agent's own (`hermes_id`)
 
 Adding or removing a server is a settings change (SIRISAI_CRON_HOSTS), so it
 takes the PIN when one is set and is refused in guest mode. In chat, changing a
@@ -110,16 +111,31 @@ def preview_cron_job(body: Preview, siris: SirisAI = Depends(get_siris)) -> dict
 
 
 class Edit(BaseModel):
-    action: Literal["add", "change", "delete", "enable", "disable", "watch", "unwatch"]
+    action: Literal["add", "change", "delete", "enable", "disable", "watch", "unwatch", "run"]
     host: str = Field(..., max_length=300)
     line: str = Field("", max_length=5000, description="The job's exact `line` from the overview (all but add)")
     schedule: str | None = Field(None, max_length=200)
     command: str | None = Field(None, max_length=4000)
     name: str | None = Field(None, max_length=200, description="The comment above it")
     watch: bool = Field(False, description="add: say when a run fails")
+    file: str | None = Field(None, max_length=300, description="4.63: a system job's file (/etc/crontab, /etc/cron.d/x)")
+    hermes_id: str | None = Field(None, max_length=80, description="4.63: a Hermes Agent job's id")
+    hermes_home: str | None = Field(None, max_length=300, description="4.63: the Hermes home it lives in (`home`)")
+    prompt: str | None = Field(None, max_length=8000, description="4.63: a Hermes job's new prompt")
 
 
 def _edit(client: CronHostsClient, body: Edit) -> dict[str, Any]:
+    if body.hermes_id:
+        if body.action not in ("change", "delete", "enable", "disable", "run"):
+            raise ValueError(f"{body.action} isn't something a Hermes job can do.")
+        return client.edit_hermes(body.host, body.hermes_home or "", body.hermes_id, body.action,
+                                  body.schedule, body.prompt, body.name)
+    if body.action == "run":
+        raise ValueError("Only a Hermes job can be run from here.")
+    if body.file:
+        if not body.line.strip():
+            raise ValueError("Which job? Its line is missing.")
+        return client.edit_system(body.host, body.file, body.line, body.action, body.schedule, body.command)
     if body.action == "add":
         job_line(body.schedule or "", body.command or "")  # checked before the server is asked
         return client.add_job(body.host, body.schedule or "", body.command or "", body.name or "", watch=body.watch)
@@ -142,7 +158,8 @@ def edit_cron_job(body: Edit, siris: SirisAI = Depends(get_siris)) -> dict[str, 
         raise HTTPException(status_code=403, detail="Cron jobs can't be changed in guest mode.")
     if siris.cron_client is None:
         raise HTTPException(status_code=409, detail="No cron servers are set up yet.")
-    if any("\n" in (v or "") or "\r" in (v or "") for v in (body.line, body.schedule, body.command, body.name)):
+    if any("\n" in (v or "") or "\r" in (v or "") for v in (body.line, body.schedule, body.command, body.name, body.file,
+                                                             body.hermes_id, body.hermes_home)):
         raise HTTPException(status_code=422, detail="A job is one line.")
     asked = body.model_dump(exclude_none=True)
     try:

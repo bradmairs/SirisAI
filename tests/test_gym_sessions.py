@@ -243,8 +243,8 @@ def test_sleep_factors_find_the_clearest(gym: tuple[SirisAI, FakeSirisOS], monke
     monkeypatch.setattr(overview, "recent_readiness", lambda s, on, n=5: ready)
     monkeypatch.setattr(siris.health, "workouts", lambda since, user_id=None: [])
     out = sleep_factors.find(siris, on)
-    assert out["clearest"][0]["factor"] == "a drink" and out["clearest"][0]["readiness_diff"] == -15
-    assert out["text"].startswith("After a drink you slept 60 minutes less and readiness was 15 lower")
+    assert out["clearest"][0]["factor"] == "alcohol" and out["clearest"][0]["readiness_diff"] == -15
+    assert out["text"].startswith("After alcohol you slept 60 minutes less and readiness was 15 lower")
 
 
 def test_the_rest_timer(gym: tuple[SirisAI, FakeSirisOS]) -> None:

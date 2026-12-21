@@ -254,6 +254,75 @@ class CronHostsClient:
         return {"host": host_label, "line": new, "watched": watched}
 
 
+    # -- the system files (4.63): /etc/crontab and /etc/cron.d, as root or with sudo that needs no password --
+
+    def edit_system(self, host_label: str, file: str, line: str, action: str, schedule: str | None = None,
+                    command: str | None = None) -> dict[str, Any]:
+        """Change, delete, switch off or on one job in a system cron file. The line keeps its user ("0 3 * * * root
+        cmd"). Rewritten with `tee`, so the file keeps its owner and permissions, which cron checks."""
+        import shlex
+
+        if not _SYSTEM_FILE_RE.fullmatch(file):
+            raise ValueError("Only /etc/crontab and the files in /etc/cron.d can be changed.")
+        host = self._find_host(host_label)
+        m = _SYSTEM_LINE_RE.match(line.strip())
+        if not m:
+            raise ValueError(f"Not a system cron line: {line!r}")
+        new = line.strip()
+        if action == "change":
+            new_command = (command or "").strip() or m.group("command")
+            new = job_line(schedule or m.group("schedule"), f"{m.group('user')} {new_command}")
+        current = self._run(host, f"cat {shlex.quote(file)}")
+        lines = current.splitlines()
+        i = self._index(lines, line)
+        off = lines[i].strip().startswith("#")
+        if action == "delete":
+            del lines[i]
+        elif action in ("enable", "disable"):
+            lines[i] = new if action == "enable" else f"# {new}"
+        elif action == "change":
+            lines[i] = f"# {new}" if off else new
+        else:
+            raise ValueError(f"{action} isn't something a system job can do.")
+        writer = f"tee {shlex.quote(file)} >/dev/null" if host.user == "root" else f"sudo -n tee {shlex.quote(file)} >/dev/null"
+        self._run(host, writer, input_text="\n".join(lines).rstrip("\n") + "\n")
+        return {"host": host_label, "file": file, "line": new, "was": line.strip(), "action": action}
+
+    # -- Hermes Agent's own jobs (4.63), changed through its `hermes cron` command --
+
+    def edit_hermes(self, host_label: str, home: str, job_id: str, action: str, schedule: str | None = None,
+                    prompt: str | None = None, name: str | None = None) -> dict[str, Any]:
+        import shlex
+
+        if not re.fullmatch(r"[\w.-]{1,80}", job_id or ""):
+            raise ValueError("That isn't a Hermes job id.")
+        if not _HERMES_HOME_RE.fullmatch(home or ""):
+            raise ValueError("That isn't a Hermes home folder.")
+        host = self._find_host(host_label)
+        verb = {"change": "edit", "delete": "remove", "enable": "resume", "disable": "pause", "run": "run"}.get(action)
+        if verb is None:
+            raise ValueError(f"{action} isn't something a Hermes job can do.")
+        args = [verb, job_id]
+        if action == "change":
+            for flag, value in (("--schedule", schedule), ("--prompt", prompt), ("--name", name)):
+                if value is not None and value.strip():
+                    args += [flag, " ".join(value.split()) if flag != "--prompt" else value.strip()]
+            if len(args) == 2:
+                raise ValueError("Nothing to change.")
+        quoted = " ".join(shlex.quote(a) for a in args)
+        script = (
+            'HB=$(command -v hermes 2>/dev/null || ls "$HOME/.local/bin/hermes" 2>/dev/null); '
+            '[ -n "$HB" ] || { echo "Hermes Agent is not installed for this account" >&2; exit 127; }; '
+            f'HERMES_HOME={shlex.quote(home)} "$HB" cron {quoted}'
+        )
+        output = self._run(host, script)
+        return {"host": host_label, "id": job_id, "action": action, "output": output.strip()[-500:]}
+
+
+_SYSTEM_FILE_RE = re.compile(r"/etc/crontab|/etc/cron\.d/[\w.-]+")
+_HERMES_HOME_RE = re.compile(r"/[\w./-]*\.hermes(?:/profiles/[\w.-]+)?")
+
+
 def _bare(raw: str) -> str:
     stripped = raw.strip()
     return stripped.lstrip("#").strip() if stripped.startswith("#") else stripped
@@ -376,6 +445,11 @@ OVERVIEW_COMMAND = (
     "echo '##user'; crontab -l 2>&1; "
     "echo '##file /etc/crontab'; cat /etc/crontab 2>/dev/null; "
     "for f in /etc/cron.d/*; do [ -f \"$f\" ] && { echo \"##file $f\"; cat \"$f\" 2>/dev/null; }; done; "
+    # 4.63: whether the system files can be changed (as root, or sudo without a password) ...
+    "echo '##access'; if [ \"$(id -u)\" = 0 ]; then echo root; elif sudo -n true 2>/dev/null; then echo sudo; else echo none; fi; "
+    # ... and Hermes Agent's own scheduled jobs, which live in its jobs.json, not in a crontab.
+    "for f in \"${HERMES_HOME:-$HOME/.hermes}/cron/jobs.json\" \"$HOME\"/.hermes/profiles/*/cron/jobs.json; do "
+    "[ -f \"$f\" ] && { echo \"##hermes $f\"; cat \"$f\" 2>/dev/null; echo; }; done; "
     "echo '##log'; { journalctl -q --no-pager -o short-iso -t CRON -t siris-cron --since '-3 days' 2>/dev/null "
     "|| grep -hE 'CRON\\[|siris-cron' /var/log/syslog /var/log/cron 2>/dev/null; } | grep -E 'CMD|siris-cron' | tail -n 800"
 )
@@ -449,10 +523,13 @@ def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
             "last_exit_at": last_exit[0] if last_exit else None,
         })
 
+    access = (parts.get("access") or ["none"])[0].strip()
+    can_edit_system = access in ("root", "sudo")
     user_lines = parts.get("user", [])
     if not any("no crontab for" in line.lower() for line in user_lines):
         for job in _parse_crontab(host.label, "\n".join(user_lines)):
-            add({**job, "source": "crontab", "run_as": host.user, "editable": True, "advice": advice(job["command"], host.user)}, host.user)
+            add({**job, "source": "crontab", "run_as": host.user, "editable": True, "kind": "crontab",
+                 "advice": advice(job["command"], host.user)}, host.user)
     for key, lines in parts.items():
         if not key.startswith("file "):
             continue
@@ -469,7 +546,8 @@ def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
             # run-parts lines are the cron.daily/weekly folders: name them as such.
             command = m.group("command")
             add({"host": host.label, "schedule": m.group("schedule"), "command": command, "line": candidate, "enabled": enabled,
-                 "source": source, "run_as": m.group("user"), "editable": False}, m.group("user"))
+                 "source": source, "run_as": m.group("user"), "editable": can_edit_system, "kind": "system", "file": source,
+                 "advice": advice(command, m.group("user")) if can_edit_system else []}, m.group("user"))
     return {
         "host": host.label,
         "hostname": info[0].strip() if info else None,
@@ -478,8 +556,63 @@ def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
         "reachable": True,
         "log_available": bool(parts.get("log")),
         "log_since": min((at for at, _, _ in runs), default=None),
+        "system_access": access,
         "jobs": jobs,
+        "hermes": hermes_jobs(host.label, parts),
     }
+
+
+def hermes_jobs(host_label: str, parts: dict[str, list[str]]) -> list[dict[str, Any]]:
+    """Hermes Agent's scheduled jobs (4.63), from each jobs.json the overview found: the default home's and each
+    profile's. Hermes runs them itself, so they never show in a crontab. `home` is the Hermes home the job lives in,
+    which is how a change finds it again (HERMES_HOME for `hermes cron`)."""
+    import json
+
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for key, lines in parts.items():
+        if not key.startswith("hermes "):
+            continue
+        path = key[7:].strip()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            data = json.loads("\n".join(lines).strip() or "{}")
+        except ValueError:
+            continue
+        listed = data.get("jobs") if isinstance(data, dict) else data
+        home = path[: -len("/cron/jobs.json")] if path.endswith("/cron/jobs.json") else path
+        profile = home.rsplit("/profiles/", 1)[1] if "/profiles/" in home else ""
+        for job in listed if isinstance(listed, list) else []:
+            if not isinstance(job, dict) or not job.get("id"):
+                continue
+            schedule = job.get("schedule") if isinstance(job.get("schedule"), dict) else {}
+            paused = str(job.get("state") or "") == "paused" or bool(job.get("paused_at"))
+            enabled = bool(job.get("enabled", True)) and not paused
+            prompt = str(job.get("prompt") or job.get("script") or "")
+            out.append({
+                "host": host_label,
+                "kind": "hermes",
+                "id": str(job["id"]),
+                "name": str(job.get("name") or "").strip() or prompt[:60],
+                "prompt": prompt,
+                "schedule": str(schedule.get("expr") or schedule.get("display") or job.get("schedule_display") or ""),
+                "schedule_kind": schedule.get("kind"),
+                "description": str(job.get("schedule_display") or schedule.get("display") or ""),
+                "enabled": enabled,
+                "state": str(job.get("state") or ("paused" if paused else "scheduled")),
+                "next_run": job.get("next_run_at") if enabled else None,
+                "last_run": job.get("last_run_at"),
+                "last_status": job.get("last_status"),
+                "last_error": (str(job.get("last_error"))[:300] if job.get("last_error") else None),
+                "deliver": job.get("deliver"),
+                "profile": profile,
+                "home": home,
+                "source": "Hermes Agent" + (f" ({profile})" if profile else ""),
+                "editable": True,
+            })
+    return out
 
 
 def overview(client: "CronHostsClient", now: Any = None) -> list[dict[str, Any]]:

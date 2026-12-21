@@ -12,6 +12,10 @@ at least 4 evenings each way. The two clearest differences are reported
 4.49: more of Apple Health is weighed: caffeine after 2pm (from when it was logged), eating late (300 kcal or more
 after 8pm), little daylight (under 20 minutes), a mindful session, a low mood that day (State of Mind), and a hard
 day (active energy in your top quarter). Each also says how rested you felt the next morning, when you've rated it.
+
+4.63: yesterday's tags (app/health/sleep_tags.py: late caffeine, alcohol, enough water, a late meal, late screen time,
+a late workout, stress, a nap, feeling sick, travel) are weighed too, the ones you set first and Apple Health's guess
+where you didn't.
 """
 
 from __future__ import annotations
@@ -61,13 +65,15 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     hard = energy[int(len(energy) * 0.75)] if len(energy) >= 8 else None
     rested = {d: float(m["rested"]) * 20 for d, m in data.items() if (m or {}).get("rested") is not None}
 
+    from app.health import sleep_tags
+
+    def tagged(key: str):  # yours first, then Apple Health's (4.63)
+        return lambda d, m: sleep_tags.value(key, m, d in late)
+
     tests = {
-        "a drink": lambda d, m: (m.get("alcohol_drinks") or 0) >= 1 if "alcohol_drinks" in m else None,
+        **{words: tagged(key) for key, _, words, _ in sleep_tags.TAGS},
         "200 mg of caffeine or more": lambda d, m: (m.get("caffeine_mg") or 0) >= 200 if "caffeine_mg" in m else None,
-        "a late workout": lambda d, m: d in late,
         "more screen time than usual": lambda d, m: (float(m[screen_key]) > screen_median) if screen_key and m.get(screen_key) is not None and screen_median is not None else None,
-        "caffeine after 2pm": lambda d, m: (m.get("caffeine_late_mg") or 0) >= 40 if "caffeine_late_mg" in m else None,
-        "eating late": lambda d, m: (m.get("dietary_kcal_late") or 0) >= 300 if "dietary_kcal_late" in m else None,
         "little daylight": lambda d, m: float(m["daylight_minutes"]) < 20 if m.get("daylight_minutes") is not None else None,
         "a mindful session": lambda d, m: float(m["mindful_minutes"]) >= 5 if "mindful_minutes" in m else None,
         "a low mood day": lambda d, m: float(m["mood_valence"]) < 0 if m.get("mood_valence") is not None else None,
@@ -121,4 +127,5 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     for r in results:
         r["text"] = phrase(r)
         r["costs"] = r["sleep_diff_h"] < 0
+        r["tag"] = next((key for key, _, words, _ in sleep_tags.TAGS if words == r["factor"]), None)
     return {"factors": results, "clearest": clear, "text": text}

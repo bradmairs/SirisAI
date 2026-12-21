@@ -421,6 +421,8 @@ class HealthOverview(_Model):
     energy: dict[str, Any] | None = Field(None, description="Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated")
     sleep: dict[str, Any] | None = Field(None, description="need, last_night (hours, stages, start, end), score, debt_7d, debt_h (4.60: hours owed against debt_target_h over the last 14 nights, null with fewer than 7 on file), debt_nights, debt_target_h, debt_in_readiness, bedtime_spread_min, average_7d, nights")
     sleep_debt_settings: dict[str, Any] | None = Field(None, description="The sleep debt settings (4.60): target_h, in_readiness, updated_at")
+    rested_learning: dict[str, Any] | None = Field(None, description="4.63: readiness and hours slept against How rested you feel: mornings, readiness_match and sleep_match (-1 to 1), rested_sleep_h, tired_sleep_h, rested_readiness, tired_readiness, target_h, suggested_target_h, better_guide, text")
+    tags: dict[str, Any] | None = Field(None, description="4.63: yesterday's tags for the morning card: date, tags [{key, label, on, source: you|apple_health|null}]")
     activity: dict[str, Any] | None = Field(None, description="steps, energy, exercise, load (ratio, zone), series, workouts")
     vitals: list[dict[str, Any]] | None = None
     weight: dict[str, Any] | None = Field(None, description="latest, trend (smoothed), per_week, goal_kg, to_go_kg, weeks_to_goal, series")
@@ -457,6 +459,58 @@ class SleepDebtSettings(_Model):
     updated_at: str | None = Field(None, description="When they were last changed, in either app; null while never changed")
     changed: bool | None = Field(None, description="After a change: whether it changed them (false when the kept ones were newer)")
     rescored: int | None = Field(None, description="After a change: how many kept mornings' readiness changed")
+
+
+class SleepTags(_Model):
+    """An evening's tags (4.63): late caffeine, alcohol, enough water and the rest, yours or ticked from Apple Health."""
+
+    guest_mode: bool
+    date: str | None = None
+    tags: list[dict[str, Any]] | None = Field(None, description="[{key, label, on, source: you|apple_health|null}]")
+
+
+class SleepTagsChange(_Model):
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="The evening; yesterday when left out")
+    tags: dict[str, bool] = Field(max_length=20, description="key: on, for the tags you set")
+
+
+class AppReadinessPart(_Model):
+    key: str = Field(max_length=60)
+    label: str = Field("", max_length=80)
+    unit: str = Field("", max_length=20)
+    value: float | None = None
+    usual: float | None = None
+    score: int | None = None
+    text: str = Field("", max_length=300)
+
+
+class AppReadinessDay(_Model):
+    """One morning's readiness as My SETSTRA worked it out (SETSTRA's `Readiness`)."""
+
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    score: int = Field(ge=0, le=100)
+    band: str = Field("", max_length=20)
+    advice: str = Field("", max_length=400)
+    early: bool = False
+    parts: list[AppReadinessPart] = Field(default_factory=list, max_length=12)
+    summary: str = Field("", max_length=300)
+    flags: list[str] = Field(default_factory=list, max_length=6)
+
+
+class AppReadiness(_Model):
+    """My SETSTRA's kept mornings (4.63), so SirisOS shows exactly the score the app does."""
+
+    days: list[AppReadinessDay] = Field(max_length=200)
+    signature: str = Field(max_length=40, description="The sleep debt settings they were scored by (DebtRule.signature)")
+    rules: int | None = None
+    app_version: str = Field("", max_length=40)
+
+
+class AppReadinessKept(_Model):
+    guest_mode: bool
+    kept: int | None = None
+    days: int | None = None
+    used: bool | None = Field(None, description="False when they were scored by other sleep debt settings than SirisAI's, so they wait")
 
 
 class SleepPlan(_Model):
@@ -1014,6 +1068,10 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "health_sleep_debt": SleepDebtSettings,
     "health_rested_request": RestedRating,
     "health_rested": RestedRecorded,
+    "health_readiness_app_request": AppReadiness,
+    "health_tags_request": SleepTagsChange,
+    "health_tags": SleepTags,
+    "health_readiness_app": AppReadinessKept,
     "controls": Controls,
     "control_request": ControlRequest,
     "control": ControlResult,

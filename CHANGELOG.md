@@ -8,6 +8,24 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.63.0 — 2026-12-21
+
+- Readiness scores last night's sleep against the sleep target set in Health (7.5 h unless changed), not what you
+  usually sleep: 7.3 h against 7.5 h now scores 93, not 100. Any sleep debt takes points off (3 for every 7 h owed,
+  up to 15), not only from 7 h owed. Every kept morning is scored again (`RULES` 6). The same rule as SETSTRA 0.83.
+- My SETSTRA's kept mornings are used as they are (`PUT /siris/hub/v1/health/readiness/app`), so SirisOS and the
+  app never show different readiness again (they were 91 and 93). Days it didn't send are worked out here.
+- Yesterday's tags (`GET`/`PUT /siris/hub/v1/health/tags`): late caffeine, alcohol, enough water, a late meal,
+  late screen time, a late workout, stressed, a nap, feeling sick, travel. Ticked from Apple Health where it knows;
+  yours win. Sleep factors weigh each against the next night.
+- What your mornings say (`rested_learning` in the health overview and the sleep plan): how readiness and hours
+  slept follow How rested you feel, the sleep you had on rested and tired mornings, and a suggested target.
+- Cron: Hermes Agent's own scheduled jobs (its jobs.json) show in the overview and can be changed, paused,
+  resumed, run and removed through `hermes cron`. The system's jobs in /etc/crontab and /etc/cron.d can be changed
+  and removed where SirisAI connects as root or has sudo without a password. A failed Hermes job is raised.
+
+- Readiness against your sleep target and any sleep debt; My SETSTRA's mornings used as they are; yesterday's tags; learning from How rested; Hermes Agent and system cron jobs
+
 ## 4.62.0 — 2026-12-21
 
 - Gym effort: SETSTRA's own score, sent by SirisOS with the workout, is reported as it is
