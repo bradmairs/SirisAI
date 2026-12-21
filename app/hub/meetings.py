@@ -90,7 +90,8 @@ def is_learning(item: dict[str, str]) -> bool:
 
 # Notes that are never the home for engineering learning, whatever the search says.
 NOT_KNOWLEDGE_PATHS = ("04-Archive/", "01-Projects/", "People/", "00-Inbox/", "Daily/", "Journal/", "Templates/")
-NOT_KNOWLEDGE_TAGS = {"topic-page", "history", "protocol", "person", "daily", "review", "weekly-review", "monthly-review"}
+NOT_KNOWLEDGE_TAGS = {"topic-page", "history", "protocol", "person", "daily", "review", "weekly-review", "monthly-review",
+                      "health", "habits", "mental-health", "routine", "recipe"}   # 4.64: generator talk went on the "Downtime" note about rest
 GENERIC = frozenset("""and the for with from into of on in to a an or by at its design designs designing standard standards
 guideline guidelines check checks assessment assessments risk risks type types general notes note engineering management
 requirement requirements consideration considerations works work project projects system systems process option options

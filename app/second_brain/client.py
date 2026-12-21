@@ -43,6 +43,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from app.core.images import shrink
+
 logger = logging.getLogger(__name__)
 
 Runner = Callable[..., subprocess.CompletedProcess]
@@ -59,7 +61,7 @@ WARM_COMMANDS = frozenset({"search", "show", "recent"})
 
 
 class _WarmEngine:
-    """The child process that keeps Siris's engine loaded (4.64.0). One question at a time; started when first
+    """The child process that keeps Siris's engine loaded (4.65.0). One question at a time; started when first
     needed, and again when the engine's own code changes or it has died."""
 
     def __init__(self, engine: Path, python: str, env: dict[str, str]) -> None:
@@ -298,7 +300,7 @@ class SecondBrainClient:
             while target.exists():
                 target = folder / f"{stem}-{n}{suffix}"
                 n += 1
-            target.write_bytes(data)
+            target.write_bytes(shrink(data))
         return f"{self.ATTACHMENTS}/{target.name}"
 
     def inbox(self) -> dict:
@@ -573,6 +575,12 @@ class SecondBrainClient:
         sort can't file them, so they'd wait for ever. Needs the vault engine 3.06."""
         return self._write(["empty-captures", "--days", str(days), "--apply"],
                            message=lambda r: "siris: cleared " + ", ".join(x["title"] for x in r) + " (empty)" if r else "")
+
+    def doctor(self, fix: bool = True) -> dict:
+        """The brain's own health check (engine 3.31): {notes, problems, tidy, fixed}. `fix` puts right what
+        Siris left behind (empty updates, links to itself); problems and the rest are only reported."""
+        return self._write(["doctor", "--output", "json", *(["--fix"] if fix else [])],
+                           message=lambda r: f"siris: tidied {sum(r['fixed'].values())} notes" if r.get("fixed") else "")
 
     def summaries(self, limit: int = 10) -> list[dict]:
         """Busy notes whose short summary is missing or older than their newest update:

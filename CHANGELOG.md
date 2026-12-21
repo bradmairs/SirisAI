@@ -8,7 +8,7 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
-## 4.64.0 — 2026-12-21
+## 4.65.0 — 2026-12-21
 
 - A stability sweep of every tool, route and job, and what it found. All 248 tools and 241 routes were run against stand-ins for every service answering well, wrongly, emptily and not at all.
 - **Background jobs no longer lose the model.** Email reply drafts, memory suggestions, the memory tidy-up, receipts and the nightly tool-choice check each opened the model's connections in a way that failed every second call ("Event loop is closed"). They share the app's now.
@@ -21,6 +21,10 @@ numbered milestones hold the detailed history.
 - Missing or empty fields from Home Assistant, Plex, Docker, Frigate, UniFi and others no longer fail the whole tool, and a failing service gives a clear 502 instead of "Internal Server Error".
 - Numbers that are far too big, made-up document ids and unreadable request bodies are refused clearly.
 - FastAPI, Starlette, python-multipart, pypdf and Pillow are updated, clearing their known security advisories.
+
+## 4.64.0 — 2026-12-21
+
+- Looks after Siris: checks the notes for faults every night (the morning brief says if something needs you), makes photos smaller before keeping them, only files something from the day's chats when it can quote you saying it, and once a week raises notes that disagree so you can say which is right
 
 ## 4.63.1 — 2026-12-21
 

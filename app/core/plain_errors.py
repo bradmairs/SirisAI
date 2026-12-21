@@ -1,4 +1,4 @@
-"""An integration's failure in words worth saying (4.64.0).
+"""An integration's failure in words worth saying (4.65.0).
 
 A tool that failed gave the model, and sometimes Brad, whatever Python raised: "Expecting value: line 1 column 1
 (char 0)" when a service answered with its login page, or a "Client error '401 Unauthorized' for url ..." with an

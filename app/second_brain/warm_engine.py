@@ -1,4 +1,4 @@
-"""Siris's engine (tools/brain.py) kept loaded, for lookups (4.64.0).
+"""Siris's engine (tools/brain.py) kept loaded, for lookups (4.65.0).
 
 Every question SirisAI answers looks in the notes first, and each lookup started a new Python, compiled the engine,
 read all 370 notes and parsed 7 MB of embeddings: about half a second before the model saw the question. This runs as

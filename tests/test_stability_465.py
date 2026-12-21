@@ -1,4 +1,4 @@
-"""4.64.0: what the stability sweep of 21 December 2026 found."""
+"""4.65.0: what the stability sweep of 21 December 2026 found."""
 
 import asyncio
 import json

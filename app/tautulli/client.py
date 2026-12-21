@@ -29,7 +29,7 @@ class TautulliClient:
             # the model, the audit log and the inbox, so the key is taken out of it.
             raise RuntimeError(str(exc).replace(self._api_key, "<key>") if self._api_key else str(exc)) from None
         answer = response.json().get("response") or {}
-        if answer.get("result") == "error":   # 4.64.0: its data is empty then, which read as "nobody watched anything"
+        if answer.get("result") == "error":   # 4.65.0: its data is empty then, which read as "nobody watched anything"
             raise RuntimeError(f"Tautulli refused that: {answer.get('message') or 'no reason given'}".replace(self._api_key or "\0", "<key>"))
         return answer.get("data") or {}
 

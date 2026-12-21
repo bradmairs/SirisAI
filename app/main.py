@@ -106,7 +106,7 @@ def create_app() -> FastAPI:
         logging.getLogger("sirisai").error("Siris's engine failed: %s", exc)
         return JSONResponse({"detail": "Siris couldn't do that just now."}, status_code=502)
 
-    # 4.64.0: Docker, ntfy or the model failing was a bare 500, as if SirisAI itself had broken.
+    # 4.65.0: Docker, ntfy or the model failing was a bare 500, as if SirisAI itself had broken.
     @app.exception_handler(httpx.HTTPError)
     @app.exception_handler(json.JSONDecodeError)
     async def _service_failed(request: Request, exc: Exception) -> JSONResponse:

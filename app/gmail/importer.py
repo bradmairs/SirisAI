@@ -25,6 +25,7 @@ from email.utils import parseaddr, parsedate_to_datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
+from app.core.images import shrink
 from app.gmail.markdown import html_to_markdown
 
 if TYPE_CHECKING:
@@ -154,7 +155,7 @@ def _run(siris: "SirisAI", connect: Callable[[], imaplib.IMAP4]) -> dict[str, An
             def save(name: str, blob: bytes) -> str:
                 path = vault / ATTACHMENTS / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(blob)
+                path.write_bytes(shrink(blob))
                 return path.name
 
             try:

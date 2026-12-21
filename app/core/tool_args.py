@@ -107,7 +107,7 @@ def problems(arguments: dict[str, Any], schema: Any) -> list[str]:
         if allowed and value not in allowed:
             out.append(f"'{name}' must be one of {', '.join(map(str, allowed))}")
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            if not -MAX_NUMBER <= value <= MAX_NUMBER:   # 4.64.0: it failed deep in the tool, or in SQLite
+            if not -MAX_NUMBER <= value <= MAX_NUMBER:   # 4.65.0: it failed deep in the tool, or in SQLite
                 out.append(f"'{name}' is far too big")
                 continue
             if spec.get("minimum") is not None and value < spec["minimum"]:

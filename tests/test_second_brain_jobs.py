@@ -41,6 +41,9 @@ class FakeBrain:
         self.pages: list[dict] = []
         self.path = "/nonexistent-vault"
 
+    def doctor(self) -> dict:
+        return {"notes": len(self.notes), "problems": [], "tidy": [], "fixed": {}}
+
     def project_pages(self) -> list[dict]:
         return self.pages
 
@@ -246,10 +249,12 @@ def test_dream_turns_the_day_into_tagged_notes(monkeypatch: pytest.MonkeyPatch) 
     siris = _siris()
     brain = siris.second_brain = FakeBrain({"Home Server": "i5"})
     monkeypatch.setattr(jobs, "day_material", lambda s, d: "Brad: I upgraded the server to 32 GB RAM.")
-    siris.llm = FakeLLM('{"notes": [{"title": "Home Server", "content": "Upgraded to 32 GB RAM."}]}')
+    siris.llm = FakeLLM('{"notes": [{"title": "Home Server", "content": "Upgraded to 32 GB RAM.",'
+                         ' "quote": "upgraded the server to 32 GB"}]}')
     result = asyncio.run(jobs.dream(siris, DAY))
     assert result == {"learned": ["Home Server"]}
     assert brain.learned[0]["tags"] == ["siris-dream"]
+    assert brain.learned[0]["content"] == "Upgraded to 32 GB RAM.\n\n*Brad said: “upgraded the server to 32 GB”*"
     assert brain.learned[0]["source"] == "SirisAI conversations, 2026-10-06"
     assert brain.learned[0]["inbox_if_new"] is True   # new notes are sorted by the upkeep
     assert "Existing note titles: Home Server" in siris.llm.messages[1]["content"]
@@ -1030,9 +1035,9 @@ def test_the_digest_leaves_out_readings_fragments_and_the_self_test(monkeypatch:
 
     siris = _siris()
     brain = siris.second_brain = FakeBrain({"Home Server": "i5"})
-    monkeypatch.setattr(jobs, "day_material", lambda s, d: "Brad: hi")
-    siris.llm = FakeLLM('{"notes": [{"title": "Payday", "content": "Dom as payee"},'
-                        ' {"title": "Home Server", "content": "32 GB."}]}')
+    monkeypatch.setattr(jobs, "day_material", lambda s, d: "User: Dom as payee. The server has 32 GB now.")
+    siris.llm = FakeLLM('{"notes": [{"title": "Payday", "content": "Dom as payee", "quote": "Dom as payee"},'
+                        ' {"title": "Home Server", "content": "32 GB.", "quote": "The server has 32 GB"}]}')
     assert asyncio.run(jobs.dream(siris, DAY)) == {"learned": ["Home Server"]}
 
 

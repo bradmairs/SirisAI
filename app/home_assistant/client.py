@@ -49,7 +49,7 @@ class HomeAssistantClient:
     def list_states(self, domain: str | None = None) -> list[dict]:
         response = self._client.get("/api/states")
         response.raise_for_status()
-        # An entity with no attributes or state (4.64.0) no longer fails every list it's in.
+        # An entity with no attributes or state (4.65.0) no longer fails every list it's in.
         states = [{**s, "attributes": s.get("attributes") or {}, "state": s.get("state") or "unknown"} for s in response.json()]
         if domain:
             states = [s for s in states if s["entity_id"].startswith(f"{domain}.")]

@@ -39,7 +39,7 @@ class RadarrClient:
         ]
 
     def queue(self) -> list[dict]:
-        response = self._client.get("/api/v3/queue", params={"pageSize": 200})   # 4.64.0: it gives 10 unless asked
+        response = self._client.get("/api/v3/queue", params={"pageSize": 200})   # 4.65.0: it gives 10 unless asked
         response.raise_for_status()
         return [
             {

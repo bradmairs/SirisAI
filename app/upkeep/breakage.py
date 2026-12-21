@@ -95,7 +95,7 @@ def find(siris: "SirisAI", now: datetime | None = None) -> dict[str, dict[str, A
                 if not f.get("slow") and datetime.fromisoformat(f["at"]) >= since]
     for status in scheduler.job_status():
         name = str(status["name"])
-        # 4.64.0: a job that never came back raised nothing, because failures are only counted when it ends.
+        # 4.65.0: a job that never came back raised nothing, because failures are only counted when it ends.
         started = status.get("last_start")
         if status.get("running") and status.get("slow") and started and now - datetime.fromisoformat(str(started)) >= STUCK_AFTER:
             hours = (now - datetime.fromisoformat(str(started))).total_seconds() / 3600

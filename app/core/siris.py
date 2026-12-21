@@ -345,6 +345,7 @@ from app.upkeep import tool_usage as _tool_usage  # noqa: F401 - registers its a
 from app.learning import fixes as learned_fixes  # 7.27: also registers its attention actions
 from app.media import watching  # 7.27: watchlist and next seasons (registers its attention actions)
 from app.memory import tidy as _memory_tidy  # noqa: F401 - 7.6: registers its attention actions
+from app.second_brain import disagree as _note_disagree  # noqa: F401 - 4.64: registers its attention actions
 from app.capabilities import review as _capability_review  # noqa: F401 - 7.6: registers its attention actions
 from app.upkeep import model_server as _model_server  # noqa: F401 - 4.47.0: registers its attention actions
 from app.upkeep import drift as _drift  # noqa: F401 - 4.47.0: registers its attention actions

@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
 
 def _todays(events: Any, timezone: str) -> list[dict[str, Any]] | None:
-    """Only what's on today, local time (4.64.0). The calendar tools answer for the next 24 hours, so the 7 am brief
+    """Only what's on today, local time (4.65.0). The calendar tools answer for the next 24 hours, so the 7 am brief
     read tomorrow's 6 am flight out as today's. None when the calendar couldn't be read (an {"error"} answer)."""
     from app.core import clock
 
@@ -164,7 +164,7 @@ class DailyBriefingSkill(Skill):
             g["title"] for g in siris.goals.list_goals(status="active")
         ]
         briefing["summary"] = self._compose_summary(briefing)
-        if queued:   # only once they're in the brief: cleared before it, a failure lost them (4.64.0)
+        if queued:   # only once they're in the brief: cleared before it, a failure lost them (4.65.0)
             siris.pending_notifications.clear()
         try:  # 6.58: what changed first, your order, what you've left out
             from app.core import clock
