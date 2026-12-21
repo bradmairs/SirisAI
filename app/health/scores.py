@@ -102,11 +102,6 @@ def latest(days: Days, metric: str, on: date, back: int = 1) -> tuple[str, float
     return None
 
 
-def sleep_need(days: Days, on: date) -> float:
-    b = baseline(days, "sleep_hours", on, 30, 5)
-    return round(min(9.0, max(7.0, b[0] if b else 7.5)), 2)
-
-
 SLEEP_TARGET_H = 7.5  # 4.60: sleep debt is the hours owed against 7.5 hours a night (8 in 4.53), unless changed
 DEBT_NIGHTS, DEBT_MIN_NIGHTS = 14, 7
 DEBT_SIGNIFICANT_H = 7.0  # about a night's sleep owed (insights' earlier bedtime; readiness counted only from here to 4.62)
@@ -243,7 +238,7 @@ def _minutes_after_6pm(stamp: str) -> float | None:
 
 
 def sleep(days: Days, times: dict[str, dict[str, str]], on: date, nights: int = 14, rule: DebtRule = DebtRule()) -> dict[str, Any]:
-    need = sleep_need(days, on)
+    need = rule.target_h  # 4.66.3: the target set in Health, everywhere; it was what you usually sleep
     out = []
     for i in range(nights - 1, -1, -1):
         d = (on - timedelta(days=i)).isoformat()
@@ -275,7 +270,7 @@ def _whole(v: float) -> int:
 def sleep_score(night: dict[str, Any], need: float, before: list[float]) -> dict[str, Any] | None:
     """A night's sleep, scored 0 to 100 exactly as My SETSTRA scores it (4.52;
     SETSTRA's SleepScore, 0.43), so SirisOS and the app agree:
-    - Duration (50%): asleep against what you need; 60% of it scores 0, all of it 100.
+    - Duration (50%): asleep against your sleep target (4.66.3; what you usually sleep before); 60% of it scores 0, all 100.
     - Restful (15%): asleep as a share of asleep and awake; 70% scores 0, 90% 100.
     - Deep and REM (15%), when the Watch recorded stages: their share of the sleep; 20% scores 0, 40% 100.
     - Regular (20%), with five of the last 14 bedtimes to go on: within 30 minutes of your usual scores 100,
@@ -295,7 +290,7 @@ def sleep_score(night: dict[str, Any], need: float, before: list[float]) -> dict
 
     ratio = asleep / max(need, 1)
     add(0.5, "duration", "Duration", (ratio - 0.6) / 0.4 * 100,
-        f"{asleep:.1f} h, enough for you" if ratio >= 0.95 else f"{asleep:.1f} h of the {need:.1f} h you need")
+        f"{asleep:.1f} h of your {_hours(need)} h target" if round(asleep, 1) < need else f"{asleep:.1f} h, your {_hours(need)} h target met")
     efficiency = asleep / max(asleep + awake, 0.1)
     add(0.15, "efficiency", "Restful", (efficiency - 0.7) / 0.2 * 100,
         f"Asleep {_whole(efficiency * 100)}% of the night" + (f", awake for {_whole(awake * 60)} min" if awake >= 0.5 else ""))
@@ -427,11 +422,12 @@ def trends(days: Days, on: date) -> list[dict[str, Any]]:
     return out
 
 
-def sleep_week(days: Days, times: dict[str, dict[str, str]], on: date, factors: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
-    """The week's sleep in one report (4.03): average against need, debt,
+def sleep_week(days: Days, times: dict[str, dict[str, str]], on: date, factors: list[dict[str, Any]] | None = None,
+               rule: DebtRule = DebtRule()) -> dict[str, Any] | None:
+    """The week's sleep in one report (4.03): average against your target, debt,
     how regular bedtime was, the best and worst nights, what went with
     shorter sleep (the insights), and one thing to try next week."""
-    s = sleep(days, times, on, nights=7)
+    s = sleep(days, times, on, nights=7, rule=rule)
     nights = [n for n in s["nights"] if n["hours"]]
     if len(nights) < 3:
         return None
@@ -444,7 +440,7 @@ def sleep_week(days: Days, times: dict[str, dict[str, str]], on: date, factors: 
     elif s["debt_7d"] >= 3:
         tip = f"You're {s['debt_7d']:.1f} h short this week: two nights 45 minutes earlier would pay most of it back."
     elif (s["average_7d"] or 0) < s["need"] - 0.25:
-        tip = f"Averaging {s['average_7d']} h against the {s['need']} h you need: aim for 20 minutes earlier each night."
+        tip = f"Averaging {s['average_7d']} h against your {_hours(s['need'])} h target: aim for 20 minutes earlier each night."
     else:
         tip = "A good week: keep the same routine."
     return {"nights": len(nights), "average": s["average_7d"], "need": s["need"], "debt": s["debt_7d"], "bedtime_spread_min": spread,

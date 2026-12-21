@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from statistics import mean
 from typing import TYPE_CHECKING, Any
 
-from app.health import gym, overview, scores
+from app.health import gym, overview, scores, sleep_debt
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -84,10 +84,10 @@ def weekly(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     slept, nights = _avg(days, "sleep_hours", on, 7)
     if nights >= 3 and slept is not None:
         looked.append("sleep")
-        need = scores.sleep_need(days, on)
+        need = sleep_debt.rule(siris).target_h  # 4.66.3: the target set in Health
         if slept < need - 0.5:
             changes.append({"area": "sleep", "title": "Get to bed about 30 minutes earlier",
-                            "why": f"You averaged {slept:.1f} h a night over {nights} nights, against the {need:.1f} h you usually need. "
+                            "why": f"You averaged {slept:.1f} h a night over {nights} nights, against your {need:g} h target. "
                                    f"Strength and recovery both suffer first."})
 
     kept = [r["score"] for r in overview.recent_readiness(siris, on, 7) if r.get("score") is not None]

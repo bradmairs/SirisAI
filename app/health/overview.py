@@ -77,20 +77,20 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     return kept[on.isoformat()]
 
 
-RULES = 6  # 4.63: sleep against the target set in Health, and any sleep debt takes points off; 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; 4.60: sleep debt as hours owed; kept mornings from before are scored again
+RULES = 7  # 4.66.3: this morning's is scored again too when the rules change (it kept 4.63's old score all day); 4.63: sleep against the target set in Health, and any sleep debt takes points off; 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; 4.60: sleep debt as hours owed; kept mornings from before are scored again
 READINESS_INPUTS = ("sleep_hours", "hrv_overnight", "heart_rate_variability", "resting_heart_rate", "respiratory_rate",
                     "wrist_temperature", "blood_oxygen", "exercise_minutes")
 
 
 def rescore(siris: "SirisAI", since: str | None = None, include_today: bool = False) -> int:
     """Score the kept mornings again from what's on file now (4.52), from `since` on (every one without it), keeping
-    when each was kept; this morning's stays as it was. Readiness is the same rule in SirisAI and My SETSTRA; when the figures it's worked out from
+    when each was kept; this morning's only with `include_today`. Readiness is the same rule in SirisAI and My SETSTRA; when the figures it's worked out from
     change (sleep now counted as My SETSTRA counts it, or a day sent again), the history follows them, so the trend
-    lines up with the app's. `include_today` scores this morning's again too (4.60: the sleep debt settings changed).
+    lines up with the app's. `include_today` scores this morning's again too (the rules or the sleep target changed).
     Returns how many changed."""
     key = f"health_readiness:{get_current_user_id()}"
     kept = dict(siris.state.get(key) or {})
-    now = today(siris).isoformat()  # this morning's stays as it was kept, as in My SETSTRA
+    now = today(siris).isoformat()
     wanted = sorted(d for d in kept if (since is None or d >= since) and (d < now or (include_today and d == now)))
     if not wanted:
         return 0
@@ -117,11 +117,12 @@ def rescore_all(siris: "SirisAI") -> int:
 
 
 def rescore_once(siris: "SirisAI") -> None:
-    """The kept mornings scored again once by the current rules (4.52)."""
+    """The kept mornings scored again once by the current rules (4.52), this morning's included (4.66.3): it was left out
+    at first, so on the day the rules changed Health still showed the old score."""
     flag = f"health_readiness_rules:{get_current_user_id()}"
     if siris.state.get(flag) == RULES:
         return
-    rescore(siris)
+    rescore(siris, include_today=True)
     siris.state.set(flag, RULES)
 
 
@@ -140,9 +141,15 @@ def rescore_changed(siris: "SirisAI", before: scores.Days, after: scores.Days) -
 
 def recent_readiness(siris: "SirisAI", on: date, n: int = 5) -> list[dict[str, Any]]:
     """The kept readiness of the last n mornings, oldest first (4.06). 4.63: My SETSTRA's, where it sent them."""
-    kept = {**dict(siris.state.get(f"health_readiness:{get_current_user_id()}") or {}), **app_mornings(siris)}
+    kept = kept_mornings(siris)
     days = [(on - timedelta(days=i)).isoformat() for i in range(n - 1, -1, -1)]
     return [{"date": d, "score": kept[d].get("score"), "band": kept[d].get("band")} for d in days if isinstance(kept.get(d), dict)]
+
+
+def kept_mornings(siris: "SirisAI") -> dict[str, dict[str, Any]]:
+    """Every kept morning by day, by the current rules (4.66.3: scored again first, whoever asks first)."""
+    rescore_once(siris)
+    return {**dict(siris.state.get(f"health_readiness:{get_current_user_id()}") or {}), **app_mornings(siris)}
 
 
 # -- 4.63: My SETSTRA's own mornings. It reads Apple Health on the iPhone itself, a little differently from the import
@@ -204,11 +211,21 @@ def _is_day(text: str) -> bool:
 
 
 def app_mornings(siris: "SirisAI") -> dict[str, dict[str, Any]]:
-    """The mornings My SETSTRA sent, by day, when they're by the sleep debt settings in use now."""
+    """The mornings My SETSTRA sent, by day, when they're by the sleep debt settings in use now. 4.66.3: one whose sleep
+    was scored against something else (what you usually sleep, before 0.83) is worked out here instead, until the app
+    sends it scored again."""
     kept = siris.state.get(_app_key()) or {}
-    if not isinstance(kept, dict) or kept.get("signature") != sleep_debt.rule(siris).signature:
+    rule = sleep_debt.rule(siris)
+    if not isinstance(kept, dict) or kept.get("signature") != rule.signature:
         return {}
-    return {d: m for d, m in (kept.get("days") or {}).items() if isinstance(m, dict)}
+    return {d: m for d, m in (kept.get("days") or {}).items() if isinstance(m, dict) and _by_target(m, rule.target_h)}
+
+
+def _by_target(morning: dict[str, Any], target_h: float) -> bool:
+    for p in morning.get("contributors") or []:
+        if p.get("key") == "sleep_hours" and p.get("baseline") is not None:
+            return abs(float(p["baseline"]) - target_h) < 0.01
+    return True
 
 
 def app_morning(siris: "SirisAI", on: date) -> dict[str, Any] | None:
@@ -295,7 +312,8 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
         "sleep_debt_settings": sleep_debt.settings(siris),  # 4.60
         "rested_learning": _safe_learning(siris, on),  # 4.63: how the scores line up with How rested you feel
         "tags": _safe_tags(siris, on),  # 4.63: yesterday's tags, for the morning card
-        "sleep_week": scores.sleep_week(data, siris.health.sleep_times((on - timedelta(days=8)).isoformat()), on, _factors(siris)),
+        "sleep_week": scores.sleep_week(data, siris.health.sleep_times((on - timedelta(days=8)).isoformat()), on, _factors(siris),
+                                        rule=sleep_debt.rule(siris)),
         "setup": setup_check(siris, now),
         "activity": {
             "steps": today_m.get("steps"), "active_energy_kcal": today_m.get("active_energy_kcal"),
