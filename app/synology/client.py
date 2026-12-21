@@ -68,7 +68,9 @@ class SynologyClient:
         data = response.json()
         if not data.get("success"):
             raise RuntimeError(f"Synology login failed: {data}")
-        self._sid = data["data"]["sid"]
+        self._sid = (data.get("data") or {}).get("sid")
+        if not self._sid:
+            raise RuntimeError("Synology accepted the login but sent no session.")
 
     def logout(self) -> None:
         """Invalidate the current session."""
@@ -93,7 +95,7 @@ class SynologyClient:
         data = response.json()
         if not data.get("success"):
             raise RuntimeError(f"SYNO.Core.System failed: {data}")
-        return data["data"]
+        return data.get("data") or {}
 
     def get_storage_info(self) -> dict:
         """Get storage/volume info via SYNO.Core.Storage (volumes, disks, usage)."""
@@ -106,7 +108,7 @@ class SynologyClient:
         data = response.json()
         if not data.get("success"):
             raise RuntimeError(f"SYNO.Core.Storage failed: {data}")
-        return data["data"]
+        return data.get("data") or {}
 
     def get_disk_smart_info(self) -> list[dict]:
         """Get SMART info for all disks via SYNO.Core.Storage (disk smart)."""
@@ -134,7 +136,7 @@ class SynologyClient:
                 )
                 data = response.json()
                 if data.get("success"):
-                    return (data["data"].get("tasks") or [])
+                    return (data.get("data") or {}).get("tasks") or []
             except Exception:
                 continue
         return []
@@ -147,7 +149,7 @@ class SynologyClient:
             data = response.json()
         except Exception:
             return {}
-        return data.get("data", {}) if data.get("success") else {}
+        return data.get("data") or {} if data.get("success") else {}
 
     def close(self) -> None:
         """Close the underlying HTTP client."""

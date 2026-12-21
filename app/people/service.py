@@ -99,11 +99,13 @@ def add(siris: "SirisAI", item: dict[str, Any]) -> dict[str, Any]:
 def _by_name(siris: "SirisAI", name: str) -> Person | None:
     with siris.conversation._session_factory() as session:
         rows = list(session.scalars(select(Person).where(Person.user_id == get_current_user_id())))
-    wanted = name.lower().strip()
+    wanted = (name or "").lower().strip()
+    if not wanted:
+        return None
     exact = [r for r in rows if r.name.lower() == wanted]
     if exact:
         return exact[0]
-    first = [r for r in rows if r.name.lower().split()[0] == wanted.split()[0]]
+    first = [r for r in rows if r.name.lower().split()[:1] == wanted.split()[:1]]
     return first[0] if len(first) == 1 else None
 
 
@@ -188,6 +190,8 @@ def gift_ideas(siris: "SirisAI", name: str, limit: int = 4) -> list[str]:
 def last_seen(siris: "SirisAI", name: str, now: datetime | None = None, days: int = 365) -> dict[str, Any]:
     """When you last saw or spoke to someone: the calendar and logged catch-ups."""
     now = now or datetime.now(UTC)
+    if not (name or "").strip():
+        raise ValueError("Say who.")
     person = _by_name(siris, name)
     first = (person.name if person else name).split()[0].lower()
     best: tuple[str, str] | None = None
