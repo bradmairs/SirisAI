@@ -122,6 +122,51 @@ def setup_check(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     return check.report(siris)
 
 
+@router.post("/live-check")
+async def live_check_now(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """One safe read from every service that's set up, with what's wrong and what to do (4.66, app/upkeep/live_check.py)."""
+    from app.upkeep import live_check
+
+    try:
+        return await asyncio.to_thread(live_check.run, siris)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/live-check")
+def live_check_last(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    from app.upkeep import live_check
+
+    return live_check.last(siris) or {}
+
+
+@router.get("/speed")
+def speed(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Where a reply's time goes, the slowest recent questions and the slowest tools (4.66, app/cortex/timings.py)."""
+    from app.cortex import timings
+
+    return {**timings.summary(siris), "slow_tools": timings.slow_tools(siris)}
+
+
+@router.get("/models/compare")
+def comparison(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """The last model comparison, or how far the one running has got."""
+    from app.evals import compare
+
+    return compare.status(siris)
+
+
+@router.post("/models/compare")
+def compare_models(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Try each installed model on the eval cases and your own questions, in the background (app/evals/compare.py)."""
+    from app.evals import compare
+
+    try:
+        return compare.start(siris)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.get("/containers")
 def container_overview(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     """4.32: the container updates for SirisOS's Home Lab: waiting, held, and the history with what each was on before."""

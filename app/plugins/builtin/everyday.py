@@ -181,4 +181,50 @@ class SetupCheckTool(Tool):
         return {"summary": found["summary"], "not_set_up": found["not_set_up"], "problems": found["problems"]}
 
 
-EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, WatchForTool, WatchesTool, SetupCheckTool)   # 7.6
+class ServicesTestTool(Tool):
+    name = "test_my_services"
+    description = (
+        "Try every connected service for real with one safe read each (model, voice, Home Assistant, Plex, UniFi, email...) "
+        "and say what's broken and how to fix it. Use for 'test my services', 'test everything', 'run a full check'."
+    )
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {}, "required": []}
+
+    def __init__(self, siris: Any) -> None:
+        self._siris = siris
+
+    def run(self, **kwargs: Any) -> Any:
+        from app.upkeep import live_check
+
+        found = live_check.run(self._siris)
+        return {"summary": found["summary"], "not_working": [r for r in found["services"] if not r["ok"]],
+                "slow": [r["name"] for r in found["services"] if r["slow"]]}
+
+
+class CompareModelsTool(Tool):
+    name = "compare_models"
+    description = (
+        "Compare the chat models installed on the Ollama machine on the user's own questions: which picks the right tool "
+        "and which is quickest. Takes several minutes in the background and finishes with a card. With start=false, how far "
+        "it has got or the last result."
+    )
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {"type": "object", "properties": {"start": {"type": "boolean", "description": "false = only show the last result"}}, "required": []}
+
+    def __init__(self, siris: Any) -> None:
+        self._siris = siris
+
+    def run(self, start: bool = True, **kwargs: Any) -> Any:
+        from app.evals import compare
+
+        found = compare.status(self._siris)
+        if start and not found.get("running"):
+            compare.start(self._siris)
+            return {"started": True, "note": "It takes several minutes and replies are slower meanwhile. A card says which did best."}
+        if not found:
+            return {"note": "No comparison has been run yet."}
+        return {k: found.get(k) for k in ("running", "now", "done", "of", "verdict", "error", "finished") if found.get(k) is not None} | {
+            "models": [{k: m.get(k) for k in ("model", "in_use", "accuracy", "own", "seconds", "error")} for m in found.get("models") or []]}
+
+
+EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, WatchForTool, WatchesTool, SetupCheckTool, ServicesTestTool, CompareModelsTool)   # 7.6, 4.66

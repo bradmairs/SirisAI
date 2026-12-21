@@ -142,6 +142,8 @@ class ContextEngine:
         # The second brain search runs its engine as a separate process, and
         # matching memories asks the embedding model: neither waits for the
         # other (4.6).
+        from app.cortex import why
+
         brain_future = _POOL.submit(contextvars.copy_context().run, self._brain_notes, siris, prompt)
         memories = siris.memory.recall(query=prompt, limit=_MAX_MEMORIES)
         # 4.57: how Brad likes things is read on every turn, whatever the question; a lesson or fact, when it's relevant.
@@ -152,6 +154,7 @@ class ContextEngine:
             data_lines.append("The user's stated preferences (answer in line with them): " + "; ".join(sanitize_untrusted(p, 200) for p in liked))
         memories = [m for m in memories if not str(m["content"]).startswith(from_chat.PREFERENCE)]
         if memories:
+            why.saw("memories", [str(m["content"]) for m in memories])
             data_lines.append("Relevant memories: " + "; ".join(sanitize_untrusted(m["content"], 300) for m in memories))
 
         try:
@@ -159,6 +162,7 @@ class ContextEngine:
         except Exception:  # noqa: BLE001 - best-effort, like the rest of context
             brain_notes = []
         if brain_notes:
+            why.saw("notes", [n[1:].split("]")[0].split(", as of ")[0].split(", checked by")[0] for n in brain_notes])
             data_lines.append(
                 "Relevant notes from Siris, the user's knowledge base (cite them by title; brain_get_note reads one in full; "
                 "facts that can change are true as of the date shown): "

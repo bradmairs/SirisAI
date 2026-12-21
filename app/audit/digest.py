@@ -114,13 +114,10 @@ def _refusal(error: str) -> str:
     return next((said for marker, said in _REFUSAL_WORDS if marker in text), "it wasn't allowed")
 
 
-def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
-    """The feed item (6.73): a short title, then what happened in plain words.
-    No raw errors: what broke is in the weekly reliability report."""
+def lines(found: dict[str, Any]) -> list[str]:
+    """A digest in plain words, a line each. No raw errors: what broke is said by the weekly summary."""
     from app.upkeep.plain import _times, service
 
-    now = now or datetime.now(UTC)
-    found = digest(siris, 7, now)
     lines = []
     if found["by_tool"]:
         lines.append("Done on its own: " + ", ".join(
@@ -138,6 +135,13 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         lines.append(f"{_plural(found['wrong_pins'], 'wrong PIN')}" + (f", {_plural(found['lockouts'], 'lockout')}." if found["lockouts"] else "."))
     if found["settings_changes"]:
         lines.append(f"Settings changed {_times(found['settings_changes'])}.")
+    return lines
+
+
+def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
+    """The digest as a card of its own (6.73), for when the weekly summary is off (4.66: it says this too)."""
+    now = now or datetime.now(UTC)
+    found = digest(siris, 7, now)
     key = f"audit:weekly:{now.astimezone(clock.get_zone(siris.settings.timezone)):%G-W%V}"
     siris.attention.supersede("audit-weekly", key, "Replaced by this week's")
     title = f"SirisAI's week: {_plural(found['done_on_own'], 'thing')} done on its own" if found["done_on_own"] else "SirisAI's week: a quiet one"
@@ -149,6 +153,6 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         title,
         source="audit-weekly",
         severity="attention" if found["wrong_pins"] or found["refused"] else "info",
-        body="\n".join(lines),
+        body="\n".join(lines(found)),
     )
     return found

@@ -72,7 +72,7 @@ from app.core import plain_errors, secrets_guard, taint
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import numbers, persona, quick, timings, trial
+from app.cortex import numbers, persona, quick, timings, trial, why
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal
 from app.learning import from_chat
 from app.llm import cloud
@@ -279,6 +279,7 @@ class Cortex:
         module docstring) as a side effect before returning it."""
         self.timer = timings.TurnTimer()
         set_turn_question("")
+        why.begin()   # 4.66: what this answer is based on, for "why did you say that?"
         result = await self._process_inner(
             siris,
             conversation_id,
@@ -292,13 +293,23 @@ class Cortex:
         # The answer is complete here -- tell a streaming client now, so it
         # doesn't sit waiting on memory extraction (a whole extra LLM pass)
         # to see it.
+        if result.model_role == "why":   # read back from the record: nothing to check, time or remember
+            await self._emit({"type": "final", "result": result})
+            return result
         said = result.response
-        if not await self._rescue(siris, prompt, result):   # 4.57: before "I couldn't find that", look in the notes
+        rescued = await self._rescue(siris, prompt, result)
+        if not rescued:   # 4.57: before "I couldn't find that", look in the notes
             await numbers.check(siris, result, prompt)   # 7.27: the numbers must be in the data
         if said and result.response and result.response != said:
             siris.conversation.replace_answer(conversation_id, said, result.response)
         self._finalize(siris, result)
         self._learn_quick(siris, prompt, result)
+        try:
+            why.keep(siris, conversation_id, prompt, result, self.timer.path, rescued)
+        except Exception:  # noqa: BLE001 - never in the way of an answer
+            logger.info("Keeping what the answer was based on failed", exc_info=True)
+        self.timer.question = prompt
+        self.timer.tools = [o.name for o in [*result.plan, *([result.tool_call] if result.tool_call else [])]]
         result.timings = timings.record(siris, self.timer)
         await self._emit({"type": "final", "result": result})
         await self._maybe_extract_memory(siris, conversation_id, prompt, result)
@@ -342,6 +353,21 @@ class Cortex:
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="learn")
+
+    async def _why(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"Why did you say that?" (4.66): read back from the turn's record (app/cortex/why.py)."""
+        from app.core import guest
+
+        if not why.asked(prompt) or get_turn_role() != "adult" or guest.is_on(siris):
+            return None
+        turn = why.last(siris, conversation_id)
+        if turn is None and any(m["role"] == "assistant" for m in siris.conversation.get_messages(conversation_id)):
+            return None   # an answer from before 4.66: the model does what it can
+        self.timer.path = "why"
+        text = why.explain(turn) if turn else "I haven't answered anything in this chat yet, so there's nothing to explain."
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="why")
 
     async def _quick(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """A plain home command answered without the model (app/cortex/quick.py)."""
@@ -406,6 +432,9 @@ class Cortex:
             learned = await self._learn_from_chat(siris, conversation_id, prompt)
             if learned is not None:
                 return learned
+            explained = await self._why(siris, conversation_id, prompt)
+            if explained is not None:
+                return explained
             quick_result = await self._quick(siris, conversation_id, prompt)
             if quick_result is not None:
                 return quick_result

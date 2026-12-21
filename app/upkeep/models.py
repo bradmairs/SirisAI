@@ -37,10 +37,16 @@ def current_model(siris: "SirisAI") -> str:
 
 
 def build(siris: "SirisAI", model: str) -> Any:
-    from app.llm.factory import build_llm_client
+    from app.llm.factory import build_llm_client, think_setting
     from app.llm.metering import MeteredLLMClient
+    from app.upkeep.model_server import effective_num_ctx
 
-    return MeteredLLMClient(build_llm_client(siris.settings.llm_provider, siris.settings.ollama_base_url, model), siris.metrics)
+    s = siris.settings
+    # 4.66: with your settings. It was built with none of them, so a model you switched to lost its context size (and
+    # with it the start of long prompts), its keep-alive and the backup machine.
+    return MeteredLLMClient(
+        build_llm_client(s.llm_provider, s.ollama_base_url, model, s.ollama_keep_alive, think=think_setting(s.ollama_think),
+                         fallback_base_urls=s.ollama_fallback_url_list(), num_ctx=effective_num_ctx(siris)), siris.metrics)
 
 
 def trial(siris: "SirisAI", model: str, now: datetime | None = None) -> dict[str, Any]:

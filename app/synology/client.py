@@ -162,4 +162,9 @@ class SynologyClient:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        self.close()
+        """Log out, but keep the connection: SirisAI has one client for as long as it runs. Closing it here (until 4.66)
+        meant the NAS answered once after each restart and never again."""
+        try:
+            self.logout()
+        except Exception:  # noqa: BLE001 - the session times out by itself
+            self._sid = None

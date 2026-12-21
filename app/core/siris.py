@@ -650,6 +650,7 @@ class SirisAI:
             embed=self._embedding_client.embed_many
             if self._embedding_client is not None and self.settings.tool_selection_semantic
             else None,
+            narrow=self.settings.tool_selection_narrow,
         )
         self._docker_client: DockerClient | None = None
         self._plex_client: PlexClient | None = None
@@ -1000,6 +1001,7 @@ class SirisAI:
             self._radarr_client = RadarrClient(
                 base_url=self.settings.radarr_base_url,
                 api_key=self.settings.radarr_api_key,
+                timezone=self.settings.timezone,
             )
             self.tools.register(RadarrListMoviesTool(self._radarr_client))
             self.tools.register(RadarrQueueTool(self._radarr_client))
@@ -1016,6 +1018,7 @@ class SirisAI:
             self._sonarr_client = SonarrClient(
                 base_url=self.settings.sonarr_base_url,
                 api_key=self.settings.sonarr_api_key,
+                timezone=self.settings.timezone,
             )
             self.tools.register(SonarrListSeriesTool(self._sonarr_client))
             self.tools.register(SonarrQueueTool(self._sonarr_client))

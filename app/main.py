@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # rather than on first request.
     siris = get_siris()
 
+    scheduler.MAIN_LOOP = asyncio.get_running_loop()   # for model calls from other threads, with or without the scheduler
     scheduler_task = None
     if settings.scheduler_enabled:
         scheduler_task = asyncio.create_task(scheduler.run(siris, settings.scheduler_interval_seconds))

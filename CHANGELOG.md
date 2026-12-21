@@ -8,6 +8,23 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.66.0 — 2026-12-21
+
+- Why an answer was given, a test of your real services, where the time goes, meeting prep and one weekly summary.
+- **"Why did you say that?"** (or "how do you know?", "where did you get that?") answers from a record of the turn, not the model: the tools it used, the notes and memories it had, or that it looked nothing up.
+- **A checks page at `/checks`** (linked from the web UI):
+  - **Test my services** makes one safe read from everything that's set up, and says what's broken and how to fix it. "Test my services" in chat does the same.
+  - **Speed** shows where a typical reply's time goes, the slowest recent questions and the slowest lookups.
+  - **Compare models** tries each installed model that can use tools on the test questions and your own recent ones, then gives a card with a switch button when one is clearly better. "Compare the models" in chat starts it too.
+- **Meeting prep:** half an hour before a meeting, a card with what Siris says about it, open tasks, who's coming and when it last met. Only when there's something to say, and it never pushes (`SIRISAI_MEETING_PREP_MINUTES`, 0 = off).
+- **One weekly summary** on Sunday: what to fix, what SirisAI did, what it learned and how it ran. The audit digest no longer has a card of its own while it's on.
+- **Fewer tools offered per question** (about 15% fewer tool tokens), with none of the test questions losing the tool they need (`SIRISAI_TOOL_SELECTION_NARROW`).
+- **Fault tests every week** (`tests/faults/`, `.github/workflows/faults.yml`): every tool and route against services that are down, refusing the key, answering with a login page, empty or missing values.
+- **Fixed: the Synology NAS only answered once after each restart.** Reading its status closed the connection for good. The new service test found it.
+- **Fixed: switching to a trial model lost its settings** (keep loaded, context size, thinking, fallback address).
+- UniFi lists go past 200 devices, and the Radarr and Sonarr calendars start from today in your time zone, not yesterday in the morning.
+- The weekly tool-choice check no longer holds up chat while it ranks tools.
+
 ## 4.65.0 — 2026-12-21
 
 - A stability sweep of every tool, route and job, and what it found. All 248 tools and 241 routes were run against stand-ins for every service answering well, wrongly, emptily and not at all.

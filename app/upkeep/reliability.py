@@ -14,6 +14,9 @@ itself held up over the week:
 - **what to do** about each problem, in a line.
 
 GET /siris/reliability gives the same for any number of days.
+
+4.66: this is the one weekly summary. The card has what to fix, what SirisAI did on its own (the audit digest, which had
+a card of its own two hours earlier), what it learned, and how it ran.
 """
 
 from __future__ import annotations
@@ -162,8 +165,14 @@ def voice_speed(siris: "SirisAI", since: datetime, now: datetime) -> dict[str, A
 
 
 def text(report: dict[str, Any]) -> str:
-    """The feed item's body: what went wrong, one line each, then the speed."""
+    """The feed item's body: what went wrong, one line each, what it did and learned, then how it ran."""
     lines = list(report["problems"]) or ["Nothing failed."]
+    if report.get("did"):
+        lines += ["", "What it did", *report["did"]]
+    if report.get("learned"):
+        lines += ["", "What it learned", *report["learned"]]
+    if report.get("did") or report.get("learned"):
+        lines += ["", "How it ran"]
     lines += report.get("week") or []   # 4.29.0: what broke and what fixed itself
     speed = report["speed"]
     if speed["replies"]:
@@ -174,7 +183,31 @@ def text(report: dict[str, Any]) -> str:
                      f"{voice['within_target_percent']}% within {voice['target_ms'] / 1000:.1f} s.")
     if report.get("tool_choice"):
         lines.append(f"Picked the right tool {report['tool_choice']['accuracy']}% of the time.")
+    if lines[-1] == "How it ran":
+        lines = lines[:-2]
     return "\n".join(lines)
+
+
+def learned(siris: "SirisAI", now: datetime, days: int = 7) -> list[str]:
+    """What it picked up this week: from chats, from being corrected, and what it now asks about first."""
+    from app.learning import reflection
+    from app.upkeep import week_review
+
+    since = (now - timedelta(days=days)).isoformat()
+    out: list[str] = []
+    notes = list(dict.fromkeys(t.strip() for i in siris.state.get(week_review.LOG_KEY) or [] if i["kind"] == "learned" and i["at"] >= since
+                               for t in str(i["text"]).split(",") if t.strip()))
+    if notes:
+        out.append(f"From your chats, about: {', '.join(notes[:6])}" + (f" and {len(notes) - 6} more." if len(notes) > 6 else "."))
+    nights = [h for h in siris.state.get(reflection.HISTORY_KEY) or [] if str(h.get("at") or "") >= since]
+    corrected = [c for h in nights for c in h.get("corrections") or []]
+    if corrected:
+        out.append(f"You put it right {plain._times(len(corrected))}, most recently: \"{str(corrected[-1]['request'])[:90]}\". Each is now one of its tests.")
+    if nights:
+        asking = [k for k in nights[-1].get("now_asking_first") or [] if k not in (nights[0].get("now_asking_first") or [])]
+        if asking:
+            out.append("It now asks first about: " + ", ".join(reflection._label(siris, k) for k in asking[:4]) + ".")
+    return out
 
 
 def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
@@ -186,14 +219,28 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         report["week"] = week_review.lines(siris, now)
     except Exception:  # noqa: BLE001
         report["week"] = []
+    wrong_pins = 0
+    try:
+        from app.audit import digest
+
+        found = digest.digest(siris, 7, now)
+        # What failed is already said above, in more detail.
+        report["did"], wrong_pins = digest.lines({**found, "failed_on_own": []}), found["wrong_pins"]
+    except Exception:  # noqa: BLE001
+        report["did"] = []
+    try:
+        report["learned"] = learned(siris, now)
+    except Exception:  # noqa: BLE001
+        report["learned"] = []
     count = len(report["problems"])
     title = "SirisAI this week: all fine" if report["ok"] else f"SirisAI this week: {count} thing{'s' if count != 1 else ''} to fix"
     # One card a week (6.73): keyed by the week, and last week's goes when this one arrives.
     key = f"reliability:{now.astimezone(clock.get_zone(siris.settings.timezone)):%G-W%V}"
     siris.attention.supersede("reliability", key, "Replaced by this week's report")
+    siris.attention.supersede("audit-weekly", "", "It's in the weekly summary now")
     siris.attention.raise_item(
         key, "notice" if report["ok"] else "alert", title,
-        source="reliability", severity="info" if report["ok"] else "attention", body=text(report),
+        source="reliability", severity="attention" if wrong_pins or not report["ok"] else "info", body=text(report),
     )
     if not report["ok"] and siris.tools.get("notify") is not None:
         try:
