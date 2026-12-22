@@ -46,7 +46,10 @@ def keep_notes(brain: Any) -> None:
                 kept[key] = (mark, brain.Note(path))
             seen.add(key)
             note = kept[key][1]
-            notes[note.title.lower()] = note
+            name = note.title.lower()
+            if name in notes and note.folder == "04-Archive" and notes[name].folder != "04-Archive":
+                continue   # as the engine does: an archived copy never stands in front of the live note
+            notes[name] = note
         for gone in set(kept) - seen:
             del kept[gone]
         return notes
