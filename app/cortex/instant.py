@@ -1,0 +1,629 @@
+"""Everyday questions answered without the model (4.67).
+
+"What's on tomorrow?", "will it rain?", "is the front door locked?", "what did Dom watch last?": a small model has to
+pick the tool, fill in its arguments and then word the answer, and can slip at each step. These are recognised by
+their shape, read straight from the same tool (same permissions, same audit log), and worded here from what it
+returned. It's quicker, it's the same every time, and it works while the model is down.
+
+Only a whole sentence of a known shape counts; anything else goes to the model as before. So does a question whose
+tool isn't set up, fails, or returns something these can't word: nothing is said and the model takes over.
+
+They're most of the starting "top 20" (app/evals/favourites.py), which are tested every night.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo, available_timezones
+
+from app.core import clock
+
+if TYPE_CHECKING:
+    from app.core.siris import SirisAI
+
+_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_START = r"^\W*(?:(?:ok|okay|hey|hi|please|siris|sirisai|so|and)[, ]+)*(?:(?:can|could) you (?:please )?tell me |tell me )?"
+_END = r"(?:[, ]+(?:please|siris|thanks))*\W*$"
+_WHEN = r"(?P<when>today|tonight|tomorrow|this week|this weekend|(?:on |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
+
+
+@dataclass
+class Instant:
+    calls: list[tuple[str, dict[str, Any]]]
+    say: Callable[..., str | None]
+    optional: bool = False   # several calls: answer from whichever are set up
+    skipped: list[int] = field(default_factory=list)
+
+
+class _Miss(Exception):
+    """This can't be worded: leave it to the model."""
+
+
+def _rx(body: str) -> re.Pattern[str]:
+    return re.compile(_START + "(?:" + body + ")" + _END, re.I)
+
+
+def _now(siris: "SirisAI") -> datetime:
+    return clock.now_local(siris.settings.timezone)
+
+
+def _join(items: list[str], last: str = "and") -> str:
+    items = [i for i in items if i]
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {last} {items[-1]}" if items else ""
+
+
+def _some(items: list[str], most: int = 5) -> str:
+    return _join(items) if len(items) <= most else f"{', '.join(items[:most])} and {len(items) - most} more"
+
+
+def _count(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+def _rows(found: Any) -> list[dict[str, Any]]:
+    if not isinstance(found, list) or any(not isinstance(r, dict) for r in found):
+        raise _Miss
+    return found
+
+
+def _clock(at: datetime) -> str:
+    return f"{at.hour % 12 or 12}{f':{at.minute:02d}' if at.minute else ''} {'am' if at.hour < 12 else 'pm'}"
+
+
+def _day(d: date, today: date) -> str:
+    gap = (d - today).days
+    if gap in (0, 1, -1):
+        return {0: "today", 1: "tomorrow", -1: "yesterday"}[gap]
+    return f"{'on ' if 1 < gap < 7 else 'last ' if -7 < gap < 0 else 'on '}{d:%A}" + ("" if abs(gap) < 7 else f" {d.day} {d:%B}")
+
+
+def _span(siris: "SirisAI", when: str) -> tuple[date, date, str]:
+    """(first day, last day, how to say it)."""
+    today = _now(siris).date()
+    when = re.sub(r"^(?:on|this) (?=\w+day$)", "", when.lower().strip())
+    if when in ("today", "tonight"):
+        return today, today, when
+    if when == "tomorrow":
+        return today + timedelta(days=1), today + timedelta(days=1), "tomorrow"
+    if when == "this week":
+        return today, today + timedelta(days=6), "in the next week"
+    if when == "this weekend":
+        saturday = today + timedelta(days=(5 - today.weekday()) % 7)
+        if today.weekday() == 6:   # it's Sunday: the weekend is today
+            return today, today, "today"
+        return saturday, saturday + timedelta(days=1), "this weekend"
+    ahead = (_DAYS.index(when) - today.weekday()) % 7
+    return today + timedelta(days=ahead), today + timedelta(days=ahead), f"on {when.title()}"
+
+
+# ---- calendar ----
+
+_CALENDAR = _rx(rf"what(?:'s| is| do i have| have i got)(?: on| happening)?(?: (?:in |on )?my calendar| my calendar)?(?: for)? {_WHEN}"
+                rf"|(?:do i have|have i got|is there|am i doing) (?:anything|something)(?: on)?(?: (?:in|on) my calendar)?(?: for)? {_WHEN.replace('<when>', '<when2>')}"
+                rf"|what(?:'s| is)(?: (?:in|on))? my (?:calendar|schedule|day)(?: look(?:ing)? like)? {_WHEN.replace('<when>', '<when3>')}")
+
+
+def _at(siris: "SirisAI", iso: str) -> tuple[date, datetime | None]:
+    if len(iso) == 10:   # all day
+        return date.fromisoformat(iso), None
+    at = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    if at.tzinfo is not None:
+        at = at.astimezone(clock.get_zone(siris.settings.timezone))
+    return at.date(), at
+
+
+def _calendar(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    first, last, said = _span(siris, m.group("when") or m.group("when2") or m.group("when3"))
+    today = _now(siris).date()
+
+    def say(found: Any) -> str:
+        days: dict[date, list[str]] = {}
+        for e in _rows(found):
+            if not e.get("start"):
+                continue
+            on, at = _at(siris, str(e["start"]))
+            title = str(e.get("summary") or "something without a title").strip()
+            if first <= on <= last and not (said == "tonight" and at is not None and at.hour < 17):
+                days.setdefault(on, []).append(f"{title} at {_clock(at)}" if at else f"{title} (all day)")
+        if not days:
+            return f"Nothing {'else ' if first == today == last else ''}in your calendar {said}."
+        if first == last:
+            return f"{said[0].upper()}{said[1:]}: {_some(days[first], 8)}."
+        return " ".join(f"{_day(d, today).removeprefix('on ').capitalize()}: {_some(what, 6)}." for d, what in sorted(days.items()))
+
+    return Instant([("calendar_upcoming_events", {"days_ahead": (last - today).days + 1})], say)
+
+
+# ---- weather ----
+
+_WEATHER_NOW = _rx(r"what(?:'s| is) the (?:weather|temperature)(?: like)?(?: (?:right now|now|outside|at the moment|out there))*"
+                   r"|how(?:'s| is) the weather(?: (?:right now|now|outside))?|how (?:hot|cold|warm) is it(?: (?:outside|right now|now))*|what(?:'s| is) it like (?:outside|out)")
+_WEATHER = _rx(rf"what(?:'s| is|'ll| will) the (?:weather|forecast)(?: going to)?(?: be)?(?: like)?(?: for)? {_WHEN}|what(?:'s| is) {_WHEN.replace('<when>', '<when2>')}(?:'s)? weather")
+_RAIN = _rx(rf"(?:will it|is it going to|is there going to be|is it likely to) rain(?: {_WHEN})?|do i need (?:an |my )?umbrella(?: {_WHEN.replace('<when>', '<when2>')})?")
+
+
+def _weather_now(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        if not isinstance(found, dict) or found.get("temperature_c") is None:
+            raise _Miss
+        return f"It's {round(found['temperature_c'])} °C outside" + (f" and {found['conditions']}" if found.get("conditions") else "") + "."
+
+    return Instant([("weather_current", {})], say)
+
+
+def _forecast(siris: "SirisAI", when: str, rain: bool) -> Instant:
+    first, last, said = _span(siris, when)
+    today = _now(siris).date()
+    ahead = (last - today).days + 1
+
+    def say(found: Any) -> str:
+        days = [d for d in _rows(found) if first.isoformat() <= str(d.get("date") or "") <= last.isoformat()]
+        if not days or any(d.get("high_c") is None for d in days):
+            raise _Miss
+        parts = []
+        for d in days:
+            chance = d.get("rain_chance_percent")
+            name = _day(date.fromisoformat(d["date"]), today).removeprefix("on ")
+            if rain:
+                if chance is None:
+                    raise _Miss
+                likely = "Yes, probably" if chance >= 60 else "Maybe" if chance >= 30 else "Unlikely"
+                mm = f", about {d['rain_mm']:g} mm" if chance >= 30 and d.get("rain_mm") else ""
+                parts.append(f"{likely}: {chance}% chance {said if len(days) == 1 else name}{mm}.")
+            else:
+                low = f", low {round(d['low_c'])}" if d.get("low_c") is not None else ""
+                wet = f", {chance}% chance of rain" if chance is not None and chance >= 20 else ""
+                parts.append(f"{name[0].upper()}{name[1:]}: {d.get('conditions') or 'no description'}, high {round(d['high_c'])} °C{low}{wet}.")
+        return " ".join(parts)
+
+    return Instant([("weather_forecast", {"days": max(1, min(7, ahead))})], say)
+
+
+# ---- the house ----
+
+_LIGHTS = _rx(r"(?:what|which) lights are(?: still)? on(?: (?:right now|now|at the moment))?|(?:are|have i left)(?: there)? any (?:of the )?lights(?: still| left)? on(?: (?:right now|now))?|did i leave any lights on")
+_SECURE = _rx(r"is (?:the house|everything|the place|home) (?:locked(?: up)?|secure|shut|closed)(?: up)?|is any(?:thing| doors?| windows?| doors? or windows?) (?:still |left )?(?:open|unlocked)|are (?:all )?the doors (?:locked|shut|closed)")
+_IS_IT = _rx(r"is (?:the |my )?(?P<name>.+?) (?P<state>on or off|locked or unlocked|open or closed|on|off|open|closed|shut|locked|unlocked)(?: (?:right now|now|at the moment|currently))?")
+_WHO = _rx(r"who(?:'s| is)(?: at)? home(?: (?:right now|now|at the moment))?|is any(?:one|body)(?: at)? home(?: (?:right now|now))?")
+_IS_HOME = _rx(r"is (?P<name>[a-z][a-z'\-]+) (?:at )?home(?: (?:yet|right now|now))?")
+_ALL_LIGHTS = _rx(r"(?:turn|switch) (?:off )?(?:all |all of )(?:the |my )?lights(?: off)?|(?:turn|switch) (?:the |my )?lights all off|all (?:the )?lights off")
+_KINDS = {"on": ("light", "switch", "fan", "media_player", "climate"), "locked": ("lock",), "open": ("cover", "binary_sensor")}
+_OPENINGS = {"door", "window", "garage_door", "opening"}
+
+
+def _lights(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        on = [str(e.get("name") or e.get("entity_id")) for e in _rows(found) if e.get("state") == "on"]
+        return f"{_count(len(on), 'light')} on: {_some(on, 8)}." if on else "No, every light is off." if re.search(r"\bany\b", m.group(0), re.I) else "None. Every light is off."
+
+    return Instant([("home_assistant_list_entities", {"domain": "light"})], say)
+
+
+def _secure(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        if not isinstance(found, dict) or not found.get("checked"):
+            raise _Miss
+        names = [str(x.get("name") or x.get("entity_id")) if isinstance(x, dict) else str(x) for x in found.get("open_openings") or []]
+        unlocked = [str(x.get("name") or x.get("entity_id")) if isinstance(x, dict) else str(x) for x in found.get("unlocked_locks") or []]
+        if not names and not unlocked:
+            return "Everything's shut and locked."
+        return " ".join(p for p in (f"Open: {_some(names)}." if names else "", f"Unlocked: {_some(unlocked)}." if unlocked else "") if p)
+
+    return Instant([("house_status_check", {})], say)
+
+
+def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"Is the bat symbol on?" for a name that's one thing in the house, or a few (each one is said)."""
+    from app.cortex import clarify
+
+    asked = m.group("state").lower().split()[0]
+    kind = "on" if asked in ("on", "off") else "locked" if asked in ("locked", "unlocked") else "open"
+    states = clarify.states(siris)
+    named = clarify.matching(states, m.group("name"), _KINDS[kind])
+    if kind == "open":
+        named = [s for s in named if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in _OPENINGS]
+    if not 1 <= len(named) <= 4:
+        return None
+    word = {"on": "on", "off": "off", "locked": "locked", "unlocked": "unlocked", "open": "open", "closed": "closed", "opening": "opening", "closing": "closing",
+            "playing": "on", "paused": "paused", "idle": "idle", "standby": "off", "heat": "heating", "cool": "cooling"}
+
+    def say(*found: Any) -> str:
+        parts = []
+        for s, now in zip(named, found, strict=True):
+            state = str((now or {}).get("state") or "") if isinstance(now, dict) else ""
+            if s["entity_id"].startswith("binary_sensor."):
+                state = {"on": "open", "off": "closed"}.get(state, state)
+            if state not in word:
+                if state in ("unavailable", "unknown"):
+                    parts.append(f"the {clarify.label(s)} isn't responding, so I can't tell")
+                    continue
+                raise _Miss
+            parts.append(f"the {clarify.label(s)} is {word[state]}")
+        text = _join(parts)
+        return text[0].upper() + text[1:] + "."
+
+    return Instant([("home_assistant_get_state", {"entity_id": s["entity_id"]}) for s in named], say)
+
+
+def _people(found: Any) -> dict[str, str]:
+    return {str(e.get("name") or e.get("entity_id")): str(e.get("state") or "") for e in _rows(found)}
+
+
+def _who(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        people = _people(found)
+        if not people or all(s in ("unknown", "unavailable", "") for s in people.values()):
+            raise _Miss
+        home = [n for n, s in people.items() if s == "home"]
+        out = [n for n, s in people.items() if s != "home" and s not in ("unknown", "unavailable", "")]
+        if not home:
+            return "Nobody's home."
+        return f"{_join(home)} {'is' if len(home) == 1 else 'are'} home" + (f"; {_join(out)} {'is' if len(out) == 1 else 'are'} out." if out else ".")
+
+    return Instant([("home_assistant_list_entities", {"domain": "person"})], say)
+
+
+def _is_home(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    who = m.group("name").lower()
+    if who in ("anyone", "anybody", "everyone", "everybody", "he", "she", "it", "nobody", "someone", "the"):
+        return None
+
+    def say(found: Any) -> str:
+        hits = {n: s for n, s in _people(found).items() if who in n.lower().split()}
+        if len(hits) != 1:
+            raise _Miss
+        name, state = next(iter(hits.items()))
+        if state in ("unknown", "unavailable", ""):
+            raise _Miss
+        return f"Yes, {name} is home." if state == "home" else f"No, {name} is out." if state == "not_home" else f"No, {name} is at {state}."
+
+    return Instant([("home_assistant_list_entities", {"domain": "person"})], say)
+
+
+# ---- watching and listening ----
+
+_PLAYING = _rx(r"what(?:'s| is)(?: currently)? playing(?: (?:right now|now|at the moment))?")
+_MUSIC = _rx(r"what (?:music|song) is(?: this| playing| on)(?: (?:right now|now))?|what(?:'s| is) this song")
+_PLEX = _rx(r"(?:is |what is |what's |who's |who is )?(?:any(?:one|body) )?(?:watching|playing|on|using) (?:on )?plex(?: (?:right now|now|at the moment))?|what(?:'s| is) (?:being watched|playing) on plex(?: (?:right now|now))?")
+_WATCHED = _rx(r"what (?:did|has|have) (?P<name>i|[a-z][a-z'\-]+)(?: (?:just|recently|last))? watch(?:ed)?(?: (?:on plex|last|recently|lately|most recently))*|what(?:'s| is| was) the last thing (?P<name2>i|[a-z][a-z'\-]+) watched(?: on plex)?")
+_EPISODES = _rx(r"(?:when(?:'s| is) the next episode(?: of (?:the shows i follow|my shows))?|(?:what|which|any) (?:new )?(?:episodes|shows) (?:are (?:on|out|coming(?: up)?)|this week|air(?:ing)?)(?: this week)?|what(?:'s| is) (?:coming up |on )?(?:on )?(?:tv|sonarr) this week)")
+_DOWNLOADS = _rx(r"what(?:'s| is| movies are| films are| shows are)(?: currently)? downloading(?: (?:right now|now))?|is anything downloading(?: (?:right now|now))?")
+
+
+def _plex_line(found: Any) -> list[str]:
+    lines = []
+    for s in _rows(found):
+        who, title = s.get("name") or s.get("user"), s.get("title")
+        if not title:
+            raise _Miss
+        lines.append(f"{who or 'Someone'} {'has paused' if s.get('state') == 'paused' else 'is watching'} {title}")
+    return lines
+
+
+def _music_line(found: Any) -> list[str]:
+    return [f"{t['title']}" + (f" by {t['artist']}" if t.get("artist") else "") + (f" in the {t['where']}" if t.get("where") else "")
+            for t in _rows(found) if t.get("title")]
+
+
+def _plex(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    tool = "tautulli_current_activity" if siris.tools.get("tautulli_current_activity") is not None else "plex_now_playing"
+    return Instant([(tool, {})], lambda found: f"{_join(_plex_line(found))}." if found else "Nobody's watching Plex.")
+
+
+def _music(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    return Instant([("music_now_playing", {})], lambda found: f"{_join(_music_line(found))}." if _music_line(found) else "No music is playing.")
+
+
+def _playing(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    """Music or Plex? Say both, rather than guess which was meant."""
+    plex = _plex(siris, m).calls[0]
+
+    def say(music: Any, watching: Any) -> str:
+        parts = [f"Music: {_join(_music_line(music))}." if music is not None and _music_line(music) else "",
+                 f"Plex: {_join(_plex_line(watching))}." if watching else ""]
+        if music is None and watching is None:
+            raise _Miss
+        return " ".join(p for p in parts if p) or "Nothing's playing."
+
+    return Instant([("music_now_playing", {}), plex], say, optional=True)
+
+
+def _watched(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    who = m.group("name") or m.group("name2")
+    if who.lower() in ("he", "she", "they", "we", "you", "it", "everyone", "anyone", "people", "that", "this"):
+        return None
+    me = who.lower() == "i"
+    today = _now(siris).date()
+
+    def say(found: Any) -> str:
+        if isinstance(found, dict):
+            if found.get("error"):
+                raise _Miss
+            rows = _rows(found.get("history") or [])
+        else:
+            rows = _rows(found)
+        name = "You" if me else str((rows[0].get("name") if rows else None) or who.title())
+        if not rows:
+            return f"{name} {'have' if me else 'has'}n't watched anything lately, as far as Plex knows."
+        first = rows[0]
+        if not first.get("title") or not first.get("date"):
+            raise _Miss
+        when = _day(datetime.fromtimestamp(int(first["date"]), clock.get_zone(siris.settings.timezone)).date(), today)
+        before = list(dict.fromkeys(str(r.get("show") or r["title"]) for r in rows[1:] if r.get("title")))
+        before = [b for b in before if b != str(first.get("show") or first["title"])][:3]
+        return f"{name} last watched {first['title']}, {when}." + (f" Before that: {_join(before)}." if before else "")
+
+    return Instant([("tautulli_recent_history", {"user": "me" if me else who, "length": 10})], say)
+
+
+def _episodes(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    today = _now(siris).date()
+
+    def say(found: Any) -> str:
+        rows = sorted((r for r in _rows(found) if r.get("series_title") and r.get("air_date")), key=lambda r: str(r["air_date"]))
+        if not rows:
+            return "No new episodes in the next week."
+        return _some([f"{r['series_title']} {_day(date.fromisoformat(str(r['air_date'])[:10]), today)}" for r in rows], 6) + "."
+
+    return Instant([("sonarr_calendar", {"days_ahead": 7})], say)
+
+
+def _downloads(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(films: Any, shows: Any) -> str:
+        if films is None and shows is None:
+            raise _Miss
+        names = [str(r["title"]) for part in (films, shows) if part is not None for r in _rows(part) if r.get("title")]
+        return f"{_count(len(names), 'download')}: {_some(names)}." if names else "Nothing's downloading."
+
+    return Instant([("radarr_queue", {}), ("sonarr_queue", {})], say, optional=True)
+
+
+# ---- life admin ----
+
+_EMAIL = _rx(r"(?:do i have|have i got|are there|is there)?(?: )?any (?:new |unread |important )*(?:emails?|mail)|how many (?:unread |new )*emails (?:do i have|have i got)|check my emails?")
+_REMINDERS = _rx(r"(?:what|which) reminders (?:do i have|have i got|are set|are coming up)|(?:list|show me|what are) my reminders|(?:do i have|have i got) any reminders(?: set)?")
+_BILLS = _rx(r"(?:what|which) bills(?: are| do i have)?(?: due)?(?: (?:soon|coming up|this week|this month))?|(?:do i have |are there |have i got )?any bills(?: due| coming up)?(?: soon)?|what(?:'s| is) due soon")
+_PARCELS = _rx(r"(?:are|is)(?: there)? any (?:parcels?|packages?|deliver(?:y|ies))(?: (?:on the way|coming|due|arriving))?(?: today| soon)?|where(?:'s| is| are) my (?:parcels?|packages?|deliver(?:y|ies))|(?:do i have|have i got) any (?:parcels|packages|deliveries)(?: (?:coming|on the way))?|what (?:parcels|deliveries) are (?:coming|on the way)")
+
+
+def _email(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        rows = _rows(found)
+        important = [r for r in rows if r.get("important")]
+        if not rows:
+            return "No unread emails from the last few days."
+        named = [f"{re.sub(r' *<[^>]*>', '', str(r.get('from') or 'someone')).strip(' \"') or r.get('from')} about {str(r.get('subject') or 'nothing in particular').strip()}" for r in important]
+        text = f"{_count(len(rows), 'unread email')}, " + (f"{len(important)} important" if important else "none of them important")
+        return f"{text}: {_some(named, 3)}." if named else f"{text}."
+
+    return Instant([("email_list_unread", {})], say)
+
+
+def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    today = _now(siris).date()
+
+    def say(found: Any) -> str:
+        parts = []
+        for r in _rows(found):
+            text = r.get("message") or r.get("text")
+            if not text or not r.get("due_at"):
+                raise _Miss
+            at = datetime.fromisoformat(str(r["due_at"]).replace("Z", "+00:00"))
+            at = (at if at.tzinfo else at.replace(tzinfo=ZoneInfo("UTC"))).astimezone(clock.get_zone(siris.settings.timezone))
+            parts.append(f"{text}, {_day(at.date(), today)} at {_clock(at)}")
+        return f"{_count(len(parts), 'reminder')}: {'; '.join(parts[:6])}{f'; and {len(parts) - 6} more' if len(parts) > 6 else ''}." if parts else "No reminders set."
+
+    return Instant([("list_reminders", {})], say)
+
+
+def _bills(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        parts = []
+        for b in _rows(found):
+            if not (b.get("service") or b.get("label")):
+                raise _Miss
+            parts.append(str(b.get("label") or b["service"]))   # "Netflix renews Mon 5 Jan for $25.99"
+        return f"{_some(parts, 6)}." if parts else "No bills coming up that I know of."
+
+    return Instant([("bills_upcoming", {})], say)
+
+
+def _parcels(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        parts = [f"{p['label']} ({p.get('status_text') or p.get('status') or 'no news yet'}{f', due {p['eta']}' if p.get('eta') else ''})" for p in _rows(found) if p.get("label")]
+        return f"{_count(len(parts), 'parcel')}: {_some(parts)}." if parts else "No parcels being tracked."
+
+    return Instant([("parcel_list", {})], say)
+
+
+# ---- you ----
+
+_SLEEP = _rx(r"how (?:did|well did) i sleep(?: last night)?|how was my sleep(?: last night)?|how (?:much|long) (?:sleep did i get|did i sleep)(?: last night)?")
+_READY = _rx(r"what(?:'s| is) my readiness(?: (?:today|score|this morning|score today))?|how ready am i(?: today)?")
+
+
+def _health(siris: "SirisAI", m: re.Match[str], sleep: bool) -> Instant:
+    def say(found: Any) -> str:
+        if not isinstance(found, dict):
+            raise _Miss
+        if sleep:
+            s = found.get("sleep") or {}
+            hours = (s.get("last_night") or {}).get("hours")
+            if not hours:
+                return "Last night's sleep hasn't come through yet."
+            minutes = round(hours * 60)
+            text = f"You slept {minutes // 60} h {minutes % 60} min"
+            text += f", a sleep score of {s['score']}" + (f" ({str(s['band']).lower()})" if s.get("band") else "") if s.get("score") is not None else ""
+            return text + "." + (f" {s['advice']}" if s.get("advice") else "")
+        r = found.get("readiness")
+        if not isinstance(r, dict) or r.get("score") is None:
+            return "Today's readiness isn't in yet."
+        return f"Your readiness is {r['score']}" + (f", {str(r['band']).lower()}" if r.get("band") else "") + "." + (f" {r['advice']}" if r.get("advice") else "")
+
+    return Instant([("health_overview", {})], say)
+
+
+# ---- the servers ----
+
+_SERVER = _rx(r"is (?:the |my )?(?:home )?server (?:healthy|ok|okay|fine|up|all right|alright)|how(?:'s| is) (?:the |my )?(?:home )?server(?: (?:doing|going))?")
+_UPDATES = _rx(r"(?:which|what|are there any|do any|any)(?: docker)? (?:containers? (?:have |need |has )?updates?(?: available| waiting)?|container updates?(?: available| waiting)?)(?: are (?:available|waiting))?")
+
+
+def _server(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        system = found.get("system") if isinstance(found, dict) else None
+        if not isinstance(system, dict) or not isinstance(system.get("disk"), dict):
+            raise _Miss
+        full = [(path, d.get("percent_used")) for path, d in system["disk"].items() if isinstance(d, dict) and d.get("percent_used") is not None]
+        memory = (system.get("memory") or {}).get("percent_used")
+        boxes = found.get("docker_containers")
+        boxes = boxes if isinstance(boxes, list) else []
+        down = [str((c.get("names") or [c.get("id")])[0]) for c in boxes if isinstance(c, dict) and
+                (c.get("state") in ("exited", "dead", "restarting") or "unhealthy" in str(c.get("status") or ""))]
+        wrong = [f"{_some(down)} {'isn\'t' if len(down) == 1 else 'aren\'t'} running properly"] if down else []
+        wrong += [f"{path} is {pct:g}% full" for path, pct in full if pct >= 90]
+        wrong += [f"memory is {memory:g}% used"] if memory is not None and memory >= 92 else []
+        if wrong:
+            return f"Not quite: {_join(wrong)}."
+        worst = max(full, key=lambda f: f[1], default=None)
+        extra = [f"{_count(len(boxes), 'container')} fine" if boxes else "", f"processor at {system['cpu_percent']:g}%" if system.get("cpu_percent") is not None else "",
+                 f"memory {memory:g}% used" if memory is not None else "", f"fullest disk {worst[1]:g}%" if worst else ""]
+        return f"Yes, it's healthy: {_join(extra)}."
+
+    return Instant([("server_health_check", {})], say)
+
+
+def _updates(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    def say(found: Any) -> str:
+        if not isinstance(found, dict) or not isinstance(found.get("updates"), list):
+            raise _Miss
+        names = [str(u.get("container")) for u in _rows(found["updates"]) if u.get("container")]
+        return f"{_count(len(names), 'container has an update', 'containers have updates')}: {_some(names, 8)}." if names else "Every container is up to date."
+
+    return Instant([("docker_check_updates", {})], say)
+
+
+# ---- the time ----
+
+_TIME = _rx(r"what(?:'s| is) the time(?: (?:right now|now))?(?: in (?P<city>[a-z][a-z .\-]+?))?|what time is it(?: (?:right now|now))?(?: in (?P<city2>[a-z][a-z .\-]+?))?")
+_DATE = _rx(r"what(?:'s| is)(?: the| today's) (?:date|day)(?: today)?|what day(?: of the week)? is it(?: today)?")
+
+
+def _time(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    city = (m.group("city") or m.group("city2") or "").strip().lower()
+    if not city:
+        return Instant([], lambda: f"It's {_clock(_now(siris))}.")
+    zones = [z for z in sorted(available_timezones()) if "/" in z and not z.startswith("Etc/") and z.rsplit("/", 1)[-1].replace("_", " ").lower() == city]
+    if not zones:
+        return None
+    there = _now(siris).astimezone(ZoneInfo(zones[0]))
+    return Instant([], lambda: f"It's {_clock(there)} {_day(there.date(), _now(siris).date())} in {city.title()}.")
+
+
+def _date(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    now = _now(siris)
+    return Instant([], lambda: f"It's {now:%A}, {now.day} {now:%B %Y}.")
+
+
+_SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
+    ("calendar", _CALENDAR, _calendar),
+    ("weather", _WEATHER, lambda s, m: _forecast(s, m.group("when") or m.group("when2"), False)),
+    ("weather", _WEATHER_NOW, _weather_now),
+    ("rain", _RAIN, lambda s, m: _forecast(s, m.group("when") or m.group("when2") or "today", True)),
+    ("lights", _LIGHTS, _lights),
+    ("secure", _SECURE, _secure),
+    ("who", _WHO, _who),
+    ("home", _IS_HOME, _is_home),
+    ("playing", _PLAYING, _playing),
+    ("music", _MUSIC, _music),
+    ("plex", _PLEX, _plex),
+    ("watched", _WATCHED, _watched),
+    ("episodes", _EPISODES, _episodes),
+    ("downloads", _DOWNLOADS, _downloads),
+    ("email", _EMAIL, _email),
+    ("reminders", _REMINDERS, _reminders),
+    ("bills", _BILLS, _bills),
+    ("parcels", _PARCELS, _parcels),
+    ("sleep", _SLEEP, lambda s, m: _health(s, m, True)),
+    ("readiness", _READY, lambda s, m: _health(s, m, False)),
+    ("server", _SERVER, _server),
+    ("updates", _UPDATES, _updates),
+    ("time", _TIME, _time),
+    ("date", _DATE, _date),
+    ("state", _IS_IT, _is_it),   # last: "is the server up" isn't a light
+]
+
+
+def all_lights_off(text: str) -> bool:
+    return bool(_ALL_LIGHTS.match(_tidy(text))) and bool(re.search(r"\boff\b", text, re.I))
+
+
+def _tidy(text: str) -> str:
+    return " ".join((text or "").replace("\u2019", "'").split())
+
+
+def match(siris: "SirisAI", text: str) -> Instant | None:
+    """How to answer `text` without the model, or None."""
+    if not siris.settings.quick_commands:
+        return None
+    text = _tidy(text)
+    if not text or len(text) > 90:
+        return None
+    hidden: set[str] | None = None
+    for _, shape, build in _SHAPES:
+        m = shape.match(text)
+        if m is None:
+            continue
+        found = build(siris, m)
+        if found is None:
+            continue
+        if hidden is None:
+            hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
+        usable = [siris.tools.get(name) is not None and name not in hidden for name, _ in found.calls]
+        if not all(usable) and not (found.optional and any(usable)):
+            continue
+        found.skipped = [i for i, ok in enumerate(usable) if not ok]
+        return found
+    return None
+
+
+def needs(siris: "SirisAI", text: str) -> list[str]:
+    """The tools a known question reads, when none of them is set up here; [] when it can be answered (or isn't known)."""
+    text = _tidy(text)
+    for _, shape, build in _SHAPES[:-1]:
+        m = shape.match(text)
+        found = build(siris, m) if m else None
+        if found is not None and found.calls:
+            missing = [name for name, _ in found.calls if siris.tools.get(name) is None]
+            return missing if len(missing) == len(found.calls) else []
+    return []
+
+
+def answer(siris: "SirisAI", found: Instant, run: Callable[[str, dict[str, Any]], Any]) -> tuple[str | None, list[tuple[str, dict[str, Any], Any]]]:
+    """(what to say, the calls that ran). None when it's for the model after all: a tool failed, or said something odd."""
+    ran: list[tuple[str, dict[str, Any], Any]] = []
+    results: list[Any] = []
+    for i, (name, arguments) in enumerate(found.calls):
+        if i in found.skipped:
+            results.append(None)
+            continue
+        try:
+            output = run(name, arguments)
+        except Exception:  # noqa: BLE001 - the model explains what's wrong, as it did before
+            if not found.optional:
+                return None, ran
+            results.append(None)
+            continue
+        ran.append((name, arguments, output))
+        results.append(output)
+    try:
+        return found.say(*results), ran
+    except (_Miss, KeyError, TypeError, ValueError, IndexError, AttributeError):
+        return None, ran
+
+
+__all__ = ["Instant", "match", "answer", "needs", "all_lights_off"]

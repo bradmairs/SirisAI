@@ -217,12 +217,12 @@ def test_comparing_models_ends_with_a_card_to_switch(client: TestClient, monkeyp
 
         async def aclose(self) -> None: ...
 
-    async def choose(_s: object, prompt: str, llm: Model) -> str:
+    async def choose(_s: object, prompt: str, llm: Model) -> tuple[str, dict]:
         narrowed.append(NARROW.get())
-        return "list_goals" if llm.name == "new" or prompt in ("q1", "q2") else "echo"
+        return ("list_goals" if llm.name == "new" or prompt in ("q1", "q2") else "echo"), {}
 
     monkeypatch.setattr("app.upkeep.models.build", lambda _s, name: Model(name))
-    monkeypatch.setattr(compare.tool_choice, "_choose", choose)
+    monkeypatch.setattr(compare.tool_choice, "_choose_call", choose)
     state = compare.run(siris, ["new"])
     assert state["recommend"] == "new" and [m["accuracy"] for m in state["models"]] == [20.0, 100.0]
     assert state["tool_list"]["longer"]["accuracy"] == 20.0 and False in narrowed and NARROW.get() is None

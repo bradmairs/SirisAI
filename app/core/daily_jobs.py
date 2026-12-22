@@ -156,6 +156,25 @@ def _self_test(siris: "SirisAI", now: datetime) -> Any:
     return {"passed": result["passed"], "failed": result["failed"]}
 
 
+def _card_trim(siris: "SirisAI", now: datetime) -> Any:
+    from app.hub import cards
+
+    return cards.propose(siris, now)
+
+
+def _top_20(siris: "SirisAI", now: datetime) -> Any:
+    from app.evals import favourites
+
+    found = favourites.run(siris, now)
+    return {"passed": found["passed"], "tried": found["tried"]}
+
+
+def _replay(siris: "SirisAI", now: datetime) -> Any:
+    from app.evals import replay
+
+    return replay.run(siris, now)
+
+
 def _model_trial(siris: "SirisAI", now: datetime) -> Any:
     from app.upkeep import models
 
@@ -271,6 +290,7 @@ JOBS: list[DailyJob] = [
     DailyJob("capability_review", lambda s: 10, _capability_review, monthday=3),
     DailyJob("memory_tidy", lambda s: 10, _memory_tidy, monthday=2),
     DailyJob("tool_trim", lambda s: 11 if s.settings.tool_trim_after_days > 0 else None, _tool_trim, monthday=1),
+    DailyJob("card_trim", lambda s: 11, _card_trim, monthday=4),
     DailyJob("house_batteries", lambda s: 10 if getattr(s, "_home_assistant_client", None) is not None else None, _house_batteries, weekday=lambda s: 5),
     DailyJob("reliability_weekly", lambda s: s.settings.reliability_hour_local, _reliability, weekday=lambda s: 6),
     DailyJob("bills", lambda s: s.settings.bills_hour_local if getattr(s, "email_client", None) is not None else None, _bills),
@@ -281,6 +301,8 @@ JOBS: list[DailyJob] = [
     DailyJob("health_monthly", lambda s: 19, _health_monthly, monthday=1),
     DailyJob("expiry_check", lambda s: s.settings.expiry_check_hour_local if (s.settings.security_cert_hosts or s.settings.security_domains or (s.settings.expiry_check_servers and s.ssh_client is not None)) else None, _expiry),
     DailyJob("self_test", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _self_test),
+    DailyJob("top_20", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _top_20),
+    DailyJob("replay", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _replay),
     DailyJob("model_trial", lambda s: s.settings.model_trial_hour_local if s.settings.candidate_models else None, _model_trial, weekday=lambda s: s.settings.model_trial_day),
 ]
 

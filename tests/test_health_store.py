@@ -349,7 +349,12 @@ def test_health_answers_never_reach_a_cloud_model() -> None:
     siris.health.record({"sleep_hours": 6.1, "resting_heart_rate": 77}, overview.today(siris).isoformat(), source="health_auto_export")
     conversation_id = siris.conversation.create_conversation()
     result = asyncio.run(Cortex().process(siris, conversation_id, "how did I sleep?", use_tools=True))
-    assert len(llm.calls) == 1  # never asked to write the answer from the data
+    assert len(llm.calls) == 0  # 4.67: answered from the data without a model at all
+    assert "6.1" in result.response or "6h" in result.response or "6 h" in result.response, result.response
+    history = siris.conversation.get_messages(result.conversation_id)
+    assert all("6.1" not in (m["content"] or "") and result.response not in (m["content"] or "") for m in history if m["role"] in ("tool", "assistant"))
+    result = asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "tell me about my sleep and heart", use_tools=True))
+    assert len(llm.calls) == 1  # picks the tool, and is never asked to write the answer from the data
     assert "slept 6.1 hours" in result.response
     history = siris.conversation.get_messages(result.conversation_id)
     assert all("6.1" not in (m["content"] or "") for m in history if m["role"] in ("tool", "assistant"))

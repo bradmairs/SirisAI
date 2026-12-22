@@ -8,6 +8,18 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.67.0 — 2026-12-22
+
+- Your top 20 tested every night, asking when it isn't sure, checking whole answers, and fewer tools and cards.
+
+- **Your top 20**, on the checks page (`/checks`): the things you ask or say most, yours to change. Everyday questions (weather, lights, locks, who's home, what's playing, downloads, episodes, sleep, bills, parcels, the server) are now read straight from the service and answered without the model. All 20 are tested every night, reading only; one that fails two nights running is a card.
+- **"Did you mean the Lounge Lamp or the Lounge Lights?"** SirisAI asks when two or more devices fit about equally well, whether a quick command or the model chose one. Answer with a name, "both" or "neither"; it remembers what you meant. "Turn on the lounge lights" does all of them, and "turn off all the lights" no longer needs the model.
+- The weekly test of choosing tools also checks the details: the right room, person or time. Some of its requests use your own lights and switches. Nothing is switched.
+- Questions you marked wrong are asked again at night and the whole answer is checked, by rule and then by the model on your own machine. Three right nights and it's put right.
+- **Tools** on the checks page: the ones nobody uses, to hide in one go. A hidden one you ask for by name still works, and comes back once it's used.
+- **Cards** on the checks page: which kinds you act on and which you don't. Turn a kind off and it goes in the weekly summary; anything urgent or waiting for your OK is still a card. New setting `SIRISAI_QUIET_CARDS`.
+- SirisAI's own nightly tests no longer show in the chat history or the speed figures.
+
 ## 4.66.3 — 2026-12-21
 
 - Every kept morning is scored again by the new sleep rules, this morning's included, and all sleep is scored against your target.

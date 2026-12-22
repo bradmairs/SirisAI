@@ -14,7 +14,8 @@ as before:
 
 - the sentence is exactly one of the shapes below (nothing else in it, no
   "and", "all", "every", "unless", times or conditions);
-- exactly one light, switch or fan matches the name;
+- one light, switch or fan matches the name (an exact name wins; "the lounge lights" are all of them; when several
+  fit it asks which, since 4.67);
 - the call needs no confirmation (SIRISAI_HOME_ASSISTANT_NO_CONFIRM_DOMAINS).
   Locks, covers and alarms are never in the quick list at all.
 
@@ -32,6 +33,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+
+from app.cortex.clarify import Question
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -78,6 +81,15 @@ def parse(text: str) -> QuickCommand | None:
     return None
 
 
+def candidates(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
+    """Every light, switch or fan the name fits (4.67); an exact name is the only one."""
+    from app.cortex import clarify
+
+    if all(w in clarify._GENERIC for w in command.name.split()):  # noqa: SLF001 - "the lights": which room is the model's to work out
+        return []
+    return clarify.matching(clarify.states(siris), command.name, ("light",) if "brightness_pct" in command.data else DOMAINS)
+
+
 def resolve(siris: "SirisAI", command: QuickCommand) -> tuple[str, str, str] | None:
     """(domain, entity_id, friendly name) when exactly one device matches, else None."""
     from app.plugins.builtin.home_assistant import _entity_name_matches
@@ -110,6 +122,7 @@ _UNDO = re.compile(rf"^{_POLITE}(?:undo(?: that| it| the last (?:thing|one))?|ta
 LEARNABLE = {"home_assistant_call_service", "home_assistant_media_control", "run_scene"}
 LEARNED_KEY = "quick:learned"
 LEARN_AFTER = 3
+MOST_TOGETHER = 8   # "the lounge lights": this many at once, at most
 
 
 @dataclass
@@ -142,21 +155,43 @@ def _one(siris: "SirisAI", domain: str, name: str) -> tuple[str, str] | None:
     return found[0]["entity_id"], (found[0].get("attributes") or {}).get("friendly_name") or found[0]["entity_id"].split(".", 1)[1].replace("_", " ")
 
 
-def _device(siris: "SirisAI", text: str) -> QuickPlan | None:
+def _device(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
+    from app.cortex import clarify
+
     command = parse(text)
     if command is None:
         return None
-    found = resolve(siris, command)
-    if found is None:
-        return None
-    domain, entity_id, friendly = found
-    arguments: dict[str, Any] = {"domain": domain, "service": command.service, "entity_id": entity_id}
+    found = candidates(siris, command)
+    if len(found) > 1 and clarify.plural_lights(command.name, found) and len(found) <= MOST_TOGETHER:
+        names = [clarify.label(s) for s in found]
+        said = f"at {command.data['brightness_pct']}%" if command.data else command.service.removeprefix("turn_")
+        return QuickPlan("home_assistant_call_service", {
+            "domain": "light", "service": command.service, "entity_id": [s["entity_id"] for s in found],
+            **({"service_data": command.data} if command.data else {})}, f"Done, the {', '.join(names[:-1])} and {names[-1]} are {said}.")
+    plans = [_switch(command, s["entity_id"], clarify.label(s)) for s in found]
+    if len(plans) == 1:
+        return plans[0]
+    if 2 <= len(plans) <= clarify.MOST:   # 4.67: it went to the model, which picked one
+        return Question([clarify.Option(clarify.label(s), p.tool, p.arguments, p.reply) for s, p in zip(found, plans, strict=True)], phrase=text)
+    return None
+
+
+def _switch(command: QuickCommand, entity_id: str, label: str) -> QuickPlan:
+    arguments: dict[str, Any] = {"domain": entity_id.split(".", 1)[0], "service": command.service, "entity_id": entity_id}
     if command.data:
         arguments["service_data"] = command.data
-    label = friendly if friendly != entity_id else entity_id.split(".", 1)[1].replace("_", " ")
     if "brightness_pct" in command.data:
         return QuickPlan("home_assistant_call_service", arguments, f"Done, the {label} is at {command.data['brightness_pct']}%.")
     return QuickPlan("home_assistant_call_service", arguments, f"Done, the {label} is {command.service.removeprefix('turn_')}.")
+
+
+def _all_lights(siris: "SirisAI", text: str) -> QuickPlan | None:
+    """"Turn off all the lights" (4.67): Home Assistant's own "all"."""
+    from app.cortex import instant
+
+    if not instant.all_lights_off(text) or siris.tools.get("home_assistant_call_service") is None:
+        return None
+    return QuickPlan("home_assistant_call_service", {"domain": "light", "service": "turn_off", "entity_id": "all"}, "Done, all the lights are off.")
 
 
 def _scene(siris: "SirisAI", text: str) -> QuickPlan | None:
@@ -291,9 +326,9 @@ def _brief(siris: "SirisAI", text: str) -> QuickPlan | None:
     return QuickPlan("brief_me", {}, None)
 
 
-def plan(siris: "SirisAI", text: str) -> QuickPlan | None:
-    """The tool call for a quick command, and what to say once done, or None
-    to leave the message to the model."""
+def plan(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
+    """The tool call for a quick command, and what to say once done; a question when two or more things fit (4.67,
+    app/cortex/clarify.py); or None to leave the message to the model."""
     if not siris.settings.quick_commands:
         return None
     text = " ".join(text.strip().split())
@@ -302,9 +337,9 @@ def plan(siris: "SirisAI", text: str) -> QuickPlan | None:
     if _UNDO.match(text):
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
     excluded = siris.restricted_tool_names_to_exclude()
-    found: QuickPlan | None = None
-    for attempt in (_learned, _brief, _rest, _gym_last, _device, _scene, _media, _climate):
-        if attempt is not _learned and _NOT_SIMPLE.search(text):
+    found: QuickPlan | Question | None = None
+    for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, _device, _scene, _media, _climate):
+        if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
             break
         try:
             found = attempt(siris, text)
@@ -312,6 +347,8 @@ def plan(siris: "SirisAI", text: str) -> QuickPlan | None:
             return None
         if found is not None:
             break
+    if isinstance(found, Question):
+        return None if any(o.tool in excluded or siris.tools.get(o.tool) is None for o in found.options) else found
     if found is None or found.tool in excluded:
         return None
     tool = siris.tools.get(found.tool)

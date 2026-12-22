@@ -282,9 +282,9 @@ def test_speech_not_addressed_to_sirisai_is_dropped(client: TestClient) -> None:
 
 
 def test_the_wake_phrase_with_a_request_runs_just_the_request(client: TestClient) -> None:
-    siris = _siris(_ScriptedLLM(["It's 7 pm."]), stt_text="Hey Siris, what time is it?")
+    siris = _siris(_ScriptedLLM(["It's 7 pm."]), stt_text="Hey Siris, tell me a joke")
     events = _converse(client, siris, wake="true", files={"file": ("a.wav", b"RIFF....", "audio/wav")})
-    assert events[0] == {"type": "transcript", "text": "What time is it?"}
+    assert events[0] == {"type": "transcript", "text": "Tell me a joke"}
     assert events[-1]["response"] == "It's 7 pm."
 
 

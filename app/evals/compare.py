@@ -6,6 +6,7 @@ wrong. This tries each installed model that can use tools and reports, for each:
 - **right tool**: on the eval cases, which include every "that was wrong" you've tapped;
 - **your questions**: recent questions of yours that one tool answered without complaint, and how often this model picks
   the same tool. The model in use answered them first, so it has a head start here: shown, but not what's recommended on;
+- **details**: when the tool was right, whether the room, person or time in it was too (4.67);
 - **speed**: seconds for a typical choice, after the model has loaded.
 
 It also runs the model in use with and without the shorter tool list (SIRISAI_TOOL_SELECTION_NARROW), to show whether
@@ -114,16 +115,20 @@ async def _try(siris: "SirisAI", llm: Any, cases: list[dict[str, Any]], own: lis
         return {"error": f"{type(exc).__name__}: {exc}"[:200]}
     results: dict[str, list[tuple[dict[str, Any], str | None, bool]]] = {"cases": [], "own": []}
     took: list[float] = []
+    detail: list[tuple[dict[str, Any], str | None, bool]] = []
     errors = 0
     for kind, questions in (("cases", cases), ("own", own)):
         for q in questions:
             began = time.perf_counter()
             try:
-                chosen = await tool_choice._choose(siris, q["prompt"], llm)
+                chosen, arguments = await tool_choice._choose_call(siris, q["prompt"], llm)
             except Exception as exc:  # noqa: BLE001
-                chosen, errors = f"error: {type(exc).__name__}", errors + 1
+                chosen, arguments, errors = f"error: {type(exc).__name__}", {}, errors + 1
             took.append(time.perf_counter() - began)
             results[kind].append((q, chosen, tool_choice._ok(q, chosen)))
+            wrong = tool_choice.details(q, chosen, arguments)   # 4.67
+            if wrong is not None:
+                detail.append((q, chosen, not wrong))
             tick()
     total = len(cases) + len(own)
     if total and errors * 2 >= total:
@@ -132,7 +137,7 @@ async def _try(siris: "SirisAI", llm: Any, cases: list[dict[str, Any]], own: lis
     def share(rows: list[Any]) -> float | None:
         return round(100 * sum(ok for *_, ok in rows) / len(rows), 1) if rows else None
 
-    return {"accuracy": share(results["cases"]), "own": share(results["own"]), "seconds": _median(took), "errors": errors,
+    return {"accuracy": share(results["cases"]), "own": share(results["own"]), "details": share(detail), "seconds": _median(took), "errors": errors,
             "wrong": [{"prompt": q["prompt"], "chosen": c, "expect": q.get("expect") or []} for q, c, ok in results["cases"] if not ok][:15],
             "picked": {q["prompt"]: c for q, c, _ in results["own"]}}
 
@@ -155,6 +160,7 @@ def _line(m: dict[str, Any]) -> str:
     if m.get("error"):
         return f"{m['model']}: couldn't be tried ({m['error']})"
     own = f", {m['own']}% on your own questions" if m.get("own") is not None else ""
+    own += f", details {m['details']}%" if m.get("details") is not None else ""
     return f"{m['model']}{' (in use)' if m.get('in_use') else ''}: right tool {m['accuracy']}%{own}, {m['seconds']} s a choice"
 
 

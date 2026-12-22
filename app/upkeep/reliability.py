@@ -127,7 +127,8 @@ def build(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict[
     history = siris.state.get(tool_choice.HISTORY_KEY) or []
     if history:
         latest = history[-1]
-        out["tool_choice"] = {"accuracy": latest.get("choice_accuracy"), "previous": history[-2].get("choice_accuracy") if len(history) > 1 else None}
+        out["tool_choice"] = {"accuracy": latest.get("choice_accuracy"), "previous": history[-2].get("choice_accuracy") if len(history) > 1 else None,
+                              "details": latest.get("details_accuracy")}
         if out["tool_choice"]["previous"] is not None and out["tool_choice"]["accuracy"] < out["tool_choice"]["previous"] - 5:
             out["problems"].append(f"Picking the right tool fell from {out['tool_choice']['previous']}% to {out['tool_choice']['accuracy']}%: "
                                    "a model change or a new tool with an overlapping description is the usual cause.")
@@ -171,7 +172,9 @@ def text(report: dict[str, Any]) -> str:
         lines += ["", "What it did", *report["did"]]
     if report.get("learned"):
         lines += ["", "What it learned", *report["learned"]]
-    if report.get("did") or report.get("learned"):
+    if report.get("quiet"):
+        lines += ["", "From the cards you turned off", *report["quiet"]]
+    if report.get("did") or report.get("learned") or report.get("quiet"):
         lines += ["", "How it ran"]
     lines += report.get("week") or []   # 4.29.0: what broke and what fixed itself
     speed = report["speed"]
@@ -182,7 +185,9 @@ def text(report: dict[str, Any]) -> str:
         lines.append(f"{voice['turns']} spoken replies: first words after {voice['p50_ms'] / 1000:.1f} s typically, "
                      f"{voice['within_target_percent']}% within {voice['target_ms'] / 1000:.1f} s.")
     if report.get("tool_choice"):
-        lines.append(f"Picked the right tool {report['tool_choice']['accuracy']}% of the time.")
+        right = report["tool_choice"].get("details")
+        lines.append(f"Picked the right tool {report['tool_choice']['accuracy']}% of the time"
+                     + (f", and got the details right (which room, who, when) {right}%." if right is not None else "."))
     if lines[-1] == "How it ran":
         lines = lines[:-2]
     return "\n".join(lines)
@@ -232,6 +237,12 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         report["learned"] = learned(siris, now)
     except Exception:  # noqa: BLE001
         report["learned"] = []
+    try:   # 4.67: what the kinds of card you turned off had to say
+        from app.hub import cards
+
+        report["quiet"] = cards.lines(siris, now)
+    except Exception:  # noqa: BLE001
+        report["quiet"] = []
     count = len(report["problems"])
     title = "SirisAI this week: all fine" if report["ok"] else f"SirisAI this week: {count} thing{'s' if count != 1 else ''} to fix"
     # One card a week (6.73): keyed by the week, and last week's goes when this one arrives.

@@ -113,11 +113,16 @@ def test_brightness_goes_to_lights_only() -> None:
     assert ha.calls == [("light", "turn_on", "light.lounge_lamp", {"brightness_pct": 40})]
 
 
-def test_two_matches_or_a_confirmation_go_to_the_model() -> None:
+def test_two_matches_are_asked_about_and_a_confirmation_goes_to_the_model() -> None:
     siris, ha, llm = _home()
-    # "hall" matches the hall light and the hall fan switch.
+    # One is called just "Hall", so that's the one meant, not the Hall Fan.
     asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn on the hall", use_planner=False))
-    assert ha.calls == [] and llm.calls == 1
+    assert [c[:3] for c in ha.calls] == [("light", "turn_on", "light.hall")] and llm.calls == 0
+
+    siris, ha, llm = _home()
+    ha.states[2]["attributes"]["friendly_name"] = "Hall Lamp"   # now it could be either
+    result = asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn on the hall", use_planner=False))
+    assert ha.calls == [] and llm.calls == 0 and result.response.startswith("Did you mean the Hall")
 
     siris, ha, llm = _home(no_confirm="")  # every call needs confirming
     asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn off the kitchen light", use_planner=False))

@@ -631,6 +631,9 @@ class Settings(BaseSettings):
     # 7.27: tools never offered to the model (comma-separated), usually from the monthly
     # "tools you haven't used" proposal. They still run from the feed, routines and the API.
     hidden_tools: str = ""
+    # 4.67: kinds of card turned off (their sources, comma-separated), from /checks or the monthly card. They go in the
+    # weekly summary. Anything urgent, and anything waiting for an OK, is still a card (app/hub/cards.py).
+    quiet_cards: str = ""
     # Propose hiding tools unused this many days, once the audit log covers that long. 0 = never.
     tool_trim_after_days: int = 60
     # Answer plain home commands ("turn off the kitchen lights", "dim the

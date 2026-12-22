@@ -90,7 +90,7 @@ class ConversationStore:
         with self._session_factory() as session:
             newest = (
                 select(Message.conversation_id, func.max(Message.created_at).label("last_at"), func.count(Message.id).label("n"))
-                .where(Message.role.in_(("user", "assistant")))
+                .where(Message.role.in_(("user", "assistant")), Message.conversation_id.not_like("self-test%"), Message.conversation_id.not_like("eval-%"))
                 .group_by(Message.conversation_id)
                 .order_by(func.max(Message.created_at).desc())
                 .limit(limit)

@@ -182,6 +182,7 @@ async def _ask(siris: "SirisAI", conversation_id: str, question: str) -> str:
 
     set_turn_role("self_test")
     result = await Cortex().process(siris, conversation_id, question, use_planner=siris.settings.default_use_planner)
+    _last_roles.append(result.model_role or "")
     if result.error:
         raise RuntimeError(result.error)
     return result.response or ""
@@ -216,6 +217,7 @@ async def _ask_all(siris: "SirisAI", conversation_id: str, questions: list[str])
     a failed turn becomes that question's answer. 4.42: the tools each one used are kept in `_last_calls`."""
     answers = []
     _last_calls.clear()
+    _last_roles.clear()
     for question in questions:
         before = _audit_ids(siris, conversation_id)
         try:
@@ -227,6 +229,18 @@ async def _ask_all(siris: "SirisAI", conversation_id: str, questions: list[str])
 
 
 _last_calls: list[list[str]] = []
+_last_roles: list[str] = []   # which model answered each, or "instant" for none (4.67)
+
+
+def answered_by() -> str:
+    """Who answered the last question asked: "instant" when it was read straight from its tool."""
+    return _last_roles[-1] if _last_roles else ""
+
+
+async def ask_with_calls(siris: "SirisAI", conversation_id: str, questions: list[str]) -> tuple[list[str], list[list[str]]]:
+    """The answers and the tools each one used, for the top 20 and the replays (4.67, app/evals)."""
+    answers = await _ask_all(siris, conversation_id, questions)
+    return answers, [list(c) for c in _last_calls]
 
 
 def _judge(check: dict[str, Any], answer: str) -> tuple[bool, str]:

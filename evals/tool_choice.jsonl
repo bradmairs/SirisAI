@@ -1,18 +1,18 @@
-{"prompt": "turn on the kitchen lights", "expect": ["home_assistant_call_service", "home_assistant_resolve_entity"]}
-{"prompt": "is the back door locked?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity", "home_assistant_list_entities"]}
-{"prompt": "set the living room to 21 degrees", "expect": ["home_assistant_call_service", "home_assistant_resolve_entity"]}
-{"prompt": "pause the music in the lounge", "expect": ["home_assistant_media_control", "home_assistant_list_media_players"]}
+{"prompt": "turn on the kitchen lights", "expect": ["home_assistant_call_service", "home_assistant_resolve_entity"], "args": {"home_assistant_call_service": {"service": ["turn_on"], "entity_id": ["kitchen"]}, "home_assistant_resolve_entity": {"name_hint": ["kitchen"]}}}
+{"prompt": "is the back door locked?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity", "home_assistant_list_entities"], "args": {"home_assistant_get_state": {"entity_id": ["back door"]}, "home_assistant_resolve_entity": {"name_hint": ["back door"]}}}
+{"prompt": "set the living room to 21 degrees", "expect": ["home_assistant_call_service", "home_assistant_resolve_entity"], "args": {"home_assistant_call_service": {"service": ["set_temperature"], "service_data": ["21"]}, "home_assistant_resolve_entity": {"name_hint": ["living room"]}}}
+{"prompt": "pause the music in the lounge", "expect": ["home_assistant_media_control", "home_assistant_list_media_players"], "args": {"home_assistant_media_control": {"player": ["lounge"], "action": ["pause"]}}}
 {"prompt": "why did the hallway light turn on last night?", "expect": ["home_assistant_get_logbook"]}
-{"prompt": "add milk to the shopping list", "expect": ["home_assistant_add_todo_item"]}
+{"prompt": "add milk to the shopping list", "expect": ["home_assistant_add_todo_item"], "args": {"home_assistant_add_todo_item": {"item": ["milk"]}}}
 {"prompt": "what's on my calendar today?", "expect": ["calendar_upcoming_events", "home_assistant_get_calendar_events"]}
-{"prompt": "will it rain tomorrow?", "expect": ["weather_forecast"]}
+{"prompt": "will it rain tomorrow?", "expect": ["weather_forecast"], "args": {"weather_forecast": {"day|days": ["tomorrow", "2", "3", "4", "5", "6", "7"]}}}
 {"prompt": "how hot is it outside right now?", "expect": ["weather_current"]}
-{"prompt": "remind me to call mum at 6pm", "expect": ["set_reminder"]}
-{"prompt": "set a timer for ten minutes", "expect": ["set_reminder"]}
-{"prompt": "restart the plex container", "expect": ["docker_restart_container", "docker_resolve_container"]}
+{"prompt": "remind me to call mum at 6pm", "expect": ["set_reminder"], "args": {"set_reminder": {"message": ["mum"], "at": ["18:00", "6pm", "6 pm"]}}}
+{"prompt": "set a timer for ten minutes", "expect": ["set_reminder"], "args": {"set_reminder": {"in_minutes": ["10"]}}}
+{"prompt": "restart the plex container", "expect": ["docker_restart_container", "docker_resolve_container"], "args": {"docker_restart_container": {"container": ["plex"]}}}
 {"prompt": "show me the last logs from sonarr's container", "expect": ["docker_get_container_logs", "docker_resolve_container"]}
 {"prompt": "what's everyone watching on plex right now?", "expect": ["plex_now_playing", "tautulli_current_activity"]}
-{"prompt": "download the movie Dune Part Two", "expect": ["radarr_lookup_movie", "radarr_add_movie", "radarr_search_movie"]}
+{"prompt": "download the movie Dune Part Two", "expect": ["radarr_lookup_movie", "radarr_add_movie", "radarr_search_movie"], "args": {"radarr_lookup_movie": {"term": ["dune"]}}}
 {"prompt": "what's in the download queue?", "expect": ["radarr_queue", "sonarr_queue"]}
 {"prompt": "which devices are on the wifi?", "expect": ["unifi_list_clients"]}
 {"prompt": "block my son's tablet from the internet", "expect": ["unifi_block_client", "unifi_resolve_client"]}
@@ -23,14 +23,14 @@
 {"prompt": "remember that my wife's birthday is 3 March", "expect": ["remember", "remember_entity_fact"]}
 {"prompt": "what do you remember about my car?", "expect": ["recall", "recall_entity_facts"]}
 {"prompt": "what did we talk about yesterday?", "expect": ["search_conversations", "recent_conversations"]}
-{"prompt": "search the web for the latest Home Assistant release", "expect": ["web_search"]}
+{"prompt": "search the web for the latest Home Assistant release", "expect": ["web_search"], "args": {"web_search": {"query": ["home assistant"]}}}
 {"prompt": "find my obsidian note about the garden", "expect": ["obsidian_search", "obsidian_list_notes"]}
 {"prompt": "what cron jobs run on the pi?", "expect": ["cron_list_jobs"]}
 {"prompt": "is the NAS healthy?", "expect": ["synology_get_status", "backup_check"]}
 {"prompt": "who's at the front door?", "expect": ["frigate_look_at_camera", "frigate_recent_events"]}
 {"prompt": "is the garage door open? check the camera", "expect": ["frigate_look_at_camera"]}
 {"prompt": "describe what the camera saw in that last motion event", "expect": ["frigate_describe_event", "frigate_recent_events"]}
-{"prompt": "activate the lockdown protocol", "expect": ["run_protocol"]}
+{"prompt": "activate the lockdown protocol", "expect": ["run_protocol"], "args": {"run_protocol": {"name": ["lockdown"]}}}
 {"prompt": "we're all heading out, run away mode", "expect": ["run_protocol", "departure_check"]}
 {"prompt": "undo that protocol", "expect": ["undo_last_protocol"]}
 {"prompt": "make a movie night protocol that dims the lights and turns on the tv", "expect": ["create_protocol"]}
@@ -43,7 +43,7 @@
 {"prompt": "have I been walking enough this week?", "expect": ["health_summary"]}
 {"prompt": "how much charge does the car have?", "expect": ["car_status"]}
 {"prompt": "warm up the car to 21 degrees", "expect": ["car_precondition"]}
-{"prompt": "track my parcel LX123456789AU, it's the headphones", "expect": ["parcel_add"]}
+{"prompt": "track my parcel LX123456789AU, it's the headphones", "expect": ["parcel_add"], "args": {"parcel_add": {"tracking_number": ["lx123456789au"]}}}
 {"prompt": "where are my deliveries?", "expect": ["parcel_list"]}
 {"prompt": "is power cheap right now?", "expect": ["energy_status"]}
 {"prompt": "run the dishwasher when electricity is cheap", "expect": ["schedule_for_cheap_energy", "home_assistant_resolve_entity"]}
@@ -69,7 +69,7 @@
 {"prompt": "my mates are coming round, keep my private stuff private", "expect": ["set_guest_mode", "run_protocol"]}
 {"prompt": "what's eating all the bandwidth?", "expect": ["unifi_list_clients", "run_speed_test"]}
 {"prompt": "the jellyfin server keeps falling over", "expect": ["docker_list_containers", "docker_get_container_logs", "docker_resolve_container", "remediation_status"]}
-{"prompt": "what does my second brain say about the marathon?", "expect": ["brain_search", "brain_get_note"]}
+{"prompt": "what does my second brain say about the marathon?", "expect": ["brain_search", "brain_get_note"], "args": {"brain_search": {"query": ["marathon"]}}}
 {"prompt": "add to my brain that the GVW office is in Shepparton", "expect": ["brain_learn"]}
 {"prompt": "check my knowledge notes on the home server", "expect": ["brain_search", "brain_get_note", "obsidian_search"]}
 {"prompt": "what's the capacity of a 450 mm pipe at half a percent grade?", "expect": ["engineering_calculate", "engineering_calculators"]}
@@ -78,15 +78,15 @@
 {"prompt": "find the clause on minimum cover over stormwater pipes in the standards", "expect": ["engineering_standards_search", "sirishydro_ask"]}
 {"prompt": "is APD PM up?", "expect": ["sirisos_apps_status"]}
 {"prompt": "which engineering projects are active?", "expect": ["engineering_projects"]}
-{"prompt": "Is the TV Light 3 on or off right now?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity"]}
-{"prompt": "is the garage door open?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity", "home_assistant_list_entities"]}
-{"prompt": "what's the temperature in the lounge?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity"]}
+{"prompt": "Is the TV Light 3 on or off right now?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity"], "args": {"home_assistant_get_state": {"entity_id": ["tv light 3"]}, "home_assistant_resolve_entity": {"name_hint": ["tv light 3"]}}}
+{"prompt": "is the garage door open?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity", "home_assistant_list_entities"], "args": {"home_assistant_get_state": {"entity_id": ["garage"]}, "home_assistant_resolve_entity": {"name_hint": ["garage"]}}}
+{"prompt": "what's the temperature in the lounge?", "expect": ["home_assistant_get_state", "home_assistant_resolve_entity"], "args": {"home_assistant_get_state": {"entity_id": ["lounge"]}, "home_assistant_resolve_entity": {"name_hint": ["lounge"]}}}
 {"prompt": "What's the temperature outside right now?", "expect": ["weather_current", "home_assistant_get_state"]}
-{"prompt": "what have I watched recently?", "expect": ["tautulli_recent_history"]}
-{"prompt": "show just my own watch history, not everyone's", "expect": ["tautulli_recent_history"]}
+{"prompt": "what have I watched recently?", "expect": ["tautulli_recent_history"], "args": {"tautulli_recent_history": {"user": ["me"]}}}
+{"prompt": "show just my own watch history, not everyone's", "expect": ["tautulli_recent_history"], "args": {"tautulli_recent_history": {"user": ["me"]}}}
 {"prompt": "open my SirisAI history note", "expect": ["brain_get_note", "brain_search"]}
 {"prompt": "what should I watch tonight?", "expect": ["plex_suggest"]}
-{"prompt": "what am I watching on plex right now?", "expect": ["tautulli_current_activity", "plex_now_playing"]}
+{"prompt": "what am I watching on plex right now?", "expect": ["tautulli_current_activity", "plex_now_playing"], "args": {"tautulli_current_activity": {"user": ["me"]}, "plex_now_playing": {"user": ["me"]}}}
 {"prompt": "play some jazz in the lounge", "expect": ["music_play"]}
 {"prompt": "what's this song?", "expect": ["music_now_playing"]}
 {"prompt": "pause everything", "expect": ["music_pause_all", "home_assistant_media_control"]}
@@ -96,8 +96,8 @@
 {"prompt": "what am I missing in my setup?", "expect": ["setup_check"]}
 {"prompt": "what can I cook with what's in the fridge?", "expect": ["meal_context"]}
 {"prompt": "plan my dinners for the week", "expect": ["meal_context", "meal_plan_save"]}
-{"prompt": "what did Dom watch last?", "expect": ["tautulli_recent_history"]}
-{"prompt": "what is Ryan watching right now?", "expect": ["tautulli_current_activity", "plex_now_playing"]}
+{"prompt": "what did Dom watch last?", "expect": ["tautulli_recent_history"], "args": {"tautulli_recent_history": {"user": ["dom"]}}}
+{"prompt": "what is Ryan watching right now?", "expect": ["tautulli_current_activity", "plex_now_playing"], "args": {"tautulli_current_activity": {"user": ["ryan"]}, "plex_now_playing": {"user": ["ryan"]}}}
 {"prompt": "test all my services", "expect": ["test_my_services", "integration_health"]}
 {"prompt": "which of my models is best, compare them", "expect": ["compare_models"]}
 {"prompt": "prep me for my next meeting", "expect": ["meeting_prep"]}
