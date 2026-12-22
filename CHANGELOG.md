@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.74.2 — 2026-12-22
+
+- The folder for changes waiting for a number is kept when it's empty, so the next branch's note never conflicts.
+
 ## 4.74.1 — 2026-12-22
 
 - Version numbers are given on `main` when a change merges, one at a time, so two sessions can't claim the same one.
