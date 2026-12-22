@@ -33,14 +33,14 @@ jobs:
       - name: Run tests
         run: pytest
 
-  # 7.17: two branches can't both ship the same version. Fails when this PR's
-  # version isn't above main's, and says how to renumber it.
+  # Versions are given on main (scripts/bump_version.py), so a change brings a readable note in changes/. A branch
+  # that still brings its own number (7.17) has to be above main's.
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Version is above main's
+      - name: A note, or a version above main's
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |

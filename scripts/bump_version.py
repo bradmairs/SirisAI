@@ -1,28 +1,29 @@
-"""Bump SirisAI's version and open its changelog entry.
+"""SirisAI's versions: Section.Feature.Fix (e.g. 4.24.1), Brad's rule since 2026-11-22, given on main.
 
-Versions are **Section.Feature.Fix** (e.g. 4.24.1), Brad's rule since 2026-11-22:
+A pull request doesn't pick its own number, so two sessions can't claim the same one. It brings a note instead:
 
     python scripts/bump_version.py fix "What changed, in a line"       a fix or minor change     4.24.1 -> 4.24.2
     python scripts/bump_version.py feature "What changed, in a line"   a new feature or upgrade  4.24.1 -> 4.25.0
     python scripts/bump_version.py section "What changed, in a line"   a significant new area,   4.24.1 -> 5.0.0
                                                                        like Health
 
-(`small` and `significant` still work, as fix and feature.) Each part counts on its own and never rolls over into the
-next, so a whole-number change always means a new section.
+That starts changes/<name>.md: `kind: feature`, then the changelog bullets, then (for a feature) the README milestone
+under `## Milestone`, without its number. Write NEXT_VERSION wherever the change mentions its own version.
 
-    python scripts/bump_version.py check 4.24.1    (CI) fail unless this branch is above main's 4.24.1
-    python scripts/bump_version.py rebase 4.25.0   renumber this branch's entry to follow main's 4.25.0
+Once it's merged, .github/workflows/release.yml runs `number` on main: the oldest note gets the next version, its
+bullets become the top section of CHANGELOG.md, its milestone gets the next number at the end of README.md, and the
+version is tagged and released. (`small` and `significant` still work, as fix and feature.) Each part counts on its
+own and never rolls over into the next, so a whole-number change always means a new section.
 
-When another change reaches main first with the same number, `rebase` moves this branch's version, changelog heading
-and newest README milestone onto the next number after main's, keeping its size (fix, feature or section).
-
-Tagged v<version> by .github/workflows/release.yml once it reaches main. Updates app/__init__.py and adds a dated
-section at the top of CHANGELOG.md with the given line; add more bullets by hand.
+    python scripts/bump_version.py number          (main) number the oldest waiting note; prints the version, or nothing
+    python scripts/bump_version.py check 4.24.1    (CI) the notes are readable, and the version isn't behind main's
+    python scripts/bump_version.py rebase 4.25.0   only for a branch from before this that still carries its own number
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -30,6 +31,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "app" / "__init__.py"
 CHANGELOG = ROOT / "CHANGELOG.md"
+README = ROOT / "README.md"
+CHANGES = ROOT / "changes"
+TOKEN = "NEXT_VERSION"
+# These explain the token, so it stays in them.
+KEEP = {"scripts/bump_version.py", "CLAUDE.md", "tests/test_version.py"}
 KINDS = {"fix": "fix", "small": "fix", "feature": "feature", "significant": "feature", "section": "section"}
 _VERSION_RE = re.compile(r'^__version__ = "(\d+\.\d+\.\d+)"$', re.M)
 
@@ -70,15 +76,66 @@ def current() -> Version:
     return parse(match.group(1))
 
 
-def bump(kind: str, summary: str, today: date | None = None) -> str:
+def note(kind: str, summary: str) -> Path:
+    """Start the note for this change."""
+    if kind not in KINDS:
+        raise SystemExit("Kind must be one of: fix, feature, section")
     if not summary.strip():
         raise SystemExit("Give a one-line summary of the change.")
+    name = "-".join(re.findall(r"[a-z0-9]+", summary.lower())[:7]) or "change"
+    path = CHANGES / f"{name}.md"
+    if path.exists():
+        raise SystemExit(f"{path} is already there")
+    CHANGES.mkdir(exist_ok=True)
+    path.write_text(f"kind: {KINDS[kind]}\n\n- {summary.strip()}\n")
+    return path
+
+
+def read(path: Path) -> tuple[str, str, str]:
+    """A note's kind, changelog bullets and README milestone (maybe empty)."""
+    first, _, body = path.read_text().lstrip().partition("\n")
+    m = re.fullmatch(r"kind:\s*(\w+)\s*", first)
+    if not m or m.group(1) not in KINDS:
+        raise SystemExit(f"{path.name}: the first line should be 'kind: fix', 'kind: feature' or 'kind: section'")
+    bullets, _, milestone = body.partition("\n## Milestone\n")
+    if not re.search(r"^- \S", bullets, re.M):
+        raise SystemExit(f"{path.name}: say what changed, as '- ' lines")
+    return KINDS[m.group(1)], bullets.strip(), " ".join(milestone.split())
+
+
+def waiting() -> list[Path]:
+    """Oldest first, by when each reached main."""
+
+    def added(path: Path) -> int:
+        out = subprocess.run(["git", "log", "-1", "--format=%ct", "--diff-filter=A", "--", f"changes/{path.name}"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        return int(out) if out else sys.maxsize
+
+    return sorted((p for p in CHANGES.glob("*.md") if p.name != "README.md"), key=lambda p: (added(p), p.name))
+
+
+def number(today: date | None = None) -> str | None:
+    """Give the oldest waiting note the next version."""
+    notes = waiting()
+    if not notes:
+        return None
+    kind = read(notes[0])[0]
     new = fmt(step(current(), kind))
+    others = {f"changes/{p.name}" for p in notes[1:]}  # still waiting for their own number
+    found = subprocess.run(["git", "grep", "-lIz", TOKEN], cwd=ROOT, capture_output=True, text=True).stdout
+    for rel in (f for f in found.split("\0") if f and f not in KEEP | others):
+        path = ROOT / rel
+        path.write_text(path.read_text().replace(TOKEN, new))
+    _, bullets, milestone = read(notes[0])
     VERSION_FILE.write_text(_VERSION_RE.sub(f'__version__ = "{new}"', VERSION_FILE.read_text(), count=1))
     log = CHANGELOG.read_text()
-    entry = f"## {new} — {(today or date.today()).isoformat()}\n\n- {summary.strip()}\n\n"
+    entry = f"## {new} — {(today or date.today()).isoformat()}\n\n{bullets}\n\n"
     first = log.find("\n## ")
     CHANGELOG.write_text(log[: first + 1] + entry + log[first + 1 :] if first >= 0 else log.rstrip() + "\n\n" + entry)
+    if milestone:
+        text = README.read_text()
+        last = max((int(n) for n in re.findall(r"^(\d+)\. \*\*Done\*\* -- ", text, re.M)), default=0)
+        README.write_text(f"{text.rstrip()}\n{last + 1}. **Done** -- {milestone}\n")
+    notes[0].unlink()
     return new
 
 
@@ -87,10 +144,16 @@ def check(base: str) -> str:
     if re.fullmatch(r"\d+\.\d+", base.strip()):  # main still on the old decimal numbers: this is the switch-over
         return f"{fmt(current())} is the first Section.Feature.Fix version (main was {base.strip()})"
     mine, theirs = current(), parse(base)
+    notes = waiting()
+    for path in notes:
+        read(path)
+    if mine == theirs and notes:
+        return f"{len(notes)} note(s) waiting for a number on main"
     if mine <= theirs:
         raise SystemExit(
             f"This branch is version {fmt(mine)}, but main is already {fmt(theirs)}. "
-            f"Run: python scripts/bump_version.py rebase {fmt(theirs)}"
+            "Bring a note instead of a number: python scripts/bump_version.py fix|feature|section \"<one line>\" "
+            f"(or renumber one that has its own: python scripts/bump_version.py rebase {fmt(theirs)})"
         )
     return f"{fmt(mine)} follows main's {fmt(theirs)}"
 
@@ -121,11 +184,13 @@ def rebase(base: str, readme: Path | None = None) -> str:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if sys.argv[1:] == ["number"]:
+        print(number() or "", end="")
+    elif len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    if sys.argv[1] == "check":
+    elif sys.argv[1] == "check":
         print(check(sys.argv[2]))
     elif sys.argv[1] == "rebase":
         print(rebase(sys.argv[2]))
     else:
-        print(bump(sys.argv[1], sys.argv[2]))
+        print(f"Fill in {note(sys.argv[1], sys.argv[2]).relative_to(ROOT)}. It gets its number when it's merged.")

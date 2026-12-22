@@ -1,10 +1,7 @@
 name: Release
 
-# Tags and releases each new version as it reaches main. The version lives
-# in app/__init__.py and is bumped with scripts/bump_version.py in the same
-# PR as the change (see CLAUDE.md). A push to main whose version already
-# has a tag does nothing; one with a new version gets the tag v<version>
-# and a GitHub release whose notes are that version's CHANGELOG.md section.
+# Every merge to main: each note waiting in changes/ gets the next version number (scripts/bump_version.py number), and
+# each new version is tagged v<version> and released, with its CHANGELOG.md section as the notes. See CLAUDE.md.
 
 on:
   push:
@@ -13,6 +10,12 @@ on:
 
 permissions:
   contents: write
+  actions: write # to start the Docker image once the version is on main
+
+# One at a time, so two merges can't be given the same number. A later run picks up whatever an earlier one left.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -20,38 +23,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
-      - id: version
-        run: |
-          version=$(python3 -c "import re; print(re.search(r'__version__ = \"([0-9.]+)\"', open('app/__init__.py').read()).group(1))")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            echo "new=false" >> "$GITHUB_OUTPUT"
-            echo "v$version is already released."
-          else
-            echo "new=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - if: steps.version.outputs.new == 'true'
-        name: Release notes from CHANGELOG.md
-        run: |
-          awk -v v="${{ steps.version.outputs.version }}" '
-            $0 ~ "^## " v " " { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          if [ ! -s notes.md ]; then
-            echo "::error::CHANGELOG.md has no section for ${{ steps.version.outputs.version }}"
-            exit 1
-          fi
-
-      - if: steps.version.outputs.new == 'true'
-        name: Tag and release
+      - name: Number, tag and release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.version.outputs.version }}" \
-            --target "${{ github.sha }}" \
-            --title "SirisAI ${{ steps.version.outputs.version }}" \
-            --notes-file notes.md
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          publish() {  # publish <version> <commit>
+            if gh release view "v$1" >/dev/null 2>&1; then echo "v$1 is already released."; return 0; fi
+            awk -v v="$1" '
+              $0 ~ "^## " v " " { on = 1; next }
+              on && /^## / { exit }
+              on { print }
+            ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+            [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::CHANGELOG.md has no section for $1"; exit 1; }
+            gh release create "v$1" --target "$2" --title "SirisAI $1" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          }
+
+          # A branch from before this may still bring its own number.
+          publish "$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' app/__init__.py)" "$(git rev-parse HEAD)"
+
+          misses=0 numbered=""
+          while true; do
+            version="$(python3 scripts/bump_version.py number)"  # on its own line, so a note it can't read fails the run
+            [ -n "$version" ] || break
+            git add -A
+            git commit -q -m "SirisAI $version"
+            if git push -q origin HEAD:main; then
+              publish "$version" "$(git rev-parse HEAD)"; numbered=yes
+            else  # another merge landed meanwhile: start again from it
+              misses=$((misses + 1)); [ "$misses" -lt 6 ] || { echo "::error::couldn't push the version"; exit 1; }
+              git fetch -q origin main && git reset -q --hard origin/main
+            fi
+          done
+          [ -z "$numbered" ] || gh workflow run docker-publish.yml --ref main
