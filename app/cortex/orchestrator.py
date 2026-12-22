@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import clarify, instant, numbers, persona, quick, talk, timings, trial, why
+from app.cortex import card_reply, clarify, instant, numbers, persona, quick, talk, timings, trial, why
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -283,6 +283,7 @@ class Cortex:
         use_planner: bool = False,
         model_role: str | None = None,
         images: list[bytes] | None = None,
+        card: dict[str, Any] | None = None,
     ) -> CortexResult:
         """request -> context -> route -> plan/act -> response, for a new
         user turn. Persists the user's prompt immediately, and whatever
@@ -292,6 +293,7 @@ class Cortex:
         self.timer = timings.TurnTimer()
         self._offered = None
         set_turn_question("")
+        card_reply.begin(siris, card)   # 4.70: typed on a card in SirisOS
         why.begin()   # 4.66: what this answer is based on, for "why did you say that?"
         result = await self._process_inner(
             siris,
@@ -311,7 +313,7 @@ class Cortex:
             return result
         said = result.response
         # 4.67: a question of its own, or an answer worded from the data itself, has nothing to rescue or check.
-        by_code = result.model_role in ("instant", "clarify")
+        by_code = result.model_role in ("instant", "clarify", "card")
         rescued = False if by_code else await self._rescue(siris, prompt, result)
         if not rescued and not by_code:
             await self._say_it_plainly(siris, conversation_id, result)   # 4.69
@@ -321,6 +323,9 @@ class Cortex:
             siris.conversation.replace_answer(conversation_id, said, result.response)
         self._finalize(siris, result)
         self._learn_quick(siris, prompt, result)
+        ran = set(self._tools_run(result)) & card_reply.SAVERS
+        if ran and not result.error and not self._failed_saves(result) and not self._failed_checks(siris, conversation_id, sorted(ran)):
+            await asyncio.to_thread(card_reply.saved, siris)   # 4.70: answered, and it's really in the notes: the card goes
         try:
             why.keep(siris, conversation_id, prompt, result, self.timer.path, rescued)
         except Exception:  # noqa: BLE001 - never in the way of an answer
@@ -394,6 +399,31 @@ class Cortex:
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="learn")
+
+    async def _card_answer(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """An answer typed on the day's question, saved as it was said (app/cortex/card_reply.py)."""
+        item = card_reply.answers(siris, prompt) if get_turn_role() == "adult" and siris.tools.get("brain_learn") else None
+        if item is None:
+            return None
+        await self._emit({"type": "tool_start", "name": "brain_learn", "arguments": item})
+        try:
+            with self.timer.stage("tool"):
+                done = await asyncio.to_thread(siris.run_tool, "brain_learn", item, conversation_id=conversation_id,
+                                               trigger="chat: the user answered Siris's question on its card")
+        except Exception:  # noqa: BLE001 - the model can still answer, and try again
+            logger.exception("Saving the answer to a question failed")
+            done = None
+        ok = isinstance(done, dict) and bool(done.get("saved"))
+        await self._emit({"type": "tool_end", "name": "brain_learn", "status": "ok" if ok else "error"})
+        if not ok:
+            return None
+        self.timer.path = "quick"
+        siris.conversation.add_message(conversation_id, role="tool", content=json.dumps(done, default=str), tool_name="brain_learn", tool_arguments=item)
+        text = f"Thanks. That's in Siris now, on {done.get('title') or item['title']}."
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="card",
+                            tool_call=ToolCallOutcome(name="brain_learn", arguments=item, result=done))
 
     async def _why(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """"Why did you say that?" (4.66): read back from the turn's record (app/cortex/why.py)."""
@@ -540,7 +570,11 @@ class Cortex:
             image_note = await self._describe_images(siris, prompt, images)
         stored_prompt = prompt if image_note is None else f"{prompt}\n\n[[image: {image_note}]]"
         siris.conversation.add_message(conversation_id, role="user", content=stored_prompt)
-        if use_tools and not images:
+        if use_tools and card_reply.current() is not None:   # the shortcuts below read a message by itself
+            kept = await self._card_answer(siris, conversation_id, prompt)
+            if kept is not None:
+                return kept
+        elif use_tools and not images:
             learned = await self._learn_from_chat(siris, conversation_id, prompt)
             if learned is not None:
                 return learned
@@ -562,7 +596,7 @@ class Cortex:
         about = follow_up.in_full(prompt, messages)
         set_turn_question(about)
 
-        chatting = use_tools and not images and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
+        chatting = use_tools and not images and card_reply.current() is None and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
 
         # Choosing tools doesn't depend on the context, so it runs alongside
         # gathering it (4.6) instead of after.
@@ -1057,6 +1091,11 @@ class Cortex:
         if result.tool_call is not None:
             outcomes.append(result.tool_call)
         return [o.name for o in outcomes]
+
+    @staticmethod
+    def _failed_saves(result: "CortexResult") -> bool:
+        ran = [*result.plan, *([result.tool_call] if result.tool_call else [])]
+        return any(o.name in card_reply.SAVERS and (_failed(o.result) or (isinstance(o.result, dict) and o.result.get("saved") is False)) for o in ran)
 
     def _finalize(self, siris: "SirisAI", result: "CortexResult") -> None:
         """Make sure what the user is told matches what actually happened.
