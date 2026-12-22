@@ -34,6 +34,7 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 README = ROOT / "README.md"
 CHANGES = ROOT / "changes"
 TOKEN = "NEXT_VERSION"
+WORKFLOWS = ".github/workflows/"  # GitHub never lets the workflow's own token change these, so the number can't go there
 # These explain the token, so it stays in them.
 KEEP = {"scripts/bump_version.py", "CLAUDE.md", "tests/test_version.py"}
 KINDS = {"fix": "fix", "small": "fix", "feature": "feature", "significant": "feature", "section": "section"}
@@ -113,6 +114,20 @@ def waiting() -> list[Path]:
     return sorted((p for p in CHANGES.glob("*.md") if p.name != "README.md"), key=lambda p: (added(p), p.name))
 
 
+def _commit(root: Path, rel: str) -> str:
+    return subprocess.run(["git", "log", "-1", "--format=%H", "--diff-filter=A", "--", rel], cwd=root, capture_output=True, text=True).stdout.strip()
+
+
+def _fill(root: Path, rel: str, version: str, not_ours: set[str]) -> None:
+    """Write the number over the token, except on lines that came with a change still waiting for its own number."""
+    path = root / rel
+    blame = subprocess.run(["git", "blame", "--line-porcelain", "HEAD", "--", rel], cwd=root, capture_output=True, text=True).stdout
+    commits = re.findall(r"^([0-9a-f]{40}) \d+ \d+", blame, re.M) if not_ours else []
+    lines = path.read_text().splitlines(keepends=True)
+    known = len(commits) == len(lines)
+    path.write_text("".join(line if known and commits[i] in not_ours else line.replace(TOKEN, version) for i, line in enumerate(lines)))
+
+
 def number(today: date | None = None) -> str | None:
     """Give the oldest waiting note the next version."""
     notes = waiting()
@@ -122,9 +137,9 @@ def number(today: date | None = None) -> str | None:
     new = fmt(step(current(), kind))
     others = {f"changes/{p.name}" for p in notes[1:]}  # still waiting for their own number
     found = subprocess.run(["git", "grep", "-lIz", TOKEN], cwd=ROOT, capture_output=True, text=True).stdout
-    for rel in (f for f in found.split("\0") if f and f not in KEEP | others):
-        path = ROOT / rel
-        path.write_text(path.read_text().replace(TOKEN, new))
+    not_ours = {_commit(ROOT, r) for r in others} - {_commit(ROOT, f"changes/{notes[0].name}"), ""}
+    for rel in (f for f in found.split("\0") if f and f not in KEEP | others and not f.startswith(WORKFLOWS)):
+        _fill(ROOT, rel, new, not_ours)
     _, bullets, milestone = read(notes[0])
     VERSION_FILE.write_text(_VERSION_RE.sub(f'__version__ = "{new}"', VERSION_FILE.read_text(), count=1))
     log = CHANGELOG.read_text()
@@ -147,6 +162,9 @@ def check(base: str) -> str:
     notes = waiting()
     for path in notes:
         read(path)
+    stuck = subprocess.run(["git", "grep", "-lI", TOKEN, "--", WORKFLOWS], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    if stuck:
+        raise SystemExit(f"{', '.join(stuck)}: GitHub won't let the number be written in a workflow file, so leave {TOKEN} out of it")
     if mine == theirs and notes:
         return f"{len(notes)} note(s) waiting for a number on main"
     if mine <= theirs:

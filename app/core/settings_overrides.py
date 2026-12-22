@@ -147,7 +147,8 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "triage_hour_local": ("Daily", "Morning triage (hour)", "Blank: off", False),
     "backup_hour_local": ("Daily", "Backup (hour)", "Blank: off", False),
     "housekeeping_hour_local": ("Daily", "Housekeeping (hour)", "Blank: off", False),
-    "update_check_hour_local": ("Daily", "SirisAI update check (hour)", "Blank: off", False),
+    "update_check_hour_local": ("Daily", "Update SirisAI and SirisOS (hour)", "After the backups, which are at 2 and 3. Blank: off", False),
+    "update_mode": ("Daily", "Update by themselves", "auto (overnight, back to the old version if the new one doesn't start), notify (ask first) or off", False),
     "brain_upkeep_hour_local": ("Daily", "Second brain upkeep (hour)", "Blank: off", False),
     "reflection_hour_local": ("Daily", "Reflection (hour)", "Blank: off", False),
 }

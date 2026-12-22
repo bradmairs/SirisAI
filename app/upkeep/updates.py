@@ -2,20 +2,22 @@
 
 SirisAI runs in a container, so it can't rebuild itself. The work is split:
 
-- **SirisAI** (here) checks GitHub once a day (SIRISAI_UPDATE_CHECK_HOUR_LOCAL,
-  9am) for a release newer than its own version. With SIRISAI_UPDATE_MODE
-  `notify` (the default) it puts "SirisAI 1.3 is out" in the attention feed
-  with the release notes and an "Update now" button; with `auto` it asks
-  for the update straight away, so updates land in that hour; `off` doesn't
-  check. Asking means writing `request.json` into SIRISAI_UPDATE_DIR (the
-  data folder's `update/`), with the version wanted and today's tool
-  selection accuracy as the bar the new version has to clear.
+- **SirisAI** (here) checks once a day (SIRISAI_UPDATE_CHECK_HOUR_LOCAL,
+  4am, after both apps' backups) for a newer release of itself or SirisOS.
+  With SIRISAI_UPDATE_MODE `auto` (the default since NEXT_VERSION) it asks
+  for the update straight away, so the server is never more than a night
+  behind; `notify` puts "SirisAI 1.3 is out" in the attention feed with the
+  release notes and an "Update now" button; `off` doesn't check. A version
+  that was rolled back isn't tried again until there's a newer one, and an
+  automatic update missed overnight waits for the next night. Asking means
+  writing `request.json` into SIRISAI_UPDATE_DIR (the data folder's
+  `update/`), with the versions wanted and today's tool selection accuracy
+  as the bar the new SirisAI has to clear.
 - **The updater** (`deploy/updater.sh`, run every minute by cron on the
   server; `make auto-update` installs it) picks the request up: it refuses
-  if either checkout has local edits, fast-forwards SirisAI to the release
-  tag, pulls SirisOS, rebuilds and restarts, then checks both apps answer,
-  SirisAI reports the new version, and the selection eval hasn't got
-  worse. If any check fails it puts both checkouts back where they were,
+  if either checkout has local edits, fast-forwards each app to its release
+  tag, rebuilds and restarts, then checks both apps answer with the version
+  they should be, and the selection eval hasn't got worse. If any check fails it puts both checkouts back where they were,
   rebuilds, and records why in `status.json`.
 - **SirisAI again**, once it's back up, reads `status.json` and says how it
   went: "Updated to 1.3", or "Update to 1.3 rolled back: ..." pushed, with a
@@ -32,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from app import __version__
+from app.core import clock
 from app.hub.attention import action, register_action
 from app.upkeep import alerts, backups
 
@@ -43,6 +46,8 @@ logger = logging.getLogger(__name__)
 SOURCE = "updates"
 SEEN_KEY = "update_status_seen"
 UNCLAIMED_AFTER = timedelta(minutes=15)
+NIGHT_HOURS = 2  # an automatic update starts within this long of its hour, or waits a night
+FRESH_BACKUP = timedelta(hours=12)
 
 
 def update_dir(siris: "SirisAI") -> Path:
@@ -66,15 +71,27 @@ def is_newer(candidate: str, current: str = __version__) -> bool:
     return a is not None and b is not None and a > b
 
 
+def _latest_json(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | None:
+    """What the updater last read with git on the server, if it's from the last two days."""
+    try:
+        body = json.loads((update_dir(siris) / "latest.json").read_text())
+        at = datetime.fromisoformat(str(body.get("checked_at")).replace("Z", "+00:00"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return None if (now or datetime.now(UTC)) - at > timedelta(days=2) else body
+
+
+def newer_sirisos(siris: "SirisAI", now: datetime | None = None) -> str | None:
+    """SirisOS's newest release, when it's newer than the one running."""
+    body = _latest_json(siris, now) or {}
+    latest, running = str(body.get("sirisos") or ""), str(body.get("sirisos_running") or "")
+    return latest if is_newer(latest, running) else None
+
+
 def from_updater(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | None:
     """The newest release tag the updater read with git on the server (4.5), if it's from the last two days."""
-    path = update_dir(siris) / "latest.json"
-    try:
-        body = json.loads(path.read_text())
-        at = datetime.fromisoformat(str(body.get("checked_at")).replace("Z", "+00:00"))
-    except (OSError, ValueError, TypeError):
-        return None
-    if (now or datetime.now(UTC)) - at > timedelta(days=2) or not body.get("version"):
+    body = _latest_json(siris, now)
+    if not body or not body.get("version"):
         return None
     repo = siris.settings.update_repo
     return {"version": str(body["version"]).lstrip("v"), "notes": "", "url": f"https://github.com/{repo}/releases/tag/v{body['version']}", "via": "git"}
@@ -114,8 +131,11 @@ def _baseline(siris: "SirisAI") -> float | None:
         return None
 
 
-def request(siris: "SirisAI", version: str, reason: str = "asked") -> dict[str, Any]:
-    if not is_newer(version):
+def request(siris: "SirisAI", version: str, reason: str = "asked", now: datetime | None = None) -> dict[str, Any]:
+    """Ask the updater for SirisAI `version`, along with SirisOS's newest when that's newer. `version` can be the
+    running one, when only SirisOS has a new release."""
+    sirisos = newer_sirisos(siris, now)
+    if not is_newer(version) and not (version == __version__ and sirisos):
         raise ValueError(f"{version} isn't newer than the running {__version__}")
     folder = update_dir(siris)
     folder.mkdir(parents=True, exist_ok=True)
@@ -125,7 +145,8 @@ def request(siris: "SirisAI", version: str, reason: str = "asked") -> dict[str, 
     body = {
         "version": version,
         "from_version": __version__,
-        "baseline_selection_accuracy": _baseline(siris),
+        "sirisos_version": sirisos,
+        "baseline_selection_accuracy": _baseline(siris) if version != __version__ else None,
         "reason": reason,
         "requested_at": datetime.now(UTC).isoformat(),
     }
@@ -133,15 +154,46 @@ def request(siris: "SirisAI", version: str, reason: str = "asked") -> dict[str, 
     return {"requested": True, **body}
 
 
+def named(version: str | None, from_version: str | None, sirisos: str | None) -> str:
+    """"SirisAI 4.75.0 and SirisOS 12.75.0", or whichever of them it is."""
+    parts = [f"SirisAI {version}"] if version and version != from_version else []
+    return " and ".join(parts + ([f"SirisOS {sirisos}"] if sirisos else [])) or f"SirisAI {version}"
+
+
+def _automatic(siris: "SirisAI", version: str, now: datetime | None) -> dict[str, Any]:
+    """Tonight's update. `version` is the running one when only SirisOS is newer."""
+    sirisos = newer_sirisos(siris, now)
+    out: dict[str, Any] = {"latest": named(version, __version__, sirisos) if sirisos else version, "running": __version__, "sirisos": sirisos, "update": True}
+    if version == __version__ and not sirisos:
+        return {**out, "update": False}
+    last = status(siris, now).get("last") or {}
+    if last.get("state") in ("rolled_back", "failed") and (last.get("version"), last.get("sirisos_version")) == (version, sirisos):
+        return {**out, "requested": False, "detail": "This version was rolled back, so I'm waiting for a newer one"}
+    at = siris.settings.update_check_hour_local
+    local = (now or datetime.now(UTC)).astimezone(clock.get_zone(siris.settings.timezone))
+    if at is not None and not 0 <= local.hour - at < NIGHT_HOURS:  # the server was off or busy then: not in the middle of the day
+        return {**out, "requested": False, "detail": "It was missed overnight, so it waits for tonight"}
+    kept = backups.list_backups(siris.settings)
+    if not kept or (now or datetime.now(UTC)) - datetime.fromisoformat(kept[0]["at"]) > FRESH_BACKUP:
+        out["backup"] = backups.make_backup(siris, now)
+    return {**out, **request(siris, version, "automatic", now)}
+
+
 def check(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     mode = siris.settings.update_mode
     if mode == "off":
         return {"skipped": "SIRISAI_UPDATE_MODE=off"}
-    release = latest_release(siris)
+    try:
+        release = latest_release(siris)
+    except Exception:
+        if mode != "auto" or not newer_sirisos(siris, now):
+            raise
+        logger.exception("SirisAI's newest release couldn't be read; updating SirisOS only")
+        release = {"version": __version__}
+    if mode == "auto":
+        return _automatic(siris, release["version"] if is_newer(release["version"]) else __version__, now)
     if not is_newer(release["version"]):
         return {"latest": release["version"], "running": __version__, "update": False}
-    if mode == "auto":
-        return {"latest": release["version"], "running": __version__, "update": True, **request(siris, release["version"], "automatic")}
     siris.attention.raise_item(
         f"update:{release['version']}",
         "suggestion",
@@ -190,7 +242,7 @@ def report(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | No
             siris,
             "upkeep:updater-missing",
             "The updater isn't running",
-            f"SirisAI asked for {current['pending'].get('version')} but nothing has picked it up. On the server, run `make update` (or `make auto-update`) in SirisAI/deploy once to install the updater.",
+            f"SirisAI asked for {named(current['pending'].get('version'), current['pending'].get('from_version'), current['pending'].get('sirisos_version'))} but nothing has picked it up. On the server, run `make update` (or `make auto-update`) in SirisAI/deploy once to install the updater.",
         )
     last = current.get("last")
     if not last or not last.get("finished_at") or last.get("state") == "running":
@@ -200,8 +252,12 @@ def report(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any] | No
     siris.state.set(SEEN_KEY, last["finished_at"])
     siris.attention.resolve_key("upkeep:updater-missing", "The updater picked the request up")
     state, version = last.get("state"), last.get("version")
+    sirisos = last.get("sirisos_version")
+    if sirisos:
+        version = named(version, last.get("from_version"), sirisos)
     if state == "updated":
-        alerts.raise_alert(siris, f"upkeep:update:{version}", f"Updated to {version}", f"SirisAI {last.get('from_version')} → {version}, checked healthy." + (f" {last['detail']}" if last.get("detail") else ""), severity="info")
+        if last.get("version") != last.get("from_version"):  # SirisOS alone says so itself, with What's new on Home
+            alerts.raise_alert(siris, f"upkeep:update:{version}", f"Updated to {version}", f"SirisAI {last.get('from_version')} → {last.get('version')}, checked healthy." + (f" {last['detail']}" if last.get("detail") else ""), severity="info")
         siris.outcomes.record("updates", "kept", key=f"update:{version}", source="updater", ref=f"update:{last['finished_at']}")
     elif state == "skipped":
         alerts.raise_alert(siris, f"upkeep:update:{version}", f"Update to {version} skipped", last.get("detail") or "The updater didn't apply it.")

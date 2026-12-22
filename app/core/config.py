@@ -676,8 +676,8 @@ class Settings(BaseSettings):
     disk_warn_percent: float = 10.0
     token_budget_daily: int = 0  # 0 = no budget
     # Self-update (deploy/updater.sh applies it): off | notify | auto.
-    update_mode: str = "notify"
-    update_check_hour_local: int | None = 9
+    update_mode: str = "auto"
+    update_check_hour_local: int | None = 4  # after both apps' backups (2 and 3am), before you're up
     update_repo: str = "bradmairs/SirisAI"
     update_dir: str = ""  # default: update/ next to the database
     github_api_url: str = "https://api.github.com"

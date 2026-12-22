@@ -113,25 +113,29 @@ need to trust a new root.
 ## Updates that apply themselves
 
 ```bash
-make auto-update   # once: installs the updater's cron entry
+make auto-update   # once: installs the updater's cron entry and turns this on
 ```
 
-When a new SirisAI release is out, SirisAI says so in the attention feed
-(SirisOS's inbox) with the release notes and an **Update now** button. Set
-`SIRISAI_UPDATE_MODE=auto` in `sirisai.env` to skip the button and update at
-`SIRISAI_UPDATE_CHECK_HOUR_LOCAL` (9am) instead.
+It asks for your SirisAI PIN if you have one. It works whether the two apps run
+together from this folder or each from its own checkout (`docker compose up` in
+SirisAI and in SirisOS): Docker says which. So does `make update`.
+
+Every night at 4 (`SIRISAI_UPDATE_CHECK_HOUR_LOCAL`), after both apps' backups,
+a new release of SirisAI or SirisOS installs itself. `SIRISAI_UPDATE_MODE=notify`
+in `sirisai.env` (or "Update by themselves" in SirisAI's settings) asks first,
+with the release notes and an **Update now** button in the attention feed
+(SirisOS's inbox); `off` doesn't check.
 
 `updater.sh` (run every minute by cron, doing nothing unless asked):
 
 1. Refuses if either checkout has local edits, so your changes on the
    server are never overwritten. Commit or stash them first.
-2. Fast-forwards SirisAI to the release tag, pulls SirisOS, rebuilds and
-   restarts.
-3. Checks both apps answer, SirisAI reports the new version, and its tool
+2. Fast-forwards each app with a new release to its tag, rebuilds and restarts.
+3. Checks both apps answer with the version they should be, and SirisAI's tool
    selection eval is no worse than before.
 4. If anything fails, puts both checkouts back where they were, rebuilds,
    and tells you why ("Update to 1.3 rolled back: ...", pushed to your
-   phone). Its log is `data/sirisai/update/update.log`.
+   phone). That version isn't tried again until there's a newer one. Its log is `data/sirisai/update/update.log`.
 
 `./updater.sh uninstall` removes the cron entry. `make update` still
 updates by hand, without the checks.

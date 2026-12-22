@@ -19,6 +19,8 @@ case "$args" in
   *"status --porcelain"*) [ -f "$FAKE_STATE/dirty" ] && echo " M app/main.py"; exit 0 ;;
   *"rev-parse HEAD"*) echo "old-sha"; exit 0 ;;
   *"rev-parse -q --verify refs/tags/v"*) [ -f "$FAKE_STATE/no_tag" ] && exit 1; exit 0 ;;
+  *SirisOS*"merge -q --ff-only v"*) echo "${args##*--ff-only v}" > "$FAKE_OS/VERSION"; exit 0 ;;
+  *SirisOS*"reset -q --hard"*) echo 12.0.0 > "$FAKE_OS/VERSION"; touch "$FAKE_STATE/os_back"; exit 0 ;;
   *"merge -q --ff-only v"*) echo "${args##*--ff-only v}" > "$FAKE_STATE/version"; exit 0 ;;
   *"reset -q --hard"*) cat "$FAKE_STATE/from" > "$FAKE_STATE/version"; touch "$FAKE_STATE/rolled_back"; exit 0 ;;
   *) exit 0 ;;
@@ -26,7 +28,11 @@ esac
 """
 
 FAKE_DOCKER = r"""#!/usr/bin/env bash
-echo "docker $*" >> "$FAKE_STATE/calls"
+case "$*" in
+  *service=sirisai*working_dir*) cat "$FAKE_STATE/ai_dir" 2>/dev/null; exit 0 ;;
+  *service=sirisos*working_dir*) cat "$FAKE_STATE/os_dir" 2>/dev/null; exit 0 ;;
+esac
+echo "docker $* in $(basename "$PWD")" >> "$FAKE_STATE/calls"
 if [ "$2" = "build" ] && [ -f "$FAKE_STATE/build_fails" ] && [ ! -f "$FAKE_STATE/rolled_back" ]; then exit 1; fi
 exit 0
 """
@@ -34,7 +40,17 @@ exit 0
 FAKE_CURL = r"""#!/usr/bin/env bash
 url="${@: -1}"
 case "$url" in
+  *:8094/health)
+    v=$(cat "$FAKE_OS/VERSION")
+    [ -f "$FAKE_STATE/os_stuck" ] && [ ! -f "$FAKE_STATE/os_back" ] && v="12.0.0"
+    echo "{\"version\": \"$v\"}" ;;
+  *:8094/) [ -f "$FAKE_STATE/os_blank" ] && [ ! -f "$FAKE_STATE/os_back" ] && exit 22; exit 0 ;;
   */health) exit 0 ;;
+  */siris/settings)
+    case "$*" in
+      *PUT*) cat > "$FAKE_STATE/setting"; grep -q '"pin": "1234"' "$FAKE_STATE/setting" || exit 22 ;;
+      *) echo '{"pin_enabled": true}' ;;
+    esac ;;
   */siris/status)
     v=$(cat "$FAKE_STATE/version")
     [ -f "$FAKE_STATE/unhealthy" ] && [ ! -f "$FAKE_STATE/rolled_back" ] && v="still-starting"
@@ -43,6 +59,11 @@ case "$url" in
     acc=$(cat "$FAKE_STATE/accuracy" 2>/dev/null || echo 100.0)
     echo "{\"selection\": {\"accuracy\": $acc}}" ;;
 esac
+"""
+
+
+FAKE_CRONTAB = r"""#!/usr/bin/env bash
+if [ "$1" = "-l" ]; then cat "$FAKE_STATE/crontab" 2>/dev/null; else cat > "$FAKE_STATE/crontab.new" && mv "$FAKE_STATE/crontab.new" "$FAKE_STATE/crontab"; fi
 """
 
 
@@ -58,10 +79,12 @@ def stage(tmp_path: Path):
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     bin_dir.mkdir()
     state.mkdir()
-    for name, body in (("git", FAKE_GIT), ("docker", FAKE_DOCKER), ("curl", FAKE_CURL)):
+    for name, body in (("git", FAKE_GIT), ("docker", FAKE_DOCKER), ("curl", FAKE_CURL), ("crontab", FAKE_CRONTAB)):
         (bin_dir / name).write_text(body)
         (bin_dir / name).chmod(0o755)
     (state / "version").write_text("1.2")
+    (state / "ai_dir").write_text(f"{deploy}\n")
+    (tmp_path / "SirisOS" / "VERSION").write_text("12.0.0\n")
     (state / "from").write_text("1.2")
     update_dir = tmp_path / "update"
     update_dir.mkdir()
@@ -69,6 +92,7 @@ def stage(tmp_path: Path):
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "FAKE_STATE": str(state),
+        "FAKE_OS": str(tmp_path / "SirisOS"),
         "UPDATE_DIR": str(update_dir),
         "SIRISOS_SRC": str(tmp_path / "SirisOS"),
         # Whole seconds (date +%s): 1 could expire before the first check when
@@ -84,6 +108,10 @@ def stage(tmp_path: Path):
         path = update_dir / "status.json"
         return json.loads(path.read_text()) if path.exists() else None
 
+    def command(*args: str, typed: str = "") -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["bash", str(deploy / "updater.sh"), *args], env=env, input=typed, capture_output=True, text=True, timeout=30)
+
+    run.env, run.command, run.root = env, command, tmp_path  # type: ignore[attr-defined]
     run.state = state  # type: ignore[attr-defined]
     run.update_dir = update_dir  # type: ignore[attr-defined]
     return run
@@ -161,3 +189,100 @@ def test_worse_tool_selection_is_rolled_back(stage) -> None:
 def test_no_baseline_skips_the_eval_gate(stage) -> None:
     (stage.state / "accuracy").write_text("10.0")
     assert stage({"baseline_selection_accuracy": None})["state"] == "updated"
+
+
+OS_ONLY = {"version": "1.2", "sirisos_version": "12.1.0", "baseline_selection_accuracy": None}
+
+
+def test_sirisos_alone_goes_to_its_own_tag(stage) -> None:
+    status = stage(OS_ONLY)
+    assert status["state"] == "updated" and status["sirisos_version"] == "12.1.0"
+    calls = _calls(stage)
+    assert "merge -q --ff-only v12.1.0" in calls and "ff-only v1.2" not in calls and " pull " not in calls
+
+
+@pytest.mark.parametrize("trouble", ["os_stuck", "os_blank"])  # still the old version, or no page to open
+def test_a_sirisos_that_doesnt_start_properly_goes_back(stage, trouble: str) -> None:
+    (stage.state / trouble).touch()
+    status = stage(OS_ONLY)
+    assert status["state"] == "rolled_back" and "SirisOS 12.1.0 didn't come up healthy" in status["detail"]
+    assert (stage.state / "os_back").exists()
+
+
+def test_both_at_once(stage) -> None:
+    status = stage({"sirisos_version": "12.1.0"})
+    assert status["state"] == "updated" and status["version"] == "1.3" and status["sirisos_version"] == "12.1.0"
+    assert _calls(stage).count("docker compose build") == 1
+
+
+def test_an_update_cut_off_by_a_restart_doesnt_stop_the_next(stage) -> None:
+    lock = stage.update_dir / ".lock"
+    lock.mkdir()
+    (stage.update_dir / "request.processing.json").write_text(json.dumps({"version": "1.3", "from_version": "1.2"}))
+    assert stage() is None  # it could still be going
+    os.utime(lock, (1, 1))
+    assert "stopped partway" in stage()["detail"] and not lock.exists()
+    assert stage({})["state"] == "updated"
+
+
+@pytest.fixture
+def apart(stage):
+    """Each app from its own folder, as on Brad's server: SirisAI/SirisAI and SirisOS/SirisOS, with nothing in deploy/."""
+    (stage.state / "ai_dir").write_text(f"{stage.root / 'SirisAI'}\n")
+    (stage.state / "os_dir").write_text(f"{stage.root / 'SirisOS'}\n")
+    del stage.env["SIRISOS_SRC"], stage.env["UPDATE_DIR"]
+    stage.update_dir = stage.root / "SirisAI" / "data" / "update"
+    stage.update_dir.mkdir(parents=True)
+
+    def ask(**request) -> dict:
+        (stage.update_dir / "request.json").write_text(json.dumps({"version": "1.3", "from_version": "1.2", **request}))
+        done = stage.command("once")
+        assert done.returncode == 0, done.stderr
+        return json.loads((stage.update_dir / "status.json").read_text())
+
+    stage.ask = ask
+    return stage
+
+
+def _built(stage) -> list[str]:
+    return [c for c in _calls(stage).splitlines() if c.startswith("docker compose")]
+
+
+def test_apps_in_their_own_folders_are_rebuilt_there(apart) -> None:
+    assert apart.ask(sirisos_version="12.1.0")["state"] == "updated"
+    assert _built(apart) == ["docker compose build in SirisAI", "docker compose up -d in SirisAI", "docker compose build in SirisOS", "docker compose up -d in SirisOS"]
+
+
+def test_only_the_app_with_a_new_version_is_rebuilt(apart) -> None:
+    assert apart.ask(version="1.2", sirisos_version="12.1.0")["state"] == "updated"
+    assert _built(apart) == ["docker compose build in SirisOS", "docker compose up -d in SirisOS"]
+
+
+def test_one_going_wrong_in_its_own_folder_puts_both_back(apart) -> None:
+    (apart.state / "os_stuck").touch()
+    assert apart.ask(sirisos_version="12.1.0")["state"] == "rolled_back"
+    assert (apart.state / "rolled_back").exists() and (apart.state / "os_back").exists()
+    assert _built(apart).count("docker compose build in SirisAI") == 2
+
+
+def test_updating_by_hand_uses_the_same_folders_and_installs_the_updater(apart) -> None:
+    done = apart.command("update")
+    assert done.returncode == 0, done.stderr
+    assert len(_built(apart)) == 4 and not any("in deploy" in c for c in _built(apart))
+    cron = (apart.state / "crontab").read_text()
+    apart.command("install")
+    assert cron.count("# siris-updater") == 1 and (apart.state / "crontab").read_text() == cron
+
+
+def test_turning_it_on_asks_for_the_pin(apart) -> None:
+    assert apart.command("auto", typed="0000\n").returncode == 1
+    done = apart.command("auto", typed="1234\n")
+    assert done.returncode == 0, done.stderr
+    assert json.loads((apart.state / "setting").read_text())["changes"] == {"update_mode": "auto"}
+
+
+def test_it_refuses_when_sirisai_runs_from_another_checkout(apart) -> None:
+    (apart.state / "ai_dir").write_text("/somewhere/else\n")
+    done = apart.command("once")
+    assert done.returncode == 1 and "/somewhere/else" in done.stderr
+    assert not (apart.update_dir / "heartbeat").exists()
