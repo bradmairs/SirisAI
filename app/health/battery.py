@@ -16,13 +16,25 @@ Hourly figures come from Health Auto Export when it's set to aggregate by
 hour (or not at all); they're kept for three days in app state. Exported by
 day, there are no hours to go on, so it's estimated from the day's active
 energy and workouts so far (`estimated`).
+
+**My SETSTRA's charge** (4.71): the same idea in the app, by a simpler rule, so
+the two never agreed (Brad, 2026-12-22). When the app has sent today's charge
+(PUT /siris/hub/v1/health/charge/app), energy *is* that charge: where it
+started, when you woke and what each workout took are the app's own, and the
+hours since are taken off here by the app's rule (`from_app`), so it stays the
+app's number while the app is closed. Before the app's first send of the day,
+the same rule runs on what's known here (`estimated`). The rule above is for
+when there's no My SETSTRA. `tests/data/charge_cases.json` is the same file as
+in My SETSTRA's tests: change the rule in both or neither.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+import math
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from app.core import clock
 from app.core.user_context import get_current_user_id
 from app.health import auto_export, scores
 
@@ -120,20 +132,134 @@ def compute(readiness: dict[str, Any] | None, hours: dict[str, dict[str, float]]
             "spent": {k: round(v) for k, v in spent.items()}, "regained": round(regained), "summary": summary, "estimated": estimated}
 
 
+# -- My SETSTRA's charge (4.71) ----------------------------------------------------------------------------------------
+
+APP_AWAKE = 2.5  # SetstraPlan's PlanEngine.awakeDrain, at most APP_AWAKE_MOST a day
+APP_AWAKE_MOST = 45
+APP_LEAST = 5
+APP_GONE = 7  # days without the app sending: back to the rule above
+# An outside workout with no heart rate, by its name (SetstraPlan's PlanEngine.intensity)
+APP_KINDS = ((("hiit", "interval", "cross", "mixed"), 0.7), (("run",), 0.6), (("row", "swim", "stair", "step"), 0.55),
+             (("strength", "gym", "core"), 0.5), (("cycl", "ride", "bik", "elliptical"), 0.45), (("hik",), 0.35), (("walk",), 0.15))
+
+
+def _app_key() -> str:
+    return f"health_charge_app:{get_current_user_id()}"
+
+
+def _half_up(value: float) -> int:
+    """Swift's .rounded(), as the app does: 12.5 is 13 (Python's round() says 12)."""
+    return math.floor(value + 0.5)
+
+
+def keep_app_charge(siris: "SirisAI", charge: dict[str, Any]) -> dict[str, Any]:
+    """Today's charge as My SETSTRA has it. One for an earlier day than the one kept is left out."""
+    kept = siris.state.get(_app_key()) or {}
+    if str(kept.get("day") or "") > charge["day"]:
+        return {"kept": False, "day": kept["day"]}
+    siris.state.set(_app_key(), {**charge, "at": datetime.now(UTC).isoformat(timespec="seconds")})
+    return {"kept": True, "day": charge["day"]}
+
+
+def _advice(now: int) -> tuple[str, str]:
+    """SETSTRA's band and line (`DayCharge`)."""
+    if now >= 70:
+        return "Charged", "Plenty left for a hard session."
+    if now >= 45:
+        return "Steady", "Enough for your planned workout."
+    if now >= 25:
+        return "Low", "Running low: a lighter session or fewer sets would suit."
+    return "Drained", "Mostly spent: rest, or keep it easy."
+
+
+def from_app(start: int, woke: datetime, drains: list[dict[str, Any]], now: datetime, estimated: bool = False) -> dict[str, Any]:
+    """The charge at `now` by My SETSTRA's rule, in energy's shape. `woke` and each drain's `at` are local, like `now`."""
+    def parts(t: datetime) -> tuple[int, int]:
+        hours = max(0.0, (t - woke).total_seconds() / 3600)
+        return min(APP_AWAKE_MOST, _half_up(hours * APP_AWAKE)), sum(int(d["points"]) for d in drains if d["at"] <= t)
+
+    def level(t: datetime) -> int:
+        awake, trained = parts(t)
+        return max(APP_LEAST, min(100, start - awake - trained))
+
+    times = [woke] if woke < now else []
+    t = woke.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    while t < now:
+        times.append(t)
+        t += timedelta(hours=1)
+    times.append(now)
+    awake, trained = parts(now)
+    value = level(now)
+    band, advice = _advice(value)
+    return {"now": value, "start": start, "wake": woke.strftime("%H:%M"),
+            "timeline": [{"time": x.strftime("%H:%M"), "value": level(x)} for x in times][-24:],
+            "spent": {"awake": awake, "activity": trained, "stress": 0}, "regained": 0, "summary": advice, "estimated": estimated,
+            "band": band, "source": "My SETSTRA",
+            "workouts": [{"label": d["label"], "time": d["at"].strftime("%H:%M"), "points": int(d["points"])} for d in drains if d["at"] <= now]}
+
+
+def _app_drains(siris: "SirisAI", workouts: list[dict[str, Any]], resting: float | None, on: date) -> list[dict[str, Any]]:
+    """What today's workouts take by the app's rule, from what's known here, until the app sends its own."""
+    from app.health import strain
+
+    maximum = strain.max_hr(siris, siris.health.workouts((on - timedelta(days=180)).isoformat()))
+    rest = resting or 60.0
+    out = []
+    for w in strain.without_doubles(workouts):
+        at = auto_export.when(w.get("start"))
+        if at is None:
+            continue
+        name = str(w.get("name") or "").lower()
+        if w.get("avg_hr") and maximum > rest:
+            hard = min(1.0, max(0.1, 0.2 + 0.8 * (float(w["avg_hr"]) - rest) / (maximum - rest)))
+        elif w.get("source") == "sirisgym":
+            hard = 0.5
+        else:
+            hard = next((v for words, v in APP_KINDS if any(x in name for x in words)), 0.4)
+        points = min(50, _half_up(float(w.get("minutes") or 0) * hard * 0.8))
+        if points > 0:
+            out.append({"label": str(w.get("name") or "Workout"), "at": at, "points": points})
+    return sorted(out, key=lambda d: d["at"])
+
+
+def _app_today(siris: "SirisAI", readiness: dict[str, Any] | None, wake: datetime, resting: float | None,
+               workouts: list[dict[str, Any]], on: date, now: datetime) -> dict[str, Any] | None:
+    """Energy as My SETSTRA's charge, or None when the app isn't in use."""
+    kept = siris.state.get(_app_key()) or {}
+    try:
+        day = date.fromisoformat(str(kept.get("day")))
+    except ValueError:
+        return None
+    if day == on:
+        zone = clock.now_local(siris.settings.timezone).tzinfo
+
+        def local(text: str) -> datetime:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(zone).replace(tzinfo=None)
+
+        drains = [{**d, "at": local(d["at"])} for d in kept.get("workouts") or []]
+        return from_app(int(kept["start"]), local(kept["woke"]), drains, now)
+    if not timedelta(0) < on - day <= timedelta(days=APP_GONE) or now <= wake:
+        return None
+    return from_app(int(readiness["score"]) if readiness else 70, wake, _app_drains(siris, workouts, resting, on), now, estimated=True)
+
+
 def today(siris: "SirisAI", readiness: dict[str, Any] | None, data: scores.Days, on: date, now: datetime) -> dict[str, Any] | None:
     """Energy for `on` as of `now` (local, naive). None before waking or with no data at all."""
-    if not data.get(on.isoformat()) and not readiness:
+    if not data.get(on.isoformat()) and not readiness and (siris.state.get(_app_key()) or {}).get("day") != on.isoformat():
         return None
     sleep = (siris.health.sleep_times(on.isoformat()) or {}).get(on.isoformat()) or {}
     wake = auto_export.when(sleep.get("end"))
     if wake is None or wake.date() != on:
         wake = datetime.combine(on, datetime.min.time()).replace(hour=7)
-    if now <= wake:
-        return None
     rhr = (data.get(on.isoformat()) or {}).get("resting_heart_rate")
     if rhr is None:
         base = scores.baseline(data, "resting_heart_rate", on)
         rhr = base[0] if base else None
     workouts = [w for w in siris.health.workouts(on.isoformat()) if w["date"] == on.isoformat()]
+    app = _app_today(siris, readiness, wake, rhr, workouts, on, now)
+    if app is not None:
+        return app
+    if now <= wake:
+        return None
     return compute(readiness, intraday(siris, on.isoformat()), wake, now, rhr, workouts,
                    (data.get(on.isoformat()) or {}).get("active_energy_kcal"))

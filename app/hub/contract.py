@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 CONTRACT_VERSION = "1"
 CONTRACT_DIR = Path(__file__).resolve().parents[2] / "contracts" / "hub-v1"
@@ -418,7 +418,7 @@ class HealthOverview(_Model):
     strain: dict[str, Any] | None = Field(None, description="Strain 0-21 (4.03): today, target [lo, hi] from readiness, status, workouts [{name, start, minutes, strain}], week [{date, strain}], max_hr, advice")
     sleep_week: dict[str, Any] | None = Field(None, description="The week's sleep report (4.03): nights, average, need, debt, bedtime_spread_min, short_nights, best, worst, factors, tip")
     setup: dict[str, Any] | None = Field(None, description="Health Auto Export set up right (4.03): connected, metrics and workouts (what the last exports looked like), problems (each names the setting to change)")
-    energy: dict[str, Any] | None = Field(None, description="Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated")
+    energy: dict[str, Any] | None = Field(None, description="Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated. When it's My SETSTRA's charge (4.71), also source, band and workouts [{label, time, points}]")
     sleep: dict[str, Any] | None = Field(None, description="need, last_night (hours, stages, start, end), score, debt_7d, debt_h (4.60: hours owed against debt_target_h over the last 14 nights, null with fewer than 7 on file), debt_nights, debt_target_h, debt_in_readiness, bedtime_spread_min, average_7d, nights")
     sleep_debt_settings: dict[str, Any] | None = Field(None, description="The sleep debt settings (4.60): target_h, in_readiness, updated_at")
     rested_learning: dict[str, Any] | None = Field(None, description="4.63: readiness and hours slept against How rested you feel: mornings, readiness_match and sleep_match (-1 to 1), rested_sleep_h, tired_sleep_h, rested_readiness, tired_readiness, target_h, suggested_target_h, better_guide, text")
@@ -511,6 +511,28 @@ class AppReadinessKept(_Model):
     kept: int | None = None
     days: int | None = None
     used: bool | None = Field(None, description="False when they were scored by other sleep debt settings than SirisAI's, so they wait")
+
+
+class AppChargeWorkout(_Model):
+    label: str = Field("", max_length=160)
+    at: AwareDatetime
+    points: int = Field(ge=0, le=100)
+
+
+class AppCharge(_Model):
+    """Today's charge as My SETSTRA has it (4.71): SirisAI's energy is worked out from it by the app's rule."""
+
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    start: int = Field(ge=0, le=100, description="This morning's readiness, or 70 with none")
+    woke: AwareDatetime = Field(description="When you woke, or 7 in the morning")
+    workouts: list[AppChargeWorkout] = Field(default_factory=list, max_length=40)
+    app_version: str = Field("", max_length=40)
+
+
+class AppChargeKept(_Model):
+    guest_mode: bool
+    kept: bool | None = Field(None, description="False when a later day's is already kept")
+    day: str | None = None
 
 
 class SleepPlan(_Model):
@@ -1069,6 +1091,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "health_rested_request": RestedRating,
     "health_rested": RestedRecorded,
     "health_readiness_app_request": AppReadiness,
+    "health_charge_app_request": AppCharge,
+    "health_charge_app": AppChargeKept,
     "health_tags_request": SleepTagsChange,
     "health_tags": SleepTags,
     "health_readiness_app": AppReadinessKept,
