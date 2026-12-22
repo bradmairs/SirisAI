@@ -538,7 +538,7 @@ class SecondBrainClient:
 
     def gaps(self) -> list[dict]:
         """What the vault knows it doesn't know: `title`, `kind`
-        (fill_in / confirm / unwritten) and `detail`."""
+        (fill_in / confirm / unwritten), `detail` and, from engine 3.41, `worth` (0-5, best first)."""
         self._maybe_pull()
         return self._engine_call(["gaps", "--output", "json"])
 
@@ -618,6 +618,20 @@ class SecondBrainClient:
             return self._engine_call(args)
         return self._write(args + ["--apply"], message=lambda r: "siris: moved older updates of "
                            + ", ".join(x["title"] for x in r if x.get("moved")))
+
+    def app_updates(self, keep: int = 2) -> list[dict]:
+        """Every app's note and how many updates would move to its history, its release log (engine 3.41)."""
+        return self._engine_call(["compact", "--apps", "--keep", str(keep)])
+
+    def week(self, days: int = 7) -> dict:
+        """What the notes recorded lately, in their own words (engine 3.41): `projects` (GVW, by name), `work`, `life`
+        and `home_lab` ({note, date, text}), `apps` ({updates, versions}) and `decisions` ({date, text})."""
+        self._maybe_pull()
+        return self._engine_call(["week", "--days", str(days)])
+
+    def question_learned(self, question: str, note: str) -> dict:
+        """Remember that `note` answers `question`: search puts it first, and the recall check asks it (engine 3.41)."""
+        return self._write(["question", "--note", note, "--", question], message=lambda r: f"siris: {r['note']} answers a question Brad asked")
 
     def prune_links(self, apply: bool = False) -> dict:
         """Weak automatic links on the busiest notes (removed only with `apply`)."""

@@ -35,7 +35,23 @@ _PERSONAL = re.compile(r"\b(my|i|me|our|we|i'm|i've|mine)\b", re.I)
 _QUESTION = re.compile(r"^\s*(what|when|where|who|whom|which|how|why|do|does|did|is|are|was|were|have|has|can)\b|\?\s*$", re.I)
 _NOT_KNOWLEDGE = re.compile(r"\b(weather|temperature|forecast|light|lights|turn|switch|play|pause|set|timer|remind|alarm|music|"
                             r"song|tv|plex|watch|news|traffic|today|tonight|tomorrow|now|calendar|meeting|schedule|spent|budget)\b", re.I)
-UNKNOWN_KEY = "second_brain_unknown_questions"   # app/second_brain/jobs.py asks about these each week
+UNKNOWN_KEY = "second_brain_unknown_questions"   # app/second_brain/jobs.py asks about one a day
+
+
+def _open_question(siris: "SirisAI", prompt: str) -> str | None:
+    """Today's question (app/second_brain/asking.py, 4.68), so an answer of a few words is understood."""
+    from app.cortex.guards import is_question
+
+    if is_question(prompt):
+        return None
+    try:
+        from app.core import clock
+        from app.second_brain import asking
+
+        found = asking.open_question(siris, clock.now_local(siris.settings.timezone).date())
+        return sanitize_untrusted(found, 300) if found else None
+    except Exception:  # noqa: BLE001 - best-effort
+        return None
 
 
 def _remember_unknown(siris: "SirisAI", prompt: str) -> None:
@@ -168,6 +184,11 @@ class ContextEngine:
                 "facts that can change are true as of the date shown): "
                 + "; ".join(brain_notes)
             )
+
+        asked = _open_question(siris, prompt) if user_id == DEFAULT_USER_ID else None
+        if asked:   # SirisAI's own words, so not among the records below that are only data
+            lines.append(f"SirisAI's own question to the user, still open: “{asked}” If their message answers it, save the "
+                              "whole answer in full sentences with brain_learn (or remember), and thank them briefly.")
 
         earlier = _earlier_chats(siris, prompt)
         if earlier:

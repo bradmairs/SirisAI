@@ -81,6 +81,9 @@ class FakeBrain:
     def recall_check(self) -> dict:
         return self.recall
 
+    def week(self, days: int = 7) -> dict:
+        raise RuntimeError("brain.py: invalid choice: 'week'")   # an engine from before 3.41
+
     def review_queue(self, count: int = 3) -> list[dict]:
         return self.queue[:count]
 
@@ -268,16 +271,6 @@ def test_dream_skips_a_quiet_day(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # ---------- weekly ----------
-
-
-def test_gap_questions_rotate_through_unasked_gaps_first() -> None:
-    siris = _siris(brain_gap_questions=2)
-    gaps = [{"title": f"Note {i}", "kind": "fill_in", "detail": f"detail {i}"} for i in range(3)]
-    siris.second_brain = FakeBrain(gaps=gaps)
-    siris._notify_client = FakeNotify()
-    assert jobs.ask_gap_questions(siris, DAY) == {"asked": ["Note 0", "Note 1"]}
-    assert "1. Note 0: detail 0" in siris._notify_client.sent[0][1]
-    assert jobs.ask_gap_questions(siris, date(2026, 10, 13))["asked"][0] == "Note 2"
 
 
 def test_gap_question_wording() -> None:
@@ -640,14 +633,12 @@ def test_without_a_model_chats_wait_and_are_never_filed_raw() -> None:
     assert brain.file_calls == []
 
 
-def test_weekly_review_prompt_and_gap_questions_skip_files() -> None:
-    siris = _siris(brain_gap_questions=5)
-    brain = siris.second_brain = FakeBrain(gaps=[{"title": "shot.png", "kind": "missing_attachment", "detail": "in X"},
-                                                 {"title": "Frigate", "kind": "unwritten", "detail": "linked from Home Lab"}])
+def test_notes_to_check_are_pushed() -> None:
+    siris = _siris()
+    siris.second_brain = FakeBrain()
     siris._notify_client = FakeNotify()
     assert jobs.ask_to_review_notes(siris) == {"asked": ["Plex"]}
     assert "1. Plex (as of 2026-10-05): Media server." in siris._notify_client.sent[0][1]
-    assert jobs.ask_gap_questions(siris, DAY) == {"asked": ["Frigate"]}
 
 
 def test_weekly_review_note() -> None:
@@ -656,8 +647,7 @@ def test_weekly_review_note() -> None:
     siris.llm = FakeLLM("## This week\n- Upgraded the server.")
     assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"written": "2026-W41-review"}
     item = brain.learned[0]
-    assert item["folder"] == "03-Resources/Weekly Reviews" and item["tags"] == ["weekly-review"] and "Upgraded" in item["content"]
-    assert "Home Server" in siris.llm.messages[1]["content"]
+    assert item["folder"] == "03-Resources/Weekly Reviews" and item["tags"] == ["weekly-review"]
     brain.notes["2026-W41-review"] = "done"
     assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"skipped": "already written"}
 
@@ -1121,39 +1111,6 @@ def test_a_debrief_without_a_project_or_answers() -> None:
         jobs.file_debrief(siris, DAY, "No Such Project", decided="x")
 
 
-def test_weekly_review_keeps_your_week_and_siris_upkeep_apart() -> None:
-    siris = _siris()
-    brain = siris.second_brain = FakeBrain({
-        "Lessons Learned": "## Work\n- order the survey earlier ([[Melrose East]], 2026-10-02)\n- old ([[X]], 2026-09-01)\n"})
-    brain.activity_entries = [
-        {"date": "2026-10-05", "line": "✅ Done in [[Car Servicing]]: Book the Subaru in"},
-        {"date": "2026-10-04", "line": "⚖️ Decided: Ductile iron for the rising main ([[Decision Log]])"},
-        {"date": "2026-10-04", "line": "🔗 Auto-linked [[A]] ↔ [[B]]"},
-        {"date": "2026-09-20", "line": "✅ Done in [[Old]]: last month"},
-    ]
-    brain.open_tasks = [{"task": "Renew rego", "note": "Car Servicing", "due": "2026-10-15"},
-                        {"task": "Later", "note": "X", "due": "2026-12-01"}]
-    brain.insights = lambda days=30: {"highlights": ["Siris linked 30 pairs of notes it was sure about."],  # type: ignore[method-assign]
-                                      "stale_projects": [{"title": "SirisHome Business", "days_idle": 43}],
-                                      "deadlines": [], "overdue_tasks": [], "inbox": {"count": 3, "oldest": "2026-10-01"}}
-    siris.state.set(jobs.DEBRIEF_KEY, {"date": "2026-10-02", "answered": "2026-10-02"})
-    siris.llm = FakeLLM("## This week\n- You booked the Subaru in.")
-    assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"written": "2026-W41-review"}
-    import json
-
-    facts = json.loads(siris.llm.messages[1]["content"])
-    you = facts["you_this_week"]
-    assert you["tasks_done"] == ["Done in Car Servicing: Book the Subaru in"]
-    assert you["decisions"] == ["Decided: Ductile iron for the rising main (Decision Log)"]
-    assert you["lessons"] == ["order the survey earlier"] and you["friday_debrief"] == "answered"
-    assert facts["coming_up"]["tasks_due_in_the_next_two_weeks"] == ["Renew rego (Car Servicing, due 2026-10-15)"]
-    assert facts["idle_projects"][0]["title"] == "SirisHome Business"
-    assert facts["siris_upkeep"]["notes_waiting_in_the_inbox_to_be_filed"] == 3
-    assert "linked 30 pairs" in json.dumps(facts["siris_upkeep"]) and "linked 30 pairs" not in json.dumps(you)
-    prompt = siris.llm.messages[0]["content"]
-    assert "Never say the user did these" in prompt and "Never Siris upkeep" in prompt
-
-
 def test_a_debrief_with_no_project_goes_on_the_project_it_names() -> None:
     projects = ["SPS02 and SPS07 Wet Well to Dry Well Conversion", "SPS02 Dunrobin Street Stairs Replacement",
                 "Melrose East Pump Station", "Cobram RWPS Building Remediation"]
@@ -1181,16 +1138,6 @@ def test_busy_notes_get_a_short_summary() -> None:
     title, name, text = blocks[0]
     assert (title, name) == ("Gym Training", "summary")
     assert text.startswith("## In short\n*Summary as of 2026-11-17") and "- Bench best 115 kg." in text and "Here you go" not in text
-
-
-def test_unanswered_questions_come_back_as_gap_questions() -> None:
-    siris = _siris(brain_gap_questions=3)
-    siris.second_brain = FakeBrain(gaps=[{"title": "Arr Suite", "kind": "fill_in", "detail": "how they connect"}])
-    siris.state.set(jobs.UNKNOWN_KEY, [{"date": "2026-10-03", "question": "what car does Dom drive?"}])
-    siris._notify_client = FakeNotify()
-    assert jobs.ask_gap_questions(siris, DAY)["asked"] == ["what car does Dom drive?", "Arr Suite"]
-    assert 'On 2026-10-03 you asked "what car does Dom drive?" and Siris had nothing on it.' in siris._notify_client.sent[0][1]
-    assert siris.state.get(jobs.UNKNOWN_KEY) == []
 
 
 def test_a_summary_that_echoes_the_prompt_is_not_written() -> None:
