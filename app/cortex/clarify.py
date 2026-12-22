@@ -1,0 +1,210 @@
+"""Ask when it isn't clear which one you mean (4.67).
+
+"Turn off the lounge lamp" with a Lounge Lamp and a Lounge Lamp Strip, or the model choosing one of two things your
+words fit equally well: SirisAI used to pick, and be wrong half the time. Now it asks "Did you mean the Lounge Lamp or
+the Lounge Strip?" and does what you answer: a name, "the first one", "both" or "neither".
+
+It asks only when what you said names something and fits two to five things equally. An exact name always wins,
+"lights" (the plural) means all of them, and a question isn't asked when the conversation already settled it. The same
+answer to the same words three times and it stops asking (app/cortex/quick.py learn).
+
+`settle` also puts right a model that chose something else than the one thing you named in full.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.core.siris import SirisAI
+
+KEY = "clarify:pending"
+KEEP_FOR = timedelta(minutes=5)
+MOST = 5
+SWITCHED = ("light", "switch", "fan")
+GUARDED = {"home_assistant_call_service", "home_assistant_media_control"}
+# Words that say what kind of thing it is, not which one.
+_GENERIC = frozenset("light lights lamp lamps switch switches fan fans plug plugs tv tvs speaker speakers player heater heating blind blinds door doors".split())
+_VERBS = frozenset("turn switch put set dim bring make play pause stop start open close lock unlock please can could you to up down mute unmute volume".split())
+_MANY = re.compile(r"\b(all|every|everything|both|each|and)\b", re.I)
+_NEITHER = re.compile(r"^\W*(?:neither|none|no|nope|cancel|never ?mind|forget it|don't(?: worry)?|stop)(?: (?:of them|one|thanks|thank you|that|it))*\W*$", re.I)
+_BOTH = re.compile(r"^\W*(?:both|all|everything|all of (?:them|those)|both of them|all (?:two|three|four|five))\W*$", re.I)
+_PLACE = {"first": 0, "1": 0, "1st": 0, "one": 0, "second": 1, "2": 1, "2nd": 1, "two": 1, "third": 2, "3": 2, "3rd": 2, "three": 2,
+          "fourth": 3, "4": 3, "4th": 3, "four": 3, "fifth": 4, "5": 4, "5th": 4, "last": -1}
+_ANSWER_FILLER = frozenset("the i mean meant want one please yes yeah just only it's its a my".split())
+
+
+@dataclass
+class Option:
+    label: str
+    tool: str
+    arguments: dict[str, Any]
+    reply: str | None = None
+
+
+@dataclass
+class Question:
+    options: list[Option]
+    phrase: str = ""   # what was said, to stop asking once it's always answered the same way
+    text: str = field(default="")
+
+    def __post_init__(self) -> None:
+        names = [f"the {o.label}" for o in self.options]
+        self.text = self.text or f"Did you mean {', '.join(names[:-1])} or {names[-1]}?"
+
+
+def _words(text: str) -> list[str]:
+    """The words of a name that say which one it is. "Right" is one of them (Lounge Light Right), except in "right now"."""
+    from app.plugins.builtin.home_assistant import _FILLER
+
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in re.sub(r"\bright now\b", " ", str(text).lower()))
+    return [w for w in cleaned.split() if w == "right" or w not in _FILLER] or cleaned.split()
+
+
+def _stem(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def label(state: dict[str, Any]) -> str:
+    return str((state.get("attributes") or {}).get("friendly_name") or state["entity_id"].split(".", 1)[1].replace("_", " "))
+
+
+def states(siris: "SirisAI") -> list[dict[str, Any]]:
+    client = getattr(siris.tools.get("home_assistant_resolve_entity"), "_client", None)
+    return client.list_states() if client is not None else []
+
+
+def matching(found: list[dict[str, Any]], name: str, domains: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The entities in `domains` a loose name fits: only the exact ones when a name is exact. A light and a switch of
+    the same name are one thing (a switch shown as a light), and the light is the one kept."""
+    from app.plugins.builtin.home_assistant import _entity_name_matches
+
+    words = _words(name)
+    if not words:
+        return []
+    inside = [s for s in found if s["entity_id"].split(".", 1)[0] in domains]
+    hits = [s for s in inside if [_stem(w) for w in _words(label(s))] == [_stem(w) for w in words]]
+    hits = hits or [s for s in inside if _entity_name_matches(words, f"{s['entity_id']} {label(s)}".lower())]
+    once: dict[str, dict[str, Any]] = {}
+    for s in sorted(hits, key=lambda s: (domains.index(s["entity_id"].split(".", 1)[0]), s["entity_id"])):
+        once.setdefault(label(s).lower(), s)
+    return list(once.values())
+
+
+def plural_lights(name: str, hits: list[dict[str, Any]]) -> bool:
+    """"The lounge lights" are all of them."""
+    words = _words(name)
+    return bool(words) and words[-1] in ("lights", "lamps") and all(s["entity_id"].startswith("light.") for s in hits)
+
+
+# ---- the question, kept until the next message ----
+
+def ask(siris: "SirisAI", conversation_id: str, question: Question, now: datetime | None = None) -> str:
+    now = now or datetime.now(UTC)
+    kept = {c: q for c, q in (siris.state.get(KEY) or {}).items() if datetime.fromisoformat(q["at"]) > now - KEEP_FOR}
+    kept[conversation_id] = {"at": now.isoformat(), "phrase": question.phrase,
+                             "options": [{"label": o.label, "tool": o.tool, "arguments": o.arguments, "reply": o.reply} for o in question.options]}
+    siris.state.set(KEY, dict(list(kept.items())[-20:]))
+    return question.text
+
+
+def answered(siris: "SirisAI", conversation_id: str, text: str, now: datetime | None = None) -> tuple[list[Option], str] | None:
+    """What the reply to a question chose, and the words first said: [] for "neither". None when nothing was asked, it
+    was too long ago, or this is about something else. Either way the question is over."""
+    pending = dict(siris.state.get(KEY) or {})
+    asked = pending.pop(conversation_id, None)
+    if asked is None:
+        return None
+    siris.state.set(KEY, pending)
+    if datetime.fromisoformat(asked["at"]) < (now or datetime.now(UTC)) - KEEP_FOR:
+        return None
+    options = [Option(**o) for o in asked["options"]]
+    phrase = asked.get("phrase") or ""
+    if _NEITHER.match(text):
+        return [], phrase
+    if _BOTH.match(text):
+        return options, phrase
+    chosen = choose(options, text)
+    return ([chosen], phrase) if chosen is not None else None
+
+
+def choose(options: list[Option], text: str) -> Option | None:
+    said = [w for w in re.findall(r"[a-z0-9]+", text.lower().replace("\u2019", "'").replace("'", "")) if w not in _ANSWER_FILLER]
+    names = [[_stem(w) for w in _words(o.label)] for o in options]
+    if not said:   # "the one": nothing chosen, except "the first one" below
+        return None
+    if len(said) > 6:
+        return None
+    stems = [_stem(w) for w in said]
+    exact = [o for o, n in zip(options, names, strict=True) if n == stems]
+    if len(exact) == 1:
+        return exact[0]
+    fits = [(o, n) for o, n in zip(options, names, strict=True) if all(w in n for w in stems)]
+    if len(fits) == 1:
+        return fits[0][0]
+    if len(said) == 1 and said[0] in _PLACE:
+        at = _PLACE[said[0]]
+        return options[at] if -1 <= at < len(options) else None
+    return None
+
+
+# ---- what the model chose ----
+
+@dataclass
+class Settled:
+    arguments: dict[str, Any]
+    question: Question | None = None
+
+
+def settle(siris: "SirisAI", said: str, name: str, arguments: dict[str, Any], earlier: str = "") -> Settled:
+    """Before a device call the model chose runs: the device your words name, or a question when they fit several
+    equally. `earlier`: the last few messages, since "turn it off" is about what was just said."""
+    same = Settled(arguments)
+    slot = "player" if name == "home_assistant_media_control" else "entity_id"
+    chosen = arguments.get(slot)
+    if name not in GUARDED or not isinstance(chosen, str) or "." not in chosen or _MANY.search(said or ""):
+        return same
+    domain = chosen.split(".", 1)[0]
+    kinds = SWITCHED if domain in SWITCHED else (domain,)
+    if domain not in (*SWITCHED, "media_player", "climate", "cover", "lock"):
+        return same
+    spoken = [w for w in _words(said) if w not in _VERBS]
+    stems = {_stem(w) for w in spoken}
+    if not stems or any(w in ("lights", "lamps", "blinds", "switches", "fans") for w in spoken):
+        return same
+    found = [s for s in states(siris) if s["entity_id"].split(".", 1)[0] in kinds]
+    names = {s["entity_id"]: {_stem(w) for w in _words(label(s))} for s in found}
+    if chosen not in names:
+        return same   # a misspelt id: the tool looks for the closest itself
+    named = [s for s in found if names[s["entity_id"]] and names[s["entity_id"]] <= stems]
+    longest = max((len(names[s["entity_id"]]) for s in named), default=0)
+    named = [s for s in named if len(names[s["entity_id"]]) == longest]
+    if named:
+        if len(named) == 1 and longest > 1 and chosen != named[0]["entity_id"] and not (names[chosen] <= stems):
+            meant = named[0]["entity_id"]
+            changed = {**arguments, slot: meant}
+            if "domain" in changed and changed["domain"] == domain:
+                changed["domain"] = meant.split(".", 1)[0]
+            return Settled(changed)
+        return same
+    telling = {w: stems & w_names for w, w_names in names.items()}
+    best = max((len(v) for v in telling.values()), default=0)
+    fits = [s for s in found if best and len(telling[s["entity_id"]]) == best and telling[s["entity_id"]] - {_stem(g) for g in _GENERIC}]
+    if len({label(s).lower() for s in fits}) < 2 or len(fits) > MOST or chosen not in {s["entity_id"] for s in fits}:
+        return same
+    before = {_stem(w) for w in _words(earlier)}
+    if names[chosen] <= before:
+        return same   # it was just being talked about
+    options = []
+    for s in fits:
+        changed = {**arguments, slot: s["entity_id"]}
+        if changed.get("domain") == domain:
+            changed["domain"] = s["entity_id"].split(".", 1)[0]
+        options.append(Option(label(s), name, changed, "Done."))
+    return Settled(arguments, Question(options, phrase=said))
+
+
+__all__ = ["Option", "Question", "Settled", "answered", "ask", "choose", "label", "matching", "plural_lights", "settle", "states"]

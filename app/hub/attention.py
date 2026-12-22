@@ -53,6 +53,9 @@ SEVERITIES = ("urgent", "attention", "info")
 BRAIN_SYNC_SECONDS = 600
 
 
+QUIET = "quiet"   # 4.67: raised by a kind of card that's turned off
+
+
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
@@ -81,14 +84,16 @@ class AttentionFeed:
         # ones raised before Fix it existed, and producers that pass no actions -- offers Fix it when it's a problem.
         self.offer: Any = None
         self._offers: dict[tuple[str, str, str], tuple[float, Any]] = {}
+        # 4.67: () -> the sources whose cards you turned off (app/hub/cards.py); SirisAI sets it. Theirs are kept with
+        # status "quiet", for the weekly summary, and never shown.
+        self.quiet: Any = None
 
     # -- reading -----------------------------------------------------------
 
     def list(self, status: str | None = "open", limit: int = 100) -> list[dict[str, Any]]:
         with self._session_factory() as session:
             stmt = select(AttentionItem).order_by(AttentionItem.updated_at.desc()).limit(limit)
-            if status:
-                stmt = stmt.where(AttentionItem.status == status)
+            stmt = stmt.where(AttentionItem.status == status) if status else stmt.where(AttentionItem.status != QUIET)
             rows = session.scalars(stmt).all()
             items = [self._with_fix(self._serialize(r)) for r in rows]
         if status == "open":
@@ -130,7 +135,7 @@ class AttentionFeed:
         closed (synced sources: don't re-suggest what was declined)."""
         with self._session_factory() as session:
             rows = session.scalars(select(AttentionItem).where(AttentionItem.key == key).order_by(AttentionItem.id.desc())).all()
-            current = next((r for r in rows if r.status == "open"), None)
+            current = next((r for r in rows if r.status == "open"), None) or next((r for r in rows if r.status == QUIET), None)
             if current is None and rows and not reopen:
                 return None
             row = current or AttentionItem(key=key, created_at=_now())
@@ -141,13 +146,40 @@ class AttentionFeed:
             row.source, row.link = source, link
             row.actions = json.dumps(actions if actions is not None else [ACKNOWLEDGE])
             row.payload = json.dumps(payload or {}, default=str)
-            row.status, row.updated_at = "open", _now()
+            shown = current is not None and current.status == "open"
+            quiet = self._is_quiet(source, kind, severity)
+            row.status, row.updated_at = QUIET if quiet else "open", _now()
             if current is None:
                 session.add(row)
             session.commit()
             item = self._serialize(row)
-        self._publish("upsert", item)
+        if not quiet:
+            self._publish("upsert", item)
+        elif shown:
+            self._publish("remove", item)
         return item
+
+    def _is_quiet(self, source: str, kind: str, severity: str) -> bool:
+        """Never something urgent, or something waiting for your OK."""
+        if self.quiet is None or severity == "urgent" or kind in ("confirm", "waiting"):
+            return False
+        try:
+            return source in self.quiet()
+        except Exception:  # noqa: BLE001 - a card too many beats a card lost
+            return False
+
+    def hush(self, source: str) -> int:
+        """Put this source's open cards away, now that it's been turned off."""
+        with self._session_factory() as session:
+            rows = [r for r in session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status == "open"))
+                    if self._is_quiet(r.source, r.kind, r.severity)]
+            for r in rows:
+                r.status = QUIET
+            session.commit()
+            items = [self._serialize(r) for r in rows]
+        for item in items:
+            self._publish("remove", item)
+        return len(items)
 
     def close(self, item_id: int, status: str, outcome: str | None = None) -> dict[str, Any] | None:
         with self._session_factory() as session:
@@ -163,7 +195,7 @@ class AttentionFeed:
 
     def resolve_key(self, key: str, outcome: str) -> None:
         with self._session_factory() as session:
-            ids = [r.id for r in session.scalars(select(AttentionItem).where(AttentionItem.key == key, AttentionItem.status == "open"))]
+            ids = [r.id for r in session.scalars(select(AttentionItem).where(AttentionItem.key == key, AttentionItem.status.in_(("open", QUIET))))]
         for item_id in ids:
             self.close(item_id, "done", outcome)
 
@@ -189,7 +221,7 @@ class AttentionFeed:
         with self._session_factory() as session:
             stale = [
                 r.id
-                for r in session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status == "open"))
+                for r in session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status.in_(("open", QUIET))))
                 if r.key not in keys
             ]
         for item_id in stale:
@@ -577,6 +609,12 @@ def _dispatch(siris: "SirisAI", item: dict[str, Any], item_id: int, action_id: s
     result: Any = None
     if action_id == "listen":   # read aloud by the client; the card stays until "Got it"
         return item, {"text": item["body"]}
+    try:
+        from app.hub import cards
+
+        cards.answered(siris, item, action_id)   # 4.67: which kinds are worth a card
+    except Exception:  # noqa: BLE001 - never in the way of acting
+        logger.debug("Noting an answered card failed", exc_info=True)
     _learn(siris, item, action_id, payload)
     if action_id in ("acknowledge", "decline"):
         closed = siris.attention.close(item_id, "done" if action_id == "acknowledge" else "dismissed", action_id.capitalize() + "d")

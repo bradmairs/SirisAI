@@ -11,12 +11,18 @@ Two levels:
   `python -m app.evals`) and weekly by the scheduler; results are kept, and a
   drop of 10+ points from the previous run is pushed as a regression.
 
+4.67: a case can also say what the call should be about (`args`: {tool: {parameter: [any of these]}}), since "turn on the
+kitchen lights" used to pass with the wrong room in it. A few cases are made from the real devices in the house each
+week. How often the details were right is its own number beside the tool's, so the older history still compares. Calls
+are only read, never run.
+
 Cases learned from real corrections (app/learning/reflection.py) join the
 checked-in ones in every run.
 """
 
 import asyncio
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -62,6 +68,11 @@ def selection_report(siris: "SirisAI", cases: list[dict[str, Any]] | None = None
 
 
 async def _choose(siris: "SirisAI", prompt: str, llm: Any = None) -> str | None:
+    return (await _choose_call(siris, prompt, llm))[0]
+
+
+async def _choose_call(siris: "SirisAI", prompt: str, llm: Any = None) -> tuple[str | None, dict[str, Any]]:
+    """The model's first tool call: its name and what it filled in."""
     llm = llm or siris.llm
     assert llm is not None
     # In a thread: this runs on the app's loop, and matching by meaning waits for the embedding model (4.66).
@@ -72,12 +83,57 @@ async def _choose(siris: "SirisAI", prompt: str, llm: Any = None) -> str | None:
     ]
     response = await llm.generate(messages, tools=tools)
     if response.tool_calls:
-        return response.tool_calls[0].name
+        return response.tool_calls[0].name, response.tool_calls[0].arguments or {}
     # 7.17: a call written out as text is run too (app/llm/streaming.py), so it counts.
     from app.llm.streaming import written_call
 
     found = written_call(response.text or "")
-    return found[1].name if found else None
+    return (found[1].name, found[1].arguments or {}) if found else (None, {})
+
+
+def _plain(value: Any) -> str:
+    return " ".join(re.sub(r"[^a-z0-9:]+", " ", json.dumps(value, default=str, ensure_ascii=False).lower().replace("_", " ")).split())
+
+
+def details(case: dict[str, Any], chosen: str | None, arguments: dict[str, Any]) -> list[str] | None:
+    """What's wrong in the call ("entity_id: light.bedroom"), [] when it's right, None when the case doesn't say."""
+    wanted = (case.get("args") or {}).get(chosen or "")
+    if not wanted:
+        return None
+    wrong = []
+    for names, any_of in wanted.items():
+        given = {n: arguments[n] for n in names.split("|") if arguments.get(n) not in (None, "")}
+        said = [f" {v:g} " if isinstance(v, (int, float)) and not isinstance(v, bool) else f" {_plain(v)} " for v in given.values()]
+        if not any(all((w if ":" in w else f" {w}") in s for w in _plain(want).split()) for s in said for want in any_of):
+            wrong.append(f"{names.split('|')[0]}: {next(iter(given.values()), 'nothing')}")
+    return wrong
+
+
+HOUSE_CASES = 6
+
+
+def house_cases(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]:
+    """Requests about real lights and switches here, a different few each week. Worded so a quick command (which doesn't
+    use the model) wouldn't take them."""
+    from app.cortex import clarify
+
+    try:
+        found = sorted((s for s in clarify.states(siris) if s["entity_id"].split(".", 1)[0] in ("light", "switch")
+                        and (s.get("attributes") or {}).get("friendly_name") and s.get("state") in ("on", "off")), key=lambda s: s["entity_id"])
+    except Exception:  # noqa: BLE001 - Home Assistant is down: the other cases still run
+        return []
+    if not found:
+        return []
+    week = (now or datetime.now(UTC)).isocalendar().week
+    out = []
+    for i in range(min(HOUSE_CASES, len(found))):
+        s = found[(week * HOUSE_CASES + i) % len(found)]
+        name, on = clarify.label(s), i % 2 == 0
+        out.append({"prompt": f"could you {'put' if on else 'switch'} the {name} {'on' if on else 'off'} for me, thanks",
+                    "expect": ["home_assistant_call_service", "home_assistant_resolve_entity"], "house": True,
+                    "args": {"home_assistant_call_service": {"service": ["turn_on" if on else "turn_off"], "entity_id": [s["entity_id"], name]},
+                             "home_assistant_resolve_entity": {"name_hint": [name]}}})
+    return out
 
 
 def _ok(case: dict[str, Any], chosen: str | None) -> bool:
@@ -89,23 +145,28 @@ def _ok(case: dict[str, Any], chosen: str | None) -> bool:
 
 def choice_report(siris: "SirisAI", cases: list[dict[str, Any]] | None = None, llm: Any = None) -> dict[str, Any]:
     """`llm` tries a different model (app/upkeep/models.py) without touching siris.llm."""
-    cases, skipped = applicable(siris, cases if cases is not None else all_cases(siris))
+    cases, skipped = applicable(siris, cases if cases is not None else [*all_cases(siris), *house_cases(siris)])
 
     async def run_all() -> list[dict[str, Any]]:
         results = []
         for case in cases:
             try:
-                chosen = await _choose(siris, case["prompt"], llm)
+                chosen, arguments = await _choose_call(siris, case["prompt"], llm)
             except Exception as exc:  # a backend error counts as a miss, with why
-                chosen = f"error: {type(exc).__name__}"
-            results.append({**case, "chosen": chosen, "ok": _ok(case, chosen)})
+                chosen, arguments = f"error: {type(exc).__name__}", {}
+            results.append({**case, "chosen": chosen, "ok": _ok(case, chosen), "wrong_details": details(case, chosen, arguments)})
         return results
 
     from app.core.scheduler import run_on_main_loop
 
     results = run_on_main_loop(run_all(), timeout=3600)
-    passed = sum(r["ok"] for r in results)
+    passed = sum(r["ok"] for r in results if not r.get("house"))
+    house, results = [r for r in results if r.get("house")], [r for r in results if not r.get("house")]
+    checked = [r for r in [*results, *house] if r["wrong_details"] is not None]
     return {
+        # 4.67: apart from the tool's own accuracy, so that stays comparable with the weeks before.
+        "details": {"checked": len(checked), "accuracy": round(100 * sum(not r["wrong_details"] for r in checked) / len(checked), 1) if checked else None,
+                    "wrong": [{"prompt": r["prompt"], "tool": r["chosen"], "wrong": r["wrong_details"]} for r in checked if r["wrong_details"]]},
         "errors": sum(1 for r in results if str(r["chosen"]).startswith("error:")),  # 4.37.0: the model didn't answer
         "cases": len(results),
         "skipped": skipped,
@@ -161,6 +222,8 @@ def run_and_record(siris: "SirisAI", notify: bool = True) -> dict[str, Any]:
         "model": model_id(siris),
         "selection_accuracy": selection["accuracy"],
         "choice_accuracy": choice["accuracy"],
+        "details_accuracy": (choice.get("details") or {}).get("accuracy"),
+        "details_failures": ((choice.get("details") or {}).get("wrong") or [])[:20],
         "choice_failures": choice["failures"][:20],
         "selection_failures": selection["failures"][:20],
     }

@@ -55,6 +55,19 @@ def lines(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> list[
     if nights:
         good = sum(1 for h in nights if not h["failed"])
         out.append(f"Self-test: {good} of {len(nights)} nights all right.")
+    try:   # 4.67: your top 20, and the answers you marked wrong
+        from app.evals import favourites, replay
+
+        kept = siris.state.get(favourites.RESULTS_KEY) or {}
+        tried = [r for r in (kept.get("results") or {}).values() if r.get("right") is not None]
+        if tried and str(kept.get("at") or "") >= since:
+            out.append(f"Your top 20: {sum(bool(r['right']) for r in tried)} of {len(tried)} answered last time.")
+        again = [r for r in (siris.state.get(replay.KEY) or {}).values() if r["last"] >= since[:10] and r["right"] is not None]
+        if again:
+            put = sum(bool(r["done"]) for r in again)
+            out.append(f"Asked again what you'd marked wrong: {sum(bool(r['right']) for r in again)} of {len(again)} right now" + (f", {put} put right for good." if put else "."))
+    except Exception:  # noqa: BLE001
+        pass
     events = [i for i in siris.state.get(LOG_KEY) or [] if i["at"] >= since]
     wrong = [i["text"] for i in events if i["kind"] == "wrong"]  # 4.30.0: here, not a card each morning
     if wrong:

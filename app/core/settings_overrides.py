@@ -65,6 +65,7 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "voice_target_ms": ("Voice", "Speed target (ms)", "Something heard this soon after you stop speaking; the health page and weekly report measure it", False),
     "voice_roles": ("Voice", "Voice roles", "user=adult|child|guest, comma-separated", False),
     "voice_unknown_as_guest": ("Voice", "Treat unrecognised voices as guests", "No personal info, no approvals", False),
+    "quiet_cards": ("Home", "Cards turned off", "Kinds of card kept for the weekly summary; easiest changed on the checks page", False),
     "hidden_tools": ("Speed", "Tools the model isn't offered", "Comma-separated tool names; from the monthly unused-tools proposal", False),
     "check_numbers": ("Speed", "Check numbers before answering", "Adds a correction when a number isn't in the data (one extra model call, only then)", False),
     "cloud_llm_when": ("Speed", "Hosted model for hard questions", "never, fallback (only when the local one fails) or hard; health and money stay local. Key and URL in .env", False),

@@ -66,6 +66,22 @@ def refusal(siris: "SirisAI", name: str, messages: list[dict[str, Any]] | None, 
     return None
 
 
+def settle_device(siris: "SirisAI", messages: list[dict[str, Any]] | None, name: str, arguments: dict[str, Any]) -> Any:
+    """4.67: the device the user's words name, or a question when they fit several (app/cortex/clarify.py)."""
+    from app.cortex import clarify
+
+    if name not in clarify.GUARDED:
+        return clarify.Settled(arguments)
+    said = last_user_text(messages)
+    talk = [str(m.get("content") or "") for m in messages or [] if m.get("role") in ("user", "assistant")]
+    if said in talk:
+        talk = talk[: len(talk) - 1 - talk[::-1].index(said)]
+    try:
+        return clarify.settle(siris, said, name, arguments, " ".join(talk[-4:]))
+    except Exception:  # noqa: BLE001 - Home Assistant not answering: the call itself says so
+        return clarify.Settled(arguments)
+
+
 def failed(output: Any) -> bool:
     """A result that says it couldn't do what was asked ({"error": ...}, nothing found)."""
     return isinstance(output, dict) and bool(output.get("error")) and output.get("found") is not True

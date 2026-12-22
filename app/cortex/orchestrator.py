@@ -72,8 +72,8 @@ from app.core import plain_errors, secrets_guard, taint
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import numbers, persona, quick, timings, trial, why
-from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal
+from app.cortex import clarify, instant, numbers, persona, quick, timings, trial, why
+from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
@@ -81,6 +81,7 @@ from app.llm.streaming import EventCallback, generate_with_events
 from app.planning.planner import Planner
 from app.plugins.base import ConfirmationRequired, ToolPermission
 from app.second_brain import lookup
+from app.upkeep import tool_usage
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -181,6 +182,14 @@ def _is_local(siris: "SirisAI", client: Any) -> bool:
     return client is None or siris.settings.llm_provider == "ollama" and client is siris.llm or (
         siris.settings.fast_llm_provider == "ollama" and client is getattr(siris.model_router, "_fast", None)
     )
+
+
+def _may_leave(siris: "SirisAI") -> bool:
+    """Whether any later turn could go to a model that isn't on this machine."""
+    from app.llm import cloud
+
+    s = siris.settings
+    return s.llm_provider not in ("ollama", "none") or s.fast_llm_provider not in ("ollama", "none", "", None) or cloud.configured(siris)
 
 
 def _health_text(siris: "SirisAI") -> str:
@@ -297,8 +306,10 @@ class Cortex:
             await self._emit({"type": "final", "result": result})
             return result
         said = result.response
-        rescued = await self._rescue(siris, prompt, result)
-        if not rescued:   # 4.57: before "I couldn't find that", look in the notes
+        # 4.67: a question of its own, or an answer worded from the data itself, has nothing to rescue or check.
+        by_code = result.model_role in ("instant", "clarify")
+        rescued = False if by_code else await self._rescue(siris, prompt, result)
+        if not rescued and not by_code:   # 4.57: before "I couldn't find that", look in the notes
             await numbers.check(siris, result, prompt)   # 7.27: the numbers must be in the data
         if said and result.response and result.response != said:
             siris.conversation.replace_answer(conversation_id, said, result.response)
@@ -310,9 +321,15 @@ class Cortex:
             logger.info("Keeping what the answer was based on failed", exc_info=True)
         self.timer.question = prompt
         self.timer.tools = [o.name for o in [*result.plan, *([result.tool_call] if result.tool_call else [])]]
+        if not by_code and get_turn_role() == "adult":
+            try:   # 4.67: a hidden tool that was just used is wanted after all
+                await asyncio.to_thread(tool_usage.bring_back, siris, self.timer.tools)
+            except Exception:  # noqa: BLE001
+                logger.info("Offering a hidden tool again failed", exc_info=True)
         result.timings = timings.record(siris, self.timer)
         await self._emit({"type": "final", "result": result})
-        await self._maybe_extract_memory(siris, conversation_id, prompt, result)
+        if not by_code:   # 4.67: nothing about the user in a reading, and it may be private
+            await self._maybe_extract_memory(siris, conversation_id, prompt, result)
         try:   # 7.6: after the reply, so it never slows one
             await conversation_history.refresh_summary(siris, conversation_id, self._raw_messages(siris, conversation_id))
         except Exception:
@@ -378,6 +395,8 @@ class Cortex:
             return None
         if planned is None:
             return None
+        if isinstance(planned, clarify.Question):
+            return await self._ask_which(siris, conversation_id, planned)
         self.timer.path = "quick"
         result = await self._run_single_tool(
             siris, conversation_id, planned.tool, planned.arguments,
@@ -393,6 +412,75 @@ class Cortex:
             siris.conversation.add_message(conversation_id, role="assistant", content=reply)
             await self._emit({"type": "content", "delta": reply})
         return result
+
+    async def _ask_which(self, siris: "SirisAI", conversation_id: str, question: clarify.Question) -> CortexResult:
+        """"Did you mean the Lounge Lamp or the Lounge Strip?" (4.67, app/cortex/clarify.py)."""
+        self.timer.path = "quick"
+        text = clarify.ask(siris, conversation_id, question)
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="clarify")
+
+    async def _which_one(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """The answer to "Did you mean...?": do that one, or both, or neither."""
+        chosen = clarify.answered(siris, conversation_id, prompt)
+        if chosen is None:
+            return None
+        self.timer.path = "quick"
+        options, phrase = chosen
+        said: list[str] = []
+        ran: list[ToolCallOutcome] = []
+        for option in options:
+            result = await self._run_single_tool(
+                siris, conversation_id, option.tool, option.arguments, confirmed=False, trigger="chat: you said which one you meant",
+            )
+            if result.pending_confirmation or result.error or result.tool_call is None:
+                return result
+            ran.append(result.tool_call)
+            said.append(option.reply if option.reply and option.reply != "Done." else f"Done, the {option.label}.")
+        if len(options) == 1 and phrase:
+            try:
+                quick.learn(siris, phrase, options[0].tool, options[0].arguments)
+            except Exception:  # noqa: BLE001
+                logger.debug("Learning which one was meant failed", exc_info=True)
+        text = " ".join(said) or "Okay, I've left them alone."
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="clarify",
+                            tool_call=ran[0] if len(ran) == 1 else None, plan=ran if len(ran) > 1 else [])
+
+    async def _instant(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """An everyday question read straight from its tool and worded without the model (4.67, app/cortex/instant.py)."""
+        try:
+            found = await asyncio.to_thread(instant.match, siris, prompt)
+        except Exception:  # noqa: BLE001 - Home Assistant down, say: the model explains
+            logger.info("Recognising an everyday question failed", exc_info=True)
+            return None
+        if found is None:
+            return None
+        for i, (name, arguments) in enumerate(found.calls):
+            if i not in found.skipped:
+                await self._emit({"type": "tool_start", "name": name, "arguments": arguments})
+        with self.timer.stage("tool"):
+            text, ran = await asyncio.to_thread(instant.answer, siris, found, lambda name, arguments: siris.run_tool(
+                name, arguments, conversation_id=conversation_id, trigger="chat: everyday question (no model needed)"))
+        for i, (name, _) in enumerate(found.calls):
+            if i not in found.skipped:
+                await self._emit({"type": "tool_end", "name": name, "status": "ok" if any(r[0] == name for r in ran) else "error"})
+        if text is None:
+            return None
+        self.timer.path = "quick"
+        # Health and money aren't kept in the conversation when a later question could send it to a hosted model
+        # (as _private_answer does for the model's own answers).
+        private = [n for n, _, _ in ran if n in PRIVATE_TOOLS | {"bills_upcoming"}] if siris.settings.health_private and _may_leave(siris) else []
+        for name, arguments, output in ran:
+            kept = {"private": f"{name} result kept on this computer"} if name in private else output
+            siris.conversation.add_message(conversation_id, role="tool", content=json.dumps(kept), tool_name=name, tool_arguments=arguments)
+        siris.conversation.add_message(conversation_id, role="assistant", content=f"[Answered from private data with {private[0]}; kept local.]" if private else text)
+        await self._emit({"type": "content", "delta": text})
+        outcomes = [ToolCallOutcome(name=n, arguments=a, result=r) for n, a, r in ran]
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="instant",
+                            tool_call=outcomes[0] if len(outcomes) == 1 else None, plan=outcomes if len(outcomes) > 1 else [])
 
     def _learn_quick(self, siris: "SirisAI", prompt: str, result: CortexResult) -> None:
         """A short request the model answered with one home action: count it
@@ -435,9 +523,15 @@ class Cortex:
             explained = await self._why(siris, conversation_id, prompt)
             if explained is not None:
                 return explained
+            settled = await self._which_one(siris, conversation_id, prompt)
+            if settled is not None:
+                return settled
             quick_result = await self._quick(siris, conversation_id, prompt)
             if quick_result is not None:
                 return quick_result
+            known = await self._instant(siris, conversation_id, prompt)
+            if known is not None:
+                return known
         messages = self._load_messages(siris, conversation_id)
         # 4.57: "and tomorrow?" or "who watched it?" says little by itself: tools, memories and notes are looked up
         # with the question it follows on from.
@@ -700,6 +794,11 @@ class Cortex:
         back to the tool-call-only result if that follow-up call fails or
         produces no text; a raw tool result is already an acceptable
         answer, the follow-up is a best-effort upgrade."""
+        if messages is not None and not confirmed:   # 4.67: the model chose the device; is it the one that was named?
+            settled = await asyncio.to_thread(settle_device, siris, messages, name, arguments)
+            if settled.question is not None:
+                return await self._ask_which(siris, conversation_id, settled.question)
+            arguments = settled.arguments
         await self._emit({"type": "tool_start", "name": name, "arguments": arguments})
         refused = None if confirmed else refusal(siris, name, messages, tools)
         if refused is not None:
@@ -907,6 +1006,11 @@ class Cortex:
                 error=plan_result.error,
                 permission_denied=plan_result.permission_denied,
             )
+
+        if plan_result.question is not None:
+            asked = await self._ask_which(siris, conversation_id, plan_result.question)
+            asked.plan = plan
+            return asked
 
         if plan_result.final_text:
             siris.conversation.add_message(conversation_id, role="assistant", content=plan_result.final_text)

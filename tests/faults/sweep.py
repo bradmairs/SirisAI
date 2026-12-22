@@ -36,7 +36,7 @@ SAMPLES: dict[str, Any] = {
     "question": "what?", "start": "2026-12-22T09:00", "end": "2026-12-22T10:00", "month": "2026-12", "at": "2026-12-22T09:00:00+11:00",
 }
 ODD = ["", "  ", "2026-02-30", "25:99", "ünï 🎬 '\"", "x" * 3000, "tomorrow", "-1", "light.nope", "../../etc/passwd"]
-SKIP_ROUTES = re.compile("speed-?test|stream|events/live|/ws|live-check|models/compare|restore|update/apply|evals?/|self-test")
+SKIP_ROUTES = re.compile("speed-?test|stream|events/live|/ws|live-check|models/compare|top20/test|restore|update/apply|evals?/|self-test")
 
 
 def _environment(port: int) -> None:

@@ -341,6 +341,7 @@ from app.plugins.builtin.health_data import HEALTH_TOOLS, HealthSummaryTool
 from app.plugins.builtin.autonomy import WhatDidYouDoTool
 from app.plugins.builtin.learning import WhatHaveYouLearnedTool
 from app.goals import review as _goal_review  # noqa: F401 - registers its attention actions
+from app.hub import cards as _cards  # noqa: F401 - 4.67: registers its attention actions
 from app.upkeep import tool_usage as _tool_usage  # noqa: F401 - registers its attention actions (7.27)
 from app.learning import fixes as learned_fixes  # 7.27: also registers its attention actions
 from app.media import watching  # 7.27: watchlist and next seasons (registers its attention actions)
@@ -569,6 +570,7 @@ class SirisAI:
     def __post_init__(self) -> None:
         secrets.register(self.settings)   # 4.29.0: masked wherever they'd be written down
         self.attention.offer = self._offer_fix   # 4.37.0: problem cards offer Fix it (app/hub/fixes.py)
+        self.attention.quiet = self._quiet_cards   # 4.67: kinds of card kept for the weekly summary (app/hub/cards.py)
         try:
             from app.upkeep import week_review
 
@@ -1342,6 +1344,11 @@ class SirisAI:
             if tool.permission is ToolPermission.RESTRICTED and tool.name not in allowed
         }
 
+    def _quiet_cards(self) -> set[str]:
+        from app.hub import cards
+
+        return cards.quiet(self)
+
     def hidden_tool_names(self) -> set[str]:
         """Tools you chose not to offer the model (7.27, SIRISAI_HIDDEN_TOOLS)."""
         return {n.strip() for n in (self.settings.hidden_tools or "").split(",") if n.strip()}
@@ -1361,7 +1368,11 @@ class SirisAI:
         disabled RESTRICTED tools. With a `prompt`, narrowed to the tools
         relevant to it (SIRISAI_TOOL_SELECTION_MAX, app/plugins/selector.py)
         plus any in `recent_tool_names`."""
-        exclude = self.restricted_tool_names_to_exclude() | self.hidden_tool_names()
+        from app.upkeep import tool_usage
+
+        hidden = self.hidden_tool_names()
+        # 4.67: a hidden tool asked for by name is offered for this question.
+        exclude = self.restricted_tool_names_to_exclude() | (hidden - tool_usage.named(prompt or "", hidden))
         if prompt is None:
             return self.tools.specs(exclude=exclude)
         # Tools whose backing service is down are left out for a while so

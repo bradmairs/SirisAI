@@ -5,7 +5,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.auth import require_api_key
 from app.core.siris import SirisAI, get_siris
@@ -18,6 +18,17 @@ router = APIRouter(prefix="/siris/upkeep", tags=["upkeep"], dependencies=[Depend
 
 class ModelRequest(BaseModel):
     model: str | None = None
+
+
+class Top20(BaseModel):
+    items: list[str] | None = Field(None, max_length=60)
+
+
+class Choice(BaseModel):
+    """What to turn off (hide) and what to turn back on."""
+
+    off: list[str] = Field(default=[], max_length=400)
+    on: list[str] = Field(default=[], max_length=400)
 
 
 class UpdateRequest(BaseModel):
@@ -165,6 +176,80 @@ def compare_models(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
         return compare.start(siris)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/top20")
+def top_20(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """The things you ask or say most, how each is answered and how it went last night (4.67, app/evals/favourites.py)."""
+    from app.evals import favourites
+
+    return favourites.summary(siris)
+
+
+@router.put("/top20")
+def top_20_save(body: Top20, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Change the list: the whole of it, in order. Null puts the starting twenty back."""
+    from app.evals import favourites
+
+    try:
+        favourites.save(siris, body.items)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return favourites.summary(siris)
+
+
+@router.post("/top20/test")
+def top_20_test(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    from app.evals import favourites
+
+    try:
+        return favourites.start(siris)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/replays")
+def replays(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Questions you marked wrong, asked again (4.67, app/evals/replay.py)."""
+    from app.evals import replay
+
+    return replay.summary(siris)
+
+
+@router.get("/tools")
+def tools_overview(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """The tools nobody uses, and the ones hidden from the chat model (4.67, app/upkeep/tool_usage.py)."""
+    from app.upkeep import tool_usage as usage
+
+    return usage.overview(siris)
+
+
+@router.post("/tools")
+def tools_choose(body: Choice, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    from app.upkeep import tool_usage as usage
+
+    try:
+        return usage.choose(siris, body.off, body.on)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/cards")
+def cards_overview(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Which kinds of card you act on and which you don't (4.67, app/hub/cards.py)."""
+    from app.hub import cards
+
+    return cards.report(siris)
+
+
+@router.post("/cards")
+def cards_choose(body: Choice, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    from app.hub import cards
+
+    try:
+        return cards.choose(siris, body.off, body.on)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/containers")

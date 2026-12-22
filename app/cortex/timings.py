@@ -52,6 +52,10 @@ class TurnTimer:
 
 def record(siris: "SirisAI", timer: TurnTimer) -> dict[str, float]:
     stages = timer.finish()
+    from app.core.user_context import get_turn_role
+
+    if get_turn_role() == "self_test":   # 4.67: dozens a night, which would soon be all these numbers show
+        return stages
     try:
         samples = {f"turn_{k}_ms": v for k, v in stages.items()}
         from app.cortex import trial

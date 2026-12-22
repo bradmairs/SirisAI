@@ -29,6 +29,16 @@
   .muted { color: var(--ink-3); font-size: 13px; }
   .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--hairline); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .plain { color: var(--accent); background: none; padding: 0 8px; min-height: 44px; }
+  .row { align-items: center; padding: 4px 0; }
+  .row label { display: grid; grid-template-columns: 24px 1fr; gap: 0 10px; align-items: center; min-height: 44px; cursor: pointer; }
+  .row label .more { grid-column: 2; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+  form { display: flex; gap: 8px; margin-top: 12px; }
+  input[type=text] { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 1px solid var(--hairline); border-radius: var(--r-pill); min-height: 44px; padding: 0 16px; box-sizing: border-box; }
+  input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; margin-top: 6px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   @media (max-width: 520px) { .top { flex-wrap: wrap; } }
 </style>
 </head>
@@ -36,6 +46,18 @@
 <div class="wallpaper" aria-hidden="true"><div class="wallpaper__blob"></div><div class="wallpaper__blob"></div><div class="wallpaper__blob"></div><div class="wallpaper__blob"></div><div class="wallpaper__grain"></div></div>
 <main>
   <header><h1>Checks</h1><a href="/">Back to SirisAI</a></header>
+  <section class="glass">
+    <div class="top"><h2>Your top 20</h2><button id="top-test">Test them now</button></div>
+    <p id="top-say" role="status">Loading…</p>
+    <ul id="top"></ul>
+    <form id="top-add"><input type="text" id="top-new" maxlength="200" aria-label="Something you ask or say" placeholder="Something you ask or say"><button>Add</button></form>
+    <button id="top-reset" class="plain" hidden>Put the starting list back</button>
+  </section>
+  <section class="glass" id="again-box" hidden>
+    <h2>Answers you marked wrong</h2>
+    <p id="again-say"></p>
+    <ul id="again"></ul>
+  </section>
   <section class="glass">
     <div class="top"><h2>Services</h2><button id="test">Test my services</button></div>
     <p id="services-say" role="status">Reads something small from everything that's set up. Nothing is changed.</p>
@@ -55,6 +77,18 @@
     <ul id="models"></ul>
     <div id="differ-box" hidden><h3>Your questions they answered differently</h3><ul id="differ"></ul></div>
   </section>
+  <section class="glass">
+    <h2>Tools</h2>
+    <p id="tools-say" role="status">Loading…</p>
+    <details id="unused-box" hidden><summary id="unused-title"></summary><ul id="unused"></ul>
+      <div class="actions"><button id="hide">Hide the ticked ones</button><button id="untick" class="plain" type="button">Untick all</button></div></details>
+    <details id="hidden-box" hidden><summary id="hidden-title"></summary><ul id="hidden"></ul></details>
+  </section>
+  <section class="glass">
+    <h2>Cards</h2>
+    <p id="cards-say" role="status">Loading…</p>
+    <ul id="cards"></ul>
+  </section>
 </main>
 <script>
   // Open once as /checks?key=YOUR_API_KEY to store the key in this browser (same as /hud and /brain).
@@ -66,11 +100,12 @@
   const secs = (ms) => ms == null ? "" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
   const words = (tool) => esc(String(tool).replaceAll("_", " "));
 
-  async function api(path, method = "GET") {
-    const r = await fetch(`/siris/upkeep/${path}`, { method, headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  async function api(path, method = "GET", send) {
+    const r = await fetch(`/siris/upkeep/${path}`, { method, body: send === undefined ? undefined : JSON.stringify(send),
+      headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(send === undefined ? {} : { "Content-Type": "application/json" }) } });
     if (r.status === 401) throw new Error("Open this page once as /checks?key=YOUR_API_KEY.");
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.detail || `That didn't work (${r.status}).`);
+    if (!r.ok) throw new Error((typeof body.detail === "string" && body.detail) || `That didn't work (${r.status}).`);
     return body;
   }
 
@@ -94,6 +129,69 @@
     $("tools").innerHTML = found.slow_tools.map((t) => `<li><span>${words(t.tool)}</span><span class="num">${secs(t.typical_ms)} · worst ${secs(t.worst_ms)}</span></li>`).join("");
   }
 
+  const HOW = { instant: "Answered instantly", command: "Done without the model", model: "Answered by the model", not_set_up: "Not set up" };
+  let topTimer, topItems = [];
+  function top20(t) {
+    clearTimeout(topTimer);
+    topItems = t.items.map((i) => i.ask);
+    $("top-test").disabled = t.running;
+    $("top-reset").hidden = !t.yours;
+    const quick = t.items.filter((i) => i.how === "instant" || i.how === "command").length;
+    $("top-say").textContent = t.running ? `Testing: ${t.done || 0} of ${t.of} done.`
+      : `${quick} of ${t.items.length} don't need the model. ` + (t.at ? `${t.passed} of ${t.tried} tested right ${new Date(t.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "Tested every night.");
+    $("top").innerHTML = t.items.map((i, n) => `<li class="row"><b>${esc(i.ask)}</b><button class="plain" data-drop="${n}" aria-label="Remove ${esc(i.ask)}">Remove</button>
+      <span class="more muted">${i.right === false ? `<span class="bad">Wrong last time.</span> ${esc(i.why)}` : HOW[i.how]}${i.right && i.why && !i.note ? `. ${esc(i.why)}` : ""}${i.right !== false && i.note ? `. ${esc(i.note)}` : ""}${i.answer ? `<br>“${esc(i.answer)}”` : ""}</span></li>`).join("");
+    if (t.running) topTimer = setTimeout(() => api("top20").then(top20).catch(() => {}), 3000);
+  }
+  const saveTop = (items) => api("top20", "PUT", { items }).then(top20).catch((e) => { $("top-say").textContent = e.message; });
+  $("top").onclick = (e) => { const n = e.target.dataset?.drop; if (n !== undefined) saveTop(topItems.filter((_, i) => i !== Number(n))); };
+  $("top-add").onsubmit = (e) => { e.preventDefault(); const text = $("top-new").value.trim(); if (text) saveTop([...topItems, text]).then(() => { $("top-new").value = ""; }); };
+  $("top-reset").onclick = () => saveTop(null);
+  $("top-test").onclick = async () => {
+    $("top-test").disabled = true;
+    try { await api("top20/test", "POST"); setTimeout(() => api("top20").then(top20), 700); }
+    catch (e) { $("top-say").textContent = e.message; $("top-test").disabled = false; }
+  };
+
+  function again(a) {
+    $("again-box").hidden = !a.marked && !a.items.length;
+    $("again-say").textContent = a.items.length ? `Asked again at night until they're right three nights running. ${a.put_right} put right, ${a.still_wrong} still wrong.`
+      : `${a.marked} to ask again, a few each night.`;
+    $("again").innerHTML = a.items.map((r) => `<li><b>${esc(r.request)}</b><span class="num ${r.right === false ? "bad" : r.right ? "good" : ""}">${r.done ? "Put right" : r.right === false ? "Still wrong" : r.right ? "Right" : "Can't tell"}</span>
+      <span class="more muted">${r.now ? `“${esc(r.now)}”` : ""}${r.why ? ` ${esc(r.why)}` : ""}</span></li>`).join("");
+  }
+
+  function tools(t) {
+    const never = t.unused.filter((u) => u.suggested).length;
+    $("tools-say").textContent = `The model is offered ${t.offered} of ${t.registered} tools, and you've used ${t.asked_for} in the last ${t.days === 1 ? "day" : `${t.days} days`}.`
+      + (t.unused.length ? (t.enough ? " Hiding the rest gives it fewer ways to go wrong. Ask for a hidden one by name and it comes back." : " That's not long enough to judge by yet: two weeks is better.") : "");
+    $("unused-box").hidden = !t.unused.length;
+    $("unused-title").textContent = `${t.unused.length} you could hide`;
+    $("unused").innerHTML = t.unused.map((u) => `<li class="row"><label><input type="checkbox" value="${esc(u.name)}" ${u.suggested && t.enough ? "checked" : ""}><b>${words(u.name)}</b><span class="more muted">${esc(u.why)}. ${esc(u.what)}</span></label></li>`).join("");
+    $("hidden-box").hidden = !t.hidden.length;
+    $("hidden-title").textContent = `${t.hidden.length} hidden`;
+    $("hidden").innerHTML = t.hidden.map((u) => `<li class="row"><b>${words(u.name)}</b><button class="plain" data-show="${esc(u.name)}">Bring back</button><span class="more muted">${esc(u.what)}</span></li>`).join("");
+  }
+  const saveTools = (off, on) => api("tools", "POST", { off, on }).then(tools).catch((e) => { $("tools-say").textContent = e.message; });
+  $("hide").onclick = () => { const off = [...document.querySelectorAll("#unused input:checked")].map((i) => i.value); if (off.length) saveTools(off, []); };
+  $("untick").onclick = () => document.querySelectorAll("#unused input").forEach((i) => { i.checked = false; });
+  $("hidden").onclick = (e) => { if (e.target.dataset?.show) saveTools([], [e.target.dataset.show]); };
+
+  function cards(c) {
+    const some = c.kinds.filter((k) => k.suggested).length;
+    $("cards-say").textContent = c.total ? `${c.total} card${c.total === 1 ? "" : "s"} in ${c.days} days, and you did something with ${c.acted}. ` + (some ? `${some} kind${some === 1 ? "" : "s"} you never use. ` : "") + "Ones you turn off go in the weekly summary. Urgent ones still show."
+      : "No cards to go by yet.";
+    $("cards").innerHTML = c.kinds.map((k) => {
+      const did = [["acted", "acted on"], ["seen", "read"], ["dismissed", "dismissed"], ["left", "left"], ["went", "closed by themselves"]].filter(([n]) => k[n]).map(([n, w]) => `${k[n]} ${w}`).join(", ");
+      return `<li class="row"><b>${esc(k.name)}</b>${k.always ? `<span class="muted">Always on</span>` : `<button class="plain" data-source="${esc(k.source)}" data-off="${k.off}">${k.off ? "Turn on" : "Turn off"}</button>`}
+        <span class="more muted">${k.suggested ? `<span class="slow">You don't use these.</span> ` : ""}${k.off ? "Off. " : ""}${k.raised} raised${did ? `: ${did}` : ""}</span></li>`;
+    }).join("");
+  }
+  $("cards").onclick = (e) => {
+    const { source, off } = e.target.dataset || {};
+    if (source) api("cards", "POST", off === "true" ? { off: [], on: [source] } : { off: [source], on: [] }).then(cards).catch((x) => { $("cards-say").textContent = x.message; });
+  };
+
   let timer;
   function models(m) {
     clearTimeout(timer);
@@ -109,7 +207,7 @@
     if (!m.models?.length) return;
     $("models").innerHTML = m.models.map((x) => `<li><b>${esc(x.model)}${x.in_use ? " (in use)" : ""}</b>
       <span class="num">${x.error ? "" : `${secs(x.seconds * 1000)} a choice`}</span>
-      <span class="more">${x.error ? `<span class="bad">${esc(x.error)}</span>` : `Right tool ${x.accuracy}%${x.own == null ? "" : `, ${x.own}% on your own questions`}`}</span></li>`).join("")
+      <span class="more">${x.error ? `<span class="bad">${esc(x.error)}</span>` : `Right tool ${x.accuracy}%${x.own == null ? "" : `, ${x.own}% on your own questions`}${x.details == null ? "" : `, details right ${x.details}%`}`}</span></li>`).join("")
       + (m.tool_list ? `<li><span>Shorter tool list</span><span class="num">${m.tool_list.shorter.accuracy}% · ${secs(m.tool_list.shorter.seconds * 1000)}</span></li>
       <li><span>Longer tool list</span><span class="num">${m.tool_list.longer.accuracy}% · ${secs(m.tool_list.longer.seconds * 1000)}</span></li>` : "");
     $("differ-box").hidden = !m.differ?.length;
@@ -127,6 +225,10 @@
     try { await api("models/compare", "POST"); setTimeout(() => api("models/compare").then(models), 1000); }
     catch (e) { $("models-say").textContent = e.message; $("compare").disabled = false; }
   };
+  api("top20").then(top20).catch((e) => { $("top-say").textContent = e.message; });
+  api("replays").then(again).catch(() => {});
+  api("tools").then(tools).catch((e) => { $("tools-say").textContent = e.message; });
+  api("cards").then(cards).catch((e) => { $("cards-say").textContent = e.message; });
   api("live-check").then(services).catch((e) => { $("services-say").textContent = e.message; });
   api("speed").then(speed).catch((e) => { $("speed-say").textContent = e.message; });
   api("models/compare").then(models).catch(() => {});

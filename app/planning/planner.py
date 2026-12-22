@@ -42,11 +42,11 @@ in-progress plan" as if a user's own request drove it.
 
 import asyncio
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from app.core import plain_errors
-from app.cortex.guards import ERROR_NUDGE, failed, fallback_answer, for_model, refusal
+from app.cortex.guards import ERROR_NUDGE, failed, fallback_answer, for_model, refusal, settle_device
 from app.llm.base import LLMClient
 from app.llm.streaming import EventCallback, generate_with_events
 from app.plugins.base import ConfirmationRequired
@@ -80,6 +80,8 @@ class PlanResult:
     # `steps` still holds whatever ran before it.
     error: str | None = None
     permission_denied: bool = False
+    # 4.67: set instead when a step's device wasn't clear: ask which was meant (app/cortex/clarify.py).
+    question: Any = None
 
 
 _CHAT_TRIGGER = "planner: step {step} of an in-progress plan"
@@ -121,6 +123,12 @@ class Planner:
             # accumulated data that led the model to choose this next
             # call, not just this one call's own arguments.
             evidence = [{"tool": s.name, "result": s.result} for s in steps] or None
+            if trigger_template == _CHAT_TRIGGER:   # 4.67: the model chose the device; is it the one that was named?
+                settled = await asyncio.to_thread(settle_device, siris, messages, call.name, call.arguments)
+                if settled.question is not None:
+                    return PlanResult(steps=steps, question=settled.question)
+                if settled.arguments != call.arguments:
+                    call = replace(call, arguments=settled.arguments)
             if self.on_event is not None:
                 await self.on_event({"type": "tool_start", "name": call.name, "arguments": call.arguments})
             # 4.48: a made-up tool, or a recording tool for a question, isn't run; the model reads why and goes on.
