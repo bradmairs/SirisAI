@@ -644,6 +644,7 @@ def test_notes_to_check_are_pushed() -> None:
 def test_weekly_review_note() -> None:
     siris = _siris()
     brain = siris.second_brain = FakeBrain()
+    brain.week = lambda days=7: {"decisions": [{"date": DAY.isoformat(), "text": "Keep the server."}]}  # type: ignore[attr-defined]
     siris.llm = FakeLLM("## This week\n- Upgraded the server.")
     assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"written": "2026-W41-review"}
     item = brain.learned[0]

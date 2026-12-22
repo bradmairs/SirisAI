@@ -134,37 +134,40 @@ WEEK = {"projects": {"Melrose East": [{"note": "Pipe Materials", "date": "2026-1
         "decisions": [{"date": "2026-10-04", "text": "Ductile iron for the rising main."}]}
 
 
-def test_the_review_says_what_changed_in_the_notes_own_words() -> None:
-    text = week_note.compose(WEEK, ["Cobram", "Melrose East"], ["Book the Subaru in"], [], ["- Overdue"], {"Sleep": ["- 7 h"], "Servers": ["- x"]})
+def test_the_review_says_what_was_learned_in_the_notes_own_words() -> None:
+    text = week_note.compose(WEEK, ["order the survey earlier ([[Melrose East]])"])
     assert "**[[Melrose East]]**\n- Survey is booked.\n- Use DN300 gate valves. ([[Pipe Materials]])" in text
-    assert "Nothing written down for [[Cobram]]." in text
     assert "- [[Permits]]: Then lodge. (and 1 more update)" in text
-    assert "19 updates: SirisOS (18, now 12.2.0), Setstra (1).\nAlso: [[Cron Jobs]]." in text
     heads = [line[3:] for line in text.splitlines() if line.startswith("## ")]
-    assert heads == ["GVW projects", "Decided", "Done", "Learned at work", "Life", "Sleep", "Still open", "Apps and home lab"]
-    assert week_note.compose({}, [], [], [], []) == "A quiet week: nothing written down."
+    assert heads == ["GVW projects", "Decided", "Lessons", "Learned at work", "Life", "Home lab"]
+    assert "SirisOS" not in text and week_note.compose({"apps": WEEK["apps"]}, []) == ""
 
 
-def test_the_weekly_review_job() -> None:
+def test_the_weekly_review_job_keeps_learnings_and_no_tasks() -> None:
     siris = _siris()
     brain = siris.second_brain = FakeBrain({"Lessons Learned": "- order the survey earlier ([[Melrose East]], 2026-10-02)\n- old ([[X]], 2026-09-01)\n"})
     brain.week = lambda days=7: WEEK  # type: ignore[attr-defined]
-    brain.activity_entries = [{"date": "2026-10-05", "line": "✅ Done in [[Car Servicing]]: Book the Subaru in"},
-                              {"date": "2026-09-20", "line": "✅ Done in [[Old]]: last month"}]
-    brain.open_tasks = [{"task": "Renew rego", "note": "Car Servicing", "due": "2026-10-15"},
-                        {"task": "Send report", "note": "Planning", "due": "2026-10-01"}, {"task": "Later", "note": "X", "due": "2026-12-01"}]
-    siris.llm = FakeLLM("You mostly worked on Melrose East, and the planning report is overdue.")
+    brain.activity_entries = [{"date": "2026-10-05", "line": "✅ Done in [[Car Servicing]]: Book the Subaru in"}]
+    brain.open_tasks = [{"task": "Send report", "note": "Planning", "due": "2026-10-01"}]
+    siris.llm = FakeLLM("You learned which valves suit Melrose East, and settled on ductile iron.")
     assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"written": "2026-W41-review"}
     text = brain.learned[0]["content"]
-    assert text.startswith("You mostly worked on Melrose East, and the planning report is overdue.\n\n## GVW projects")
-    assert "- [[Car Servicing]]: Book the Subaru in" in text and "last month" not in text
+    assert text.startswith("You learned which valves suit Melrose East, and settled on ductile iron.\n\n## GVW projects")
     assert "- order the survey earlier ([[Melrose East]])" in text and "- old" not in text
-    assert "- Overdue since 1 Oct: Send report ([[Planning]])\n- Due 15 Oct: Renew rego ([[Car Servicing]])" in text and "Later" not in text
+    assert not any(x in text for x in ("Subaru", "Send report", "Still open", "Overdue", "## Done"))
+
+
+def test_a_week_that_taught_nothing_gets_no_note() -> None:
+    siris = _siris()
+    brain = siris.second_brain = FakeBrain()
+    brain.week = lambda days=7: {"apps": WEEK["apps"]}  # type: ignore[attr-defined]
+    assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"skipped": "nothing learned this week"}
+    assert brain.learned == []
 
 
 def test_the_review_is_still_written_when_parts_are_missing() -> None:
     siris = _siris()
-    brain = siris.second_brain = FakeBrain()   # an engine with no `week`
+    brain = siris.second_brain = FakeBrain({"Lessons Learned": "- order the survey earlier ([[X]], 2026-10-02)\n"})   # an engine with no `week`
     siris.llm = FakeLLM("## Heading\n- the model ignored the instructions")
     assert asyncio.run(jobs.weekly_review(siris, DAY)) == {"written": "2026-W41-review"}
     assert "ignored the instructions" not in brain.learned[0]["content"]
