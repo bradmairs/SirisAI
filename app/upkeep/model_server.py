@@ -103,6 +103,11 @@ def effective_num_ctx(siris: "SirisAI") -> int | None:
     return MIN_CONTEXT if server and server < MIN_CONTEXT else None
 
 
+def known_context(siris: "SirisAI") -> int | None:
+    """4.69: how many tokens the model reads at once: what SirisAI asks for, else what Ollama last said it uses."""
+    return effective_num_ctx(siris) or (siris.state.get(CTX_KEY) or {}).get("context")
+
+
 def _ssh_host(siris: "SirisAI") -> str | None:
     if siris.ssh_client is None:
         return None
@@ -215,6 +220,7 @@ def _apply_context(siris: "SirisAI") -> None:
         for obj in (client, getattr(client, "inner", None), getattr(client, "_inner", None)):
             if obj is not None and hasattr(obj, "num_ctx"):
                 obj.num_ctx = want
+                obj.window = known_context(siris)
 
 
 def _pull(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:

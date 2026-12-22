@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.69.0 — 2026-12-22
+
+- SirisAI carries on a conversation, and stops saying "I can't do that" or making up a lookup when you were only talking.
+- **Just talking gets no tools.** Ollama tells llama3.1 to answer any message sent with tools with a function call, and SirisAI sent some with every message. "I've had a pretty rough day at work" got an invented web search and yoga class. Small talk, how you feel, opinions, jokes, writing and follow-ups on what it just said now go without. Anything naming something it can look up or do keeps its tools: no test question that needs one lost it.
+- **A second try.** If it still says "none of these functions can help", or says it searched when nothing ran, it's asked once more without tools.
+- **It no longer loses the question.** When a chat or a lookup was too long for the model's memory, Ollama quietly dropped the oldest messages, even the question being answered. SirisAI now cuts long results and old exchanges itself, and always keeps the question.
+- A short follow-up is sent to the model its question would go to, not always the fast one, when two models are set up.
+
 ## 4.68.0 — 2026-12-22
 
 - Siris asks one good question a day, writes a weekly review about your work and life, and keeps app releases apart.

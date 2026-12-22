@@ -76,6 +76,7 @@ def _remember_unknown(siris: "SirisAI", prompt: str) -> None:
     except Exception:  # noqa: BLE001 - best-effort
         pass
 STATUS_SECONDS = 30
+OPEN_QUESTION = "SirisAI's own question to the user, still open:"
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="siris-context")
 
 
@@ -187,7 +188,7 @@ class ContextEngine:
 
         asked = _open_question(siris, prompt) if user_id == DEFAULT_USER_ID else None
         if asked:   # SirisAI's own words, so not among the records below that are only data
-            lines.append(f"SirisAI's own question to the user, still open: “{asked}” If their message answers it, save the "
+            lines.append(f"{OPEN_QUESTION} “{asked}” If their message answers it, save the "
                               "whole answer in full sentences with brain_learn (or remember), and thank them briefly.")
 
         earlier = _earlier_chats(siris, prompt)

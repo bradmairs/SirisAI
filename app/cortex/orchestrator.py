@@ -69,15 +69,16 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from app.core import plain_errors, secrets_guard, taint
+from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import clarify, instant, numbers, persona, quick, timings, trial, why
+from app.cortex import clarify, instant, numbers, persona, quick, talk, timings, trial, why
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
-from app.llm.streaming import EventCallback, generate_with_events
+from app.llm.streaming import EventCallback, generate_with_events, written_call
 from app.planning.planner import Planner
 from app.plugins.base import ConfirmationRequired, ToolPermission
 from app.second_brain import lookup
@@ -256,6 +257,8 @@ class Cortex:
         # as it did before this existed.
         self._listener = on_event
         self.on_event: EventCallback | None = self._relay if on_event is not None else None
+        # 4.69: what the model was asked this turn and by which client, when it was offered tools.
+        self._offered: tuple[list[dict[str, Any]], Any] | None = None
         # How long each part of the current turn took (app/cortex/timings.py).
         self.timer = timings.TurnTimer()
 
@@ -287,6 +290,7 @@ class Cortex:
         real answer comes back, runs automatic memory extraction (see
         module docstring) as a side effect before returning it."""
         self.timer = timings.TurnTimer()
+        self._offered = None
         set_turn_question("")
         why.begin()   # 4.66: what this answer is based on, for "why did you say that?"
         result = await self._process_inner(
@@ -309,6 +313,8 @@ class Cortex:
         # 4.67: a question of its own, or an answer worded from the data itself, has nothing to rescue or check.
         by_code = result.model_role in ("instant", "clarify")
         rescued = False if by_code else await self._rescue(siris, prompt, result)
+        if not rescued and not by_code:
+            await self._say_it_plainly(siris, conversation_id, result)   # 4.69
         if not rescued and not by_code:   # 4.57: before "I couldn't find that", look in the notes
             await numbers.check(siris, result, prompt)   # 7.27: the numbers must be in the data
         if said and result.response and result.response != said:
@@ -348,6 +354,24 @@ class Cortex:
             return False
         result.response = better
         return True
+
+    async def _say_it_plainly(self, siris: "SirisAI", conversation_id: str, result: CortexResult) -> None:
+        """4.69: offered tools, a small model sometimes says "none of these functions can answer that", or that it
+        searched when it didn't. When nothing ran, it's asked once more without any (app/cortex/talk.py)."""
+        asked = self._offered
+        if asked is None or result.error or result.pending_confirmation or self._tools_run(result):
+            return
+        messages, llm_client = asked
+        if not talk.stuck(result.response, messages):
+            return
+        try:
+            with self.timer.stage("answer"):
+                again = await llm_client.generate([*messages[:-1], {"role": "system", "content": talk.ALONE}, messages[-1]])
+        except Exception:  # noqa: BLE001 - the first answer stands
+            logger.info("Asking again without tools failed", exc_info=True)
+            return
+        if again.text and not again.tool_calls and written_call(again.text) is None:
+            result.response = again.text
 
     async def _learn_from_chat(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """"Learn from this": read the conversation back and file what it showed (app/learning/from_chat.py)."""
@@ -538,6 +562,8 @@ class Cortex:
         about = follow_up.in_full(prompt, messages)
         set_turn_question(about)
 
+        chatting = use_tools and not images and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
+
         # Choosing tools doesn't depend on the context, so it runs alongside
         # gathering it (4.6) instead of after.
         tools_task: asyncio.Task | None = None
@@ -573,8 +599,10 @@ class Cortex:
             await self._emit({"type": "status", "message": "Gathering context"})
             with self.timer.stage("context"):
                 context_text = await asyncio.to_thread(siris.context.build, siris, about)
+            if context_text and OPEN_QUESTION in context_text:
+                chatting = False   # a few words may be the answer to today's question, which is saved with a tool
             if context_text:
-                context_messages.append({"role": "system", "content": f"Context (may or may not be relevant):\n{context_text}"})
+                context_messages.append({"role": "system", "content": f"Context (may or may not be relevant):\n{context_text}" + (f"\n\n{talk.TALKING}" if chatting else "")})
         user_text = "\n".join(_IMAGE_NOTE_RE.sub("", m["content"] or "") for m in messages if m.get("role") == "user")
         taint.begin_turn(context_text if use_context else "", f"{user_text}\n{prompt}")
         # What an image says is the image's words, not the user's: text read
@@ -587,11 +615,17 @@ class Cortex:
             messages = [*system_messages, *messages[:-1], *context_messages, *messages[-1:]]
 
         tools = await tools_task if tools_task is not None else None
-        resolved_role, llm_client = siris.model_router.pick(siris.llm, prompt, role=model_role)
+        if chatting:
+            tools = None
+        # 4.69: a short follow-up isn't a simple question: the model is picked by the question it follows on from.
+        resolved_role, llm_client = siris.model_router.pick(siris.llm, about, role=model_role)
         if model_role is None and (hosted := cloud.choose(siris, prompt)) is not None:
             # 7.27: a hard question, and a hosted model is allowed for it (app/llm/cloud.py)
             resolved_role, llm_client = "cloud", hosted
             cloud.count(siris)
+
+        if tools:
+            self._offered = (messages, llm_client)
 
         if use_planner:
             self.timer.path = "planner"
