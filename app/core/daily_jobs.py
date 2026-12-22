@@ -271,7 +271,6 @@ JOBS: list[DailyJob] = [
     DailyJob("backup", lambda s: s.settings.backup_hour_local, _backup),
     DailyJob("restore_drill", lambda s: s.settings.restore_drill_hour_local, _restore_drill, monthday=1),
     DailyJob("housekeeping", lambda s: s.settings.housekeeping_hour_local, _housekeeping),
-    DailyJob("update_check", lambda s: s.settings.update_check_hour_local if s.settings.update_mode != "off" else None, _update_check),
     DailyJob("morning_triage", lambda s: s.settings.triage_hour_local, _triage),
     DailyJob("career_capture", lambda s: s.settings.career_capture_hour_local, _career_capture),
     DailyJob("server_updates", lambda s: s.settings.server_updates_hour_local if s.ssh_client is not None else None, _server_updates),
@@ -304,6 +303,8 @@ JOBS: list[DailyJob] = [
     DailyJob("top_20", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _top_20),
     DailyJob("replay", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _replay),
     DailyJob("model_trial", lambda s: s.settings.model_trial_hour_local if s.settings.candidate_models else None, _model_trial, weekday=lambda s: s.settings.model_trial_day),
+    # Last, so the self-tests at the same hour are done before the restart.
+    DailyJob("update_check", lambda s: s.settings.update_check_hour_local if s.settings.update_mode != "off" else None, _update_check),
 ]
 
 

@@ -17,7 +17,7 @@ help:
 	@echo "  make check     both healthy, and each can reach the other"
 	@echo "  make https     add HTTPS on :8443 (SirisAI) and :8444 (SirisOS)"
 	@echo "  make update    git pull both apps, rebuild, restart"
-	@echo "  make auto-update  install the updater: SirisAI can update itself, with rollback"
+	@echo "  make auto-update  both apps update themselves overnight, with rollback"
 	@echo "  make backup    tar ./data into ./backups"
 	@echo "  make down      stop everything"
 
@@ -51,15 +51,12 @@ ps:
 check:
 	@./check.sh
 
+# Works out for itself whether the apps run from here or each from its own folder, and installs the updater.
 update:
-	git -C .. pull --ff-only
-	git -C $(or $(SIRISOS_SRC),../../SirisOS) pull --ff-only
-	$(COMPOSE) build && $(COMPOSE) up -d
-	@# 4.5: the updater (every minute, by cron) is installed on every update, so it's never missing.
-	@./updater.sh install >/dev/null && echo "Updater installed (runs every minute)."
+	@./updater.sh update
 
 auto-update:
-	./updater.sh install
+	@./updater.sh auto
 
 backup:
 	mkdir -p backups && tar czf backups/siris-data-$$(date +%Y%m%d-%H%M%S).tgz data && ls -lh backups | tail -1

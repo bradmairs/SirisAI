@@ -71,6 +71,44 @@ def test_the_token_becomes_the_number_but_not_in_other_waiting_notes(tmp_path: P
     assert "NEXT_VERSION" in (bv.CHANGES / "b.md").read_text()
 
 
+def _commit_all(root: Path, message: str) -> None:
+    import subprocess
+
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", message], cwd=root, check=True)
+
+
+def test_two_changes_waiting_each_write_their_own_number(tmp_path: Path) -> None:
+    """The first number used to be written over the second change's lines too."""
+    bv = _load_bump(tmp_path)
+    s, f, _ = bv.current()
+    thing = tmp_path / "app" / "thing.py"
+    _notes(bv, ("a.md", "kind: feature\n\n- One\n"))
+    thing.write_text("# NEXT_VERSION one\n")
+    _commit_all(tmp_path, "one")
+    _notes(bv, ("b.md", "kind: feature\n\n- Two\n"))
+    thing.write_text("# NEXT_VERSION one\n# NEXT_VERSION two\n")
+    _commit_all(tmp_path, "two")
+    assert bv.number() == f"{s}.{f + 1}.0"
+    assert thing.read_text() == f"# {s}.{f + 1}.0 one\n# NEXT_VERSION two\n"
+    _commit_all(tmp_path, "numbered")
+    assert bv.number() == f"{s}.{f + 2}.0"
+    assert thing.read_text() == f"# {s}.{f + 1}.0 one\n# {s}.{f + 2}.0 two\n"
+
+
+def test_a_workflow_file_is_left_alone(tmp_path: Path) -> None:
+    """GitHub refuses the release job's push when it changes a workflow file."""
+    bv = _load_bump(tmp_path)
+    ci = tmp_path / ".github" / "workflows" / "ci.yml"
+    ci.parent.mkdir(parents=True)
+    ci.write_text("# NEXT_VERSION\n")
+    _notes(bv, ("a.md", "kind: fix\n\n- One\n"))
+    _commit_all(tmp_path, "one")
+    assert bv.number() and ci.read_text() == "# NEXT_VERSION\n"
+
+
 def test_a_change_brings_a_note_not_a_number(tmp_path: Path) -> None:
     import pytest
 

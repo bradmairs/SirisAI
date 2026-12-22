@@ -221,7 +221,7 @@ def test_versions_compare_as_section_feature_fix() -> None:
 
 
 def test_a_new_release_is_offered_and_update_now_asks_the_updater(tmp_path: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch) -> None:
-    siris = _siris(tmp_path)
+    siris = _siris(tmp_path, update_mode="notify")
     assert updates.check(siris)["asked"]
     item = _items(siris, "updates")[0]
     assert item["title"] == "SirisAI 9.9.0 is out" and "Big things" in item["body"]
@@ -237,10 +237,101 @@ def test_a_new_release_is_offered_and_update_now_asks_the_updater(tmp_path: Path
 
 
 def test_auto_mode_requests_the_update_itself_and_off_never_checks(tmp_path: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert updates.check(_siris(tmp_path, update_mode="auto"))["requested"] is True
+    night = datetime(2026, 6, 1, 4, 5, tzinfo=UTC)
+    assert updates.check(_siris(tmp_path, update_mode="auto"), night)["requested"] is True
     assert updates.check(_siris(tmp_path / "x", update_mode="off")) == {"skipped": "SIRISAI_UPDATE_MODE=off"}
     with pytest.raises(ValueError):
         updates.request(_siris(tmp_path / "y"), "0.5")
+
+
+NIGHT = datetime(2026, 6, 1, 4, 5, tzinfo=UTC)
+
+
+def _tags(tmp_path: Path, at: datetime = NIGHT, sirisai: str = __version__, sirisos: str = "12.75.0", running: str = "12.74.0") -> None:
+    (tmp_path / "update").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "update" / "latest.json").write_text(json.dumps({"version": sirisai, "sirisos": sirisos, "sirisos_running": running, "checked_at": at.isoformat()}))
+
+
+@pytest.fixture
+def no_new_sirisai(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(updates, "latest_release", lambda s: {"version": __version__, "notes": "", "url": None})
+
+
+def test_both_apps_update_overnight_unless_told_otherwise() -> None:
+    fresh = Settings(_env_file=None)
+    assert fresh.update_mode == "auto" and fresh.backup_hour_local < fresh.update_check_hour_local
+    assert fresh.update_check_hour_local > 3  # SirisOS backs up at 3
+    from app.core.daily_jobs import JOBS
+
+    assert JOBS[-1].name == "update_check"  # after the self-tests at the same hour
+
+
+def test_a_new_sirisos_alone_updates_overnight(tmp_path: Path, no_new_sirisai: None) -> None:
+    siris = _siris(tmp_path, update_mode="auto")
+    _tags(tmp_path, running="12.75.0")
+    assert updates.check(siris, NIGHT)["update"] is False
+    _tags(tmp_path)
+    got = updates.check(siris, NIGHT)
+    assert got["requested"] and got["sirisos_version"] == "12.75.0" and got["version"] == got["from_version"] == __version__
+    assert got["baseline_selection_accuracy"] is None  # SirisAI isn't changing, so there's nothing to compare
+
+
+def test_github_not_answering_doesnt_stop_sirisos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def down(siris: SirisAI) -> dict[str, Any]:
+        raise RuntimeError("GitHub is down")
+
+    monkeypatch.setattr(updates, "latest_release", down)
+    siris = _siris(tmp_path, update_mode="auto")
+    with pytest.raises(RuntimeError):
+        updates.check(siris, NIGHT)
+    _tags(tmp_path)
+    assert updates.check(siris, NIGHT)["requested"]
+
+
+def test_theres_a_fresh_backup_before_an_automatic_update(tmp_path: Path, no_new_sirisai: None) -> None:
+    siris = _siris(tmp_path, update_mode="auto")
+    _tags(tmp_path)
+    assert updates.check(siris, NIGHT)["backup"]["path"]
+    assert len(backups.list_backups(siris.settings)) == 1
+    (tmp_path / "update" / "request.json").unlink()
+    assert "backup" not in updates.check(siris, NIGHT)  # tonight's is there already
+
+
+def test_an_automatic_update_never_starts_in_the_day(tmp_path: Path, no_new_sirisai: None) -> None:
+    siris = _siris(tmp_path, update_mode="auto")
+    day = NIGHT.replace(hour=10)  # the server was off at 4, so the job runs when it's back
+    _tags(tmp_path, at=day)
+    got = updates.check(siris, day)
+    assert got["requested"] is False and "tonight" in got["detail"] and not (tmp_path / "update" / "request.json").exists()
+    assert updates.request(siris, __version__, now=day)["requested"]  # Update now still does it
+
+
+def test_a_version_that_was_rolled_back_waits_for_a_newer_one(tmp_path: Path, no_new_sirisai: None) -> None:
+    siris = _siris(tmp_path, update_mode="auto")
+    _tags(tmp_path)
+    _status(tmp_path, state="rolled_back", version=__version__, sirisos_version="12.75.0")
+    assert updates.check(siris, NIGHT)["requested"] is False
+    _tags(tmp_path, sirisos="12.75.1")
+    assert updates.check(siris, NIGHT)["requested"] is True
+
+
+def test_what_happened_names_the_app(tmp_path: Path) -> None:
+    siris = _siris(tmp_path)
+    _status(tmp_path, state="updated", version=__version__, sirisos_version="12.75.0")
+    updates.report(siris)
+    assert _items(siris, "upkeep") == []  # SirisOS says it itself, with What's new on Home
+    _status(tmp_path, state="rolled_back", version=__version__, sirisos_version="12.76.0", detail="SirisOS 12.76.0 didn't come up healthy")
+    updates.report(siris)
+    assert _items(siris, "upkeep")[0]["title"] == "Update to SirisOS 12.76.0 rolled back"
+
+
+def test_sirisos_shows_whats_coming_tonight(tmp_path: Path) -> None:
+    from app.hub import compose
+
+    siris = _siris(tmp_path)
+    _tags(tmp_path, at=datetime.now(UTC))
+    up = compose.upkeep(siris).update
+    assert up.mode == "auto" and up.available and up.latest == "SirisOS 12.75.0"
 
 
 def _status(tmp_path: Path, **fields: Any) -> None:
