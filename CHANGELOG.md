@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.68.0 — 2026-12-22
+
+- Siris asks one good question a day, writes a weekly review about your work and life, and keeps app releases apart.
+- **One question a day** at 7 pm, the best one, instead of three on Sunday: first anything you asked that Siris had no answer to. Reply in chat with a few words. None on Fridays or Sundays, which have their own.
+- **The weekly review** says what changed on each GVW project, what you decided, what you learned and what's still open, in your notes' own words, with the apps in one line. The model only writes the opening.
+- **App releases move to each app's history note** overnight, once its current state is up to date, so the app's note says what's true now.
+- **Marked an answer wrong?** The next morning a card asks which note has the right one. Your pick comes first next time, and the nightly search test asks that question from then on.
+
 ## 4.67.0 — 2026-12-22
 
 - Your top 20 tested every night, asking when it isn't sure, checking whole answers, and fewer tools and cards.

@@ -42,7 +42,7 @@ NAMES = {
     "notify": "Notifications", "models": "Models", "internet": "Internet", "house": "House alarms", "home_assistant": "Home Assistant", "habits": "Habit suggestions",
     "followup": "Follow-ups", "door": "Front door", "documents": "Letters and documents", "devices": "New devices", "cameras": "Cameras", "briefing": "Briefings",
     "watching": "What to watch", "triage": "Morning email", "tool_trim": "Unused tools", "tool_fixes": "Tool fixes", "rediscover": "From your notes",
-    "note_disagreement": "Notes that disagree", "model_server": "The model server", "memory_tidy": "Memory tidying", "learning": "What it learned",
+    "note_disagreement": "Notes that disagree", "brain_question": "One question a day", "brain_which_note": "Which note has the answer", "model_server": "The model server", "memory_tidy": "Memory tidying", "learning": "What it learned",
     "known_fixes": "Known fixes", "issues": "Bugs to file", "goals": "Goals", "drift": "Setup changes", "career": "Career", "capability_review": "Things it can't do yet",
     "brain": "Second brain", "energy": "Energy", "reminders": "Reminders", "watches": "Things you asked to be told", "people": "Birthdays and people", "bills": "Bills",
 }

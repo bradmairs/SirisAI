@@ -894,12 +894,13 @@ class Settings(BaseSettings):
     # An hour of None turns that job off. Meeting notes are opt-in:
     # meeting_calendars names the calendars whose timed events get a note
     # (comma-separated, e.g. "Work"); empty = no meeting notes at all.
-    # weekly_day is 0=Monday ... 6=Sunday; gap_questions is how many gaps to
-    # ask about each week (0 = off).
+    # weekly_day is 0=Monday ... 6=Sunday; gap_questions of 0
+    # turns the daily question off.
     brain_dream_hour_local: int | None = 23
     brain_weekly_day: int = 6
     brain_weekly_hour_local: int | None = 18
-    brain_gap_questions: int = 3
+    brain_gap_questions: int = 3   # 4.68: one a day at brain_question_hour_local; 0 = none
+    brain_question_hour_local: int | None = 19
     # Notes Siris wrote that it asks Brad to check each week (0 = off).
     brain_review_notes: int = 3
     # Friday work debrief (jobs.work_debrief): three questions about the
