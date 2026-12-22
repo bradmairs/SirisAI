@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.70.0 — 2026-12-22
+
+- Energy in SirisOS Health is the same number as the charge in My SETSTRA.
+- **Why they differed:** they were two different sums. The charge starts at your readiness and takes 2.5 an hour, plus something for each workout. Energy started higher (25 + three quarters of readiness), took 1.6 an hour, and counted active energy, stress and rest.
+- My SETSTRA now sends today's charge (`PUT /siris/hub/v1/health/charge/app`): where it started, when you woke and what each workout took. Energy counts down from those by the app's rule, so it's right while the app is closed. Chat and the voice morning say the same number.
+- Before the app has sent anything that day, the app's rule runs on what SirisAI knows, marked as estimated. Without My SETSTRA, or after a week without it, energy is worked out as before.
+
 ## 4.69.0 — 2026-12-22
 
 - SirisAI carries on a conversation, and stops saying "I can't do that" or making up a lookup when you were only talking.

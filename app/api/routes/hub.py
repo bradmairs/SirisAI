@@ -48,6 +48,7 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/health/sleep-debt        the sleep debt settings: target hours, in readiness (4.60)
     PUT  /siris/hub/v1/health/sleep-debt        change them (the newer change wins); every kept readiness is scored again
     PUT  /siris/hub/v1/health/readiness/app     My SETSTRA's kept mornings, used as they are (4.63)
+    PUT  /siris/hub/v1/health/charge/app        My SETSTRA's charge today, which energy then shows (4.70)
     GET  /siris/hub/v1/health/tags              an evening's tags (late caffeine, alcohol, ...), yesterday's by default (4.63)
     PUT  /siris/hub/v1/health/tags              set them
     POST /siris/hub/v1/health/rested            how rested you feel this morning, 1 to 5 (4.49)
@@ -719,6 +720,16 @@ def hub_health_readiness_app(body: c.AppReadiness, siris: SirisAI = Depends(get_
         return c.AppReadinessKept(guest_mode=True)
     out = overview.keep_app_mornings(siris, [d.model_dump() for d in body.days], body.signature, body.app_version)
     return c.AppReadinessKept(guest_mode=False, **out)
+
+
+@router.put("/health/charge/app", response_model=c.AppChargeKept)
+def hub_health_charge_app(body: c.AppCharge, siris: SirisAI = Depends(get_siris)) -> c.AppChargeKept:
+    """My SETSTRA's charge today (4.70): energy is worked out from it by the app's rule, so the two show the same number."""
+    from app.health import battery
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.AppChargeKept(guest_mode=True)
+    return c.AppChargeKept(guest_mode=False, **battery.keep_app_charge(siris, body.model_dump(mode="json")))
 
 
 @router.post("/health/rested", response_model=c.RestedRecorded)

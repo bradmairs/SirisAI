@@ -159,6 +159,12 @@
     "health_readiness_app_request": {
       "$ref": "#/$defs/AppReadiness"
     },
+    "health_charge_app_request": {
+      "$ref": "#/$defs/AppCharge"
+    },
+    "health_charge_app": {
+      "$ref": "#/$defs/AppChargeKept"
+    },
     "health_tags_request": {
       "$ref": "#/$defs/SleepTagsChange"
     },
@@ -191,6 +197,118 @@
     }
   },
   "$defs": {
+    "AppCharge": {
+      "additionalProperties": false,
+      "description": "Today's charge as My SETSTRA has it (4.70): SirisAI's energy is worked out from it by the app's rule.",
+      "properties": {
+        "day": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Day",
+          "type": "string"
+        },
+        "start": {
+          "description": "This morning's readiness, or 70 with none",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "woke": {
+          "description": "When you woke, or 7 in the morning",
+          "format": "date-time",
+          "title": "Woke",
+          "type": "string"
+        },
+        "workouts": {
+          "items": {
+            "$ref": "#/$defs/AppChargeWorkout"
+          },
+          "maxItems": 40,
+          "title": "Workouts",
+          "type": "array"
+        },
+        "app_version": {
+          "default": "",
+          "maxLength": 40,
+          "title": "App Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "day",
+        "start",
+        "woke"
+      ],
+      "title": "AppCharge",
+      "type": "object"
+    },
+    "AppChargeKept": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_mode": {
+          "title": "Guest Mode",
+          "type": "boolean"
+        },
+        "kept": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "False when a later day's is already kept",
+          "title": "Kept"
+        },
+        "day": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Day"
+        }
+      },
+      "required": [
+        "guest_mode"
+      ],
+      "title": "AppChargeKept",
+      "type": "object"
+    },
+    "AppChargeWorkout": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "default": "",
+          "maxLength": 160,
+          "title": "Label",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "points": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Points",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "points"
+      ],
+      "title": "AppChargeWorkout",
+      "type": "object"
+    },
     "AppReadiness": {
       "additionalProperties": false,
       "description": "My SETSTRA's kept mornings (4.63), so SirisOS shows exactly the score the app does.",
@@ -2502,7 +2620,7 @@
             }
           ],
           "default": null,
-          "description": "Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated",
+          "description": "Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated. When it's My SETSTRA's charge (4.70), also source, band and workouts [{label, time, points}]",
           "title": "Energy"
         },
         "sleep": {
