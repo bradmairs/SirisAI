@@ -186,7 +186,12 @@ class ContextEngine:
                 + "; ".join(brain_notes)
             )
 
-        asked = _open_question(siris, prompt) if user_id == DEFAULT_USER_ID else None
+        from app.cortex import card_reply
+
+        if replying := card_reply.instruction():   # 4.70: typed on a card in SirisOS
+            lines.append(replying)
+            data_lines.append(str(card_reply.context_line()))
+        asked = _open_question(siris, prompt) if user_id == DEFAULT_USER_ID and not replying else None
         if asked:   # SirisAI's own words, so not among the records below that are only data
             lines.append(f"{OPEN_QUESTION} “{asked}” If their message answers it, save the "
                               "whole answer in full sentences with brain_learn (or remember), and thank them briefly.")

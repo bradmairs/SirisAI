@@ -418,7 +418,7 @@ class HealthOverview(_Model):
     strain: dict[str, Any] | None = Field(None, description="Strain 0-21 (4.03): today, target [lo, hi] from readiness, status, workouts [{name, start, minutes, strain}], week [{date, strain}], max_hr, advice")
     sleep_week: dict[str, Any] | None = Field(None, description="The week's sleep report (4.03): nights, average, need, debt, bedtime_spread_min, short_nights, best, worst, factors, tip")
     setup: dict[str, Any] | None = Field(None, description="Health Auto Export set up right (4.03): connected, metrics and workouts (what the last exports looked like), problems (each names the setting to change)")
-    energy: dict[str, Any] | None = Field(None, description="Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated. When it's My SETSTRA's charge (4.70), also source, band and workouts [{label, time, points}]")
+    energy: dict[str, Any] | None = Field(None, description="Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated. When it's My SETSTRA's charge (4.71), also source, band and workouts [{label, time, points}]")
     sleep: dict[str, Any] | None = Field(None, description="need, last_night (hours, stages, start, end), score, debt_7d, debt_h (4.60: hours owed against debt_target_h over the last 14 nights, null with fewer than 7 on file), debt_nights, debt_target_h, debt_in_readiness, bedtime_spread_min, average_7d, nights")
     sleep_debt_settings: dict[str, Any] | None = Field(None, description="The sleep debt settings (4.60): target_h, in_readiness, updated_at")
     rested_learning: dict[str, Any] | None = Field(None, description="4.63: readiness and hours slept against How rested you feel: mornings, readiness_match and sleep_match (-1 to 1), rested_sleep_h, tired_sleep_h, rested_readiness, tired_readiness, target_h, suggested_target_h, better_guide, text")
@@ -520,7 +520,7 @@ class AppChargeWorkout(_Model):
 
 
 class AppCharge(_Model):
-    """Today's charge as My SETSTRA has it (4.70): SirisAI's energy is worked out from it by the app's rule."""
+    """Today's charge as My SETSTRA has it (4.71): SirisAI's energy is worked out from it by the app's rule."""
 
     day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     start: int = Field(ge=0, le=100, description="This morning's readiness, or 70 with none")

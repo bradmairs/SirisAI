@@ -8,12 +8,19 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
-## 4.70.0 — 2026-12-22
+## 4.71.0 — 2026-12-22
 
 - Energy in SirisOS Health is the same number as the charge in My SETSTRA.
 - **Why they differed:** they were two different sums. The charge starts at your readiness and takes 2.5 an hour, plus something for each workout. Energy started higher (25 + three quarters of readiness), took 1.6 an hour, and counted active energy, stress and rest.
 - My SETSTRA now sends today's charge (`PUT /siris/hub/v1/health/charge/app`): where it started, when you woke and what each workout took. Energy counts down from those by the app's rule, so it's right while the app is closed. Chat and the voice morning say the same number.
 - Before the app has sent anything that day, the app's rule runs on what SirisAI knows, marked as estimated. Without My SETSTRA, or after a week without it, energy is worked out as before.
+
+## 4.70.0 — 2026-12-22
+
+- Reply on a card in SirisOS: SirisAI knows which card you mean, and an answer to its daily question is saved straight away.
+- **The daily question** ("Siris doesn't know this yet"): what you type on its card is saved to the note it's about, in your words, without waiting on the model. The card goes, and it isn't asked again. "Not sure", or a question back, is answered as usual and the card stays.
+- **Any other card:** SirisAI reads what you typed together with the card's title and text, and keeps its tools, so a few words are enough.
+- `POST /siris/chat` and `/chat/stream` take `card` (`id` for one of SirisAI's own, or `title`, `body` and `app`). See `app/cortex/card_reply.py`.
 
 ## 4.69.0 — 2026-12-22
 

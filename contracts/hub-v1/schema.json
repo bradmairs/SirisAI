@@ -199,7 +199,7 @@
   "$defs": {
     "AppCharge": {
       "additionalProperties": false,
-      "description": "Today's charge as My SETSTRA has it (4.70): SirisAI's energy is worked out from it by the app's rule.",
+      "description": "Today's charge as My SETSTRA has it (4.71): SirisAI's energy is worked out from it by the app's rule.",
       "properties": {
         "day": {
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
@@ -2620,7 +2620,7 @@
             }
           ],
           "default": null,
-          "description": "Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated. When it's My SETSTRA's charge (4.70), also source, band and workouts [{label, time, points}]",
+          "description": "Today's energy (3.62): now and start (0-100), wake, timeline [{time, value}], spent {awake, activity, stress}, regained, summary, estimated. When it's My SETSTRA's charge (4.71), also source, band and workouts [{label, time, points}]",
           "title": "Energy"
         },
         "sleep": {

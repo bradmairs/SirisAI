@@ -17,7 +17,7 @@ hour (or not at all); they're kept for three days in app state. Exported by
 day, there are no hours to go on, so it's estimated from the day's active
 energy and workouts so far (`estimated`).
 
-**My SETSTRA's charge** (4.70): the same idea in the app, by a simpler rule, so
+**My SETSTRA's charge** (4.71): the same idea in the app, by a simpler rule, so
 the two never agreed (Brad, 2026-12-22). When the app has sent today's charge
 (PUT /siris/hub/v1/health/charge/app), energy *is* that charge: where it
 started, when you woke and what each workout took are the app's own, and the
@@ -132,7 +132,7 @@ def compute(readiness: dict[str, Any] | None, hours: dict[str, dict[str, float]]
             "spent": {k: round(v) for k, v in spent.items()}, "regained": round(regained), "summary": summary, "estimated": estimated}
 
 
-# -- My SETSTRA's charge (4.70) ----------------------------------------------------------------------------------------
+# -- My SETSTRA's charge (4.71) ----------------------------------------------------------------------------------------
 
 APP_AWAKE = 2.5  # SetstraPlan's PlanEngine.awakeDrain, at most APP_AWAKE_MOST a day
 APP_AWAKE_MOST = 45

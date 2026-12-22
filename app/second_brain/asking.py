@@ -68,7 +68,7 @@ def ask_today(siris: "SirisAI", day: date) -> dict[str, Any]:
     siris.state.set(OPEN_KEY, {"date": day.isoformat(), "question": question})
     jobs._push(siris, question + "\n\nReply in chat and I'll keep it.", "Siris: one question")
     siris.attention.raise_item(f"{QUESTION}:{_id(_key(gap))}", "suggestion", question[:300], source=QUESTION, severity="info",
-                               body="Reply in chat and I'll put it in Siris.", payload={"gap": _key(gap)},
+                               body="Reply here or in chat and I'll put it in Siris.", payload={"gap": _key(gap), "title": gap["title"], "kind": gap["kind"], "detail": gap["detail"]},
                                actions=[action("not_now", "Not now"), action("never", "Don't ask again")])
     return {"asked": gap["title"]}
 
@@ -77,6 +77,26 @@ def open_question(siris: "SirisAI", day: date) -> str | None:
     """The question put to Brad today or yesterday, for the chat to understand a bare answer by."""
     found = siris.state.get(OPEN_KEY) or {}
     return found.get("question") if found.get("date", "") >= (day - timedelta(days=1)).isoformat() else None
+
+
+def gap_of(payload: dict[str, Any]) -> dict[str, str] | None:
+    """The gap a question's card is about. One raised before 4.70 kept only its key."""
+    if payload.get("title"):
+        return {k: str(payload.get(k) or "") for k in ("title", "kind", "detail")}
+    parts = str(payload.get("gap") or "").split("|", 2)
+    return dict(zip(("title", "kind", "detail"), parts, strict=True)) if len(parts) == 3 else None
+
+
+def answered(siris: "SirisAI", item: dict[str, Any]) -> None:
+    """Brad answered on the card (4.70): it goes, and the question isn't asked again."""
+    from app.hub import cards
+
+    payload = siris.attention._payload(item["id"])  # noqa: SLF001
+    if payload.get("gap"):
+        siris.state.set(NEVER_KEY, [*(siris.state.get(NEVER_KEY) or []), payload["gap"]][-200:])
+    siris.state.set(OPEN_KEY, {})
+    cards.answered(siris, item, "answered")
+    siris.attention.close(item["id"], "done", "Answered")
 
 
 def _not_now(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:

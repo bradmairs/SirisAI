@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core import approvals
 from app.core.auth import require_api_key
@@ -261,6 +261,14 @@ def integrations_health(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     return siris.tools.get("integration_health").run()  # type: ignore[union-attr]
 
 
+class CardContext(BaseModel):
+    """The SirisOS card a message was typed on (4.70). One of SirisAI's own is looked up by `id`."""
+    id: int | None = None
+    title: str = Field(default="", max_length=300)
+    body: str = Field(default="", max_length=2000)
+    app: str = Field(default="", max_length=80)
+
+
 class ChatRequest(BaseModel):
     prompt: str
     conversation_id: str | None = None
@@ -288,6 +296,8 @@ class ChatRequest(BaseModel):
     # Photos attached to this message: base64 (a data: URL prefix is fine),
     # up to 4 images of 8MB each. Looked at by SIRISAI_VISION_MODEL.
     images: list[str] | None = None
+    # The card in SirisOS this is a reply to (app/cortex/card_reply.py).
+    card: CardContext | None = None
 
 
 _MAX_IMAGES = 4
@@ -480,6 +490,7 @@ async def chat(
         use_planner=siris.settings.default_use_planner if request.use_planner is None else request.use_planner,
         model_role=request.model_role,
         images=images,
+        card=request.card.model_dump() if request.card else None,
     )
     return _shape_response(result)
 
@@ -686,6 +697,7 @@ async def chat_stream(
             use_planner=siris.settings.default_use_planner if request.use_planner is None else request.use_planner,
             model_role=request.model_role,
             images=images,
+            card=request.card.model_dump() if request.card else None,
         )
 
     return _stream_turn(run)

@@ -220,7 +220,7 @@ def produced(client: TestClient) -> dict[str, Any]:
             out["health_readiness_app_request"] = {"days": [app_morning], "signature": "7.50:on", "rules": 5, "app_version": "0.83.0"}
             out["health_readiness_app"] = client.put("/siris/hub/v1/health/readiness/app", json=out["health_readiness_app_request"], headers=hx).json()
             siris.state.delete("health_readiness_app:example-health")
-            # 4.70: My SETSTRA's charge, which energy then shows
+            # 4.71: My SETSTRA's charge, which energy then shows
             out["health_charge_app_request"] = {"day": today.isoformat(), "start": 82, "woke": f"{today.isoformat()}T06:30:00Z", "app_version": "0.86.0",
                                                 "workouts": [{"label": "Push", "at": f"{today.isoformat()}T07:00:00Z", "points": 24}]}
             out["health_charge_app"] = client.put("/siris/hub/v1/health/charge/app", json=out["health_charge_app_request"], headers=hx).json()
