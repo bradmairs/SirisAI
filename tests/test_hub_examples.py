@@ -207,6 +207,7 @@ def produced(client: TestClient) -> dict[str, Any]:
         siris.state.delete(sleep_debt.KEY)  # 4.60: the sleep debt settings too
         siris.state.delete("health_readiness_app:example-health")  # 4.63: and My SETSTRA's mornings
         siris.state.delete("health_charge_app:example-health")
+        siris.state.delete("health_tags_list:example-health")  # 4.72: and which tags are on the list
         noon = datetime.combine(today, datetime.min.time()).replace(hour=12, tzinfo=UTC)
         with mock.patch.object(core_clock, "now_local", lambda tz=None: noon):
             out["health_overview"] = client.get("/siris/hub/v1/health/overview", headers=hx).json()
@@ -227,6 +228,7 @@ def produced(client: TestClient) -> dict[str, Any]:
             siris.state.delete("health_charge_app:example-health")
             out["health_tags_request"] = {"date": (today - timedelta(days=1)).isoformat(), "tags": {"late_screen": True, "alcohol": False}}
             out["health_tags"] = client.put("/siris/hub/v1/health/tags", json=out["health_tags_request"], headers=hx).json()
+            out["health_tags_list_request"] = {"key": "worked_late", "action": "add"}
         out["health_workouts"] = client.get("/siris/hub/v1/health/workouts", params={"days": 7}, headers=hx).json()
 
         notify_confirmation_needed(siris, "routine 'morning heat'", switch.name, {"domain": "switch", "service": "turn_on", "entity_id": "switch.heater"})

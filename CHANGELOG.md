@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.72.0 — 2026-12-22
+
+- The morning tags look after themselves: more that Apple Health fills in, unused ones go, and one is offered instead.
+- **More from Apple Health:** naps are ticked for you now (a sleep that starts between 9am and 9pm, 10 minutes to 4 hours; still not counted in the night). New tags it can fill in: Little daylight, Hard day, Mindful session and Low mood when it already sends them; Lots of caffeine and 10,000 steps are kept for later.
+- **What you never use goes:** once a week, a tag you've never tapped and Apple Health hasn't ticked in 60 days comes off, after 21 mornings of using the tags or rating your sleep. What you recorded stays, and you can put it back.
+- **One is offered instead,** those Apple Health can fill in first. Turn it down and it's never offered again.
+- `GET /siris/hub/v1/health/tags` adds `front` (the ten to show first) and `auto` to each tag, plus `suggest` and `removed`. `PUT .../health/tags/list` adds a tag or turns a suggestion down.
+- **Fixed:** late workouts had not been weighed against your sleep since 4.63, as an evening without one counted as "not known".
+
 ## 4.71.0 — 2026-12-22
 
 - Energy in SirisOS Health is the same number as the charge in My SETSTRA.

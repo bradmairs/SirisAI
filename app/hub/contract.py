@@ -466,12 +466,22 @@ class SleepTags(_Model):
 
     guest_mode: bool
     date: str | None = None
-    tags: list[dict[str, Any]] | None = Field(None, description="[{key, label, on, source: you|apple_health|null}]")
+    tags: list[dict[str, Any]] | None = Field(None, description="[{key, label, on, source: you|apple_health|null, front, auto}]: "
+                                              "front is shown before opening the rest (4.72), auto can be filled in from Apple Health")
+    suggest: dict[str, Any] | None = Field(None, description="{key, label, auto}: a tag to try, when one has gone (4.72)")
+    removed: list[dict[str, Any]] | None = Field(None, description="[{key, label, on}]: taken off as never used, and when (4.72)")
 
 
 class SleepTagsChange(_Model):
     date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="The evening; yesterday when left out")
     tags: dict[str, bool] = Field(max_length=20, description="key: on, for the tags you set")
+
+
+class SleepTagsListChange(_Model):
+    """Add a tag to your list (a suggestion, or one that went), or turn a suggestion down for good (4.72)."""
+
+    key: str = Field(max_length=40)
+    action: Literal["add", "decline"]
 
 
 class AppReadinessPart(_Model):
@@ -1095,6 +1105,7 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "health_charge_app": AppChargeKept,
     "health_tags_request": SleepTagsChange,
     "health_tags": SleepTags,
+    "health_tags_list_request": SleepTagsListChange,
     "health_readiness_app": AppReadinessKept,
     "controls": Controls,
     "control_request": ControlRequest,
