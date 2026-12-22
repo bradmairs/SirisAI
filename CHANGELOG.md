@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.70.0 — 2026-12-22
+
+- Reply on a card in SirisOS: SirisAI knows which card you mean, and an answer to its daily question is saved straight away.
+- **The daily question** ("Siris doesn't know this yet"): what you type on its card is saved to the note it's about, in your words, without waiting on the model. The card goes, and it isn't asked again. "Not sure", or a question back, is answered as usual and the card stays.
+- **Any other card:** SirisAI reads what you typed together with the card's title and text, and keeps its tools, so a few words are enough.
+- `POST /siris/chat` and `/chat/stream` take `card` (`id` for one of SirisAI's own, or `title`, `body` and `app`). See `app/cortex/card_reply.py`.
+
 ## 4.69.0 — 2026-12-22
 
 - SirisAI carries on a conversation, and stops saying "I can't do that" or making up a lookup when you were only talking.
