@@ -246,6 +246,7 @@ def test_version_guard_and_rebase(tmp_path: Path, monkeypatch: Any) -> None:
     readme.write_text("1. **Done** -- Old (4.11.3).\n2. **Done** -- Mine (4.12.0). Detail.\n")
     monkeypatch.setattr(bump, "VERSION_FILE", version)
     monkeypatch.setattr(bump, "CHANGELOG", log)
+    monkeypatch.setattr(bump, "CHANGES", tmp_path / "changes")  # none waiting
     assert bump.check("4.11.4") == "4.12.0 follows main's 4.11.4"
     assert bump.check("7.61").startswith("4.12.0 is the first Section.Feature.Fix version")
     try:
