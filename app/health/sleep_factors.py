@@ -16,6 +16,9 @@ day (active energy in your top quarter). Each also says how rested you felt the 
 4.63: yesterday's tags (app/health/sleep_tags.py: late caffeine, alcohol, enough water, a late meal, late screen time,
 a late workout, stress, a nap, feeling sick, travel) are weighed too, the ones you set first and Apple Health's guess
 where you didn't.
+
+4.72: the caffeine, daylight, mindful, mood and hard day tests are tags too, so what you say about a day counts there.
+Every tag is weighed when it's known, whether or not it's on your list.
 """
 
 from __future__ import annotations
@@ -61,23 +64,18 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     screen_key = next((k for k in ("screen_time_minutes", "screen_time_h", "screen_time") if any(k in (m or {}) for m in data.values())), None)
     screens = [float(m[screen_key]) for m in data.values() if screen_key and (m or {}).get(screen_key) is not None]
     screen_median = statistics.median(screens) if screens else None
-    energy = sorted(float(m["active_energy_kcal"]) for m in data.values() if (m or {}).get("active_energy_kcal") is not None)
-    hard = energy[int(len(energy) * 0.75)] if len(energy) >= 8 else None
     rested = {d: float(m["rested"]) * 20 for d, m in data.items() if (m or {}).get("rested") is not None}
 
     from app.health import sleep_tags
 
+    hard = sleep_tags.hard_day_kcal(data)
+
     def tagged(key: str):  # yours first, then Apple Health's (4.63)
-        return lambda d, m: sleep_tags.value(key, m, d in late)
+        return lambda d, m: sleep_tags.value(key, m, d in late, hard)
 
     tests = {
         **{words: tagged(key) for key, _, words, _ in sleep_tags.TAGS},
-        "200 mg of caffeine or more": lambda d, m: (m.get("caffeine_mg") or 0) >= 200 if "caffeine_mg" in m else None,
         "more screen time than usual": lambda d, m: (float(m[screen_key]) > screen_median) if screen_key and m.get(screen_key) is not None and screen_median is not None else None,
-        "little daylight": lambda d, m: float(m["daylight_minutes"]) < 20 if m.get("daylight_minutes") is not None else None,
-        "a mindful session": lambda d, m: float(m["mindful_minutes"]) >= 5 if "mindful_minutes" in m else None,
-        "a low mood day": lambda d, m: float(m["mood_valence"]) < 0 if m.get("mood_valence") is not None else None,
-        "a hard day": lambda d, m: float(m["active_energy_kcal"]) >= hard if hard is not None and m.get("active_energy_kcal") is not None else None,
     }
     results = []
     for name, test in tests.items():

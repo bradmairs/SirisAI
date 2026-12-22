@@ -171,6 +171,9 @@
     "health_tags": {
       "$ref": "#/$defs/SleepTags"
     },
+    "health_tags_list_request": {
+      "$ref": "#/$defs/SleepTagsListChange"
+    },
     "health_readiness_app": {
       "$ref": "#/$defs/AppReadinessKept"
     },
@@ -5051,8 +5054,39 @@
             }
           ],
           "default": null,
-          "description": "[{key, label, on, source: you|apple_health|null}]",
+          "description": "[{key, label, on, source: you|apple_health|null, front, auto}]: front is shown before opening the rest (4.72), auto can be filled in from Apple Health",
           "title": "Tags"
+        },
+        "suggest": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "{key, label, auto}: a tag to try, when one has gone (4.72)",
+          "title": "Suggest"
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[{key, label, on}]: taken off as never used, and when (4.72)",
+          "title": "Removed"
         }
       },
       "required": [
@@ -5092,6 +5126,31 @@
         "tags"
       ],
       "title": "SleepTagsChange",
+      "type": "object"
+    },
+    "SleepTagsListChange": {
+      "additionalProperties": false,
+      "description": "Add a tag to your list (a suggestion, or one that went), or turn a suggestion down for good (4.72).",
+      "properties": {
+        "key": {
+          "maxLength": 40,
+          "title": "Key",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "add",
+            "decline"
+          ],
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "action"
+      ],
+      "title": "SleepTagsListChange",
       "type": "object"
     },
     "SpeedSample": {

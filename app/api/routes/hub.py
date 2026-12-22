@@ -51,6 +51,7 @@ screen, daily brief, search, inbox and controls on.
     PUT  /siris/hub/v1/health/charge/app        My SETSTRA's charge today, which energy then shows (4.71)
     GET  /siris/hub/v1/health/tags              an evening's tags (late caffeine, alcohol, ...), yesterday's by default (4.63)
     PUT  /siris/hub/v1/health/tags              set them
+    PUT  /siris/hub/v1/health/tags/list         add a tag to the list, or turn a suggested one down (4.72)
     POST /siris/hub/v1/health/rested            how rested you feel this morning, 1 to 5 (4.49)
     GET  /siris/hub/v1/forecast/hourly          (7.3) hour by hour, sunrise and sunset, rain already fallen (past_days)
     GET  /siris/hub/v1/watch                    Plex on deck and new unwatched, Sonarr episodes and Radarr films coming up
@@ -693,7 +694,7 @@ def hub_health_tags(date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$
     if compose._guest(siris)[0]:  # noqa: SLF001
         return c.SleepTags(guest_mode=True)
     day = sleep_tags.parse_day(date, siris)
-    return c.SleepTags(guest_mode=False, date=day.isoformat(), tags=sleep_tags.for_day(siris, day))
+    return c.SleepTags(guest_mode=False, date=day.isoformat(), **sleep_tags.page(siris, day))
 
 
 @router.put("/health/tags", response_model=c.SleepTags)
@@ -705,10 +706,25 @@ def hub_health_tags_set(body: c.SleepTagsChange, siris: SirisAI = Depends(get_si
         return c.SleepTags(guest_mode=True)
     day = sleep_tags.parse_day(body.date, siris)
     try:
-        tags = sleep_tags.save(siris, day, body.tags)
+        sleep_tags.save(siris, day, body.tags)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    return c.SleepTags(guest_mode=False, date=day.isoformat(), tags=tags)
+    return c.SleepTags(guest_mode=False, date=day.isoformat(), **sleep_tags.page(siris, day))
+
+
+@router.put("/health/tags/list", response_model=c.SleepTags)
+def hub_health_tags_list(body: c.SleepTagsListChange, siris: SirisAI = Depends(get_siris)) -> c.SleepTags:
+    """Change which tags are asked about (4.72): add one, or turn a suggestion down so it's never offered again."""
+    from app.health import sleep_tags
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.SleepTags(guest_mode=True)
+    try:
+        sleep_tags.change_list(siris, body.key, body.action)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    day = sleep_tags.parse_day(None, siris)
+    return c.SleepTags(guest_mode=False, date=day.isoformat(), **sleep_tags.page(siris, day))
 
 
 @router.put("/health/readiness/app", response_model=c.AppReadinessKept)

@@ -83,7 +83,7 @@ COMBINE.update({m: "sum" for m in SLEEP_FIELDS.values()})
 COMBINE.update({"mood_valence": "mean", "mood_entries": "sum"})  # State of Mind (6.18)
 # 4.49: caffeine after 2pm and food after 8pm, from when each was logged (not when the export groups by day).
 LATE = {"dietary_caffeine": ("caffeine_late_mg", 14), "dietary_energy": ("dietary_kcal_late", 20)}
-COMBINE.update({"caffeine_late_mg": "sum", "dietary_kcal_late": "sum"})
+COMBINE.update({"caffeine_late_mg": "sum", "dietary_kcal_late": "sum", "nap_hours": "sum"})
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
 
 
@@ -380,6 +380,24 @@ SEGMENT_STAGES = {"core": "core", "deep": "deep", "rem": "rem", "awake": "awake"
 NIGHT_GAP = timedelta(hours=2)
 
 
+NAP_FROM, NAP_UNTIL = 9, 21  # a nap starts from 9am and before 9pm (4.72)
+NAP_MIN_H, NAP_MAX_H = 1 / 6, 4.0
+
+
+def _is_nap(start: datetime, end: datetime, hours: float) -> bool:
+    return NAP_FROM <= start.hour < NAP_UNTIL and start.date() == end.date() and NAP_MIN_H <= hours <= NAP_MAX_H
+
+
+def nap_hours(sessions: list[tuple[datetime, datetime, float]]) -> dict[str, float]:
+    """Hours napped, by day (4.72): sleeps that began in the day, whichever was taken as the night. A day that has its
+    night and no nap says 0, so a day without one is known too."""
+    out: dict[str, float] = {}
+    for start, end, hours in sessions:
+        day = end.date().isoformat()
+        out[day] = round(out.get(day, 0.0) + (hours if _is_nap(start, end, hours) else 0.0), 2)
+    return out
+
+
 def nights(records: list[Any], units: str = "hr") -> dict[str, dict[str, Any]]:
     """Health Auto Export's sleep, whichever way it's sent (4.04), as one
     night per wake-up day: {day: {hours: {metric: h}, start, end, raw_start,
@@ -443,6 +461,9 @@ def nights(records: list[Any], units: str = "hr") -> dict[str, dict[str, Any]]:
         f = dict(sess["fields"])
         result[day] = {"hours": {SLEEP_FIELDS[k]: round(v, 2) for k, v in f.items()}, "start": sess["start"], "end": sess["end"],
                        "raw_start": sess["raw_start"], "raw_end": sess["raw_end"]}
+    for day, h in nap_hours([(x["start"], x["end"], x["fields"].get("totalSleep") or x["fields"].get("asleep")
+                              or (x["end"] - x["start"]).total_seconds() / 3600) for x in sessions]).items():
+        result[day]["hours"]["nap_hours"] = h
     result.update(segment_nights(segments))  # 4.52: a segment per stage, worked out as My SETSTRA does
     for day, f in untimed.items():
         if day not in result:
@@ -503,6 +524,8 @@ def segment_nights(segments: list[tuple[datetime, datetime, str, str, str]]) -> 
             hours["inBed"] = in_bed
         out[day] = {"hours": {SLEEP_FIELDS[k]: round(v, 2) for k, v in hours.items()}, "start": start, "end": end,
                     "raw_start": sess["raw_start"], "raw_end": sess["raw_end"]}
+    for day, h in nap_hours([(x["start"], x["end"], _union_hours([(a, b) for a, b, _ in x["pieces"]])) for x in sessions]).items():
+        out[day]["hours"]["nap_hours"] = h
     return out
 
 
