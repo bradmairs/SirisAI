@@ -4,7 +4,7 @@ SirisAI runs in a container, so it can't rebuild itself. The work is split:
 
 - **SirisAI** (here) checks once a day (SIRISAI_UPDATE_CHECK_HOUR_LOCAL,
   4am, after both apps' backups) for a newer release of itself or SirisOS.
-  With SIRISAI_UPDATE_MODE `auto` (the default since NEXT_VERSION) it asks
+  With SIRISAI_UPDATE_MODE `auto` (the default since 4.75.0) it asks
   for the update straight away, so the server is never more than a night
   behind; `notify` puts "SirisAI 1.3 is out" in the attention feed with the
   release notes and an "Update now" button; `off` doesn't check. A version

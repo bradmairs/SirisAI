@@ -15,10 +15,10 @@
 # the version they should be, and SirisAI's tool-selection eval is no worse
 # than before. Any failure puts both checkouts back, rebuilds, and says why in
 # status.json, which SirisAI reads and reports. It can be for either app or
-# both (NEXT_VERSION): SirisOS has releases of its own.
+# both (4.75.0): SirisOS has releases of its own.
 #
 # The apps can run together from this folder, or each from its own checkout's
-# docker-compose.yml (NEXT_VERSION). Docker says which, and where they are, so
+# docker-compose.yml (4.75.0). Docker says which, and where they are, so
 # there's nothing to set.
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -212,7 +212,7 @@ once() {
 
 # Each app's newest release tag, through git on the server (4.5): it already has access to the repos, so SirisAI can see
 # a new release of a private repo without a GitHub token. At most once an hour. SirisOS's comes with the version
-# that's running (NEXT_VERSION).
+# that's running (4.75.0).
 newest_tag() {  # newest_tag <checkout>
   git -C "$1" ls-remote --tags --refs origin 'v*' 2>/dev/null | awk -F/ '{print $3}' | sed 's/^v//' \
         | python3 -c 'import sys, re

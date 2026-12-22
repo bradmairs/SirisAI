@@ -510,7 +510,7 @@ def upkeep(siris: "SirisAI") -> c.Upkeep:
         found = c.BackupStatus(newest=items[0]["at"] if items else None, count=len(items), stale=backups.freshness(siris) is not None)
     offered = [i for i in siris.attention.list("open") if i.get("source") == updates.SOURCE and str(i.get("key", "")).startswith("update:")]
     latest = offered[0]["key"].split(":", 1)[1] if offered else None
-    if latest is None and siris.settings.update_mode != "off":  # NEXT_VERSION: updating by itself, nothing is offered: say what tonight brings
+    if latest is None and siris.settings.update_mode != "off":  # 4.75.0: updating by itself, nothing is offered: say what tonight brings
         tag = (updates.from_updater(siris) or {}).get("version")
         newer = tag if tag and updates.is_newer(tag) else __version__
         sirisos = updates.newer_sirisos(siris)
