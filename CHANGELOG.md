@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.73.0 — 2026-12-22
+
+- The weekly review in Siris keeps what you learned, and no tasks.
+- It holds what was learned about each GVW project, decisions, lessons, and what you learned at work, in life and in the home lab. Gone from it: finished and open tasks, overdue items, idle projects, training, sleep and app release counts. SirisOS, the morning brief and "how was my week?" still have those.
+- A week that taught nothing gets no note.
+
 ## 4.72.0 — 2026-12-22
 
 - The morning tags look after themselves: more that Apple Health fills in, unused ones go, and one is offered instead.
