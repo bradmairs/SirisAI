@@ -15,7 +15,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  workflow_dispatch: {}
+  workflow_dispatch: {}  # the Release workflow starts it once a change has its number
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -29,9 +29,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A change waiting for its number would be built as the version before it. Release numbers it, then starts this.
+      - id: waiting
+        run: echo "notes=$(find changes -name '*.md' ! -name README.md 2>/dev/null | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@v3
+        if: steps.waiting.outputs.notes == '0'
 
       - uses: docker/login-action@v3
+        if: steps.waiting.outputs.notes == '0'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -40,9 +46,11 @@ jobs:
       # The app's own version (app/__init__.py, e.g. 1.01), so a server can
       # pin ghcr.io/bradmairs/sirisai:1.01 instead of :latest.
       - id: version
+        if: steps.waiting.outputs.notes == '0'
         run: echo "version=$(python3 -c "import re; print(re.search(r'__version__ = \"([0-9.]+)\"', open('app/__init__.py').read()).group(1))")" >> "$GITHUB_OUTPUT"
 
       - id: meta
+        if: steps.waiting.outputs.notes == '0'
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
@@ -52,6 +60,7 @@ jobs:
             type=sha,prefix=,format=short
 
       - uses: docker/build-push-action@v6
+        if: steps.waiting.outputs.notes == '0'
         with:
           context: .
           push: true

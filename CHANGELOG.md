@@ -1,6 +1,6 @@
 # Changelog
 
-Every change merged to `main` bumps the version (`scripts/bump_version.py`),
+Every change merged to `main` gets the next version there (`scripts/bump_version.py`),
 written Section.Feature.Fix: the fix for a fix or minor change, the feature for
 a new feature or bigger upgrade, the section only for a significant new area.
 The history before 2026-11-22 was renumbered this way; each section notes its

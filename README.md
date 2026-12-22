@@ -6902,9 +6902,11 @@ SQLite data persists to `./data` on the host via a bind mount.
 
 SirisAI 1.0.0 was the first numbered release; `CHANGELOG.md` lists every
 version since. Versions are **Section.Feature.Fix**: each change merged to
-`main` bumps the fix (a fix or minor change), the feature (a new feature or
-bigger upgrade) or, only for a significant new area like Health, the section
-(`python scripts/bump_version.py fix|feature|section "<summary>"`). Each part
+`main` moves up the fix (a fix or minor change), the feature (a new feature or
+bigger upgrade) or, only for a significant new area like Health, the section.
+A change brings a note saying which
+(`python scripts/bump_version.py fix|feature|section "<summary>"`) and gets
+its number on `main`, so two changes can't claim the same one. Each part
 counts on its own and never rolls over. On 2026-11-22 the whole history was
 renumbered this way, so 7.61 became 4.24.1; each CHANGELOG section notes its
 old number, and the tags and GitHub releases were recreated to match. A new version on `main` is tagged

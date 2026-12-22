@@ -35,20 +35,56 @@ def test_the_changelog_has_a_section_for_the_current_version() -> None:
     assert re.search(rf"^## {re.escape(__version__)} — \d{{4}}-\d{{2}}-\d{{2}}$", (ROOT / "CHANGELOG.md").read_text(), re.M)
 
 
-def test_fix_feature_and_section_bumps(tmp_path: Path) -> None:
+def _notes(bv, *notes: tuple[str, str]) -> None:
+    (bv.ROOT / "README.md").write_text("1. **Done** -- First.\n7. **Done** -- Seventh.\n")
+    for i, (name, text) in enumerate(notes):
+        bv.CHANGES.mkdir(exist_ok=True)
+        (bv.CHANGES / name).write_text(text)
+
+
+def test_waiting_notes_get_the_next_numbers(tmp_path: Path) -> None:
     bv = _load_bump(tmp_path)
     s, f, x = bv.current()
-    fix = bv.bump("fix", "Fixed a thing", date(2026, 10, 12))
-    assert fix == f"{s}.{f}.{x + 1}"
-    feature = bv.bump("feature", "Added a thing", date(2026, 10, 13))
-    assert feature == f"{s}.{f + 1}.0"
-    section = bv.bump("section", "A whole new area", date(2026, 10, 14))
-    assert section == f"{s + 1}.0.0"
-    assert bv.bump("small", "Old word for a fix", date(2026, 10, 15)) == f"{s + 1}.0.1"
+    _notes(bv, ("a.md", "kind: fix\n\n- Fixed a thing\n"), ("b.md", "kind: feature\n\n- Added a thing\n- And more\n\n## Milestone\nA thing (1.2).\n"), ("c.md", "kind: section\n\n- A whole new area\n"))
+    assert [bv.number(date(2026, 10, d)) for d in (12, 13, 14)] == [f"{s}.{f}.{x + 1}", f"{s}.{f + 1}.0", f"{s + 1}.0.0"]
+    assert bv.number() is None and not list(bv.CHANGES.glob("*.md"))
     log = (tmp_path / "CHANGELOG.md").read_text()
-    assert log.index(f"## {section} — 2026-10-14") < log.index(f"## {feature} — 2026-10-13") < log.index(f"## {fix} — 2026-10-12") < log.index(f"## {__version__} —")
-    assert "- Added a thing" in log
-    assert f'__version__ = "{s + 1}.0.1"' in (tmp_path / "app" / "__init__.py").read_text()
+    assert log.index(f"## {s + 1}.0.0 — 2026-10-14") < log.index(f"## {s}.{f + 1}.0 — 2026-10-13\n\n- Added a thing\n- And more\n\n") < log.index(f"## {s}.{f}.{x + 1} — 2026-10-12") < log.index(f"## {__version__} —")
+    assert "Milestone" not in log[: log.index(f"## {__version__} —")]
+    assert (tmp_path / "README.md").read_text().endswith("8. **Done** -- A thing (1.2).\n")
+    assert f'__version__ = "{s + 1}.0.0"' in (tmp_path / "app" / "__init__.py").read_text()
+
+
+def test_the_token_becomes_the_number_but_not_in_other_waiting_notes(tmp_path: Path) -> None:
+    import subprocess
+
+    bv = _load_bump(tmp_path)
+    s, f, _ = bv.current()
+    _notes(bv, ("a.md", "kind: feature\n\n- New in NEXT_VERSION\n\n## Milestone\nNew (NEXT_VERSION).\n"), ("b.md", "kind: fix\n\n- Fixed in NEXT_VERSION\n"))
+    (tmp_path / "app" / "thing.py").write_text("# since NEXT_VERSION\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    new = bv.number()
+    assert new == f"{s}.{f + 1}.0"
+    assert (tmp_path / "app" / "thing.py").read_text() == f"# since {new}\n"
+    assert f"New ({new})." in (tmp_path / "README.md").read_text()
+    assert "NEXT_VERSION" in (bv.CHANGES / "b.md").read_text()
+
+
+def test_a_change_brings_a_note_not_a_number(tmp_path: Path) -> None:
+    import pytest
+
+    bv = _load_bump(tmp_path)
+    before = bv.fmt(bv.current())
+    with pytest.raises(SystemExit):
+        bv.check(before)  # neither a note nor a number
+    path = bv.note("significant", "A new card on Home, at last!")
+    assert path.name == "a-new-card-on-home-at-last.md" and bv.read(path)[0] == "feature"
+    assert bv.fmt(bv.current()) == before
+    assert "1 note" in bv.check(before)
+    path.write_text("- no kind\n")
+    with pytest.raises(SystemExit):
+        bv.check(before)
 
 
 def test_parts_never_roll_over(tmp_path: Path) -> None:
@@ -63,9 +99,9 @@ def test_a_bump_needs_a_known_kind_and_a_summary(tmp_path: Path) -> None:
 
     bv = _load_bump(tmp_path)
     with pytest.raises(SystemExit):
-        bv.bump("huge", "x")
+        bv.note("huge", "x")
     with pytest.raises(SystemExit):
-        bv.bump("fix", "  ")
+        bv.note("fix", "  ")
 
 
 def test_status_and_openapi_report_the_version(client: TestClient) -> None:
