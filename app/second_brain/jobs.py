@@ -1747,9 +1747,9 @@ async def monthly_review(siris: "SirisAI", day: date) -> dict[str, Any]:
 
 
 async def weekly_review(siris: "SirisAI", day: date) -> dict[str, Any]:
-    """The week's review note (03-Resources/Weekly Reviews/<YYYY>-W<week>-review): what changed on each GVW project,
-    what was decided, what's still open, and the apps in a line (app/second_brain/week_note.py, 4.68). The model only
-    writes the opening."""
+    """The week's review note (03-Resources/Weekly Reviews/<YYYY>-W<week>-review): what was learned about each GVW
+    project, decided, and learned at work and in life; no tasks (app/second_brain/week_note.py, 4.73). The model only
+    writes the opening, and a week that taught nothing gets no note."""
     from app.second_brain import week_note
 
     brain = siris.second_brain
@@ -1768,22 +1768,12 @@ async def weekly_review(siris: "SirisAI", day: date) -> dict[str, Any]:
             logger.warning("Part of the weekly review failed", exc_info=True)
             return default
 
-    from app.upkeep import weekly_review as beyond
-
     week = await part({}, brain.week, 7)
-    found = await part({}, brain.insights, 7)
-    tasks = await part([], brain.tasks)
-    notes = await part([], brain.list_notes)
-    log = await part([], brain.activity, 7)
-    outside = await part({}, beyond.compose, siris)
-    clean = lambda line: re.sub(r"^✅\s*(?:Done in )?", "", line).strip()  # noqa: E731
     lessons = [m.group(1) for m in re.finditer(r"^- (.+? \(\[\[[^\]]+\]\]), (\d{4}-\d{2}-\d{2})\)$", await part("", _lessons, brain), re.M)
                if in_week(m.group(2))]
-    body = week_note.compose(
-        week, sorted(n["title"] for n in notes if n.get("path", "").startswith("Work/GVW/Projects/")),
-        [clean(e["line"]) for e in log if e.get("line", "").startswith("✅") and in_week(e.get("date"))][:15],
-        [x + ")" for x in lessons][:10],
-        week_note.still_open(found, tasks, day, day + timedelta(days=14)), outside.get("sections"))
+    body = week_note.compose(week, [x + ")" for x in lessons][:10])
+    if not body:
+        return {"skipped": "nothing learned this week"}
     try:
         reply = await _generate(siris, "second brain weekly review", week_note.OPENING_PROMPT, body[:_MAX_MATERIAL_CHARS])
     except Exception:  # noqa: BLE001 - the review stands without its opening
