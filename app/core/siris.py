@@ -154,6 +154,7 @@ from app.plugins.builtin.second_brain import (
     BrainNotesDistinctTool,
     BrainMarkReviewedTool,
     BrainRestoreNoteTool,
+    BrainUndoTool,
     BrainSearchTool,
     BrainPastProjectsTool,
     BrainNotCPEngEvidenceTool,
@@ -346,6 +347,7 @@ from app.upkeep import tool_usage as _tool_usage  # noqa: F401 - registers its a
 from app.learning import fixes as learned_fixes  # 7.27: also registers its attention actions
 from app.media import watching  # 7.27: watchlist and next seasons (registers its attention actions)
 from app.memory import tidy as _memory_tidy  # noqa: F401 - 7.6: registers its attention actions
+from app.second_brain import projects as _note_projects  # noqa: F401 - 4.74: registers its attention actions
 from app.second_brain import asking as _note_asking  # noqa: F401 - 4.68: registers its attention actions
 from app.second_brain import disagree as _note_disagree  # noqa: F401 - 4.64: registers its attention actions
 from app.capabilities import review as _capability_review  # noqa: F401 - 7.6: registers its attention actions
@@ -1085,6 +1087,7 @@ class SirisAI:
             self.tools.register(BrainMarkReviewedTool(self.second_brain))
             self.tools.register(BrainDeleteNoteTool(self.second_brain))
             self.tools.register(BrainRestoreNoteTool(self.second_brain))
+            self.tools.register(BrainUndoTool(self.second_brain))
             self.tools.register(BrainLearnTool(self.second_brain))
 
         if self.settings.sirisos_url:

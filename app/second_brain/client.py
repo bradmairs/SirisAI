@@ -508,6 +508,12 @@ class SecondBrainClient:
         return self._write(["restore", "--output", "json", "--", title],
                            message=lambda r: f"siris: restored {r.get('title', title)}")
 
+    def undo(self, title: str = "") -> dict:
+        """Take back the last change to the notes, or to one note (engine 3.64): `what` was undone, when, and which
+        `notes` it was about. Raises SecondBrainError when there's nothing to undo or the same lines changed since."""
+        return self._write(["undo", "--output", "json", *(["--", title] if title else [])],
+                           message=lambda r: "siris: undid " + ", ".join(r.get("notes", [])[:4]))
+
     def purge_note(self, title: str) -> dict:
         """Permanently remove a note that's already deleted (it stays in git history)."""
         return self._write(["purge", "--output", "json", "--", title],

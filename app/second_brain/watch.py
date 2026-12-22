@@ -3,7 +3,7 @@
 The Obsidian sync stopped for four days in November 2026 (its crontab line was wiped) and
 nothing noticed. Every 15 minutes this looks at:
 
-- **Obsidian sync, server inventory, secrets backup:** the heartbeats the vault's own scripts
+- **Obsidian sync, server inventory, secrets backup, the notes' copy on the NAS:** the heartbeats the vault's own scripts
   write to `.siris-heartbeats.json` (tools/upkeep.py). A job that has never run isn't an alert.
 - **Dream and upkeep:** the last day each ran, from the job state (app/second_brain/jobs.py).
 - **GitHub sync:** commits waiting to be pushed for longer than brain_watch_push_hours, or
@@ -78,6 +78,7 @@ def problems(siris: "SirisAI", now: datetime | None = None) -> dict[str, str]:
         ("obsidian-sync", "The Obsidian sync", timedelta(hours=s.brain_watch_sync_hours)),
         ("server-inventory", "The nightly server inventory", timedelta(hours=s.brain_watch_inventory_hours)),
         ("secrets-backup", "The encrypted secrets backup", timedelta(days=s.brain_watch_backup_days)),
+        ("notes-backup", "The nightly copy of the notes on the NAS", timedelta(days=2)),   # vault engine 3.64
     ):
         b = beats.get(name)
         if not b:

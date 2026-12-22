@@ -932,7 +932,7 @@ def test_delete_tool_needs_confirmation_and_restore_does_not(tmp_path: Path) -> 
 
 def test_delete_tools_registered_with_a_brain(tmp_path: Path) -> None:
     siris = SirisAI(settings=Settings(brain_path=str(_vault(tmp_path, {}))))
-    assert {"brain_delete_note", "brain_restore_note"} <= {t.name for t in siris.tools.list()}
+    assert {"brain_delete_note", "brain_restore_note", "brain_undo"} <= {t.name for t in siris.tools.list()}
 
 
 def test_tasks_route_lists_open_tasks(brain_api) -> None:
@@ -1126,7 +1126,7 @@ def test_briefing_has_on_this_day_and_birthdays(brain_api) -> None:
     assert _birthdays(siris) == "Birthdays: Dom Mairs in 2 days (turning 28)."
 
 
-def test_weekly_asks_about_stalled_projects_and_people(tmp_path: Path) -> None:
+def test_weekly_asks_about_people(tmp_path: Path) -> None:
     from datetime import date
 
     from app.second_brain import jobs
@@ -1137,13 +1137,8 @@ def test_weekly_asks_about_stalled_projects_and_people(tmp_path: Path) -> None:
     sent: list[tuple[str, str]] = []
     original = jobs._push
     jobs._push = lambda _s, message, title, priority=None: sent.append((title, message))  # type: ignore[assignment]
-    siris.state.set(jobs.STALLED_KEY, {})
     siris.state.set(jobs.PEOPLE_KEY, {})
     try:
-        siris.second_brain.insights = lambda days=30: {"stale_projects": [{"title": "SirisHydro", "days_idle": 37}]}  # type: ignore[method-assign]
-        assert jobs.ask_about_stalled_projects(siris, date(2026, 11, 15)) == {"asked": ["SirisHydro"]}
-        assert jobs.ask_about_stalled_projects(siris, date(2026, 11, 22)) == {"asked": []}   # not again for 4 weeks
-        assert jobs.ask_about_stalled_projects(siris, date(2026, 12, 13))["asked"] == ["SirisHydro"]
         from app.people import service as people_service
         everyone = people_service.everyone
         people_service.everyone = lambda s: [{"name": "Mum", "birthday": "03-14"}, {"name": "Greg", "birthday": "07-01"},
@@ -1153,7 +1148,6 @@ def test_weekly_asks_about_stalled_projects_and_people(tmp_path: Path) -> None:
         finally:
             people_service.everyone = everyone  # type: ignore[assignment]
         assert out == {"birthdays": ["Dom Mairs"], "quiet": ["Aaron Cheong"], "asked": "Ryan Mairs", "copied": ["Vanessa Mairs"]}
-        assert sent[0][0] == "Siris: stalled projects" and "carry on, pause, or archive" in sent[0][1]
         assert "Dom Mairs on Sat 14 Nov, turning 28" in sent[-1][1]
         assert "❓ When's Ryan's birthday?" in sent[-1][1]
         assert [c["args"][-2:] for c in _calls(vault)
@@ -1204,6 +1198,8 @@ def test_watch_alerts_once_then_clears(tmp_path: Path) -> None:
         assert out["cleared"] == ["obsidian-sync"] and sent[-1][0] == "Siris: brain OK"
         beats.write_text(json.dumps({"secrets-backup": {"last_ok": "2026-10-01T01:30:00"}}))
         assert "secrets-backup" in watch.problems(siris, now)
+        beats.write_text(json.dumps({"notes-backup": {"last_ok": "2026-11-09T04:17:00", "error": "the NAS isn't mounted"}}))
+        assert "the NAS isn't mounted" in watch.problems(siris, now)["notes-backup"]
         beats.unlink()
         siris.state.set(jobs.STATE_KEY, {"dream": "2026-11-09", "upkeep": "2026-11-12"})
         assert list(watch.problems(siris, now)) == ["dream"]

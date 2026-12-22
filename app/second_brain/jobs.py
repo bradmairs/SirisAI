@@ -124,6 +124,9 @@ async def run_due(siris: "SirisAI", now: datetime | None = None) -> dict[str, An
     if due("question", s.brain_question_hour_local):
         from app.second_brain import asking
         jobs.append(("question", lambda: asyncio.to_thread(asking.ask_today, siris, today)))
+    if due("project", s.brain_question_hour_local):
+        from app.second_brain import projects
+        jobs.append(("project", lambda: asyncio.to_thread(projects.ask_today, siris, today)))
     if today.day == 1 and due("monthly", s.brain_weekly_hour_local):
         jobs.append(("monthly", lambda: monthly_review(siris, today)))
     if local_now.weekday() == s.brain_weekly_day and due("weekly", s.brain_weekly_hour_local):
@@ -472,7 +475,6 @@ def run_weekly(siris: "SirisAI", day: date, now: datetime) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name, job in (
         ("review_notes", lambda: ask_to_review_notes(siris)),
-        ("stalled_projects", lambda: ask_about_stalled_projects(siris, day)),
         ("old_tasks", lambda: ask_about_old_tasks(siris, day)),
         ("people", lambda: ask_about_people(siris, day)),
         ("readiness", lambda: siris.second_brain.readiness(write=True)),
@@ -521,7 +523,6 @@ def ask_to_review_notes(siris: "SirisAI") -> dict[str, Any]:
     return {"asked": [q["title"] for q in queue]}
 
 
-STALLED_KEY = "second_brain_stalled_asked"   # {project: date last asked}
 PEOPLE_KEY = "second_brain_people_asked"     # {person: date last mentioned}
 _ASK_AGAIN_DAYS = 28
 
@@ -529,23 +530,6 @@ _ASK_AGAIN_DAYS = 28
 def _due_again(asked: dict[str, str], key: str, day: date) -> bool:
     last = asked.get(key)
     return not last or (day - date.fromisoformat(last)).days >= _ASK_AGAIN_DAYS
-
-
-def ask_about_stalled_projects(siris: "SirisAI", day: date) -> dict[str, Any]:
-    """Projects untouched for three weeks: ask whether to carry on, pause or archive each, at most
-    every four weeks per project. The answer in chat goes through brain_project_status."""
-    stale = siris.second_brain.insights(30).get("stale_projects") or []
-    asked = dict(siris.state.get(STALLED_KEY) or {})
-    pick = [p for p in stale if _due_again(asked, p["title"], day)][:3]
-    if not pick:
-        return {"asked": []}
-    lines = [f"{i}. {p['title']}: untouched for {p['days_idle']} days" for i, p in enumerate(pick, 1)]
-    _push(siris, "These projects have gone quiet. For each, tell me in chat: carry on, pause, or archive.\n"
-          + "\n".join(lines), "Siris: stalled projects")
-    for p in pick:
-        asked[p["title"]] = day.isoformat()
-    siris.state.set(STALLED_KEY, asked)
-    return {"asked": [p["title"] for p in pick]}
 
 
 OLD_TASKS_KEY = "second_brain_old_tasks_asked"   # {"note|task": date last asked}

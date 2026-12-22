@@ -60,7 +60,7 @@ def test_it_runs_at_its_hour() -> None:
     siris = _asker(brain_dream_hour_local=None, brain_upkeep_hour_local=None)
     siris.second_brain = FakeBrain(gaps=GAPS)
     assert asyncio.run(jobs.run_due(siris, _at(18))) == {}
-    assert asyncio.run(jobs.run_due(siris, _at(19))) == {"question": {"asked": "Health"}}
+    assert asyncio.run(jobs.run_due(siris, _at(19))) == {"question": {"asked": "Health"}, "project": {"asked": None}}
     assert asyncio.run(jobs.run_due(siris, _at(20))) == {}
 
 

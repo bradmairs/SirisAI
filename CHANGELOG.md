@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.74.0 — 2026-12-22
+
+- Siris asks about one project at a time, and can undo a change to your notes.
+- **Is it finished?** When every task on a project is ticked, a card asks once: Finished (its note goes to the archive) or Still going.
+- **Active or on hold?** Idle projects come one at a time as a card, longest idle first, instead of three together in Sunday's message. One card waits at a time, and a project isn't asked about again for four weeks.
+- **"Undo the last change to the Vehicles note"** in chat takes back what was learned, edited, merged, ticked or moved. What was added since stays.
+- You're told when the nightly copy of the notes on the NAS hasn't worked for two days.
+- Needs Siris 3.64, which SirisAI pulls by itself.
+
 ## 4.73.0 — 2026-12-22
 
 - The weekly review in Siris keeps what you learned, and no tasks.

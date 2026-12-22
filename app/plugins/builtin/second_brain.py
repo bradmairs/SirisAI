@@ -356,8 +356,8 @@ class BrainRecordDecisionTool(Tool):
 class BrainProjectStatusTool(Tool):
     name = "brain_project_status"
     description = (
-        "Set a project in Siris to active, running (an app that's built and in use), on-hold or done, e.g. when Brad answers the weekly question about "
-        "stalled projects (\"pause SirisHydro\", \"carry on with it\", \"archive the SirisHome business\"). "
+        "Set a project in Siris to active, running (an app that's built and in use), on-hold or done, e.g. when Brad answers the question about "
+        "an idle or finished project (\"pause SirisHydro\", \"carry on with it\", \"archive the SirisHome business\"). "
         "Done moves it to the archive; on-hold stops it being flagged as stalled."
     )
     permission = ToolPermission.SAFE_ACTION
@@ -452,6 +452,30 @@ class BrainRestoreNoteTool(Tool):
     def run(self, title: str = "", **kwargs: Any) -> Any:
         try:
             return self._client.restore_note(title)
+        except SecondBrainError as exc:
+            return {"error": str(exc)}
+
+
+class BrainUndoTool(Tool):
+    name = "brain_undo"
+    description = (
+        "Take back the last change made to Siris's notes (\"undo that note\", \"take that back out of Siris\", \"undo the last "
+        "change to the Vehicles note\"): something learned, an edit, a merge, a tick or a move. Give the note's title to undo "
+        "the last change to that note. What was added since stays. Say which notes it changed. For a deleted note use "
+        "brain_restore_note. Only when he asks."
+    )
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {
+        "type": "object",
+        "properties": {"title": {"type": "string", "description": "The note; leave out for the last change of all."}},
+    }
+
+    def __init__(self, client: SecondBrainClient) -> None:
+        self._client = client
+
+    def run(self, title: str = "", **kwargs: Any) -> Any:
+        try:
+            return self._client.undo(title)
         except SecondBrainError as exc:
             return {"error": str(exc)}
 
