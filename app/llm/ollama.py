@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from app.llm.base import LLMChunk, LLMClient, LLMResponse, ToolCall
+from app.llm.window import fit
 
 
 # Each switch to a fallback Ollama machine (6.58, shown on SirisAI's health page).
@@ -104,6 +105,8 @@ class OllamaClient(LLMClient):
         # specs plus the personality and context, and it drops the *oldest* tokens first --
         # the instructions. None/0 leaves Ollama's default.
         self.num_ctx = num_ctx or None
+        # 4.69: what the server uses when we don't ask (app/upkeep/model_server.py), so calls are cut to fit either way.
+        self.window: int | None = None
         # How long Ollama keeps the model in memory after a call (4.6).
         # Ollama's own default is 5 minutes, after which the next question
         # waits seconds while the model loads again.
@@ -128,6 +131,7 @@ class OllamaClient(LLMClient):
         tools: list[dict[str, Any]] | None = None,
         **kwargs: object,
     ) -> LLMResponse:
+        messages = fit(messages, tools, self.num_ctx or self.window)
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -184,6 +188,7 @@ class OllamaClient(LLMClient):
         for models that emit it) and/or `content` (the answer) -- with tool
         calls arriving whole on whichever line the model finishes one, and
         token counts on the final `done` line."""
+        messages = fit(messages, tools, self.num_ctx or self.window)
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
