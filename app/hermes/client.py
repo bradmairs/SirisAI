@@ -21,7 +21,7 @@ import httpx
 
 
 class HermesError(RuntimeError):
-    """Hermes answered, but the task didn't run. Said in words worth showing (NEXT_VERSION)."""
+    """Hermes answered, but the task didn't run. Said in words worth showing (4.78.1)."""
 
 
 def _why(response: httpx.Response) -> str:
@@ -65,7 +65,7 @@ class HermesClient:
         if not choices:
             return ""
         said = (choices[0].get("message") or {}).get("content") or ""
-        # NEXT_VERSION: a failed run also comes back as a 200, with the failure as its text ("OpenRouter didn't answer after 3
+        # 4.78.1: a failed run also comes back as a 200, with the failure as its text ("OpenRouter didn't answer after 3
         # attempts"). Read as an answer, a rebuild that never ran was reported as done.
         extras = body.get("hermes")
         if choices[0].get("finish_reason") == "error" or (isinstance(extras, dict) and extras.get("failed")):

@@ -230,7 +230,7 @@ async def attention_act(item_id: int, body: c.AttentionActRequest, request: Requ
         from app.core import plain_errors
         from app.protocols.service import plain_error
 
-        # NEXT_VERSION: "Server error '502 Bad Gateway' for url 'http://...'" was shown on the card as it was.
+        # 4.78.1: "Server error '502 Bad Gateway' for url 'http://...'" was shown on the card as it was.
         tool = str(siris.attention._payload(item_id).get("tool") or "")
         said = plain_errors.say(exc, tool) if isinstance(exc, httpx.HTTPStatusError) else plain_error(exc)
         raise HTTPException(status_code=502, detail=f"That didn't work: {said[:300]}") from exc

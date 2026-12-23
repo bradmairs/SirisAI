@@ -106,7 +106,7 @@ class RebuildAndRestartTool(Tool):
         self._siris = siris
 
     def _updater(self) -> dict[str, Any] | None:
-        """NEXT_VERSION: SirisAI's own updater (deploy/updater.sh) when it's running: a script that checks the new version
+        """4.78.1: SirisAI's own updater (deploy/updater.sh) when it's running: a script that checks the new version
         and rolls back, so it doesn't depend on Hermes or its AI model. None: it isn't there, so Hermes does it."""
         if self._siris is None:
             return None

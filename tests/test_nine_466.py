@@ -120,7 +120,7 @@ def test_the_service_test_only_reads_and_says_what_to_fix(client: TestClient, mo
     monkeypatch.setattr(siris.tools, "get", lambda name: fakes.get(name))
     monkeypatch.setattr(live_check, "_model", lambda _s: "ok")
 
-    def refuse(instruction: str) -> str:   # NEXT_VERSION: Hermes is asked for a word, not just whether it's there
+    def refuse(instruction: str) -> str:   # 4.78.1: Hermes is asked for a word, not just whether it's there
         raise httpx.ConnectError("Connection refused")
 
     monkeypatch.setattr(siris, "_hermes_client", SimpleNamespace(run_task=refuse))

@@ -37,7 +37,7 @@ _ASKING = ("what's", "who's", "how's", "where's", "when's", "whats")
 _TELLING = ("remember", "note", "log", "record", "save", "add", "learn", "keep", "file")
 
 
-# NEXT_VERSION: "Fix it" on a card about Home Assistant's login offered to rebuild SirisAI, which couldn't have helped.
+# 4.78.1: "Fix it" on a card about Home Assistant's login offered to rebuild SirisAI, which couldn't have helped.
 _REBUILD = re.compile(r"\b(re-?build|re-?start|re-?deploy|deploy|update|upgrade|reboot|new(?:est)? version|latest version)", re.I)
 
 

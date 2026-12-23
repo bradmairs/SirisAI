@@ -143,7 +143,7 @@ def _vision(siris: "SirisAI") -> str:
 
 
 def _hermes(siris: "SirisAI") -> str:
-    """NEXT_VERSION: a word from Hermes itself. Listing its models worked for weeks while every task it was given failed."""
+    """4.78.1: a word from Hermes itself. Listing its models worked for weeks while every task it was given failed."""
     said = siris._hermes_client.run_task("This is a connection test. Don't use any tools. Reply with the single word OK.")  # type: ignore[union-attr]
     if not said.strip():
         raise ValueError("Hermes answered with nothing.")

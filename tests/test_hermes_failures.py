@@ -1,4 +1,4 @@
-"""NEXT_VERSION: Hermes failing says so, a rebuild uses SirisAI's own updater when it's there, "Fix it" on another problem never
+"""4.78.1: Hermes failing says so, a rebuild uses SirisAI's own updater when it's there, "Fix it" on another problem never
 rebuilds SirisAI, and a server that turns the login down isn't called "not answering"."""
 
 import json

@@ -42,7 +42,7 @@ _REFUSED = re.compile(r"permission denied \(|too many authentication failures", 
 
 
 def _login_card(host: SshHost) -> dict[str, Any]:
-    """NEXT_VERSION: the server is up and turned the login down. That was shown as "isn't answering", with the raw ssh error,
+    """4.78.1: the server is up and turned the login down. That was shown as "isn't answering", with the raw ssh error,
     and nothing SirisAI can run fixes it. One quiet card says what will; it stays away once it's answered."""
     return {
         "key": f"servers:login:{host.name}",
