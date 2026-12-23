@@ -70,6 +70,10 @@ class SirisOSClient:
         """SirisOS's own data (SirisOS 11.3): spending, budget, subscriptions, meals, goals or today's plan."""
         return self._get("/api/v1/facts", topic=topic, q=q, period=period, start=start, end=end)
 
+    def health_week(self) -> dict[str, Any]:
+        """The week's recovery, training, sleep and body measurements together, and what stands out (SirisOS 12.78 or later)."""
+        return self._get("/api/v1/health/week")
+
     def gym_sessions(self, month: str | None = None) -> list[dict[str, Any]]:
         """SirisGym's workouts for one month (YYYY-MM), newest first: summaries."""
         return self._get("/api/v1/gym/sessions", month=month).get("sessions") or []
