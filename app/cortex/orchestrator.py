@@ -81,7 +81,7 @@ from app.notify.confirmation import notify_confirmation_needed
 from app.llm.streaming import EventCallback, generate_with_events, written_call
 from app.planning.planner import Planner
 from app.plugins.base import ConfirmationRequired, ToolPermission
-from app.second_brain import lookup
+from app.second_brain import dig, lookup
 from app.upkeep import tool_usage
 
 if TYPE_CHECKING:
@@ -166,7 +166,7 @@ class ToolCallOutcome:
 # Tools whose results are personal health data (SIRISAI_HEALTH_PRIVATE).
 # A follow-up answer may ask for this many more tools in a row (6.7).
 MAX_FOLLOW_UP_CALLS = 2
-PRIVATE_TOOLS = frozenset({"health_summary", "health_overview", "health_insights", "health_goals", "health_history", "gym_progress", "gym_sessions", "gym_compare", "gym_plan_week", "health_sleep_factors", "gym_month_report", "health_explain"})
+PRIVATE_TOOLS = frozenset({"health_summary", "health_overview", "health_insights", "health_goals", "health_history", "gym_progress", "gym_sessions", "gym_compare", "gym_plan_week", "health_sleep_factors", "gym_month_report", "health_explain", "health_week"})
 
 
 def _local_client(siris: "SirisAI") -> Any:
@@ -313,7 +313,7 @@ class Cortex:
             return result
         said = result.response
         # 4.67: a question of its own, or an answer worded from the data itself, has nothing to rescue or check.
-        by_code = result.model_role in ("instant", "clarify", "card")
+        by_code = result.model_role in ("instant", "clarify", "card", "dig")   # "dig" checks its own
         rescued = False if by_code else await self._rescue(siris, prompt, result)
         if not rescued and not by_code:
             await self._say_it_plainly(siris, conversation_id, result)   # 4.69
@@ -439,6 +439,37 @@ class Cortex:
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="why")
+
+    async def _dig(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"Dig deeper": the question in parts, each looked up in the notes (app/second_brain/dig.py)."""
+        from app.core import guest
+
+        if siris.second_brain is None or get_turn_role() in ("child", "guest") or guest.is_on(siris):
+            return None
+        question = dig.asked(prompt, siris.conversation.get_messages(conversation_id))
+        if question is None:
+            return None
+        self.timer.path = "dig"
+        if question:
+            async def step(message: str) -> None:
+                await self._emit({"type": "status", "message": message})
+
+            await self._emit({"type": "tool_start", "name": "dig_deeper", "arguments": {"question": question}})
+            try:
+                with self.timer.stage("answer"):
+                    dug = await dig.dig(siris, question, step)
+            except Exception:  # noqa: BLE001 - the model went away, say
+                logger.exception("Digging deeper failed")
+                dug = None
+            await self._emit({"type": "tool_end", "name": "dig_deeper", "status": "ok" if dug is not None and not dug.failed else "error"})
+        else:
+            dug = dig.Dug("")
+        text = dig.reply(dug) if dug is not None else "Something went wrong while I was digging into that. Try again in a minute."
+        if dug is not None:
+            why.saw("notes", dug.notes)
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="dig")
 
     async def _quick(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """A plain home command answered without the model (app/cortex/quick.py)."""
@@ -581,6 +612,9 @@ class Cortex:
             explained = await self._why(siris, conversation_id, prompt)
             if explained is not None:
                 return explained
+            dug = await self._dig(siris, conversation_id, prompt)
+            if dug is not None:
+                return dug
             settled = await self._which_one(siris, conversation_id, prompt)
             if settled is not None:
                 return settled
