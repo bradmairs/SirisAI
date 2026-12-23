@@ -11,6 +11,7 @@ ran brain_record_decision and filed a made-up decision in Siris.
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -34,6 +35,17 @@ _QUESTION_WORDS = frozenset(
 )
 _ASKING = ("what's", "who's", "how's", "where's", "when's", "whats")
 _TELLING = ("remember", "note", "log", "record", "save", "add", "learn", "keep", "file")
+
+
+# NEXT_VERSION: "Fix it" on a card about Home Assistant's login offered to rebuild SirisAI, which couldn't have helped.
+_REBUILD = re.compile(r"\b(re-?build|re-?start|re-?deploy|deploy|update|upgrade|reboot|new(?:est)? version|latest version)", re.I)
+
+
+def _rebuild_was_asked_for(messages: list[dict[str, Any]] | None) -> bool:
+    """The user's words, or SirisAI's offer they're answering ("Shall I rebuild now?" "Yes"), are about a rebuild."""
+    talk = [m for m in messages or [] if m.get("role") in ("user", "assistant") and m.get("content")]
+    last = next((i for i in range(len(talk) - 1, -1, -1) if talk[i]["role"] == "user"), None)
+    return last is None or any(_REBUILD.search(str(m["content"])) for m in talk[max(0, last - 1): last + 1])
 
 
 def is_question(text: str | None) -> bool:
@@ -63,6 +75,9 @@ def refusal(siris: "SirisAI", name: str, messages: list[dict[str, Any]] | None, 
     if name in RECORDING_TOOLS and is_question(last_user_text(messages)):
         return {"error": "Nothing was recorded: the user asked a question, they didn't ask for anything to be written "
                          "down. Look the answer up instead (e.g. brain_search) and answer it."}
+    if name == "rebuild_and_restart" and not _rebuild_was_asked_for(messages):
+        return {"error": "Nothing was rebuilt: the user didn't ask to update or restart SirisAI, and that only helps when SirisAI "
+                         "itself needs a new version. Look into the problem they named, or say what they need to do."}
     return None
 
 

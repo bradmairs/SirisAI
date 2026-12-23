@@ -31,10 +31,16 @@ goes down for the length of the rebuild -- that always needs an explicit
 human go-ahead, never a side effect of something else finishing.
 """
 
-from typing import Any
+import logging
+from typing import TYPE_CHECKING, Any
 
 from app.hermes.client import HermesClient
 from app.plugins.base import Tool, ToolPermission
+
+if TYPE_CHECKING:
+    from app.core.siris import SirisAI
+
+logger = logging.getLogger(__name__)
 
 
 class HermesRunTaskTool(Tool):
@@ -90,15 +96,41 @@ class RebuildAndRestartTool(Tool):
         "container, via Hermes Agent (SirisAI cannot restart the container it's running in "
         "itself). Use this to deploy a change resolve_capability_gap already merged, or any "
         "other pending update on main. The assistant will be briefly unavailable during the "
-        "rebuild."
+        "rebuild. It only updates SirisAI: never use it to fix a server, a device or another service."
     )
     permission = ToolPermission.CONFIRM_REQUIRED
     parameters = {"type": "object", "properties": {}, "required": []}
 
-    def __init__(self, client: HermesClient) -> None:
+    def __init__(self, client: HermesClient, siris: "SirisAI | None" = None) -> None:
         self._client = client
+        self._siris = siris
+
+    def _updater(self) -> dict[str, Any] | None:
+        """NEXT_VERSION: SirisAI's own updater (deploy/updater.sh) when it's running: a script that checks the new version
+        and rolls back, so it doesn't depend on Hermes or its AI model. None: it isn't there, so Hermes does it."""
+        if self._siris is None:
+            return None
+        from app import __version__
+        from app.upkeep import updates
+
+        try:
+            running = updates.status(self._siris)["updater_running"]
+            latest = updates.latest_release(self._siris)["version"] if running else ""
+        except Exception:  # noqa: BLE001 - the updater or GitHub can't be read: Hermes can still try
+            logger.warning("The updater couldn't be asked; using Hermes", exc_info=True)
+            return None
+        if not latest:
+            return None
+        if not updates.is_newer(latest) and not updates.newer_sirisos(self._siris):
+            return {"result": f"SirisAI is already on the newest version ({__version__}), so there was nothing to rebuild."}
+        asked = updates.request(self._siris, latest if updates.is_newer(latest) else __version__, "asked to rebuild and restart")
+        return {"result": "The updater has it: SirisAI restarts in a few minutes, and goes back to this version if the new one "
+                          "isn't healthy." if asked["requested"] else "An update is already on its way.", **asked}
 
     def run(self, **kwargs: Any) -> Any:
+        updating = self._updater()
+        if updating is not None:
+            return updating
         instruction = (
             "Pull the latest main branch of the SirisAI git repository, then rebuild and "
             "restart its container so the new code is running."
