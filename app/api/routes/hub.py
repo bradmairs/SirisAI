@@ -75,6 +75,7 @@ from collections.abc import AsyncIterator
 from datetime import date
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -226,9 +227,13 @@ async def attention_act(item_id: int, body: c.AttentionActRequest, request: Requ
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Attention action failed")
+        from app.core import plain_errors
         from app.protocols.service import plain_error
 
-        raise HTTPException(status_code=502, detail=f"That didn't work: {plain_error(exc)[:300]}") from exc
+        # NEXT_VERSION: "Server error '502 Bad Gateway' for url 'http://...'" was shown on the card as it was.
+        tool = str(siris.attention._payload(item_id).get("tool") or "")
+        said = plain_errors.say(exc, tool) if isinstance(exc, httpx.HTTPStatusError) else plain_error(exc)
+        raise HTTPException(status_code=502, detail=f"That didn't work: {said[:300]}") from exc
     return c.AttentionActResult(item=item, result=json.loads(json.dumps(result, default=str)))
 
 

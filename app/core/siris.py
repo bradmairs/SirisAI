@@ -987,7 +987,7 @@ class SirisAI:
                     api_key=self.settings.api_key or "",
                 )
             )
-            self.tools.register(RebuildAndRestartTool(self._hermes_client))
+            self.tools.register(RebuildAndRestartTool(self._hermes_client, self))
 
         if self.settings.tautulli_base_url and self.settings.tautulli_api_key:
             self._tautulli_client = TautulliClient(

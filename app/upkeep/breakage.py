@@ -60,7 +60,8 @@ def _service(name: str) -> str:
                           ("presence", "UniFi"), ("docker", "Docker"), ("plex", "Plex"), ("sonarr", "Sonarr"),
                           ("radarr", "Radarr"), ("frigate", "Frigate"), ("synology", "the Synology NAS"),
                           ("ssh", "the servers over SSH"), ("calendar", "the calendar"), ("email", "email"),
-                          ("weather", "the weather service"), ("web_", "web search")):
+                          ("weather", "the weather service"), ("web_", "web search"), ("hermes", "Hermes"),
+                          ("rebuild_and_restart", "Hermes")):
         if name.startswith(prefix):
             return label
     return name.replace("_", " ")

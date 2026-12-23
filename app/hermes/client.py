@@ -20,6 +20,20 @@ from typing import Any
 import httpx
 
 
+class HermesError(RuntimeError):
+    """Hermes answered, but the task didn't run. Said in words worth showing (NEXT_VERSION)."""
+
+
+def _why(response: httpx.Response) -> str:
+    """The reason in Hermes's own error body ({"error": {"message": ...}}), if there is one."""
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        return ""
+    text = error.get("message") if isinstance(error, dict) else error
+    return " ".join(str(text or "").split())[:200]
+
+
 class HermesClient:
     def __init__(
         self,
@@ -41,11 +55,22 @@ class HermesClient:
             "/v1/chat/completions",
             json={"model": self._model, "messages": [{"role": "user", "content": instruction}]},
         )
+        if response.status_code >= 500:
+            why = _why(response)
+            raise HermesError(f"Hermes is running but couldn't start the task (error {response.status_code})"
+                              + (f": {why}" if why else ". Its log on the server says why: ~/.hermes/logs/errors.log."))
         response.raise_for_status()
-        choices = response.json().get("choices") or []
+        body = response.json()
+        choices = body.get("choices") or []
         if not choices:
             return ""
-        return (choices[0].get("message") or {}).get("content") or ""
+        said = (choices[0].get("message") or {}).get("content") or ""
+        # NEXT_VERSION: a failed run also comes back as a 200, with the failure as its text ("OpenRouter didn't answer after 3
+        # attempts"). Read as an answer, a rebuild that never ran was reported as done.
+        extras = body.get("hermes")
+        if choices[0].get("finish_reason") == "error" or (isinstance(extras, dict) and extras.get("failed")):
+            raise HermesError(f"Hermes couldn't do it: {' '.join(said.split())[:300] or 'it gave no reason.'}")
+        return said
 
     def check_status(self) -> dict[str, Any]:
         """Confirms Hermes is actually reachable and lists whatever models

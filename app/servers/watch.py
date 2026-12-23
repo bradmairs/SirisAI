@@ -38,6 +38,23 @@ logger = logging.getLogger(__name__)
 STATE_KEY = "server_watch"
 REBOOT_KEY = "server_watch:needs_reboot"
 DOWN_AFTER = 2
+_REFUSED = re.compile(r"permission denied \(|too many authentication failures", re.I)
+
+
+def _login_card(host: SshHost) -> dict[str, Any]:
+    """NEXT_VERSION: the server is up and turned the login down. That was shown as "isn't answering", with the raw ssh error,
+    and nothing SirisAI can run fixes it. One quiet card says what will; it stays away once it's answered."""
+    return {
+        "key": f"servers:login:{host.name}",
+        "kind": "notice",
+        "title": f"{host.name} won't let SirisAI log in",
+        "body": (f"The server is on, but it doesn't accept SirisAI's SSH key for {host.user or 'its user'}, so its disks, memory and "
+                 "updates aren't watched. To watch it, add the key in SirisAI's data/ssh/id_ed25519.pub to that server's authorized "
+                 "keys. If you don't need it watched, take it out of Settings, Servers (or SIRISAI_CRON_HOSTS)."),
+        "severity": "info",
+        "actions": [action("acknowledge", "Got it")],
+        "payload": {"server": host.name},
+    }
 
 
 def _hosts(siris: "SirisAI") -> list[SshHost]:
@@ -59,6 +76,10 @@ def check_health(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any
             entry["last_error"] = str(exc)[:300]
             state[host.name] = entry
             report[host.name] = {"reachable": False, "error": entry["last_error"]}
+            if _REFUSED.search(str(exc)):
+                if entry["failures"] >= DOWN_AFTER:
+                    wanted.append(_login_card(host))
+                continue
             if entry["failures"] >= DOWN_AFTER:
                 mac = wake.mac_for(siris, host)
                 last_ok = entry.get("last_ok")
