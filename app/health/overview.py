@@ -325,6 +325,7 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
         },
         "vitals": scores.vitals(data, on),
         "weight": scores.weight_trend(data, on, siris.settings.health_weight_goal_kg),
+        "body": _safe_body(siris, on),  # NEXT_VERSION: waist, arms and the rest, and goals for them
         "getting_sick": scores.getting_sick(data, on),
         "trends": scores.trends(data, on),
         "logged": {
@@ -340,6 +341,15 @@ def _safe_learning(siris: "SirisAI", on: date) -> dict[str, Any] | None:
 
     try:
         return rested_learning.build(siris, on)
+    except Exception:  # noqa: BLE001 - one section never blanks the page
+        return None
+
+
+def _safe_body(siris: "SirisAI", on: date) -> dict[str, Any] | None:
+    from app.health import body
+
+    try:
+        return body.latest(siris, on)
     except Exception:  # noqa: BLE001 - one section never blanks the page
         return None
 
@@ -377,6 +387,11 @@ def text(overview: dict[str, Any]) -> str:
     w = overview.get("weight")
     if w and w.get("per_week") is not None:
         parts.append(f"Weight trend {w['trend']:.1f} kg ({w['per_week']:+.1f} kg a week).")
+    if overview.get("body") and overview.get("today"):
+        from app.health import body
+
+        if line := body.overview_line(overview["body"], date.fromisoformat(overview["today"])):
+            parts.append(line)
     load = (overview.get("activity") or {}).get("load") or {}
     if load.get("zone"):
         parts.append(f"Training load is in the {load['zone']} zone.")

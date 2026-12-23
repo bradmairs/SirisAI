@@ -166,7 +166,7 @@ class ToolCallOutcome:
 # Tools whose results are personal health data (SIRISAI_HEALTH_PRIVATE).
 # A follow-up answer may ask for this many more tools in a row (6.7).
 MAX_FOLLOW_UP_CALLS = 2
-PRIVATE_TOOLS = frozenset({"health_summary", "health_overview", "health_insights", "health_goals", "health_history", "gym_progress", "gym_sessions", "gym_compare", "gym_plan_week", "health_sleep_factors", "gym_month_report", "health_explain", "health_week"})
+PRIVATE_TOOLS = frozenset({"health_summary", "health_overview", "health_measurements", "health_insights", "health_goals", "health_history", "gym_progress", "gym_sessions", "gym_compare", "gym_plan_week", "health_sleep_factors", "gym_month_report", "health_explain", "health_week"})
 
 
 def _local_client(siris: "SirisAI") -> Any:

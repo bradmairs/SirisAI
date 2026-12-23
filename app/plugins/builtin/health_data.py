@@ -46,7 +46,7 @@ class HealthOverviewTool(_HealthTool):
     name = "health_overview"
     description = (
         "Today's readiness (0-100: primed, steady or recover, with advice), last night's sleep (hours, score, stages, "
-        "debt), training load, vitals out of their usual range, the weight trend, and whether the body seems to be "
+        "debt), training load, vitals out of their usual range, the weight trend, body measurements, and whether the body seems to be "
         "fighting something off. For 'how ready am I', 'should I train hard today', 'how did I sleep', 'am I getting sick'."
     )
     permission = ToolPermission.READ
@@ -57,7 +57,26 @@ class HealthOverviewTool(_HealthTool):
         return {"text": overview.text(built), "readiness": built["readiness"], "sleep": {k: v for k, v in built["sleep"].items() if k != "nights"},
                 "load": built["activity"]["load"], "vitals_out_of_range": [v for v in built["vitals"] if v["state"] != "normal"],
                 "weight": {k: v for k, v in (built["weight"] or {}).items() if k != "series"} or None, "getting_sick": built["getting_sick"],
-                "workouts_recent": built["activity"]["workouts"][:5]}
+                "body": built.get("body"), "workouts_recent": built["activity"]["workouts"][:5]}
+
+
+class HealthMeasurementsTool(_HealthTool):
+    name = "health_measurements"
+    description = (
+        "The user's body measurements from My SETSTRA and SirisOS: waist, chest, hips, neck, left and right arms, thighs and "
+        "calves, body fat and weight, each with its latest value, how it has changed, any goal and how far to go. For 'what's my waist', "
+        "'are my arms growing', 'how close am I to my waist goal', 'is my left arm smaller'. Pass part for one of them."
+    )
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {"part": {"type": "string", "description": "One measurement, e.g. waist, arms, left thigh"}}, "required": []}
+
+    def run(self, part: str | None = None, **kwargs: Any) -> Any:
+        from app.health import body, gym
+
+        summary, on = gym.latest(self._siris), overview.today(self._siris)
+        built = body.build(summary, on)
+        return {"text": body.text(built, part), "measurements": built, "insights": [f["text"] for f in body.findings(self._siris, on)],
+                "as_of": (summary or {}).get("received_at")}
 
 
 class HealthInsightsTool(_HealthTool):
@@ -490,4 +509,4 @@ class TrainingMonthTool(_HealthTool):
         return {**found, "text": f"{first:%B %Y}: " + "; ".join(line.lstrip("- ") for line in found["lines"]) + "."}
 
 
-HEALTH_TOOLS = (HealthOverviewTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthWeekTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
+HEALTH_TOOLS = (HealthOverviewTool, HealthMeasurementsTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthWeekTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
