@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.78.0 — 2026-12-23
+
+- Siris AI knows your body measurements: ask "what's my waist", "are my arms growing" or "how close am I to my waist goal" and it answers from the Body tab in My SETSTRA, left and right included
+- They count in your health in general: the health overview mentions a recent measurement, and Insights says when your waist is changing and what your weight did over the same time
+- The monthly report shows each measurement in its own unit; body fat used to say "cm"
+
+They don't change your readiness score, and they stay off cloud models like the rest of your health data.
+
 ## 4.77.0 — 2026-12-23
 
 - Ask how your week is looking and SirisAI answers from SirisOS Health's "Your week, together" card: recovery, training, sleep and body measurements, and what stands out across them.

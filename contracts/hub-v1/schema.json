@@ -2737,7 +2737,7 @@
             }
           ],
           "default": null,
-          "description": "NEXT_VERSION: body measurements: parts [{part, label, unit, value, date, change {by, since}, goal {target, set, to_go, reached}}], sides [{part, bigger, by, date}], measured (the latest day)",
+          "description": "4.78.0: body measurements: parts [{part, label, unit, value, date, change {by, since}, goal {target, set, to_go, reached}}], sides [{part, bigger, by, date}], measured (the latest day)",
           "title": "Body"
         },
         "getting_sick": {

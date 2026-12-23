@@ -325,7 +325,7 @@ def build(siris: "SirisAI", on: date | None = None, now: datetime | None = None)
         },
         "vitals": scores.vitals(data, on),
         "weight": scores.weight_trend(data, on, siris.settings.health_weight_goal_kg),
-        "body": _safe_body(siris, on),  # NEXT_VERSION: waist, arms and the rest, and goals for them
+        "body": _safe_body(siris, on),  # 4.78.0: waist, arms and the rest, and goals for them
         "getting_sick": scores.getting_sick(data, on),
         "trends": scores.trends(data, on),
         "logged": {

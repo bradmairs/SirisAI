@@ -1,4 +1,4 @@
-"""Body measurements (NEXT_VERSION): from SirisOS, in answers and in the health overview."""
+"""Body measurements (4.78.0): from SirisOS, in answers and in the health overview."""
 
 from datetime import date
 from types import SimpleNamespace

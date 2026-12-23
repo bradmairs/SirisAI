@@ -426,7 +426,7 @@ class HealthOverview(_Model):
     activity: dict[str, Any] | None = Field(None, description="steps, energy, exercise, load (ratio, zone), series, workouts")
     vitals: list[dict[str, Any]] | None = None
     weight: dict[str, Any] | None = Field(None, description="latest, trend (smoothed), per_week, goal_kg, to_go_kg, weeks_to_goal, series")
-    body: dict[str, Any] | None = Field(None, description="NEXT_VERSION: body measurements: parts [{part, label, unit, value, date, change {by, since}, goal {target, set, to_go, reached}}], sides [{part, bigger, by, date}], measured (the latest day)")
+    body: dict[str, Any] | None = Field(None, description="4.78.0: body measurements: parts [{part, label, unit, value, date, change {by, since}, goal {target, set, to_go, reached}}], sides [{part, bigger, by, date}], measured (the latest day)")
     getting_sick: dict[str, Any] | None = Field(None, description="Set when temperature, resting heart rate and HRV point to illness: level 'likely' (two days running) or 'early' (today, 3.82)")
     trends: list[dict[str, Any]] | None = Field(None, description="This week against your last 30 days (3.82): key, label, unit, week, baseline, change_pct, direction (up/down/steady), good")
     logged: dict[str, Any] | None = Field(None, description="Today's water, caffeine, drinks, mood, and the week's notes (symptoms, supplements, meals)")

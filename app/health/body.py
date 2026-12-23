@@ -1,4 +1,4 @@
-"""Your body measurements (NEXT_VERSION): waist, chest, arms and the rest, left and right, body fat and weight as typed in My
+"""Your body measurements (4.78.0): waist, chest, arms and the rest, left and right, body fat and weight as typed in My
 SETSTRA or SirisOS, and the goals set for them. SirisOS sends them with SirisGym's summary (`POST /siris/health/gym`,
 app/health/gym.py): `body` has the lot; a SirisOS from before it still sends the last three days' `measurements`.
 

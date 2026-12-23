@@ -319,7 +319,7 @@ def compute(siris: "SirisAI", now: datetime | None = None, nights: int = 60) -> 
     # 6.78: the next morning's HRV and resting heart rate after each, and the month's trends.
     found += sorted(_recovery(nightly), key=lambda f: -f["size"])[:4]
     found += _trends(siris, on)
-    try:  # NEXT_VERSION: what the tape says that the scales don't
+    try:  # 4.78.0: what the tape says that the scales don't
         from app.health import body
 
         found += body.findings(siris, on)
