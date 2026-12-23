@@ -127,6 +127,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("sleep slept rest tired steps walking walked exercise heart fitness health weight".split()), ("health_summary",)),
     (frozenset("waist hips measurement measurements measure measured tape arms thigh thighs calf calves neck bodyfat".split()), ("health_measurements",)),
     (frozenset("readiness flat why changed low recover recovery hrv".split()), ("health_explain", "health_overview")),
+    # 4.76.0: SirisOS Health's week, together.
+    (frozenset("week weekly trends trend measurements measurement waist recovery fat muscle".split()), ("health_week",)),
     (frozenset("gym lift lifts lifting bench squat deadlift press row workout workouts pr prs record records deload strength sets reps trending".split()), ("gym_progress", "gym_sessions")),
     (frozenset("session sessions workout workouts gym lifted trained training".split()), ("gym_sessions",)),
     (frozenset("compare compared better worse stalled stall stalling plateau plateaued progress".split()), ("gym_compare",)),

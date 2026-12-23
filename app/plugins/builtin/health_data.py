@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any
 
 from datetime import timedelta
 
+import httpx
+
 from app.core import clock
 from app.health import insights, overview
 from app.health.service import summary
@@ -285,6 +287,35 @@ class HealthExplainTool(_HealthTool):
         return insights.explain(self._siris, days=max(2, min(int(days or 7), 30)))
 
 
+class HealthWeekTool(_HealthTool):
+    """4.76.0: SirisOS Health's "Your week, together" card. SirisOS works it out by rules; this only reads it."""
+
+    name = "health_week"
+    description = (
+        "The user's week put together: recovery, training, sleep, weight and body measurements (waist, arms...) over the last 7 "
+        "days against the weeks before, and what stands out across them, like the waist coming down while lifts go up. For "
+        "'how's my week looking', 'what are my weekly trends', 'am I losing fat or muscle', 'is my training working', "
+        "'how have my measurements changed'."
+    )
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {}, "required": []}
+
+    def run(self, **kwargs: Any) -> Any:
+        from app.sirisos.client import SirisOSError
+
+        client = getattr(self._siris, "_sirisos_client", None)
+        if client is None:
+            return {"text": "SirisOS isn't connected, so I can't put the week together."}
+        try:
+            w = client.health_week()
+        except (SirisOSError, httpx.HTTPError):
+            return {"text": "I couldn't get the week from SirisOS just now. It needs a SirisOS with the Your week, together card."}
+        if w.get("guest_mode"):
+            return {"text": "Health is hidden in guest mode."}
+        # Only the words: they hold every figure, and a small model reads them better than nested numbers.
+        return {"text": w.get("text") or "There isn't enough yet to put the week together."}
+
+
 class GymProgressTool(_HealthTool):
     name = "gym_progress"
     description = (
@@ -478,4 +509,4 @@ class TrainingMonthTool(_HealthTool):
         return {**found, "text": f"{first:%B %Y}: " + "; ".join(line.lstrip("- ") for line in found["lines"]) + "."}
 
 
-HEALTH_TOOLS = (HealthOverviewTool, HealthMeasurementsTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
+HEALTH_TOOLS = (HealthOverviewTool, HealthMeasurementsTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthWeekTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
