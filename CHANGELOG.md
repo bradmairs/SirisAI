@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.77.0 — 2026-12-23
+
+- Ask how your week is looking and SirisAI answers from SirisOS Health's "Your week, together" card: recovery, training, sleep and body measurements, and what stands out across them.
+- New tool `health_week`. SirisOS does the sums by rules; SirisAI only reads them. It's private health data, so it never goes to a cloud model, and guests can't ask for it.
+- Once this is running, the card in SirisOS shows **Ask SirisAI about it**.
+
 ## 4.76.0 — 2026-12-23
 
 - Say "dig deeper" and SirisAI takes a hard question apart, looks each part up in your notes and gives a fuller answer.
