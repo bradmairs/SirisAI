@@ -1005,7 +1005,7 @@ class Cortex:
         )
         error_text = str(error_payload.get("error") if isinstance(error_payload, dict) else error_payload)
         if llm_client is None or messages is None:
-            return CortexResult(conversation_id=conversation_id, model_role=model_role, error=f"Tool '{name}' failed.")
+            return CortexResult(conversation_id=conversation_id, model_role=model_role, error=_fallback_answer(name, error_text))
         follow_up_messages = [
             *messages,
             {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]},

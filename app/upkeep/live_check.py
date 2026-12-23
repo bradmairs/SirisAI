@@ -46,7 +46,6 @@ READS: list[tuple[str, str, dict[str, Any], str]] = [
     ("Calendar", "calendar_upcoming_events", {}, "event coming up"),
     ("Email", "email_list_unread", {}, "unread email"),
     ("Weather", "weather_current", {}, ""),
-    ("Hermes", "hermes_status", {}, ""),
     ("SirisOS", "sirisos_apps_status", {}, ""),
     ("Web search", "web_search", {"query": "weather"}, "result"),
     ("Obsidian", "obsidian_list_notes", {}, "note"),
@@ -143,6 +142,14 @@ def _vision(siris: "SirisAI") -> str:
     return f"{wanted} is installed"
 
 
+def _hermes(siris: "SirisAI") -> str:
+    """NEXT_VERSION: a word from Hermes itself. Listing its models worked for weeks while every task it was given failed."""
+    said = siris._hermes_client.run_task("This is a connection test. Don't use any tools. Reply with the single word OK.")  # type: ignore[union-attr]
+    if not said.strip():
+        raise ValueError("Hermes answered with nothing.")
+    return "answered"
+
+
 def _checks(siris: "SirisAI") -> list[tuple[str, str, Callable[[], str]]]:
     from app.plugins.base import ToolPermission
 
@@ -158,6 +165,9 @@ def _checks(siris: "SirisAI") -> list[tuple[str, str, Callable[[], str]]]:
         out.append(("Hearing", "stt", lambda: _hearing(siris)))
     if s.vision_model and s.llm_provider == "ollama":
         out.append(("Seeing (vision model)", "vision", lambda: _vision(siris)))
+
+    if siris._hermes_client is not None:
+        out.append(("Hermes", "hermes_status", lambda: _hermes(siris)))
 
     def reading(tool: Any, arguments: dict[str, Any], noun: str) -> Callable[[], str]:
         def go() -> str:

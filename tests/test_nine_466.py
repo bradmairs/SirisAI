@@ -116,10 +116,14 @@ def test_the_service_test_only_reads_and_says_what_to_fix(client: TestClient, mo
     refused = httpx.HTTPStatusError("401", request=httpx.Request("GET", "http://x"), response=httpx.Response(401))
     fakes = {"plex_library_sections": tool("plex_library_sections", [{"title": "Movies"}, {"title": "TV"}]),
              "home_assistant_list_entities": tool("home_assistant_list_entities", refused),
-             "hermes_status": tool("hermes_status", {"error": "Connection refused"}),
              "docker_list_containers": tool("docker_list_containers", [], ToolPermission.CONFIRM_REQUIRED)}
     monkeypatch.setattr(siris.tools, "get", lambda name: fakes.get(name))
     monkeypatch.setattr(live_check, "_model", lambda _s: "ok")
+
+    def refuse(instruction: str) -> str:   # NEXT_VERSION: Hermes is asked for a word, not just whether it's there
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(siris, "_hermes_client", SimpleNamespace(run_task=refuse))
     found = live_check.run(siris)
     rows = {r["name"]: r for r in found["services"]}
     assert "docker_list_containers" not in ran and "Docker" not in rows
