@@ -87,6 +87,26 @@ COMBINE.update({"caffeine_late_mg": "sum", "dietary_kcal_late": "sum", "nap_hour
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
 
 
+# NEXT_VERSION: toothbrushing (an electric toothbrush writes each brush to Apple Health). Only the evening's is kept, as
+# 1 on the day the evening began: from 5pm, and until 4am for a late night, which is still the night before.
+BRUSHING = {"toothbrushing", "toothbrushing_event", "tooth_brushing"}
+BRUSH_FROM, BRUSH_UNTIL = 17, 4
+COMBINE["brushed_night"] = "max"
+
+
+def brushed_night(date: Any, by_day: bool) -> str | None:
+    """The day whose night this brush was, or None for one in the day. An export grouped by day has no time to go on, so
+    a brush counts for its own day."""
+    day, t = _day(date), when(date)
+    if day is None or by_day:
+        return day
+    if t is None:
+        return None
+    if t.hour < BRUSH_UNTIL:
+        return (t.date() - timedelta(days=1)).isoformat()
+    return day if t.hour >= BRUSH_FROM else None
+
+
 def looks_like(body: Any) -> bool:
     data = body.get("data") if isinstance(body, dict) else None
     return isinstance(data, dict) and (isinstance(data.get("metrics"), list) or isinstance(data.get("workouts"), list)
@@ -229,12 +249,19 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
     hr_samples: list[list[Any]] = []
     # 5.01: grouped by minute (or not at all), each minute is kept on its own ("HH:MM"), so a sync split mid-hour adds up
     # instead of the second part replacing the first. Grouped by hour, it's the hour ("HH"), as before.
-    by_hour = describe(data).get("aggregation") == "hour"
+    grouped = describe(data).get("aggregation")
+    by_hour = grouped == "hour"
     for m in data.get("metrics") or []:
         if not isinstance(m, dict):
             continue
         name = str(m.get("name") or "").strip().lower()
         units = str(m.get("units") or "")
+        if name in BRUSHING:
+            for r in m.get("data") or []:
+                # Grouping is judged on the whole export: a lone brush just after midnight looks grouped by day.
+                if isinstance(r, dict) and (_num(r.get("qty")) or 0) > 0 and (night := brushed_night(r.get("date"), grouped == "day")):
+                    readings[(night, "brushed_night")].append(1.0)
+            continue
         if name not in METRICS and name not in ("sleep_analysis", "heart_rate"):
             ignored.add(name)
             continue
