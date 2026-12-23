@@ -319,6 +319,12 @@ def compute(siris: "SirisAI", now: datetime | None = None, nights: int = 60) -> 
     # 6.78: the next morning's HRV and resting heart rate after each, and the month's trends.
     found += sorted(_recovery(nightly), key=lambda f: -f["size"])[:4]
     found += _trends(siris, on)
+    try:  # NEXT_VERSION: what the tape says that the scales don't
+        from app.health import body
+
+        found += body.findings(siris, on)
+    except Exception:  # noqa: BLE001 - never at the cost of the rest
+        logger.debug("No body measurement insight", exc_info=True)
     for f in found:
         f.pop("size", None)
     siris.state.set(INSIGHTS_KEY, {"at": datetime.now(UTC).isoformat(), "insights": found})
@@ -735,10 +741,10 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
             pts = [p for p in lift.get("last") or [] if p.get("date", "") <= last.isoformat()]
             if pts:
                 lines.append(f"- {name}: estimated 1RM {pts[-1]['e1rm']:g} kg (best {lift.get('best'):g})")
-        ms = [m for m in g.get("measurements") or [] if first.isoformat() <= m.get("date", "") <= last.isoformat()]
-        if ms:
-            m = ms[-1]
-            lines.append("- Measured " + ", ".join(f"{k} {v:g} cm" for k, v in m.items() if isinstance(v, (int, float)) and k != "date"))
+        from app.health import body
+
+        if measured := body.month_line(g, first, last):
+            lines.append(measured)
     try:  # 6.58: the month's workouts from SirisGym itself, set by set
         from app.health import gym_week
 
