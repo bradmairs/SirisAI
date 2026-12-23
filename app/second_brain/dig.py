@@ -1,4 +1,4 @@
-"""Dig deeper (NEXT_VERSION): a hard question taken apart, each part looked up in the notes, and one fuller answer.
+"""Dig deeper (4.76.0): a hard question taken apart, each part looked up in the notes, and one fuller answer.
 
 One search finds what one question is about, but "why did the culvert design change, and what did it cost us?" is in
 several notes that never use the same words. Said "dig deeper" (about the last question, or with one of its own),

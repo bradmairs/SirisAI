@@ -1,4 +1,4 @@
-"""NEXT_VERSION: "dig deeper" splits a hard question up, looks each part up in the notes, and names the notes it used."""
+"""4.76.0: "dig deeper" splits a hard question up, looks each part up in the notes, and names the notes it used."""
 
 import asyncio
 import uuid

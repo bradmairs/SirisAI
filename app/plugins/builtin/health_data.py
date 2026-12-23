@@ -269,7 +269,7 @@ class HealthExplainTool(_HealthTool):
 
 
 class HealthWeekTool(_HealthTool):
-    """NEXT_VERSION: SirisOS Health's "Your week, together" card. SirisOS works it out by rules; this only reads it."""
+    """4.76.0: SirisOS Health's "Your week, together" card. SirisOS works it out by rules; this only reads it."""
 
     name = "health_week"
     description = (

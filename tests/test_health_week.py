@@ -1,4 +1,4 @@
-"""NEXT_VERSION: SirisOS Health's "Your week, together", asked in chat. It's health data, so it stays private."""
+"""4.76.0: SirisOS Health's "Your week, together", asked in chat. It's health data, so it stays private."""
 
 from types import SimpleNamespace
 from typing import Any

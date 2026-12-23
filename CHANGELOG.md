@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.76.0 — 2026-12-23
+
+- Say "dig deeper" and SirisAI takes a hard question apart, looks each part up in your notes and gives a fuller answer.
+- It works on your last question ("dig deeper"), or on one of its own ("dig deeper: why did the design change, and what did it cost?").
+- It ends with the notes it used, and says which parts your notes had nothing on. Those lines are written by code, not the model.
+- A fact is only used if it points at a note that was really read, and any figure in it is in that note.
+- It takes longer than a normal answer, as it asks the model several short things in turn. After two minutes it stops starting new parts and says what it didn't get to.
+- The same model as now, loaded the same way. No new settings.
+
 ## 4.75.0 — 2026-12-22
 
 - SirisAI and SirisOS update themselves overnight, at 4 am after both apps' backups. If a new version doesn't start properly, both go back to the version before, and you're told why. Turn it on once with `make auto-update` in `deploy/`
