@@ -21,4 +21,6 @@ someone do.
   Push buttons carry a one-request token, never the API key.
 - Set an approval PIN (`SIRISAI_APPROVAL_PIN`) so big actions (reboots,
   unlocking, installs) need it.
+- A server's sudo password is only ever typed when it's asked for, used once,
+  and never stored or logged (`app/ssh/sudo.py`). Type it over HTTPS or a VPN.
 - Keep secrets in `.env`, which git ignores. Never commit it.

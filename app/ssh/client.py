@@ -159,13 +159,14 @@ class SshClient:
     def _args(self, host: SshHost, command: str) -> list[str]:
         return [*self._base(host), *reuse.options(self._reuse), host.target, command]
 
-    def run(self, name: str, command: str, timeout: float | None = None) -> dict[str, Any]:
+    def run(self, name: str, command: str, timeout: float | None = None, stdin: str | None = None) -> dict[str, Any]:
+        """`stdin` is only for a sudo password (app/ssh/sudo.py): it's never in the result or an error."""
         host = self.find(name)
         limit = min(timeout or self._timeout, self._timeout)
         start = time.monotonic()
         reuse.ensure(self._base(host), host.target, self._reuse, self._connect_timeout)
         try:
-            result = subprocess.run(self._args(host, command), capture_output=True, text=True, timeout=limit + self._connect_timeout)
+            result = subprocess.run(self._args(host, command), input=stdin, capture_output=True, text=True, timeout=limit + self._connect_timeout)
         except subprocess.TimeoutExpired as exc:
             raise SshError(f"'{command}' on {host.name} didn't finish within {int(limit)}s") from exc
         except FileNotFoundError as exc:

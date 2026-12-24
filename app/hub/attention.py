@@ -571,14 +571,18 @@ def _learn(siris: "SirisAI", item: dict[str, Any], action_id: str, payload: dict
 
 
 def act(
-    siris: "SirisAI", item_id: int, action_id: str, client: str = "the app", body: str | None = None, pin: str | None = None
+    siris: "SirisAI", item_id: int, action_id: str, client: str = "the app", body: str | None = None, pin: str | None = None,
+    sudo_password: Any = None,
 ) -> tuple[dict[str, Any], Any]:
     """Do what the action says, then close the item. Raises LookupError for
     an unknown or already-closed item and UnknownAction for an action the
     item doesn't offer. A held action past its expiry raises ApprovalExpired
     (and closes); a high-risk one needs `pin` when an approval PIN is set
-    (app/core/approvals.py: PinRequired, PinRejected)."""
+    (app/core/approvals.py: PinRequired, PinRejected). One that needs the
+    server's password raises SudoRequired until `sudo_password` comes with it (app/ssh/sudo.py)."""
     from app.core import approvals
+    from app.ssh import sudo
+
     item = siris.attention.get(item_id)
     if item is None or item["status"] != "open":
         raise LookupError(f"No open attention item {item_id}")
@@ -601,7 +605,7 @@ def act(
     verified = risky and approvals.action_needs_pin(siris, item, action_id, payload)
     if verified:
         approvals.check_pin(siris, pin)
-    with approvals.pin_verified() if verified else contextlib.nullcontext():
+    with approvals.pin_verified() if verified else contextlib.nullcontext(), sudo.given(sudo_password):
         return _dispatch(siris, item, item_id, action_id, payload, trigger)
 
 
@@ -609,13 +613,16 @@ def _dispatch(siris: "SirisAI", item: dict[str, Any], item_id: int, action_id: s
     result: Any = None
     if action_id == "listen":   # read aloud by the client; the card stays until "Got it"
         return item, {"text": item["body"]}
-    try:
-        from app.hub import cards
+    from app.ssh import sudo
 
-        cards.answered(siris, item, action_id)   # 4.67: which kinds are worth a card
-    except Exception:  # noqa: BLE001 - never in the way of acting
-        logger.debug("Noting an answered card failed", exc_info=True)
-    _learn(siris, item, action_id, payload)
+    if not sudo.was_given():   # sent again with the password: this tap was counted the first time
+        try:
+            from app.hub import cards
+
+            cards.answered(siris, item, action_id)   # 4.67: which kinds are worth a card
+        except Exception:  # noqa: BLE001 - never in the way of acting
+            logger.debug("Noting an answered card failed", exc_info=True)
+        _learn(siris, item, action_id, payload)
     if action_id in ("acknowledge", "decline"):
         closed = siris.attention.close(item_id, "done" if action_id == "acknowledge" else "dismissed", action_id.capitalize() + "d")
         return closed or item, None

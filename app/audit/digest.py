@@ -31,7 +31,7 @@ NOUNS = {
     "remember_entity_fact": ("fact learned", "facts learned"),
     "run_protocol": ("protocol run", "protocol runs"),
 }
-REFUSED_MARKERS = ("pin_required", "restricted", "not enabled", "turned off", "not allowed", "refused", "guest mode")
+REFUSED_MARKERS = ("pin_required", "sudo_required", "sudo_rejected", "sudo_locked", "restricted", "not enabled", "turned off", "not allowed", "refused", "guest mode")
 NOT_REFUSALS = ("connection refused", "errno 111")   # a service that's down, not SirisAI being told no
 
 
@@ -101,6 +101,9 @@ def sentence(d: dict[str, Any]) -> str:
 
 _REFUSAL_WORDS = [
     ("pin_required", "it needed your PIN"),
+    ("sudo_required", "it needed the server's password"),
+    ("sudo_rejected", "the server's password was wrong"),
+    ("sudo_locked", "the server's password was wrong too many times"),
     ("guest mode", "guest mode was on"),
     ("restricted", "it's restricted"),
     ("not allowed", "it isn't allowed to do that on its own"),

@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
 
 CONTRACT_VERSION = "1"
 CONTRACT_DIR = Path(__file__).resolve().parents[2] / "contracts" / "hub-v1"
@@ -601,6 +601,11 @@ class AttentionActRequest(_Model):
         None,
         max_length=32,
         description="The approval PIN, when SirisAI has one and this approves a high-risk action. Without it the reply is 403 with detail starting 'pin_required'.",
+    )
+    sudo_password: SecretStr | None = Field(
+        None,
+        max_length=256,
+        description="The server account's password, only after a 403 with detail starting 'sudo_required' (or 'sudo_rejected': it was wrong). Used once and never kept. Ask the person each time; don't store it.",
     )
 
 

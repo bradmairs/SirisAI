@@ -348,7 +348,7 @@ def test_install_updates_asks_first_and_reports_missing_sudo(servers: Servers) -
     assert s.run_tool("ssh_install_updates", {"server": "nas"}, confirmed=True)["status"] == "nothing to install"
     servers.rule("brad@", ["##pm"], APT_UPDATES)
     servers.rule("brad@", ["nohup"], exit=NEEDS_SUDO_EXIT)
-    with pytest.raises(PermissionError, match="needs passwordless sudo"):
+    with pytest.raises(PermissionError, match="sudo_required: nas needs brad's password to install its updates"):
         s.run_tool("ssh_install_updates", {"server": "nas"}, confirmed=True)
 
 
@@ -499,7 +499,7 @@ def test_the_feed_reboot_button_fails_loudly_when_nothing_happened(servers: Serv
     watch.check_updates(servers.siris)
     servers.rule("brad@", ["systemctl reboot"], exit=NEEDS_SUDO_EXIT)
     item = servers.items("server-updates")["nas needs a reboot"]
-    with pytest.raises(Exception, match="passwordless sudo"):
+    with pytest.raises(Exception, match="sudo_required: nas"):
         attention.act(servers.siris, item["id"], "reboot")
 
 

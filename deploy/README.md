@@ -195,6 +195,11 @@ SirisAI down with it, until someone turns it back on.
   `brad ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx.service`.
   Allowing apt lets that account install packages as root, so leave it out if
   that's too much. SMART needs `smartmontools` installed.
+- **Without a rule, it asks.** When sudo needs a password, SirisOS and
+  SirisAI's own page show a password box and carry on with what you typed. It's
+  used once and never kept. Reboots set for later, and anything SirisAI does by
+  itself, can't ask, so they still need the rule. Use HTTPS or a VPN to reach
+  SirisOS: over plain HTTP the password crosses your network unencrypted.
 
 ### An approval PIN, and the Settings page
 

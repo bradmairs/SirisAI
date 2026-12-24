@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.auth import require_api_key
 from app.core.siris import SirisAI, get_siris
 from app.core.user_context import resolve_user_id
-from app.servers import wake, watch
+from app.servers import checks, wake, watch
+from app.ssh.client import SshError
 
 router = APIRouter(prefix="/siris/servers", tags=["servers"], dependencies=[Depends(require_api_key), Depends(resolve_user_id)])
 
@@ -46,6 +47,20 @@ async def run_updates(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
 async def run_disks(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     _need_ssh(siris)
     return await asyncio.to_thread(watch.check_disks, siris)
+
+
+@router.get("/{name}/controls")
+def server_controls(name: str, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """What can be restarted on one server: its services, failed ones first, and a restart or shutdown that's waiting."""
+    _need_ssh(siris)
+    try:
+        host = siris.ssh_client.find(name)  # type: ignore[union-attr]
+        out = siris.ssh_client.run(host.name, checks.SERVICES_COMMAND, timeout=10)  # type: ignore[union-attr]
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except SshError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return {"server": host.name, **checks.parse_controls(out["stdout"])}
 
 
 @router.get("/{name}/timeline")

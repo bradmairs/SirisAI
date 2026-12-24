@@ -18,10 +18,13 @@ as root (one of the two hosts this was built for) already covers root's own
 crontab, which is where most Pi automation typically lives anyway.
 """
 
+import base64
 import re
 import subprocess
 from dataclasses import dataclass
 from typing import Any
+
+from app.ssh import sudo
 
 _CRON_LINE_RE = re.compile(r"^(?P<schedule>@\w+|(?:\S+\s+){4}\S+)\s+(?P<command>.+)$")
 
@@ -87,6 +90,12 @@ class CronHostsClient:
         return [*self._base(host), *reuse.options(self._reuse), host.label, remote_command]
 
     def _run(self, host: CronHost, remote_command: str, input_text: str | None = None) -> str:
+        out = self._send(host, remote_command, input_text)
+        if out["exit_code"] != 0:
+            raise CronHostError(f"ssh {host.label} failed ({out['exit_code']}): {out['stderr'].strip()}")
+        return out["stdout"]
+
+    def _send(self, host: CronHost, remote_command: str, input_text: str | None = None) -> dict[str, Any]:
         from app.ssh import reuse
 
         reuse.ensure(self._base(host), host.label, self._reuse, self._timeout)
@@ -109,9 +118,7 @@ class CronHostsClient:
                 f"The '{self._ssh_binary}' client isn't installed where SirisAI runs, "
                 f"so {host.label} can't be reached."
             ) from exc
-        if result.returncode != 0:
-            raise CronHostError(f"ssh {host.label} failed ({result.returncode}): {result.stderr.strip()}")
-        return result.stdout
+        return {"exit_code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
 
     def _find_host(self, host_label: str) -> CronHost:
         for host in self._hosts:
@@ -284,8 +291,20 @@ class CronHostsClient:
             lines[i] = f"# {new}" if off else new
         else:
             raise ValueError(f"{action} isn't something a system job can do.")
-        writer = f"tee {shlex.quote(file)} >/dev/null" if host.user == "root" else f"sudo -n tee {shlex.quote(file)} >/dev/null"
-        self._run(host, writer, input_text="\n".join(lines).rstrip("\n") + "\n")
+        writer = f"tee {shlex.quote(file)} >/dev/null"
+        text = "\n".join(lines).rstrip("\n") + "\n"
+        try:
+            self._run(host, writer if host.user == "root" else f"sudo -n {writer}", input_text=text)
+        except CronHostError as exc:
+            if host.user == "root" or not sudo.wants_password(str(exc)):
+                raise
+            # sudo needs a password, which goes on stdin, so the file's text goes in the command (these files are
+            # readable by every account on the server anyway).
+            packed = base64.b64encode(text.encode()).decode()
+            out = sudo.as_root(lambda remote, stdin: self._send(host, remote, stdin), host.label.rpartition("@")[2], host.user,
+                               f"echo {packed} | base64 -d | {writer}", f"change {file}")
+            if out["exit_code"] != 0:
+                raise CronHostError(f"Couldn't change {file} on {host.label}: {out['stderr'].strip()[-300:]}") from None
         return {"host": host_label, "file": file, "line": new, "was": line.strip(), "action": action}
 
     # -- Hermes Agent's own jobs (4.63), changed through its `hermes cron` command --
@@ -446,7 +465,8 @@ OVERVIEW_COMMAND = (
     "echo '##file /etc/crontab'; cat /etc/crontab 2>/dev/null; "
     "for f in /etc/cron.d/*; do [ -f \"$f\" ] && { echo \"##file $f\"; cat \"$f\" 2>/dev/null; }; done; "
     # 4.63: whether the system files can be changed (as root, or sudo without a password) ...
-    "echo '##access'; if [ \"$(id -u)\" = 0 ]; then echo root; elif sudo -n true 2>/dev/null; then echo sudo; else echo none; fi; "
+    "echo '##access'; if [ \"$(id -u)\" = 0 ]; then echo root; elif sudo -n true 2>/dev/null; then echo sudo; "
+    "elif id -nG 2>/dev/null | grep -qwE 'sudo|wheel|admin'; then echo password; else echo none; fi; "
     # ... and Hermes Agent's own scheduled jobs, which live in its jobs.json, not in a crontab.
     "for f in \"${HERMES_HOME:-$HOME/.hermes}/cron/jobs.json\" \"$HOME\"/.hermes/profiles/*/cron/jobs.json; do "
     "[ -f \"$f\" ] && { echo \"##hermes $f\"; cat \"$f\" 2>/dev/null; echo; }; done; "
@@ -524,7 +544,7 @@ def overview_for(host: CronHost, output: str, now: Any) -> dict[str, Any]:
         })
 
     access = (parts.get("access") or ["none"])[0].strip()
-    can_edit_system = access in ("root", "sudo")
+    can_edit_system = access in ("root", "sudo", "password")   # password: asked for when it's saved (app/ssh/sudo.py)
     user_lines = parts.get("user", [])
     if not any("no crontab for" in line.lower() for line in user_lines):
         for job in _parse_crontab(host.label, "\n".join(user_lines)):

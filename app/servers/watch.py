@@ -322,12 +322,9 @@ def permissions(siris: "SirisAI", host: SshHost) -> dict[str, Any]:
 
 
 def _restart(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
-    host = siris.ssh_client.find(payload["server"])  # type: ignore[union-attr]
-    result = siris.run_tool("ssh_run", {"server": host.name, "command": checks.restart_unit_command(host, payload["unit"])}, confirmed=True, trigger=trigger)
-    if checks.needs_sudo(result):
-        raise PermissionError(f"{host.user} on {host.name} needs passwordless sudo to restart {payload['unit']}. Add this to /etc/sudoers.d/sirisai there: {restart_rule(host, payload['unit'])}")
-    if result["exit_code"] != 0:
-        raise RuntimeError((result["stderr"] or result["stdout"]).strip()[-300:] or f"exit {result['exit_code']}")
+    result = siris.run_tool("ssh_restart_service", {"server": payload["server"], "service": payload["unit"]}, confirmed=True, trigger=trigger)
+    if result["status"] == "failed":
+        raise RuntimeError(result["detail"])
     return result, f"Restarted {payload['unit']}"
 
 

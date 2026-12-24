@@ -46,7 +46,7 @@ def classify_reply(text: str) -> str | None:
 
 # Too big to approve with a spoken "yes" (a TV or a guest can say yes): these
 # wait for a tap on Allow or Approve instead (with the PIN, when one is set).
-NEVER_BY_VOICE = frozenset({"ssh_power", "ssh_install_updates", "ssh_run", "ssh_reboot_needed", "cron_edit_job", "cron_watch_job"})
+NEVER_BY_VOICE = frozenset({"ssh_power", "ssh_install_updates", "ssh_restart_service", "ssh_run", "ssh_reboot_needed", "cron_edit_job", "cron_watch_job"})
 
 
 def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:

@@ -572,6 +572,22 @@
           "default": null,
           "description": "The approval PIN, when SirisAI has one and this approves a high-risk action. Without it the reply is 403 with detail starting 'pin_required'.",
           "title": "Pin"
+        },
+        "sudo_password": {
+          "anyOf": [
+            {
+              "format": "password",
+              "maxLength": 256,
+              "type": "string",
+              "writeOnly": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The server account's password, only after a 403 with detail starting 'sudo_required' (or 'sudo_rejected': it was wrong). Used once and never kept. Ask the person each time; don't store it.",
+          "title": "Sudo Password"
         }
       },
       "required": [

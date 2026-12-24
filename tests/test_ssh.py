@@ -258,10 +258,10 @@ def test_power_failures_are_per_server_and_say_why(tmp_path: Path) -> None:
     )
     result = _power_tool(tmp_path, script).run(action="reboot", servers="all")
     by = {r["server"]: r for r in result["results"]}
-    assert "brad needs passwordless sudo" in by["nas"]["detail"]
+    assert by["nas"]["detail"] == "nas needs brad's password to restart it. Do this one by itself to be asked for it."
     assert "Couldn't connect to pi" in by["pi"]["detail"]
     assert by["box"] == {"server": "box", "status": "failed", "detail": "Failed to talk to init"}
-    assert result["summary"].startswith("Nothing was done. nas: brad needs passwordless sudo")
+    assert result["summary"].startswith("Nothing was done. nas: nas needs brad's password")
 
 
 def test_power_can_be_turned_off(tmp_path: Path) -> None:
