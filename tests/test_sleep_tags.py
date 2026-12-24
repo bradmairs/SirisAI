@@ -169,7 +169,7 @@ def test_evenings_without_a_late_workout_are_known_so_late_workouts_are_weighed(
     assert "a late workout" in {f["factor"] for f in sleep_factors.find(siris, today)["factors"]}
 
 
-# -- NEXT_VERSION: last night's tags ---------------------------------------------------------------------------------
+# -- 4.82.0: last night's tags ---------------------------------------------------------------------------------
 
 
 def _stages(*spans: tuple[str, str, str]) -> dict[str, float]:

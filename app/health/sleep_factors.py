@@ -20,7 +20,7 @@ where you didn't.
 4.72: the caffeine, daylight, mindful, mood and hard day tests are tags too, so what you say about a day counts there.
 Every tag is weighed when it's known, whether or not it's on your list.
 
-NEXT_VERSION: last night's own tags (awake over an hour, many wake-ups, late to bed, ...) are weighed as well, by how
+4.82.0: last night's own tags (awake over an hour, many wake-ups, late to bed, ...) are weighed as well, by how
 rested you felt and your readiness: a broken night is a short one anyway, so its hours don't count toward the weight.
 They come as `night` factors, and one of them at most is among the clearest, so what you did in the evening still shows.
 """

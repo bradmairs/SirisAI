@@ -15,7 +15,7 @@ readiness and how rested you felt, so SirisAI learns what makes your sleep bette
 - **What's offered instead:** one at a time, when the list is shorter than it started. What Apple Health can fill in for
   you comes first. One you turn down is never offered again.
 
-NEXT_VERSION: last night too (Brad: awake for more than an hour, the number of wake-ups that hurts his sleep, and so on).
+4.82.0: last night too (Brad: awake for more than an hour, the number of wake-ups that hurts his sleep, and so on).
 NIGHT holds the night's own tags: awake over an hour, woke up a lot, slow to fall asleep, late to bed, awake early, little
 deep sleep. Apple Health ticks them from the night after the evening, and yours still win; they're kept on the evening's
 day like the rest. How many wake-ups count as a lot is learned: the number from which you've felt clearly less rested
@@ -253,7 +253,7 @@ def _review(kept: dict[str, Any], data: dict[str, dict[str, float]], late: set[s
     if not kept:
         active = START + [k for k in START_IF_KNOWN if k in known]
         kept = {"active": active, "since": {k: today.isoformat() for k in active}, "removed": {}, "declined": [], "size": len(active)}
-    # NEXT_VERSION: last night's tags join the list, a kept one too, as Apple Health starts filling them in.
+    # 4.82.0: last night's tags join the list, a kept one too, as Apple Health starts filling them in.
     new = [k for k in NIGHT_KEYS if (k in NIGHT_START or k in known)
            and k not in kept["active"] and k not in kept["removed"] and k not in kept["declined"]]
     kept = {**kept, "active": [*kept["active"], *new], "since": {**kept["since"], **{k: today.isoformat() for k in new}},

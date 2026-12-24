@@ -5084,7 +5084,7 @@
             }
           ],
           "default": null,
-          "description": "[{key, label, on, source: you|apple_health|null, front, auto, night}]: front is shown before opening the rest (4.72), auto can be filled in from Apple Health, night is about the night that followed (NEXT_VERSION)",
+          "description": "[{key, label, on, source: you|apple_health|null, front, auto, night}]: front is shown before opening the rest (4.72), auto can be filled in from Apple Health, night is about the night that followed (4.82.0)",
           "title": "Tags"
         },
         "night": {
@@ -5097,7 +5097,7 @@
             }
           ],
           "default": null,
-          "description": "How broken that night was, in a line (NEXT_VERSION): wake-ups, the longest and the time awake",
+          "description": "How broken that night was, in a line (4.82.0): wake-ups, the longest and the time awake",
           "title": "Night"
         },
         "suggest": {

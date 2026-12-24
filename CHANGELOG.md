@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.82.0 — 2026-12-24
+
+- Last night's tags beside How rested, filled in from Apple Health: awake over an hour, how many times you woke, slow to fall asleep, late to bed, awake early and little deep sleep
+- The number of wake-ups that counts as a lot is learned from the mornings you felt less rested; it's 3 until there's enough to go on
+- What's costing your sleep weighs them too, by how rested you felt and your readiness
+
 ## 4.81.1 — 2026-12-24
 
 - Restarting a service asks for the password on a server that only allows reboots without one

@@ -469,8 +469,8 @@ class SleepTags(_Model):
     date: str | None = None
     tags: list[dict[str, Any]] | None = Field(None, description="[{key, label, on, source: you|apple_health|null, front, auto, night}]: "
                                               "front is shown before opening the rest (4.72), auto can be filled in from Apple Health, "
-                                              "night is about the night that followed (NEXT_VERSION)")
-    night: str | None = Field(None, description="How broken that night was, in a line (NEXT_VERSION): wake-ups, the longest and the time awake")
+                                              "night is about the night that followed (4.82.0)")
+    night: str | None = Field(None, description="How broken that night was, in a line (4.82.0): wake-ups, the longest and the time awake")
     suggest: dict[str, Any] | None = Field(None, description="{key, label, auto}: a tag to try, when one has gone (4.72)")
     removed: list[dict[str, Any]] | None = Field(None, description="[{key, label, on}]: taken off as never used, and when (4.72)")
 
