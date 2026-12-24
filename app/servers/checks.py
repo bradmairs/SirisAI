@@ -9,6 +9,8 @@ what's missing instead of failing the whole check.
 """
 
 import re
+import shlex
+from datetime import UTC, datetime
 from typing import Any
 
 from app.ssh.client import NEEDS_SUDO_EXIT, SshHost, sudo_check, sudo_prefix
@@ -72,9 +74,10 @@ def parse_updates(output: str) -> dict[str, Any]:
     return out
 
 
-def install_updates_command(host: SshHost, package_manager: str) -> str:
+def install_updates_command(host: SshHost, package_manager: str, owner: str = "") -> str:
     """Install every waiting update, in the background (it can take minutes),
-    logging to /tmp so the next check can say how it went."""
+    logging to /tmp so the next check can say how it went. `owner`: when it runs as root with a
+    password (app/ssh/sudo.py), the account to give the log to, so its next install can replace it."""
     sudo = sudo_prefix(host)
     if package_manager == "apt":
         check = sudo_check(host, APT_UPDATE) + (sudo_check(host, APT_UPGRADE) if sudo else "")
@@ -84,9 +87,14 @@ def install_updates_command(host: SshHost, package_manager: str) -> str:
         work = f"{sudo}{DNF_UPGRADE}"
     else:
         raise ValueError(f"Don't know how to install updates with '{package_manager}' (apt and dnf are supported).")
+    hand_over = ""
+    clear = f"rm -f {UPDATE_DONE}"
+    if owner and owner != "root" and not sudo:
+        clear = f"rm -f {UPDATE_DONE} {UPDATE_LOG}"   # root may not write over another account's file in /tmp
+        hand_over = f"; chown {shlex.quote(owner)} {UPDATE_DONE} {UPDATE_LOG}"
     return (
         check
-        + f"rm -f {UPDATE_DONE}; nohup sh -c '{work} </dev/null >{UPDATE_LOG} 2>&1; echo $? >{UPDATE_DONE}' >/dev/null 2>&1 & echo started"
+        + f"{clear}; nohup sh -c '{work} </dev/null >{UPDATE_LOG} 2>&1; echo $? >{UPDATE_DONE}{hand_over}' >/dev/null 2>&1 & echo started"
     )
 
 
@@ -188,3 +196,32 @@ def _sections(output: str) -> dict[str, list[str]]:
 
 def needs_sudo(result: dict[str, Any]) -> bool:
     return result.get("exit_code") == NEEDS_SUDO_EXIT
+
+
+SERVICES_COMMAND = (
+    "echo '##pending'; cat /run/systemd/shutdown/scheduled 2>/dev/null; "
+    "echo '##services'; systemctl list-units --type=service --all --no-legend --plain --no-pager 2>/dev/null"
+)
+# The system's own plumbing: restarting these from a list is never what's wanted.
+_PLUMBING = re.compile(r"^(systemd-|user@|user-runtime-dir@|getty@|serial-getty@|dbus|modprobe@|initrd|plymouth|emergency|rescue|lvm2|blk-|kmod|ldconfig|snapd\.(core-fixup|recovery|seeded|autoimport|system-shutdown))")
+
+
+def parse_controls(output: str) -> dict[str, Any]:
+    """The services that can be restarted (failed first) and a restart or shutdown that's waiting."""
+    sections = _sections(output)
+    services = []
+    for line in sections.get("services", []):
+        fields = line.split(None, 4)
+        if len(fields) < 4 or not _UNIT_RE.fullmatch(fields[0]) or _PLUMBING.match(fields[0]):
+            continue
+        if fields[1] != "loaded" or (fields[2] != "failed" and fields[3] != "running"):
+            continue
+        services.append({"unit": fields[0], "name": fields[0].removesuffix(".service"), "failed": fields[2] == "failed",
+                         "description": fields[4].strip() if len(fields) > 4 else ""})
+    services.sort(key=lambda s: (not s["failed"], s["name"].lower()))
+    kept = dict(line.split("=", 1) for line in sections.get("pending", []) if "=" in line)
+    pending = None
+    if kept.get("USEC", "").isdigit():
+        pending = {"action": "reboot" if kept.get("MODE") == "reboot" else "shutdown",
+                   "at": datetime.fromtimestamp(int(kept["USEC"]) / 1_000_000, UTC).isoformat()}
+    return {"services": services, "pending": pending}

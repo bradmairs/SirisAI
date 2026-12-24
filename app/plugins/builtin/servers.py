@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.plugins.base import Tool, ToolPermission
 from app.servers import checks, wake, watch
+from app.ssh import sudo
 from app.ssh.client import SshError
 
 if TYPE_CHECKING:
@@ -110,9 +111,8 @@ class SshInstallUpdatesTool(Tool):
         found = checks.parse_updates(client.run(host.name, checks.updates_command(), timeout=60)["stdout"])  # type: ignore[union-attr]
         if not found["updates"]:
             return {"server": host.name, "status": "nothing to install"}
-        result = client.run(host.name, checks.install_updates_command(host, found["package_manager"]), timeout=20)  # type: ignore[union-attr]
-        if checks.needs_sudo(result):
-            raise PermissionError(f"{host.user} on {host.name} needs passwordless sudo to install updates (ask me which permissions are missing)")
+        result = sudo.run(client, host, lambda h: checks.install_updates_command(h, found["package_manager"], owner=host.user),  # type: ignore[arg-type]
+                          "install its updates", timeout=20, rule=watch.update_rule(host) if found["package_manager"] == "apt" else None)
         if result["exit_code"] != 0:
             raise RuntimeError((result["stderr"] or result["stdout"]).strip()[-300:] or f"exit {result['exit_code']}")
         from app.servers import timeline
@@ -124,6 +124,40 @@ class SshInstallUpdatesTool(Tool):
             "updates": found["updates"],
             "note": "Running in the background; the next update check reports how it went and whether a reboot is needed.",
         }
+
+
+class SshRestartServiceTool(Tool):
+    name = "ssh_restart_service"
+    description = (
+        "Restart one systemd service on a server ('restart nginx on the NAS'). Asks the user first, and for the "
+        "server's sudo password when it needs one. For a Docker container use docker_restart_container."
+    )
+    permission = ToolPermission.CONFIRM_REQUIRED
+    parameters = {
+        "type": "object",
+        "properties": {
+            "server": {"type": "string", "description": "Server name from ssh_list_servers."},
+            "service": {"type": "string", "description": "The service, e.g. 'nginx' or 'nginx.service'."},
+        },
+        "required": ["server", "service"],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, server: str = "", service: str = "", **kwargs: Any) -> Any:
+        if not self._siris.settings.ssh_allow_changes:
+            raise PermissionError("Changes over SSH are turned off (SIRISAI_SSH_ALLOW_CHANGES=false).")
+        client = self._siris.ssh_client
+        host = client.find(server)  # type: ignore[union-attr]
+        unit = service.strip()
+        unit = unit if "." in unit else f"{unit}.service"
+        result = sudo.run(client, host, lambda h: checks.restart_unit_command(h, unit), f"restart {unit}",  # type: ignore[arg-type]
+                          rule=watch.restart_rule(host, unit))
+        if result["exit_code"] != 0:
+            return {"server": host.name, "service": unit, "status": "failed",
+                    "detail": (result["stderr"] or result["stdout"]).strip()[-300:] or f"exit {result['exit_code']}"}
+        return {"server": host.name, "service": unit, "status": "restarted"}
 
 
 class SshDiskHealthTool(Tool):

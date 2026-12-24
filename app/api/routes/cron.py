@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from app.api.routes.settings import _guard
 from app.core.auth import require_api_key
@@ -30,6 +30,7 @@ from app.core.user_context import resolve_user_id
 from app.cron import hosts as cron_hosts
 from app.cron.client import CronHostError, CronHostsClient, _offset_minutes, advice, job_line
 from app.cron.schedule import describe, next_run, valid
+from app.ssh import sudo
 
 router = APIRouter(
     prefix="/siris/cron_jobs", tags=["cron"], dependencies=[Depends(require_api_key), Depends(resolve_user_id)]
@@ -122,6 +123,7 @@ class Edit(BaseModel):
     hermes_id: str | None = Field(None, max_length=80, description="4.63: a Hermes Agent job's id")
     hermes_home: str | None = Field(None, max_length=300, description="4.63: the Hermes home it lives in (`home`)")
     prompt: str | None = Field(None, max_length=8000, description="4.63: a Hermes job's new prompt")
+    sudo_password: SecretStr | None = Field(None, max_length=256, description="After a 403 'sudo_required' for a system file (app/ssh/sudo.py). Used once, never kept")
 
 
 def _edit(client: CronHostsClient, body: Edit) -> dict[str, Any]:
@@ -161,9 +163,13 @@ def edit_cron_job(body: Edit, siris: SirisAI = Depends(get_siris)) -> dict[str, 
     if any("\n" in (v or "") or "\r" in (v or "") for v in (body.line, body.schedule, body.command, body.name, body.file,
                                                              body.hermes_id, body.hermes_home)):
         raise HTTPException(status_code=422, detail="A job is one line.")
-    asked = body.model_dump(exclude_none=True)
+    asked = body.model_dump(exclude_none=True, exclude={"sudo_password"})   # kept in the audit log
     try:
-        out = _edit(siris.cron_client, body)
+        with sudo.given(body.sudo_password):
+            out = _edit(siris.cron_client, body)
+    except PermissionError as exc:
+        siris.audit.record("cron_edit_job", asked, error=str(exc), trigger="app: cron jobs screen")
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except (ValueError, CronHostError) as exc:
         siris.audit.record("cron_edit_job", asked, error=str(exc), trigger="app: cron jobs screen")
         raise HTTPException(status_code=422 if isinstance(exc, ValueError) else 502, detail=str(exc)) from None

@@ -22,6 +22,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from app.ssh import sudo
 from app.ssh.client import BOOT_ID_COMMAND, SshError
 
 if TYPE_CHECKING:
@@ -230,6 +231,8 @@ def _power(siris: "SirisAI", action: str, servers: list[str], why: str) -> dict[
         result = tool.run(**args)
     except Exception as exc:
         siris.audit.record("ssh_power", args, error=str(exc), trigger=why)
+        if isinstance(exc, sudo.SudoRequired):   # nobody's there to type it
+            raise RuntimeError(sudo.plain(str(exc)) + " One set for later can't ask for it.") from None
         raise
     siris.audit.record("ssh_power", args, result=result, trigger=why)
     return result

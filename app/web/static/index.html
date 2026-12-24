@@ -533,6 +533,7 @@
     <h3 id="pin-title">Approval PIN</h3>
     <p id="pin-note"></p>
     <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="32" />
+    <p id="pin-hint" class="hint" hidden></p>
     <menu>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
       <button value="ok" type="submit" class="action-btn">Approve</button>
@@ -611,25 +612,44 @@
   // The approval PIN (app/core/approvals.py): a 403 "pin_required" asks for
   // it and sends again; a wrong PIN asks again with the reason. Never stored.
   const pinDialog = document.getElementById("pin-dialog");
-  function askPin(title, note) {
+  function askPin(title, note, sudoHint) {
     return new Promise((resolve) => {
+      const password = sudoHint !== undefined;   // a server's sudo password, not the PIN
+      const hint = document.getElementById("pin-hint");
+      hint.hidden = !sudoHint;
+      hint.textContent = sudoHint || "";
       document.getElementById("pin-title").textContent = title;
       document.getElementById("pin-note").textContent = note || "";
       const input = document.getElementById("pin-input");
       input.value = "";
+      input.inputMode = password ? "text" : "numeric";
+      input.maxLength = password ? 256 : 32;
+      input.setAttribute("aria-label", password ? "Server password" : "Approval PIN");
       pinDialog.returnValue = "";
-      pinDialog.addEventListener("close", () => resolve(pinDialog.returnValue === "ok" ? input.value.trim() : null), { once: true });
+      pinDialog.addEventListener("close", () => {
+        const typed = pinDialog.returnValue === "ok" ? (password ? input.value : input.value.trim()) : null;
+        input.value = "";
+        resolve(typed);
+      }, { once: true });
       pinDialog.showModal();
       input.focus();
     });
   }
   async function withPin(send, title) {
     let pin = null;
+    let sudo = null;   // a server's sudo password (app/ssh/sudo.py): asked the same way, sent once, never stored
     for (;;) {
       try {
-        return await send(pin);
+        return await send(pin, sudo);
       } catch (err) {
         const msg = String(err.message || "");
+        const wants = msg.match(/^sudo_(required|rejected): ([^\n]*)\n?([^]*)$/);
+        if (wants) {
+          sudo = await askPin(title, wants[2], wants[3]);
+          if (!sudo) throw Object.assign(new Error("Cancelled."), { cancelled: true });
+          continue;
+        }
+        if (msg.startsWith("sudo_locked: ")) throw new Error(msg.slice(13));
         const needsPin = msg.startsWith("pin_required");
         const wrong = pin !== null && msg.startsWith("Wrong PIN");
         if (!needsPin && !wrong) throw err;
@@ -1049,12 +1069,13 @@
         // should basically always produce text once a tool actually ran
         // (a completed action, not just a lookup), so "Done." is a rare
         // fallback, not the common case.
-        await withPin((pin) => runChatTurn("/siris/chat/confirm/stream", {
+        await withPin((pin, sudo) => runChatTurn("/siris/chat/confirm/stream", {
           conversation_id: conversationId,
           tool_name: name,
           arguments: args,
           use_planner: !!usePlanner,
           pin,
+          sudo_password: sudo,
         }), `Approve ${name.replace(/_/g, " ")}`);
       } catch (err) {
         if (!err.cancelled) addMessage(err.message, "error");

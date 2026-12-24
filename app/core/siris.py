@@ -245,6 +245,7 @@ from app.plugins.builtin.servers import (
     SshPowerScheduledTool,
     SshRebootNeededTool,
     SshInstallUpdatesTool,
+    SshRestartServiceTool,
     SshServerPermissionsTool,
     SshServerUpdatesTool,
     SshWakeTool,
@@ -269,6 +270,7 @@ from app.plugins.builtin.homelab import (
     ServerBackupsCheckTool,
     ServerBackupTestTool,
 )
+from app.ssh import sudo
 from app.ssh.client import SshClient, parse_ssh_hosts
 from app.frigate.client import FrigateClient
 from app.listenarr.client import ListenarrClient
@@ -1151,7 +1153,7 @@ class SirisAI:
                     allow_changes=self.settings.ssh_allow_changes,
                 )
             )
-            for server_tool in (SshWakeTool, SshServerUpdatesTool, SshInstallUpdatesTool, SshDiskHealthTool, SshServerPermissionsTool,
+            for server_tool in (SshWakeTool, SshServerUpdatesTool, SshInstallUpdatesTool, SshRestartServiceTool, SshDiskHealthTool, SshServerPermissionsTool,
                                 SshRebootNeededTool, SshPowerScheduledTool, ServerTimelineTool, DiskForecastTool):
                 self.tools.register(server_tool(self))
             if self.settings.server_backups:
@@ -1656,7 +1658,8 @@ class SirisAI:
                 policy=policy,
             )
             try:
-                tool_failures.record(self, name, arguments, message, type(exc).__name__)   # 4.29.0: bugs from real failures
+                if not isinstance(exc, sudo.SudoRequired | sudo.SudoRejected):   # asking for a password isn't a bug
+                    tool_failures.record(self, name, arguments, message, type(exc).__name__)   # 4.29.0: bugs from real failures
             except Exception:  # noqa: BLE001 - never in the way of the error itself
                 logger.debug("Recording a tool failure failed", exc_info=True)
             if message != str(exc):

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-HIGH_RISK_TOOLS = frozenset({"ssh_power", "ssh_install_updates", "ssh_run", "docker_update_containers", "unifi_block_client"})
+HIGH_RISK_TOOLS = frozenset({"ssh_power", "ssh_install_updates", "ssh_restart_service", "ssh_run", "docker_update_containers", "unifi_block_client"})
 # Feed buttons that do a high-risk thing directly (app/servers/watch.py).
 HIGH_RISK_ACTIONS = frozenset(
     {("server-updates", "reboot"), ("server-updates", "install"), ("servers", "restart"), ("devices", "block"), ("containers", "update")}

@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from app.core import approvals
 from app.core.auth import require_api_key
@@ -25,6 +25,8 @@ from app.core.siris import SirisAI, get_siris
 from app.core.user_context import resolve_user_id
 from app.cortex.orchestrator import Cortex, CortexResult, ToolCallOutcome
 from app.plugins.base import ConfirmationRequired
+from app.ssh import sudo
+from app.ssh.client import SshError
 
 logger = logging.getLogger(__name__)
 
@@ -551,6 +553,8 @@ class ConfirmToolRequest(BaseModel):
     # The approval PIN, when one is set and this is a high-risk tool (see
     # app/core/approvals.py). Without it: 403 "pin_required: ...".
     pin: str | None = None
+    # The server account's password, after a 403 "sudo_required: ..." (app/ssh/sudo.py). Used once, never kept.
+    sudo_password: SecretStr | None = Field(None, max_length=256)
 
 
 def _check_pin(siris: SirisAI, tool_name: str, arguments: dict[str, Any], pin: str | None) -> bool:
@@ -581,7 +585,7 @@ async def confirm_tool_call(
     if not siris.conversation.conversation_exists(request.conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found.")
     verified = _check_pin(siris, request.tool_name, request.arguments, request.pin)
-    with approvals.pin_verified() if verified else contextlib.nullcontext():
+    with approvals.pin_verified() if verified else contextlib.nullcontext(), sudo.given(request.sudo_password):
         result = await Cortex(max_plan_steps=request.max_plan_steps).confirm(
             siris,
             request.conversation_id,
@@ -716,13 +720,14 @@ async def confirm_tool_call_stream(
     async def run(on_event: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
         if verified:
             approvals.mark_verified()  # the turn runs in its own task
-        await Cortex(max_plan_steps=request.max_plan_steps, on_event=on_event).confirm(
-            siris,
-            request.conversation_id,
-            request.tool_name,
-            request.arguments,
-            use_planner=request.use_planner,
-        )
+        with sudo.given(request.sudo_password):
+            await Cortex(max_plan_steps=request.max_plan_steps, on_event=on_event).confirm(
+                siris,
+                request.conversation_id,
+                request.tool_name,
+                request.arguments,
+                use_planner=request.use_planner,
+            )
 
     return _stream_turn(run)
 
@@ -826,6 +831,8 @@ class RunToolRequest(BaseModel):
     # unsupported returns 501.
     dry_run: bool = False
     pin: str | None = None  # the approval PIN, for a high-risk tool
+    # The server account's password, after a 403 "sudo_required: ..." (app/ssh/sudo.py). Used once, never kept.
+    sudo_password: SecretStr | None = Field(None, max_length=256)
 
 
 class RunToolResponse(BaseModel):
@@ -872,7 +879,7 @@ def run_tool_directly(
 
     verified = request.confirmed and _check_pin(siris, name, request.arguments, request.pin)
     try:
-        with approvals.pin_verified() if verified else contextlib.nullcontext():
+        with approvals.pin_verified() if verified else contextlib.nullcontext(), sudo.given(request.sudo_password):
             output = siris.run_tool(
                 name,
                 request.arguments,
@@ -887,6 +894,8 @@ def run_tool_directly(
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
+    except SshError as exc:   # which server, and why it couldn't be reached
+        raise HTTPException(status_code=502, detail=str(exc)) from None
     except Exception:
         logger.exception("Tool '%s' failed", name)
         raise HTTPException(status_code=502, detail=f"Tool '{name}' failed.") from None

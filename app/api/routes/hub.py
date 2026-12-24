@@ -207,7 +207,7 @@ async def attention_act(item_id: int, body: c.AttentionActRequest, request: Requ
     # in the background) answers after LONG_ACTION_SECONDS instead of holding
     # the request until the phone gives up ("Load failed"); it carries on,
     # and a notice says how it went (3.72).
-    work = asyncio.ensure_future(asyncio.to_thread(attention.act, siris, item_id, body.action, _client_name(request), body.body, body.pin))
+    work = asyncio.ensure_future(asyncio.to_thread(attention.act, siris, item_id, body.action, _client_name(request), body.body, body.pin, body.sudo_password))
     done, _ = await asyncio.wait({work}, timeout=LONG_ACTION_SECONDS)
     if work not in done:
         before = siris.attention.get(item_id)

@@ -24,10 +24,10 @@ from collections.abc import Callable
 from typing import Any
 
 from app.plugins.base import Tool, ToolPermission
+from app.ssh import sudo
 from app.ssh.client import (
     BOOT_ID_COMMAND,
     HEALTH_COMMAND,
-    NEEDS_SUDO_EXIT,
     SshClient,
     SshError,
     is_read_only,
@@ -115,7 +115,15 @@ class SshRunTool(Tool):
             raise ValueError("Give a command to run.")
         if not self._allow_changes and not is_read_only(command, self._safe):
             raise PermissionError("Only look-only commands are allowed over SSH (SIRISAI_SSH_ALLOW_CHANGES=false).")
-        return self._client.run(server, command)
+        result = self._client.run(server, command)
+        if result["exit_code"] != 0 and re.search(r"\bsudo\b", command) and sudo.wants_password(result["stderr"]):
+            host = self._client.find(server)
+            inner = sudo.simple_command(command)
+            if inner is None:
+                return {**result, "note": f"sudo needs {host.user}'s password on {host.name}. SirisAI can ask for it, but only for one "
+                                          "sudo command by itself: no pipes, &&, or sudo options."}
+            return sudo.as_root(lambda remote, stdin: self._client.run(host.name, remote, stdin=stdin), host.name, host.user, inner, f"run `{inner}`")
+        return result
 
 
 class SshPowerTool(Tool):
@@ -165,11 +173,17 @@ class SshPowerTool(Tool):
         if at and action != "cancel":
             return self._schedule(action, servers, str(at))
         results = []
-        for host in self._targets(servers):
-            command = power_command(host, action, delay)
+        targets = self._targets(servers)
+        verb = {"reboot": "restart it", "shutdown": "shut it down", "cancel": "cancel that"}[action]
+        for host in targets:
             boot_id = self._boot_id(host.name) if action != "cancel" and not delay else None
             try:
-                out = self._client.run(host.name, command, timeout=20)
+                out = sudo.run(self._client, host, lambda h: power_command(h, action, delay), verb, timeout=20)
+            except PermissionError as exc:
+                if len(targets) == 1:
+                    raise   # one server: the app can ask for its password
+                results.append({"server": host.name, "status": "failed", "detail": sudo.plain(str(exc)) + " Do this one by itself to be asked for it."})
+                continue
             except SshError as exc:
                 if action != "cancel" and not delay and boot_id and power_started(str(exc)):
                     # It went down under us: that's the reboot starting.
@@ -181,9 +195,7 @@ class SshPowerTool(Tool):
             lines = out["stdout"].strip().splitlines()
             if lines and _BOOT_ID_RE.fullmatch(lines[0].strip()):
                 boot_id = lines.pop(0).strip()
-            if out["exit_code"] == NEEDS_SUDO_EXIT:
-                results.append({"server": host.name, "status": "failed", "detail": f"{host.user} needs passwordless sudo for this (see deploy/README.md: SSH to your other servers)"})
-            elif out["exit_code"] != 0:
+            if out["exit_code"] != 0:
                 results.append({"server": host.name, "status": "failed", "detail": (out["stderr"] or out["stdout"]).strip()[-300:] or f"exit {out['exit_code']}"})
             else:
                 status = lines[-1].strip() if lines else "started"
