@@ -2,6 +2,8 @@
 no API key or account required, just a latitude/longitude.
 """
 
+import threading
+import time
 from datetime import datetime
 
 import httpx
@@ -31,6 +33,10 @@ _WMO_WEATHER_CODES = {
 }
 
 
+# The forecast is remade hourly at most: the same question within this is answered from the last one.
+_KEEP_SECONDS = 300.0
+
+
 class WeatherClient:
     def __init__(
         self,
@@ -43,20 +49,35 @@ class WeatherClient:
         self._latitude = latitude
         self._longitude = longitude
         self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
+        self._kept: dict[str, tuple[float, dict]] = {}
+        self._lock = threading.Lock()
+
+    def _ask(self, params: dict) -> dict:
+        # The hour is part of the question, so "today" is never yesterday's just after midnight.
+        key = repr((int(time.time() // 3600), sorted(params.items())))
+        with self._lock:
+            kept = self._kept.get(key)
+        if kept and time.monotonic() - kept[0] < _KEEP_SECONDS:
+            return kept[1]
+        response = self._client.get("/v1/forecast", params=params)
+        response.raise_for_status()
+        body = response.json()
+        with self._lock:
+            self._kept = {k: v for k, v in self._kept.items() if time.monotonic() - v[0] < _KEEP_SECONDS}
+            self._kept[key] = (time.monotonic(), body)
+        return body
 
     def current(self) -> dict:
-        response = self._client.get(
-            "/v1/forecast",
-            params={
+        body = self._ask(
+            {
                 "latitude": self._latitude,
                 "longitude": self._longitude,
                 "current": "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,precipitation",
                 "temperature_unit": "celsius",
                 "wind_speed_unit": "kmh",
-            },
+            }
         )
-        response.raise_for_status()
-        current = (response.json().get("current") or {})
+        current = body.get("current") or {}
         code = current.get("weather_code")
         return {
             "temperature_c": current.get("temperature_2m"),
@@ -69,9 +90,8 @@ class WeatherClient:
     def forecast(self, days: int = 3, timezone: str = "auto") -> list[dict]:
         """Daily outlook for the next `days` days (today first)."""
         days = max(1, min(int(days), 7))
-        response = self._client.get(
-            "/v1/forecast",
-            params={
+        body = self._ask(
+            {
                 "latitude": self._latitude,
                 "longitude": self._longitude,
                 "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max",
@@ -80,10 +100,8 @@ class WeatherClient:
                 "temperature_unit": "celsius",
                 "timezone": timezone,
                 "forecast_days": days,
-            },
+            }
         )
-        response.raise_for_status()
-        body = response.json()
         daily = (body.get("daily") or {})
         windows = _uv_windows(body.get("hourly") or {})
         out = []
@@ -109,9 +127,8 @@ class WeatherClient:
 
     def hourly(self, days: int = 4, past_days: int = 0, timezone: str = "auto") -> dict:
         """7.3: hour by hour for the next `days` (and `past_days` back, for the rain that's fallen), with sunrise and sunset."""
-        response = self._client.get(
-            "/v1/forecast",
-            params={
+        body = self._ask(
+            {
                 "latitude": self._latitude,
                 "longitude": self._longitude,
                 "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,uv_index,wind_speed_10m",
@@ -121,10 +138,8 @@ class WeatherClient:
                 "timezone": timezone,
                 "forecast_days": max(1, min(int(days), 7)),
                 "past_days": max(0, min(int(past_days), 7)),
-            },
+            }
         )
-        response.raise_for_status()
-        body = response.json()
         h = body.get("hourly") or {}
 
         def at(key: str, i: int):
