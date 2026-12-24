@@ -13,8 +13,8 @@
     "week": {
       "start": "2026-12-21",
       "made": 0,
-      "nights": 0,
-      "average_h": null
+      "nights": 1,
+      "average_h": 7.2
     },
     "history": [],
     "month": {

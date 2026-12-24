@@ -29,7 +29,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.user_context import get_current_user_id
 from app.db.models import HealthNote, HealthReading, HealthSample, HealthSleep, HealthWorkout
-from app.health.auto_export import COMBINE, SLEEP_FIELDS, when
+from app.health.auto_export import COMBINE, NIGHT_FIELDS, SLEEP_FIELDS, when
 
 DEFAULT_PRIORITY = ("health_auto_export", "apple_export", "shortcut", "sirisos", "manual")
 
@@ -239,7 +239,7 @@ class HealthStore:
         for day, new in list(sleep.items()):
             if source != "sirisos" and day in known and not replaces_night(known[day], new):
                 sleep.pop(day)
-                for metric in set(SLEEP_FIELDS.values()):
+                for metric in {*SLEEP_FIELDS.values(), *NIGHT_FIELDS}:
                     (metrics.get(day) or {}).pop(metric, None)
         readings = self.record_days(metrics, user_id, source)
         self.record_sleep(sleep, user_id)
