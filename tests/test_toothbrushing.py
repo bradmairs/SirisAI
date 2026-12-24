@@ -1,4 +1,4 @@
-"""NEXT_VERSION: brushing at night with an electric toothbrush, from Apple Health, for SirisOS's year goal."""
+"""4.79.0: brushing at night with an electric toothbrush, from Apple Health, for SirisOS's year goal."""
 
 from datetime import date, timedelta
 

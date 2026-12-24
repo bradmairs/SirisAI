@@ -87,7 +87,7 @@ COMBINE.update({"caffeine_late_mg": "sum", "dietary_kcal_late": "sum", "nap_hour
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
 
 
-# NEXT_VERSION: toothbrushing (an electric toothbrush writes each brush to Apple Health). Only the evening's is kept, as
+# 4.79.0: toothbrushing (an electric toothbrush writes each brush to Apple Health). Only the evening's is kept, as
 # 1 on the day the evening began: from 5pm, and until 4am for a late night, which is still the night before.
 BRUSHING = {"toothbrushing", "toothbrushing_event", "tooth_brushing"}
 BRUSH_FROM, BRUSH_UNTIL = 17, 4

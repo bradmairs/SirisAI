@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.79.0 — 2026-12-24
+
+- Toothbrushing from Apple Health is kept, for the "electric toothbrush at least 80% of nights" goal in SirisOS.
+- Only a brush at night counts: from 5pm, and until 4am, which is still the night before. Twice in a night is one night.
+- The SirisOS iPhone app sends it from version 0.22.0.
+
 ## 4.78.1 — 2026-12-23
 
 - When Hermes can't do a task, SirisAI says so and why. A failed run used to come back looking like an answer, so a rebuild that never happened could be reported as done
