@@ -1,3 +1,4 @@
+import gc
 import time
 
 from app.plugins.builtin.system_info import SystemInfoTool
@@ -11,10 +12,16 @@ def test_system_info_does_not_block_on_cpu_sampling() -> None:
     each time -- a blocking interval reintroduced here would fail this."""
     tool = SystemInfoTool(disk_paths=["/"])
 
-    start = time.monotonic()
-    tool.run()
-    tool.run()
-    elapsed = time.monotonic() - start
+    # Late in the full suite, Python's own memory clean-up can stop everything for up to a second. Where it falls depends
+    # on the tests before this one, so it's kept out of the timing: only the tool is being measured.
+    gc.disable()
+    try:
+        start = time.monotonic()
+        tool.run()
+        tool.run()
+        elapsed = time.monotonic() - start
+    finally:
+        gc.enable()
 
     assert elapsed < 0.15  # well under the 0.2s a single blocking call used to take
 
