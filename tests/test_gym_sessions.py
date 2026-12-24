@@ -275,4 +275,4 @@ def test_a_month_of_training(gym: tuple[SirisAI, FakeSirisOS], monkeypatch: pyte
                                                "records": [], "entries": [{"name": "Overhead Press", "sets": [{"weight": weight, "reps": 6, "done": True}]}]})
     out = siris.run_tool("gym_month_report", {"month": "2026-11"})
     assert "Overhead Press: estimated 1RM 96 → 102 kg (+6.0)" in out["text"]
-    assert out["text"].startswith("November 2026: SirisGym: 5 workouts")
+    assert out["text"].startswith("November 2026: SETSTRA: 5 workouts")

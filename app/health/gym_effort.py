@@ -266,7 +266,7 @@ def analyse(siris: "SirisAI", session_id: str, personal: bool = True) -> dict[st
 
     session = (siris.state.get(_key("gym_sessions")) or {}).get(session_id)
     if not session:
-        return {"linked": False, "why": "SirisAI hasn't had this workout from SirisGym yet (it's sent when the workout is saved)."}
+        return {"linked": False, "why": "SirisAI hasn't had this workout from SETSTRA yet (it's sent when the workout is saved)."}
     watch = link(siris, session)
     a = _aware(session.get("started_at"))
     b = _aware(session.get("ended_at")) or (a + timedelta(minutes=90) if a else None)

@@ -136,7 +136,7 @@ def month_training(siris: "SirisAI", first: date, last: date) -> dict[str, Any] 
             if best:
                 lifts.setdefault(e.get("name") or e.get("exercise") or "?", []).append(best)
     moved = sorted(((name, v[0], v[-1]) for name, v in lifts.items() if len(v) >= 3), key=lambda t: -(t[2] - t[1]))
-    lines = [f"- SirisGym: {len(found)} workouts, {sets} working sets, {len(records)} records"]
+    lines = [f"- SETSTRA: {len(found)} workouts, {sets} working sets, {len(records)} records"]
     lines += [f"- {name}: estimated 1RM {a:g} → {b:g} kg ({b - a:+.1f})" for name, a, b in moved[:6]]
     lines += [f"- Record: {r}" for r in records[:5]]
     return {"workouts": len(found), "sets": sets, "records": records, "lifts": [{"name": n, "from": a, "to": b} for n, a, b in moved],
