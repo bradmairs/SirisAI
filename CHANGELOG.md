@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.80.0 — 2026-12-24
+
+- **Names the plant in a photo**, for SirisOS's new Plants page: what it looks like, how sure it is, what else it could be, how thirsty that kind of plant is, the light it likes and a tip.
+- The photo is read by the vision model on your own machine (SIRISAI_VISION_MODEL) and isn't kept by SirisAI. It's a guess to check, and SirisOS says so.
+- `POST /siris/plants/identify` (a photo). No new settings.
+
 ## 4.79.0 — 2026-12-24
 
 - Toothbrushing from Apple Health is kept, for the "electric toothbrush at least 80% of nights" goal in SirisOS.
