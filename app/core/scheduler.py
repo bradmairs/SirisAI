@@ -560,6 +560,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("action_follow_up", lambda s: run_action_follow_up(s), lambda _s: 15),
         Job("rest_timer", lambda s: _quiet(s, "app.health.rest_timer", "check"), lambda _s: 5),
         Job("state_reminders", lambda s: _quiet(s, "app.reminders.conditions", "check") if getattr(s, "_home_assistant_client", None) else None, lambda _s: 60),
+        Job("calendar_warm", lambda s: _quiet(s, "app.calendar.remember", "warm"), lambda _s: 300),  # NEXT_VERSION
         Job("prefetch", lambda s: _quiet(s, "app.core.prefetch", "run"), lambda _s: 60),
         Job("rediscover", lambda s: _quiet(s, "app.upkeep.rediscover", "check"), lambda _s: 900, at_boot=False),
         Job("gpu_fit", lambda s: _quiet(s, "app.upkeep.known_fixes", "gpu_fit"), lambda _s: 900, at_boot=False),  # 4.30.0

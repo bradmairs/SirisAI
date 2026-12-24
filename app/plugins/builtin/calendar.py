@@ -16,6 +16,11 @@ _TIME_PARAMETER = {
 }
 
 
+def _live(client: Any) -> Any:
+    """Ask the calendar itself, not the remembered answer (app/calendar/remember.py)."""
+    return client.events_now if isinstance(client, CalendarSet) else client.events_between
+
+
 class CalendarUpcomingEventsTool(Tool):
     name = "calendar_upcoming_events"
     description = "List upcoming calendar events across all calendars, soonest first."
@@ -55,7 +60,7 @@ class CalendarCheckConflictsTool(Tool):
         self._client = client
 
     def run(self, start: str = "", end: str = "", **kwargs: Any) -> Any:
-        return self._client.events_between(
+        return _live(self._client)(
             datetime.fromisoformat(start), datetime.fromisoformat(end)
         )
 
@@ -119,7 +124,7 @@ class CalendarCreateEventTool(Tool):
     ) -> Any:
         start_dt = datetime.fromisoformat(start)
         end_dt = datetime.fromisoformat(end)
-        conflicts = self._client.events_between(start_dt, end_dt)
+        conflicts = _live(self._client)(start_dt, end_dt)
         return {
             "would_create": {
                 "summary": summary,
@@ -144,7 +149,7 @@ class CalendarCreateEventTool(Tool):
         summary = arguments.get("summary", "")
         start_dt = datetime.fromisoformat(arguments.get("start", ""))
         end_dt = datetime.fromisoformat(arguments.get("end", ""))
-        events = self._client.events_between(start_dt, end_dt)
+        events = _live(self._client)(start_dt, end_dt)
         if any(e["summary"] == summary for e in events):
             return ToolVerification(
                 verified=True,

@@ -27,6 +27,7 @@ from app.audit.service import AuditLogStore
 from app.capabilities.service import CapabilityGapStore
 from app.calendar.client import CalendarClient, CalendarSet
 from app.calendar.ics import parse_feeds
+from app.calendar.remember import RememberedCalendar
 from app.context.engine import ContextEngine
 from app.conversation.service import ConversationStore
 from app.core import approvals, taint, undo
@@ -926,14 +927,17 @@ class SirisAI:
         feeds = parse_feeds(self.settings.calendar_ics_urls, timezone=self.settings.timezone)
         if self.settings.caldav_url or feeds:
             calendar_client = CalendarSet(
-                CalendarClient(
-                    url=self.settings.caldav_url,
-                    username=self.settings.caldav_username,
-                    password=self.settings.caldav_password,
+                RememberedCalendar(
+                    CalendarClient(
+                        url=self.settings.caldav_url,
+                        username=self.settings.caldav_username,
+                        password=self.settings.caldav_password,
+                    ),
+                    timezone=self.settings.timezone,
                 )
                 if self.settings.caldav_url
                 else None,
-                feeds=feeds,
+                feeds=[RememberedCalendar(feed, timezone=self.settings.timezone) for feed in feeds],
                 exclude=self.settings.calendar_exclude,
                 timezone=self.settings.timezone,
             )

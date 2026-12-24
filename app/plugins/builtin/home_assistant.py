@@ -867,9 +867,12 @@ class HomeAssistantGetTodoItemsTool(Tool):
         if list_name:
             entity_ids = [_resolve_entity_id(self._client, "todo", list_name, "to-do list")]
         else:
-            entity_ids = [s["entity_id"] for s in self._client.list_states(domain="todo")]
+            # A list whose integration is gone or signed out answers every read with a 500: it isn't asked.
+            states = self._client.list_states(domain="todo")
+            gone = [s["entity_id"] for s in states if s.get("state") == "unavailable"]
+            entity_ids = [s["entity_id"] for s in states if s["entity_id"] not in gone]
         status = None if include_completed else "needs_action"
-        out = []
+        out = [] if list_name else [{"list": eid, "items": [], "error": "Home Assistant says this list is unavailable"} for eid in gone]
         for eid in entity_ids:
             try:
                 out.append({"list": eid, "items": self._client.get_todo_items(eid, status=status)})

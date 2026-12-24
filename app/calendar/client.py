@@ -13,6 +13,9 @@ most likely place this needs adjustment.
 """
 
 import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
@@ -22,6 +25,9 @@ from app.calendar.ics import attendees
 
 logger = logging.getLogger(__name__)
 
+# How long the list of calendars is kept (a new calendar shows within this).
+_CALENDARS_SECONDS = 3600.0
+
 
 class CalendarClient:
     def __init__(self, url: str, username: str, password: str) -> None:
@@ -29,6 +35,15 @@ class CalendarClient:
         self._dav_client = caldav.DAVClient(
             url=url, username=username, password=password
         )
+        self._calendars: tuple[float, list[Any]] | None = None
+        self._lock = threading.Lock()
+
+    def _list(self) -> list[Any]:
+        """The account's calendars, asked for once an hour: finding them took longer than reading them."""
+        with self._lock:
+            if self._calendars is None or time.monotonic() - self._calendars[0] > _CALENDARS_SECONDS:
+                self._calendars = (time.monotonic(), list(self._dav_client.principal().calendars()))
+            return self._calendars[1]
 
     def upcoming_events(self, days_ahead: int = 7) -> list[dict[str, Any]]:
         start = datetime.now(UTC)
@@ -41,27 +56,38 @@ class CalendarClient:
         basis for conflict checking (milestone 63): whatever this returns
         for a proposed new event's own [start, end) is exactly what that
         event would conflict with."""
-        principal = self._dav_client.principal()
-
-        events: list[dict[str, Any]] = []
-        for cal in principal.calendars():
-            for event in cal.search(start=start, end=end, event=True, expand=True):
-                for component in event.icalendar_instance.walk("VEVENT"):
-                    dtstart = component.get("dtstart")
-                    dtend = component.get("dtend")
-                    location = component.get("location")
-                    events.append(
-                        {
-                            "summary": str(component.get("summary", "")),
-                            "start": dtstart.dt.isoformat() if dtstart else None,
-                            "end": dtend.dt.isoformat() if dtend else None,
-                            "location": str(location) if location else None,
-                            "calendar": cal.name,
-                            "attendees": attendees(component),
-                        }
-                    )
-
+        calendars = self._list()
+        if not calendars:
+            return []
+        try:
+            with ThreadPoolExecutor(max_workers=min(6, len(calendars))) as pool:
+                found = list(pool.map(lambda cal: self._read(cal, start, end), calendars))
+        except Exception:
+            with self._lock:
+                self._calendars = None  # a calendar may have been removed: look again next time
+            raise
+        events = [event for one in found for event in one]
         events.sort(key=lambda e: e["start"] or "")
+        return events
+
+    @staticmethod
+    def _read(cal: Any, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        for event in cal.search(start=start, end=end, event=True, expand=True):
+            for component in event.icalendar_instance.walk("VEVENT"):
+                dtstart = component.get("dtstart")
+                dtend = component.get("dtend")
+                location = component.get("location")
+                events.append(
+                    {
+                        "summary": str(component.get("summary", "")),
+                        "start": dtstart.dt.isoformat() if dtstart else None,
+                        "end": dtend.dt.isoformat() if dtend else None,
+                        "location": str(location) if location else None,
+                        "calendar": cal.name,
+                        "attendees": attendees(component),
+                    }
+                )
         return events
 
     def create_event(
@@ -143,15 +169,30 @@ class CalendarSet:
         return self.events_between(start, start + timedelta(days=days_ahead))
 
     def events_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        return self._between(self._sources, start, end)
+
+    def events_now(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Straight from the calendars, not the remembered answer: for a clash check, or that an event was saved."""
+        return self._between([getattr(s, "live", s) for s in self._sources], start, end)
+
+    def warm(self) -> None:
+        for source in self._sources:
+            if hasattr(source, "refresh"):
+                try:
+                    source.refresh()
+                except Exception as exc:  # noqa: BLE001 - tried again in a few minutes
+                    logger.warning("Calendar %s couldn't be read ahead: %s", source.name, exc)
+
+    def _between(self, sources: list[Any], start: datetime, end: datetime) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
         errors: list[Exception] = []
-        for source in self._sources:
+        for source in sources:
             try:
                 events += source.events_between(start, end)
             except Exception as exc:  # one dead calendar never hides the rest
                 logger.warning("Calendar %s unavailable: %s", source.name, exc)
                 errors.append(exc)
-        if errors and len(errors) == len(self._sources):
+        if errors and len(errors) == len(sources):
             raise errors[0]
         events = [self._localise(e) for e in events if str(e.get("calendar") or "").strip().lower() not in self._exclude]
         events.sort(key=self._sort_key)
