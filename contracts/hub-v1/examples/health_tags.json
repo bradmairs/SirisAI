@@ -1,6 +1,6 @@
 {
   "guest_mode": false,
-  "date": "2026-12-21",
+  "date": "2026-12-23",
   "tags": [
     {
       "key": "late_workout",
@@ -8,7 +8,8 @@
       "on": true,
       "source": "apple_health",
       "front": true,
-      "auto": true
+      "auto": true,
+      "night": false
     },
     {
       "key": "enough_water",
@@ -16,7 +17,8 @@
       "on": false,
       "source": "apple_health",
       "front": true,
-      "auto": true
+      "auto": true,
+      "night": false
     },
     {
       "key": "late_caffeine",
@@ -24,7 +26,8 @@
       "on": false,
       "source": null,
       "front": true,
-      "auto": true
+      "auto": true,
+      "night": false
     },
     {
       "key": "alcohol",
@@ -32,7 +35,8 @@
       "on": false,
       "source": "you",
       "front": true,
-      "auto": true
+      "auto": true,
+      "night": false
     },
     {
       "key": "late_meal",
@@ -40,7 +44,8 @@
       "on": false,
       "source": null,
       "front": true,
-      "auto": true
+      "auto": true,
+      "night": false
     },
     {
       "key": "late_screen",
@@ -48,7 +53,8 @@
       "on": true,
       "source": "you",
       "front": true,
-      "auto": false
+      "auto": false,
+      "night": false
     },
     {
       "key": "stressed",
@@ -56,7 +62,8 @@
       "on": false,
       "source": null,
       "front": true,
-      "auto": false
+      "auto": false,
+      "night": false
     },
     {
       "key": "nap",
@@ -64,7 +71,8 @@
       "on": false,
       "source": null,
       "front": true,
-      "auto": true
+      "auto": true,
+      "night": false
     },
     {
       "key": "sick",
@@ -72,7 +80,8 @@
       "on": false,
       "source": null,
       "front": true,
-      "auto": false
+      "auto": false,
+      "night": false
     },
     {
       "key": "travel",
@@ -80,9 +89,29 @@
       "on": false,
       "source": null,
       "front": true,
-      "auto": false
+      "auto": false,
+      "night": false
+    },
+    {
+      "key": "awake_long",
+      "label": "Awake over an hour",
+      "on": false,
+      "source": null,
+      "front": true,
+      "auto": true,
+      "night": true
+    },
+    {
+      "key": "woke_often",
+      "label": "Woke 3+ times",
+      "on": false,
+      "source": null,
+      "front": true,
+      "auto": true,
+      "night": true
     }
   ],
+  "night": null,
   "suggest": null,
   "removed": []
 }

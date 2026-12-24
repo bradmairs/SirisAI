@@ -93,6 +93,13 @@ BRUSHING = {"toothbrushing", "toothbrushing_event", "tooth_brushing"}
 BRUSH_FROM, BRUSH_UNTIL = 17, 4
 COMBINE["brushed_night"] = "max"
 
+# How broken the night was, on the day you woke up: from the stages the iPhone sends, so not known for a summarised night.
+NIGHT_FIELDS = ("sleep_wakeups", "sleep_awake_longest_h", "sleep_latency_min")
+COMBINE.update({m: "max" for m in NIGHT_FIELDS})
+WAKE_MIN = timedelta(minutes=5)      # awake for less than this isn't a wake-up: a Watch notes many you won't remember
+SPLIT_GAP = timedelta(hours=4)       # up for longer than NIGHT_GAP but back to sleep within this: still the same night
+LATENCY_MAX = timedelta(hours=3)
+
 
 def brushed_night(date: Any, by_day: bool) -> str | None:
     """The day whose night this brush was, or None for one in the day. An export grouped by day has no time to go on, so
@@ -509,6 +516,47 @@ def _union_hours(spans: list[tuple[datetime, datetime]]) -> float:
     return total / 3600
 
 
+def _joined(spans: list[tuple[datetime, datetime]], gap: timedelta = timedelta()) -> list[tuple[datetime, datetime]]:
+    out: list[tuple[datetime, datetime]] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1] + gap:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def _same_night(first: dict[str, Any], then: dict[str, Any]) -> bool:
+    """Two sleeps with a long time up between them, but one night: neither is a nap in the day."""
+    return (then["start"] - first["end"] <= SPLIT_GAP
+            and not any(NAP_FROM <= s["start"].hour < NAP_UNTIL for s in (first, then)))
+
+
+def broken_sleep(sess: dict[str, Any], sessions: list[dict[str, Any]], segments: list[tuple[datetime, datetime, str, str, str]]) -> dict[str, float]:
+    """How broken a night was: times awake for 5 minutes or more, the longest of them (hours), and how long it took to
+    fall asleep (minutes, when time in bed was recorded). A time up of 2 to 4 hours, which leaves the night's hours as
+    My SETSTRA counts them (the longer part), still counts as awake here. What isn't known is left out."""
+    start, end = sess["start"], sess["end"]
+    asleep = _joined([(a, b) for a, b, _ in sess["pieces"]])
+    awake = [(max(a, start), min(b, end)) for a, b, _, _, f in segments if f == "awake" and b > start and a < end]
+    awake += [(a[1], b[0]) for a, b in zip(asleep, asleep[1:])]
+    i = sessions.index(sess)
+    split_before = i > 0 and _same_night(sessions[i - 1], sess)
+    if split_before:
+        awake.append((sessions[i - 1]["end"], start))
+    if i + 1 < len(sessions) and _same_night(sess, sessions[i + 1]):
+        awake.append((end, sessions[i + 1]["start"]))
+    out: dict[str, float] = {}
+    if awake or any(f != "asleep" for _, _, f in sess["pieces"]):  # else one plain "Asleep": no telling
+        spells = [b - a for a, b in _joined(awake) if b - a >= WAKE_MIN]
+        out["sleep_wakeups"] = float(len(spells))
+        out["sleep_awake_longest_h"] = round(max(spells, default=timedelta()).total_seconds() / 3600, 2)
+    before = _joined([(a, b) for a, b, _, _, f in segments if f in ("awake", "inBed") and a < start], WAKE_MIN)
+    if not split_before and before and before[-1][1] >= start - WAKE_MIN and start - before[-1][0] <= LATENCY_MAX:
+        out["sleep_latency_min"] = round((start - before[-1][0]).total_seconds() / 60)
+    return out
+
+
 def segment_nights(segments: list[tuple[datetime, datetime, str, str, str]]) -> dict[str, dict[str, Any]]:
     """Sleep sent a segment per stage (the SirisOS iPhone app), one night per
     wake-up day, worked out exactly as My SETSTRA does (4.52), so the two
@@ -549,7 +597,8 @@ def segment_nights(segments: list[tuple[datetime, datetime, str, str, str]]) -> 
                                if f == "inBed" and b > start - NIGHT_GAP and a < end + NIGHT_GAP])
         if in_bed:
             hours["inBed"] = in_bed
-        out[day] = {"hours": {SLEEP_FIELDS[k]: round(v, 2) for k, v in hours.items()}, "start": start, "end": end,
+        out[day] = {"hours": {**{SLEEP_FIELDS[k]: round(v, 2) for k, v in hours.items()}, **broken_sleep(sess, sessions, segments)},
+                    "start": start, "end": end,
                     "raw_start": sess["raw_start"], "raw_end": sess["raw_end"]}
     for day, h in nap_hours([(x["start"], x["end"], _union_hours([(a, b) for a, b, _ in x["pieces"]])) for x in sessions]).items():
         out[day]["hours"]["nap_hours"] = h

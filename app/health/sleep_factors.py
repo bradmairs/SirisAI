@@ -19,6 +19,10 @@ where you didn't.
 
 4.72: the caffeine, daylight, mindful, mood and hard day tests are tags too, so what you say about a day counts there.
 Every tag is weighed when it's known, whether or not it's on your list.
+
+NEXT_VERSION: last night's own tags (awake over an hour, many wake-ups, late to bed, ...) are weighed as well, by how
+rested you felt and your readiness: a broken night is a short one anyway, so its hours don't count toward the weight.
+They come as `night` factors, and one of them at most is among the clearest, so what you did in the evening still shows.
 """
 
 from __future__ import annotations
@@ -71,10 +75,13 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     hard = sleep_tags.hard_day_kcal(data)
 
     def tagged(key: str):  # yours first, then Apple Health's (4.63)
-        return lambda d, m: sleep_tags.value(key, m, d in late, hard)
+        return lambda d, m: sleep_tags.value(key, m, d in late, hard, night(d))
 
+    often = sleep_tags.the_list(siris, on)["often"]
+    night = sleep_tags.nights(data, siris.health.sleep_times((on - timedelta(days=DAYS + 2 + sleep_tags.USUAL_NIGHTS)).isoformat()), often)
+    keys = {words.format(n=often): key for key, _, words, _ in [*sleep_tags.TAGS, *sleep_tags.NIGHT]}
     tests = {
-        **{words: tagged(key) for key, _, words, _ in sleep_tags.TAGS},
+        **{words: tagged(key) for words, key in keys.items()},
         "more screen time than usual": lambda d, m: (float(m[screen_key]) > screen_median) if screen_key and m.get(screen_key) is not None and screen_median is not None else None,
     }
     results = []
@@ -100,30 +107,34 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
         sleep_diff = statistics.mean(with_sleep) - statistics.mean(without_sleep)
         ready_diff = (statistics.mean(with_ready) - statistics.mean(without_ready)) if len(with_ready) >= MIN_EACH and len(without_ready) >= MIN_EACH else None
         rested_diff = (statistics.mean(with_rested) - statistics.mean(without_rested)) if len(with_rested) >= MIN_EACH and len(without_rested) >= MIN_EACH else None
-        weight = abs(sleep_diff) / 0.25 + (abs(ready_diff) / 4 if ready_diff is not None else 0) + (abs(rested_diff) / 10 if rested_diff is not None else 0)
+        of_night = keys.get(name) in sleep_tags.NIGHT_KEYS
+        weight = (0 if of_night else abs(sleep_diff) / 0.25) + (abs(ready_diff) / 4 if ready_diff is not None else 0) + (abs(rested_diff) / 10 if rested_diff is not None else 0)
         results.append({"factor": name, "evenings": len(with_sleep), "others": len(without_sleep), "sleep_diff_h": round(sleep_diff, 2),
                         "readiness_diff": round(ready_diff) if ready_diff is not None else None,
-                        "rested_diff": round(rested_diff) if rested_diff is not None else None, "weight": round(weight, 2)})
+                        "rested_diff": round(rested_diff) if rested_diff is not None else None, "weight": round(weight, 2), "night": of_night})
     results.sort(key=lambda r: -r["weight"])
-    clear = [r for r in results if r["weight"] >= 1][:2]
+    strong = [r for r in results if r["weight"] >= 1]
+    clear = [r for r in strong if not r["night"]][:2] + [r for r in strong if r["night"]][:1]
 
     def phrase(r: dict[str, Any]) -> str:
         mins = round(abs(r["sleep_diff_h"]) * 60)
-        text = f"After {r['factor']} you slept {mins} minutes {'less' if r['sleep_diff_h'] < 0 else 'more'}"
-        if r["readiness_diff"]:
-            text += f" and readiness was {abs(r['readiness_diff'])} {'lower' if r['readiness_diff'] < 0 else 'higher'}"
-        if r.get("rested_diff"):
-            text += f", and you felt {abs(r['rested_diff'])}% {'less' if r['rested_diff'] < 0 else 'more'} rested"
-        return text + f", over {r['evenings']} evenings"
+        ready = f"readiness was {abs(r['readiness_diff'])} {'lower' if r['readiness_diff'] < 0 else 'higher'}" if r["readiness_diff"] else ""
+        rested = f"you felt {abs(r['rested_diff'])}% {'less' if r['rested_diff'] < 0 else 'more'} rested" if r["rested_diff"] else ""
+        slept = f"you slept {mins} minutes {'less' if r['sleep_diff_h'] < 0 else 'more'}"
+        if r["night"]:  # how you felt comes first; the hours only when they differ
+            said = [x for x in (rested, ready, slept if mins >= 5 else "") if x] or ["you felt and slept about the same"]
+            return f"On nights {r['factor']}, " + ", ".join(said[:-1]) + (" and " if said[1:] else "") + said[-1] + f", over {r['evenings']} nights"
+        return f"After {r['factor']} {slept}" + (f" and {ready}" if ready else "") + (f", and {rested}" if rested else "") + f", over {r['evenings']} evenings"
 
     if clear:
         text = ". ".join(phrase(r) for r in clear) + ". These are patterns in your data over the last 6 weeks, not proof of cause."
-    elif results:
-        text = "Nothing stands out: " + ", ".join(r["factor"] for r in results) + " made little difference to your sleep over the last 6 weeks."
+    elif any(not r["night"] for r in results):
+        text = "Nothing stands out: " + ", ".join(r["factor"] for r in results if not r["night"]) + " made little difference to your sleep over the last 6 weeks."
     else:
         text = "Not enough logged yet: each factor needs at least 4 evenings with it and 4 without (log drinks and caffeine, or let workouts sync)."
     for r in results:
         r["text"] = phrase(r)
-        r["costs"] = r["sleep_diff_h"] < 0
-        r["tag"] = next((key for key, _, words, _ in sleep_tags.TAGS if words == r["factor"]), None)
+        felt = r["rested_diff"] if r["rested_diff"] is not None else r["readiness_diff"]
+        r["costs"] = felt < 0 if r["night"] and felt is not None else r["sleep_diff_h"] < 0
+        r["tag"] = keys.get(r["factor"])
     return {"factors": results, "clearest": clear, "text": text}
