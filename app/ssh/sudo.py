@@ -160,7 +160,10 @@ def run(client: SshClient, host: SshHost, build: Callable[[SshHost], str], what:
     """Run `build(host)`, a command that exits 77 without passwordless sudo (client.sudo_check). When it does, run the
     same thing as root with the password from this request, or raise SudoRequired."""
     result = client.run(host.name, build(host), timeout=timeout)
-    if result["exit_code"] != NEEDS_SUDO_EXIT:
+    # The check can't read every sudoers rule: when it let the command through and sudo then wanted a password, sudo
+    # didn't run it, so it's the same question.
+    refused = result["exit_code"] != 0 and host.user != "root" and wants_password(result["stderr"])
+    if result["exit_code"] != NEEDS_SUDO_EXIT and not refused:
         return result
     return as_root(lambda remote, stdin: client.run(host.name, remote, timeout=timeout, stdin=stdin),
                    host.name, host.user, build(replace(host, user="root")), what, rule)

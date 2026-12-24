@@ -159,8 +159,10 @@ class SshClient:
     def _args(self, host: SshHost, command: str) -> list[str]:
         return [*self._base(host), *reuse.options(self._reuse), host.target, command]
 
-    def run(self, name: str, command: str, timeout: float | None = None, stdin: str | None = None) -> dict[str, Any]:
-        """`stdin` is only for a sudo password (app/ssh/sudo.py): it's never in the result or an error."""
+    def run(self, name: str, command: str, timeout: float | None = None, stdin: str | None = None,
+            keep: int = MAX_OUTPUT_CHARS) -> dict[str, Any]:
+        """`stdin` is only for a sudo password (app/ssh/sudo.py): it's never in the result or an error. `keep`: how much
+        output to keep, for a long list that code reads rather than the model."""
         host = self.find(name)
         limit = min(timeout or self._timeout, self._timeout)
         start = time.monotonic()
@@ -178,17 +180,17 @@ class SshClient:
             "host": host.name,
             "command": command,
             "exit_code": result.returncode,
-            "stdout": _clip(result.stdout),
-            "stderr": _clip(result.stderr),
+            "stdout": _clip(result.stdout, keep),
+            "stderr": _clip(result.stderr, keep),
             "seconds": round(time.monotonic() - start, 2),
         }
 
 
-def _clip(text: str) -> str:
+def _clip(text: str, keep: int = MAX_OUTPUT_CHARS) -> str:
     text = text or ""
-    if len(text) <= MAX_OUTPUT_CHARS:
+    if len(text) <= keep:
         return text
-    return f"[first {len(text) - MAX_OUTPUT_CHARS} characters cut]\n" + text[-MAX_OUTPUT_CHARS:]
+    return f"[first {len(text) - keep} characters cut]\n" + text[-keep:]
 
 
 # One fixed command for a health snapshot, separated by markers so each part
@@ -268,10 +270,13 @@ def passwordless(command: str) -> str:
     an account with any NOPASSWD rule (a reboot, say) can list without a password, so a command
     allowed only *with* one passes, then fails when it runs ("interactive authentication is
     required"). So it must also be that nothing needs a password (`sudo -n true`), or that a
-    NOPASSWD rule names the command's program. Works with classic sudo and sudo-rs."""
-    program = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", command.split()[0].rsplit("/", 1)[-1])
+    NOPASSWD rule names the command's program, with no arguments or the same first one (a rule for
+    `systemctl reboot` says nothing about `systemctl restart`). Works with classic sudo and sudo-rs."""
+    words = command.split()
+    program, *first = (re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", w) for w in (words[0].rsplit("/", 1)[-1], *words[1:2]))
+    named = f"/{program}( ({first[0]}|[*])[^,]*)? *(,|$)" if first else f"/{program}([ ,]|$)"
     return (f"{{ sudo -n -l {command} >/dev/null 2>&1 && {{ sudo -n true >/dev/null 2>&1 || "
-            f"sudo -n -l 2>/dev/null | grep -Eq 'NOPASSWD:.*(ALL|/{program}([ ,]|$))'; }}; }}")
+            f"sudo -n -l 2>/dev/null | grep -Eq 'NOPASSWD:.*(ALL|{named})'; }}; }}")
 
 
 def sudo_check(host: SshHost, command: str) -> str:
