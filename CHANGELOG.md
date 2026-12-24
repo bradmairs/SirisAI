@@ -8,6 +8,11 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.81.1 — 2026-12-24
+
+- Restarting a service asks for the password on a server that only allows reboots without one
+- The list of services on a busy server came back empty: only the last 6,000 characters of it were kept
+
 ## 4.81.0 — 2026-12-24
 
 - **SirisAI asks for a server's sudo password when it needs one**, instead of stopping at "needs passwordless sudo". Restarting a service, installing updates, restarting or shutting down a server, one `sudo` command in chat, and changing a job in a system cron file all do it. A server with a passwordless rule still never asks.
