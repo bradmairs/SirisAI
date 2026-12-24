@@ -14,7 +14,7 @@ fresh window -- see app/main.py's startup priming call and the README's
 writeup for why a blocking interval here mattered more than it looks
 like it should.
 
-Temperatures are read in the background (NEXT_VERSION): some machines' sensors
+Temperatures are read in the background (4.80.1): some machines' sensors
 take half a second to answer, and a chat reply shouldn't wait for them. A quick
 machine still answers with fresh ones; a slow one gives the last it read.
 """

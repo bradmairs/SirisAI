@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.80.1 — 2026-12-24
+
+- SirisGym is called SETSTRA in SirisAI's answers and reports
+- Chat replies no longer wait for the server's temperature sensors, which take up to half a second to answer on some
+  machines. They're read in the background and the last reading is used. This is also what kept failing the tests now
+  and then.
+
 ## 4.80.0 — 2026-12-24
 
 - **Names the plant in a photo**, for SirisOS's new Plants page: what it looks like, how sure it is, what else it could be, how thirsty that kind of plant is, the light it likes and a tip.
