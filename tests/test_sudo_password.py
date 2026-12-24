@@ -210,3 +210,44 @@ def test_what_a_server_offers(world: World, client: TestClient) -> None:
     assert "ssh_restart_service" in approvals.HIGH_RISK_TOOLS
     app.dependency_overrides[get_siris] = lambda: world.siris
     assert client.get("/siris/servers/nas/controls").status_code == 200 and client.get("/siris/servers/what/controls").status_code == 404
+
+
+def test_a_rule_for_restarting_the_server_isnt_one_for_restarting_a_service(tmp_path: Path) -> None:
+    """Found live on 4.81.0: `NOPASSWD: systemctl reboot` counted as allowing `systemctl restart nginx`, which then failed."""
+    import subprocess
+
+    from app.ssh.client import passwordless
+
+    fake = tmp_path / "sudo"
+    fake.write_text("""#!/bin/sh
+[ "$1 $2" = "-n true" ] && exit 1
+[ "$1 $2 $3" = "-n -l " ] || exit 0
+echo "    (ALL : ALL) ALL"
+echo "    (root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/sbin/shutdown"
+echo "    (root) NOPASSWD: /usr/bin/apt-get -y -q update, /usr/bin/apt-get -y -q -o Dpkg::Options::=--force-confdef upgrade"
+""")
+    fake.chmod(0o755)
+
+    def allowed(command: str) -> bool:
+        return subprocess.run(["sh", "-c", passwordless(command)], env={"PATH": f"{tmp_path}:/usr/bin:/bin"}, timeout=10).returncode == 0
+
+    assert allowed("systemctl reboot") and allowed("systemctl poweroff") and allowed("shutdown") and allowed("shutdown -c")
+    assert allowed(checks.APT_UPDATE) and allowed(checks.APT_UPGRADE)
+    assert not allowed("systemctl restart nginx.service") and not allowed("dnf -y upgrade")
+    for rule in ("/usr/bin/systemctl", "/usr/bin/systemctl *", "/usr/bin/systemctl restart nginx.service", "ALL"):
+        fake.write_text(f"#!/bin/sh\n[ \"$1 $2\" = '-n true' ] && exit 1\necho '    (root) NOPASSWD: {rule}'\n")
+        assert allowed("systemctl restart nginx.service"), rule
+
+
+def test_sudo_refusing_after_the_check_still_asks(world: World) -> None:
+    (world.path / "bin/sudo").write_text(FAKE_SUDO.replace("  -n) echo", '  -n) case "$2" in -l|true) echo "(root) NOPASSWD: ALL"; exit 0;; esac; echo'))
+    with pytest.raises(sudo.SudoRequired):
+        world.restart()
+    assert world.restart(PASSWORD)["status"] == "restarted" and len(world.ran()) == 1
+
+
+def test_a_long_list_of_services_is_read_whole(world: World, client: TestClient) -> None:
+    lines = "\n".join(f"app{i}.service loaded active running {'words ' * 12}" for i in range(200))
+    (world.path / "bin/systemctl").write_text(f"#!/bin/sh\ncat <<'X'\n{lines}\nX\n")
+    app.dependency_overrides[get_siris] = lambda: world.siris
+    assert len(client.get("/siris/servers/nas/controls").json()["services"]) == 200

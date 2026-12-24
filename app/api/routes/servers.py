@@ -55,7 +55,7 @@ def server_controls(name: str, siris: SirisAI = Depends(get_siris)) -> dict[str,
     _need_ssh(siris)
     try:
         host = siris.ssh_client.find(name)  # type: ignore[union-attr]
-        out = siris.ssh_client.run(host.name, checks.SERVICES_COMMAND, timeout=10)  # type: ignore[union-attr]
+        out = siris.ssh_client.run(host.name, checks.SERVICES_COMMAND, timeout=10, keep=100_000)  # type: ignore[union-attr]
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except SshError as exc:

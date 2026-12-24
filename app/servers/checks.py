@@ -200,7 +200,7 @@ def needs_sudo(result: dict[str, Any]) -> bool:
 
 SERVICES_COMMAND = (
     "echo '##pending'; cat /run/systemd/shutdown/scheduled 2>/dev/null; "
-    "echo '##services'; systemctl list-units --type=service --all --no-legend --plain --no-pager 2>/dev/null"
+    "echo '##services'; systemctl list-units --type=service --state=running,failed --no-legend --plain --no-pager 2>/dev/null"
 )
 # The system's own plumbing: restarting these from a list is never what's wanted.
 _PLUMBING = re.compile(r"^(systemd-|user@|user-runtime-dir@|getty@|serial-getty@|dbus|modprobe@|initrd|plymouth|emergency|rescue|lvm2|blk-|kmod|ldconfig|snapd\.(core-fixup|recovery|seeded|autoimport|system-shutdown))")
