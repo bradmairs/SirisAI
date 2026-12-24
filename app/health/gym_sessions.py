@@ -244,7 +244,7 @@ def ask(siris: "SirisAI", day: str | None = None, since: str | None = None, unti
         if session is None:
             session, source = next((s for s in _local(siris) if s["id"] == session_id), None), "kept here"
         if session is None:
-            return {"text": f"There's no SirisGym workout {session_id}.", "sessions": []}
+            return {"text": f"There's no SETSTRA workout {session_id}.", "sessions": []}
         one = describe(siris, session, exercise)
         return {"text": one["text"], "sessions": [one], "source": source}
 
@@ -259,8 +259,8 @@ def ask(siris: "SirisAI", day: str | None = None, since: str | None = None, unti
     found, source = find(siris, a, b)
     if not found:
         if _client(siris) is None and not _local(siris):
-            return {"text": "No SirisGym workouts here yet: SirisAI reads them from SirisOS (set SIRISAI_SIRISOS_URL and its service key) "
-                            "or keeps the ones SirisGym sends with set times.", "sessions": []}
+            return {"text": "No SETSTRA workouts here yet: SirisAI reads them from SirisOS (set SIRISAI_SIRISOS_URL and its service key) "
+                            "or keeps the ones SETSTRA sends with set times.", "sessions": []}
         span = _when({"date": a.isoformat()}) if a == b else f"{_when({'date': a.isoformat()})} to {_when({'date': b.isoformat()})}"
         return {"text": f"No gym workouts on {span}." if a == b else f"No gym workouts from {span}.", "sessions": [], "source": source}
 

@@ -129,5 +129,5 @@ def weekly(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     elif enough:
         text = f"Nothing to change this week: {', '.join(looked)} all look fine."
     else:
-        text = "Not enough to go on yet: this needs at least two of sleep, readiness, protein and SirisGym's training."
+        text = "Not enough to go on yet: this needs at least two of sleep, readiness, protein and SETSTRA's training."
     return {"date": on.isoformat(), "changes": picked, "looked_at": looked, "enough": enough, "text": text}

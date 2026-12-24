@@ -13,13 +13,34 @@ last called anywhere in this process, rather than blocking to measure a
 fresh window -- see app/main.py's startup priming call and the README's
 writeup for why a blocking interval here mattered more than it looks
 like it should.
+
+Temperatures are read in the background (4.80.1): some machines' sensors
+take half a second to answer, and a chat reply shouldn't wait for them. A quick
+machine still answers with fresh ones; a slow one gives the last it read.
 """
 
+import threading
+import time
 from typing import Any
 
 import psutil
 
 from app.plugins.base import Tool, ToolPermission
+
+
+TEMPERATURES_FRESH_S = 30.0  # read again after this long
+TEMPERATURES_WAIT_S = 0.05  # the most a call waits for them
+
+
+def _read_temperatures() -> dict[str, float]:
+    found: dict[str, float] = {}
+    try:
+        for label, entries in (psutil.sensors_temperatures() or {}).items():
+            for entry in entries:
+                found[f"{label}:{entry.label}" if entry.label else label] = entry.current
+    except (AttributeError, OSError):
+        pass  # sensors_temperatures() is Linux-only and not always available.
+    return found
 
 
 class SystemInfoTool(Tool):
@@ -33,6 +54,25 @@ class SystemInfoTool(Tool):
 
     def __init__(self, disk_paths: list[str]) -> None:
         self._disk_paths = disk_paths
+        self._temperatures: dict[str, float] = {}
+        self._temperatures_at: float | None = None
+        self._reading: threading.Thread | None = None
+        self._lock = threading.Lock()
+
+    def _read(self) -> None:
+        found = _read_temperatures()
+        self._temperatures, self._temperatures_at = found, time.monotonic()
+
+    def _current_temperatures(self) -> dict[str, float]:
+        with self._lock:
+            stale = self._temperatures_at is None or time.monotonic() - self._temperatures_at > TEMPERATURES_FRESH_S
+            started = None
+            if stale and (self._reading is None or not self._reading.is_alive()):
+                started = self._reading = threading.Thread(target=self._read, name="temperatures", daemon=True)
+                started.start()
+        if started is not None:
+            started.join(TEMPERATURES_WAIT_S)
+        return dict(self._temperatures)
 
     def run(self, **kwargs: Any) -> Any:
         memory = psutil.virtual_memory()
@@ -48,15 +88,6 @@ class SystemInfoTool(Tool):
                 "percent_used": usage.percent,
             }
 
-        temperatures: dict[str, float] = {}
-        try:
-            for label, entries in (psutil.sensors_temperatures() or {}).items():
-                for entry in entries:
-                    key = f"{label}:{entry.label}" if entry.label else label
-                    temperatures[key] = entry.current
-        except (AttributeError, OSError):
-            pass  # sensors_temperatures() is Linux-only and not always available.
-
         return {
             "cpu_percent": psutil.cpu_percent(interval=None),
             "cpu_count": psutil.cpu_count(),
@@ -66,5 +97,5 @@ class SystemInfoTool(Tool):
                 "percent_used": memory.percent,
             },
             "disk": disk,
-            "temperatures_celsius": temperatures,
+            "temperatures_celsius": self._current_temperatures(),
         }
