@@ -29,6 +29,7 @@ from app.api.routes import (
     life,
     upkeep,
     memory,
+    plants,
     proactive,
     routines,
     satellites,
@@ -139,6 +140,7 @@ def create_app() -> FastAPI:
     app.include_router(cameras.router)
     app.include_router(health_data.router)
     app.include_router(life.router)
+    app.include_router(plants.router)
     app.include_router(hud.router)
     app.include_router(hub.router)
     app.include_router(evals.router)
