@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.81.0 — 2026-12-24
+
+- **SirisAI asks for a server's sudo password when it needs one**, instead of stopping at "needs passwordless sudo". Restarting a service, installing updates, restarting or shutting down a server, one `sudo` command in chat, and changing a job in a system cron file all do it. A server with a passwordless rule still never asks.
+- The password is used once and never kept. It isn't in the audit log, the chat, the attention feed or anything the model reads, and it reaches the server on ssh's stdin, not in a command. Five wrong ones stop it for 10 minutes. It comes after the approval PIN, not instead of it.
+- **`ssh_restart_service`**: "restart nginx on the NAS" has its own tool, and the feed's Restart button uses it. It needs the PIN and is never approved by voice.
+- `GET /siris/servers/{name}/controls`: the services that can be restarted, failed ones first, and a restart or shutdown that's waiting.
+- A server that can't be reached says which and why from `/siris/tools/{name}/run`, not just "failed".
+
 ## 4.80.2 — 2026-12-24
 
 - Pages that wait for your calendar are quick: today's plan, trips, health, the summary and SirisOS's Home. SirisAI signed in to iCloud and listed your calendars again for every question, about 2 to 3 seconds each time. It now keeps the last answer, refreshes it behind the scenes every 5 minutes, and reads the calendars side by side
