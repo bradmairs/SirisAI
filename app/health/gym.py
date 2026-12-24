@@ -48,7 +48,7 @@ def text(s: dict[str, Any], exercise: str | None = None) -> str:
     if exercise:
         want = exercise.lower()
         hit = next((n for n in lifts if want in n.lower() or n.lower().split()[0] in want), None)
-        return trend(hit, lifts[hit]) if hit else f"No {exercise} in SirisGym's main lifts yet (it tracks {', '.join(lifts) or 'none so far'})."
+        return trend(hit, lifts[hit]) if hit else f"No {exercise} in SETSTRA's main lifts yet (it tracks {', '.join(lifts) or 'none so far'})."
     parts = [f"{s.get('total_sessions', 0)} workouts logged, {s.get('streak_weeks', 0)} weeks in a row."]
     week = s.get("week") or {}
     if week:
@@ -66,7 +66,7 @@ def text(s: dict[str, Any], exercise: str | None = None) -> str:
         parts.append("A deload week is suggested: " + "; ".join(d.get("why") or []) + ".")
     if niggles := s.get("niggles"):
         parts.append("Sore: " + "; ".join(f"{n['area']} since {n['since']}" + (f" ({n['note']})" if n.get("note") else "") for n in niggles)
-                     + ". SirisGym swaps out exercises that load it until it's marked healed.")
+                     + ". SETSTRA swaps out exercises that load it until it's marked healed.")
     if same := s.get("same_weight"):
         parts.append("Heart rate at the same weight: " + " ".join(same[:3]))
     if s.get("records_30d"):

@@ -319,7 +319,7 @@ class HealthWeekTool(_HealthTool):
 class GymProgressTool(_HealthTool):
     name = "gym_progress"
     description = (
-        "The user's strength training in SirisGym (SirisOS): each main lift's estimated one-rep max over recent sessions, "
+        "The user's strength training in SETSTRA (SirisOS): each main lift's estimated one-rep max over recent sessions, "
         "this week's sets by muscle against a target, records, whether a deload week is due, and the next routine day "
         "with the weights to lift. For 'how's my bench trending', 'what should I do in the gym today', 'am I training legs "
         "enough', 'did I set any PRs'. Pass exercise for one lift."
@@ -332,7 +332,7 @@ class GymProgressTool(_HealthTool):
 
         s = gym.latest(self._siris)
         if not s:
-            return {"text": "Nothing from SirisGym yet: it sends a summary after each workout (SirisOS 6.9 or later)."}
+            return {"text": "Nothing from SETSTRA yet: it sends a summary after each workout (SirisOS 6.9 or later)."}
         from app.health import gym_effort
 
         extra = gym_effort.latest_text(self._siris) if not exercise else None
@@ -348,7 +348,7 @@ class GymProgressTool(_HealthTool):
 class GymSessionsTool(_HealthTool):
     name = "gym_sessions"
     description = (
-        "The user's SirisGym workouts themselves: what was done on a day or between days, each exercise with every set "
+        "The user's SETSTRA workouts themselves: what was done on a day or between days, each exercise with every set "
         "(weight x reps, warm-ups and drop sets, RPE), duration, records, notes and the Watch's effort. For 'what did I do "
         "at the gym on Monday', 'show me my last leg day', 'what did I bench last week', 'how many sets of squats this "
         "month'. day is YYYY-MM-DD, today, yesterday or a weekday; or since/until for a range (default: the last 30 days). "
@@ -407,7 +407,7 @@ class GymCompareTool(_HealthTool):
 
     name = "gym_compare"
     description = (
-        "Compare a SirisGym workout with the last one like it (same name, e.g. Push), exercise by exercise: best set, "
+        "Compare a SETSTRA workout with the last one like it (same name, e.g. Push), exercise by exercise: best set, "
         "estimated 1RM up or down, sets. For 'compare today's push to last week's', 'did I do better than last leg day'. "
         "day picks the workout (default the latest), against another day instead of the last same-named one. "
         "stalls=true instead lists lifts whose estimated 1RM hasn't gone up in weeks (default 3)."
@@ -488,7 +488,7 @@ class TrainingMonthTool(_HealthTool):
     """6.58: a month of training."""
 
     name = "gym_month_report"
-    description = ("A month of training from SirisGym: workouts, working sets, records and how each main lift moved. month is "
+    description = ("A month of training from SETSTRA: workouts, working sets, records and how each main lift moved. month is "
                    "YYYY-MM (default last month). For 'how did my training go in October', 'my progress this month'.")
     permission = ToolPermission.READ
     parameters = {"type": "object", "properties": {"month": {"type": "string", "description": "YYYY-MM"}}, "required": []}
@@ -505,7 +505,7 @@ class TrainingMonthTool(_HealthTool):
         last = (first.replace(day=28) + _td(days=4)).replace(day=1) - _td(days=1)
         found = gym_week.month_training(self._siris, first, last)
         if not found:
-            return {"text": f"No SirisGym workouts in {first:%B %Y}."}
+            return {"text": f"No SETSTRA workouts in {first:%B %Y}."}
         return {**found, "text": f"{first:%B %Y}: " + "; ".join(line.lstrip("- ") for line in found["lines"]) + "."}
 
 

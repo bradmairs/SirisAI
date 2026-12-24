@@ -109,7 +109,7 @@ async def post_gym(request: Request, siris: SirisAI = Depends(get_siris)) -> dic
     except ValueError:
         raise HTTPException(status_code=422, detail="Send JSON.") from None
     if not isinstance(body, dict) or len(str(body)) > 200_000:
-        raise HTTPException(status_code=422, detail="Send SirisGym's summary as a JSON object (under 200 KB).")
+        raise HTTPException(status_code=422, detail="Send SETSTRA's summary as a JSON object (under 200 KB).")
     gym.keep(siris, body)
     return {"kept": True, "lifts": len(body.get("lifts") or {})}
 
