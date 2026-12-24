@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.80.2 — 2026-12-24
+
+- Pages that wait for your calendar are quick: today's plan, trips, health, the summary and SirisOS's Home. SirisAI signed in to iCloud and listed your calendars again for every question, about 2 to 3 seconds each time. It now keeps the last answer, refreshes it behind the scenes every 5 minutes, and reads the calendars side by side
+- An event you add through SirisAI shows straight away, and checking for clashes still asks the calendar itself
+- The same weather question within 5 minutes is answered from the last one
+- To-do lists Home Assistant calls unavailable aren't asked for, so they no longer fail on every read
+
 ## 4.80.1 — 2026-12-24
 
 - SirisGym is called SETSTRA in SirisAI's answers and reports

@@ -1,4 +1,4 @@
-"""Calendar events, remembered (NEXT_VERSION).
+"""Calendar events, remembered (4.80.2).
 
 A calendar read took about 3 seconds: iCloud is asked who you are, which
 calendars there are, then for each one's events. Health, trips, the day's

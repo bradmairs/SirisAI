@@ -1,4 +1,4 @@
-"""NEXT_VERSION: the calendar is remembered, so the pages that wait for it are quick."""
+"""4.80.2: the calendar is remembered, so the pages that wait for it are quick."""
 
 import threading
 import time
