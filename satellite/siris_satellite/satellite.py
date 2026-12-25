@@ -180,6 +180,8 @@ class Satellite:
             return INTERRUPTED
         if transcript is not None and not transcript.strip():
             return SILENT
+        if final is not None and final.get("ends_conversation"):
+            return SILENT   # "stop", "thanks": it kept listening for a follow-up
         if final is not None and final.get("expects_reply"):
             return EXPECTS_REPLY
         return DONE

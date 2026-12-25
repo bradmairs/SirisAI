@@ -17,6 +17,7 @@ import time
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
+from app.automations import trial
 from app.cortex import persona
 from app.cortex.orchestrator import Cortex, CortexResult
 from app.protocols.service import voice_confirmable as protocol_voice_confirmable
@@ -197,7 +198,8 @@ class VoiceTurn:
             name, arguments = result.pending_confirmation
             confirmation = {"name": name, "arguments": arguments}
             blocked = self.siris.settings.voice_confirmation_blocked_domain_set()
-            description = describe_call(name, arguments)
+            description = describe_call(name, arguments).rstrip(".")
+            tried = await asyncio.to_thread(trial.line, self.siris, name, arguments)   # NEXT_VERSION
             if name in ("run_protocol", "undo_last_protocol"):
                 # An undo can unlock doors; a protocol only if one of its steps would be blocked by voice alone.
                 confirmable = name == "run_protocol" and protocol_voice_confirmable(self.siris, str(arguments.get("name", "")), blocked)
@@ -208,10 +210,10 @@ class VoiceTurn:
                     self.conversation_id,
                     PendingVoiceConfirmation(tool_name=name, arguments=arguments, used_planner=result.used_planner),
                 )
-                response = f"I need your OK to {description}. Should I go ahead?"
+                response = f"I need your OK to {description}. {f'{tried} ' if tried else ''}Should I go ahead?"
                 expects_reply = True
             else:
-                response = f"To {description}, please confirm it in the SirisAI app."
+                response = f"To {description}, please confirm it in the SirisAI app.{f' {tried}' if tried else ''}"
             self.siris.conversation.add_message(self.conversation_id, role="assistant", content=response)
             sentences = self._chunker.feed(response) + self._chunker.flush()
         else:

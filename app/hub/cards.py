@@ -34,7 +34,7 @@ MOSTLY = 0.6
 SOURCE = "card_trim"
 CARD = "upkeep:card_trim"
 # Things you asked to be told, the house's own alarms, and the summary the rest go in.
-_ALWAYS = frozenset({"watch", "watches", "intruder_check", "self-healing", "house", "door", "approvals", "reliability", "manual", "capture", "chat", "siris", SOURCE})
+_ALWAYS = frozenset({"prices", "later", "today", "watch", "watches", "intruder_check", "self-healing", "house", "door", "approvals", "reliability", "manual", "capture", "chat", "siris", SOURCE})
 _ALWAYS_LIKE = re.compile(r"remind|timer|security|intruder|leak|smoke|flood|planner|weekly reliability", re.I)
 NAMES = {
     "health": "Health", "updater": "SirisAI updates", "updates": "Container updates", "sirisos": "SirisOS", "away": "Away mode", "audit": "What SirisAI did",
@@ -45,6 +45,7 @@ NAMES = {
     "note_disagreement": "Notes that disagree", "brain_question": "One question a day", "brain_which_note": "Which note has the answer", "brain_project": "Is a project finished or on hold", "model_server": "The model server", "memory_tidy": "Memory tidying", "learning": "What it learned",
     "known_fixes": "Known fixes", "issues": "Bugs to file", "goals": "Goals", "drift": "Setup changes", "career": "Career", "capability_review": "Things it can't do yet",
     "brain": "Second brain", "energy": "Energy", "reminders": "Reminders", "watches": "Things you asked to be told", "people": "Birthdays and people", "bills": "Bills",
+    "today": "Today", "email_events": "Events from email", "leave_by": "When to leave", "prices": "Price drops", "later": "Things for later",
 }
 
 
@@ -141,7 +142,10 @@ def lines(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> list[
         rows = session.execute(select(AttentionItem.source, AttentionItem.title).where(AttentionItem.status == QUIET, AttentionItem.updated_at >= since)
                                .order_by(AttentionItem.updated_at.desc())).all()
     by: dict[str, list[str]] = {}
+    off = quiet(siris)
     for source, title in rows:
+        if source not in off:   # NEXT_VERSION: kept aside by the Today card, not turned off
+            continue
         by.setdefault(source, []).append(str(title))
     return [f"{name(s)}: {'; '.join(titles[:3])}" + (f"; and {len(titles) - 3} more" if len(titles) > 3 else "") + "." for s, titles in sorted(by.items())]
 

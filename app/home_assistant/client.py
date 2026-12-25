@@ -95,6 +95,12 @@ class HomeAssistantClient:
             for i in items
         ]
 
+    def ask_service(self, domain: str, service: str, data: dict[str, Any], timeout: float = 40.0) -> dict[str, Any]:
+        """A service that answers instead of acting (NEXT_VERSION, "when to leave")."""
+        response = self._client.post(f"/api/services/{domain}/{service}", params={"return_response": "true"}, json=data, timeout=timeout)
+        response.raise_for_status()
+        return response.json().get("service_response") or {}
+
     def add_todo_item(self, entity_id: str, item: str) -> None:
         self.call_service("todo", "add_item", entity_id=entity_id, item=item)
 

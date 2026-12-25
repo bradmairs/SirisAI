@@ -284,7 +284,7 @@ class Settings(BaseSettings):
         "server_updates_hour_local", "server_disks_hour_local", "container_updates_hour_local", "server_backups_hour_local",
         "internet_report_hour_local", "expiry_check_hour_local", "energy_report_hour_local", "audit_digest_hour_local", "health_weight_goal_kg", "health_check_hour_local", "gmail_hour_local",
         "bills_hour_local", "things_email_hour_local", "travel_hour_local", "reliability_hour_local",
-        "self_test_hour_local",
+        "self_test_hour_local", "price_watch_hour_local",
         mode="before",
     )
     @classmethod
@@ -694,6 +694,20 @@ class Settings(BaseSettings):
     meeting_prep_minutes: int = 30
     model_trial_day: int = 6
     model_trial_hour_local: int | None = 1
+
+    # 4.83. One "Today" card instead of a card each for bills, email replies and birthdays (app/triage/today.py).
+    today_card: bool = True
+    # Look for bookings and invitations in email this often and offer to add them to the calendar (0 = off).
+    email_events_minutes: int = 30
+    # "Leave by 8:40": "waze" asks Home Assistant's Waze Travel Time, which sees where you start and where you're going. "off" = off.
+    leave_by: str = "off"
+    leave_by_region: str = "au"   # au | us | na | eu | il
+    leave_by_notice_minutes: int = 15
+    leave_by_extra_minutes: int = 5
+    # Check watched prices at this hour (blank = off).
+    price_watch_hour_local: int | None = 9
+    # Compare a newly pulled model with the one in use, overnight, once (app/evals/compare.py).
+    compare_new_models: bool = True
 
     # Morning triage (app/triage/): drafts replies to the emails that need
     # you (saved as drafts, never sent unasked) and checks today's calendar

@@ -73,6 +73,7 @@
   <section class="glass">
     <div class="top"><h2>Models</h2><button id="compare">Compare models</button></div>
     <p id="models-say" role="status">Tries each model on your Ollama machine with your own questions. It takes several minutes, and replies are slower meanwhile.</p>
+    <button id="models-copy" class="plain" hidden>Copy the result</button>
     <div id="progress" class="bar" hidden><i></i></div>
     <ul id="models"></ul>
     <div id="differ-box" hidden><h3>Your questions they answered differently</h3><ul id="differ"></ul></div>
@@ -192,7 +193,15 @@
     if (source) api("cards", "POST", off === "true" ? { off: [], on: [source] } : { off: [source], on: [] }).then(cards).catch((x) => { $("cards-say").textContent = x.message; });
   };
 
-  let timer;
+  let timer, result = "";
+  $("models-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(result); }
+    catch {   // no clipboard without https: the old way
+      const box = Object.assign(document.createElement("textarea"), { value: result });
+      document.body.append(box); box.select(); document.execCommand("copy"); box.remove();
+    }
+    $("models-copy").textContent = "Copied"; setTimeout(() => { $("models-copy").textContent = "Copy the result"; }, 2000);
+  };
   function models(m) {
     clearTimeout(timer);
     $("compare").disabled = !!m.running;
@@ -204,6 +213,8 @@
       timer = setTimeout(() => api("models/compare").then(models).catch(() => {}), 5000);
     } else if (m.error) $("models-say").textContent = `The last comparison didn't finish: ${m.error}`;
     else if (m.verdict) $("models-say").textContent = m.verdict + (m.recommend ? " The card in the feed has a button to switch." : "");
+    $("models-copy").hidden = m.running || !m.text;
+    result = m.text || "";
     if (!m.models?.length) return;
     $("models").innerHTML = m.models.map((x) => `<li><b>${esc(x.model)}${x.in_use ? " (in use)" : ""}</b>
       <span class="num">${x.error ? "" : `${secs(x.seconds * 1000)} a choice`}</span>

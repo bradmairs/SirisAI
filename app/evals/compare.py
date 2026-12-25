@@ -15,6 +15,9 @@ fewer tools helps here.
 Started from the checks page (/checks), the chat ("compare the models") or POST /siris/upkeep/models/compare. It takes a
 few minutes and the graphics card swaps models meanwhile, so replies are slower while it runs. The result is a card; the
 switch is yours to press.
+
+Since NEXT_VERSION a newly pulled model is compared by itself, overnight and once (`nightly`). When there's only one model there's
+nothing to compare, so a card offers to download one to try; nothing is downloaded without that tap.
 """
 
 from __future__ import annotations
@@ -30,7 +33,7 @@ from sqlalchemy import select
 
 from app.db.models import Message
 from app.evals import tool_choice
-from app.hub.attention import action
+from app.hub.attention import action, register_action
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -38,6 +41,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 KEY = "models:comparison"
+TRIED_KEY = "models:compared"   # {"model in use": [models it has been compared with]}
+# To offer when there's only one: tool-calling models of about the same size (5 GB) as the usual llama3.1:8b.
+WORTH_A_TRY = ("qwen3:8b", "llama3.1:8b")
 MAX_MODELS = 5
 MAX_OWN = 40
 BETTER_BY = 3.0   # points: less than this over ~100 cases is luck
@@ -221,6 +227,7 @@ def run(siris: "SirisAI", models: list[str] | None = None, now: datetime | None 
                  "differ": differ[:12], "recommend": best["model"] if best else None}
         state.pop("now", None)
         siris.state.set(KEY, state)
+        _remember(siris, in_use, [m["model"] for m in found[1:]])
         _card(siris, state)
         return state
     except Exception as exc:
@@ -257,6 +264,77 @@ def _card(siris: "SirisAI", state: dict[str, Any]) -> None:
                                severity="info", body="\n".join(lines), **({"actions": actions, "payload": {"model": best}} if best else {}))
 
 
+def _remember(siris: "SirisAI", in_use: str, others: list[str]) -> None:
+    tried = dict(siris.state.get(TRIED_KEY) or {})
+    tried[in_use] = sorted({*tried.get(in_use, []), *others})
+    siris.state.set(TRIED_KEY, tried)
+
+
+def nightly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
+    """Compare models that haven't been against the one in use, once each; offer one to try when there are none."""
+    if siris.settings.llm_provider != "ollama" or _lock.locked():
+        return {"skipped": True}
+    names = installed(siris)
+    in_use, others = names[0], names[1:]
+    tried = siris.state.get(TRIED_KEY) or {}
+    done = {*tried.get(in_use, []), *(m for m, against in tried.items() if in_use in against)}
+    new = [m for m in others if m not in done]
+    if new:
+        siris.attention.resolve_key("models:try", "There's another model now")
+        state = run(siris, new, now)
+        return {"compared": new, "recommend": state.get("recommend")}
+    if not others:
+        family = in_use.split(":", 1)[0]
+        pick = next((m for m in WORTH_A_TRY if m.split(":", 1)[0] != family), None)
+        if pick:
+            siris.attention.raise_item(
+                "models:try", "suggestion", f"Try another model? {pick}", source="models", severity="info", reopen=False,
+                body=f"{in_use} is the only model on the Ollama machine that can use tools, so there's nothing to compare it with. This downloads {pick} "
+                     "(about 5 GB) and tries both on your own questions. You choose whether to switch.",
+                actions=[action("try", "Download and compare", "primary", confirm=f"Download {pick} to the Ollama machine?"), action("dismiss", "No thanks")],
+                payload={"model": pick})
+    return {"compared": []}
+
+
+def _try_one(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
+    model = payload["model"]
+    if model not in WORTH_A_TRY:
+        raise ValueError("That isn't one SirisAI offers to download.")
+    base = siris.settings.ollama_base_url.rstrip("/")
+
+    def go() -> None:
+        try:
+            with httpx.Client(timeout=3600.0) as c:
+                answer = c.post(f"{base}/api/pull", json={"model": model, "stream": False})
+                answer.raise_for_status()
+                if answer.json().get("error"):
+                    raise RuntimeError(answer.json()["error"])
+            run(siris, [model])
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Trying %s failed", model)
+            siris.attention.raise_item("models:try-failed", "alert", f"{model} couldn't be tried", source="models", severity="info", body=str(exc)[:300])
+
+    threading.Thread(target=go, name="model-try", daemon=True).start()
+    return {"started": model}, f"Downloading {model}; a card says how it did"
+
+
+register_action("models", "try", _try_one)
+
+
+def text(state: dict[str, Any]) -> str:
+    """The result as text to copy: which models, how they did, and what they got wrong on the built-in cases. None of
+    your own questions are in it, only how many each got right."""
+    lines = [verdict(state), f"{state.get('cases', 0)} built-in cases, {state.get('own', 0)} of your own questions.", *[f"- {_line(m)}" for m in state.get("models") or []]]
+    lists = state.get("tool_list")
+    if lists:
+        lines.append(f"Shorter tool list {lists['shorter']['accuracy']}% in {lists['shorter']['seconds']} s; longer {lists['longer']['accuracy']}% in {lists['longer']['seconds']} s.")
+    for m in state.get("models") or []:
+        missed = [f"{w['chosen'] or 'no tool'} instead of {' or '.join(w['expect']) or 'no tool'}" for w in m.get("wrong") or []]
+        if missed:
+            lines.append(f"{m['model']} chose: {'; '.join(missed)}.")
+    return "\n".join(lines)
+
+
 def start(siris: "SirisAI", models: list[str] | None = None) -> dict[str, Any]:
     """Run it in the background."""
     if siris.settings.llm_provider != "ollama":
@@ -280,7 +358,8 @@ def status(siris: "SirisAI") -> dict[str, Any]:
         state = {**state, "running": False, "error": "It was cut off by a restart. Run it again."}
     if state.get("finished"):
         state["verdict"] = verdict(state)
+        state["text"] = text(state)
     return state
 
 
-__all__ = ["own_questions", "installed", "run", "start", "status", "verdict"]
+__all__ = ["own_questions", "installed", "nightly", "run", "start", "status", "verdict"]

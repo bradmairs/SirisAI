@@ -251,6 +251,7 @@
     vertical-align: middle;
   }
   .speak-btn:hover { color: var(--accent); }
+  .speak-btn.playing { color: var(--accent); font-weight: 600; padding: 6px 10px; border: 1px solid currentColor; border-radius: 999px; }
   .speak-btn:disabled { opacity: 0.4; cursor: default; }
 
   /* Every list view: padded, with SirisOS's glass cards. */
@@ -399,6 +400,7 @@
 
 <div id="settings-bar">
   <label><input type="checkbox" id="auto-speak-toggle" /> Auto-play voice replies</label>
+  <label title="While a reply is read aloud, SirisAI listens. Start talking and it goes quiet. Uses your microphone; works best with headphones."><input type="checkbox" id="talk-over-toggle" /> Talk over replies</label>
   <label><input type="checkbox" id="auto-thinking-toggle" /> Show thinking live</label>
   <label><input type="checkbox" id="light-theme-toggle" /> Light theme</label>
 </div>
@@ -845,7 +847,7 @@
     if (audioUnlocked) return;
     audioUnlocked = true;
     playbackAudio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-    playbackAudio.play().then(() => playbackAudio.pause()).catch(() => {});
+    playbackAudio.play().then(() => { if (!speaking) playbackAudio.pause(); }).catch(() => {});
   }
 
   function addMessage(text, cls) {
@@ -867,8 +869,13 @@
     speakBtn.className = "speak-btn";
     speakBtn.title = "Play";
     speakBtn.textContent = "\u{1f50a}";
-    speakBtn.addEventListener("click", () => speak(plainText(text), speakBtn));
+    speakBtn.setAttribute("aria-label", "Play");
+    speakBtn.addEventListener("click", () => {
+      unlockAudio();
+      if (speaking && speaking.btn === speakBtn) stopSpeaking(); else speak(plainText(text), speakBtn, true);
+    });
     div.appendChild(speakBtn);
+    return speakBtn;
   }
 
   // One chat turn, streamed (POST /siris/chat/stream or /siris/chat/confirm/stream,
@@ -1029,21 +1036,31 @@
     } else {
       const text = finalResponse.response || "Done.";
       renderMarkdown(answer, text);
-      attachSpeakButton(div, text);
-      if (autoSpeakEnabled && ttsEnabled) speak(plainText(text));
+      const speakBtn = attachSpeakButton(div, text);
+      if (autoSpeakEnabled && ttsEnabled) speak(plainText(text), speakBtn);
     }
     div.classList.remove("live");
     scroll();
     return finalResponse;
   }
 
-  function addConfirmationPrompt(name, args, usePlanner) {
+  function addConfirmationPrompt(name, args, usePlanner, description) {
     const div = document.createElement("div");
     div.className = "msg confirm";
 
     const text = document.createElement("div");
-    text.textContent = `⚠️ Confirm: ${name}(${JSON.stringify(args)})`;
+    text.textContent = description ? `Your OK is needed to ${description}` : `⚠️ Confirm: ${name}(${JSON.stringify(args)})`;
     div.appendChild(text);
+    if (description) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Exactly what runs";
+      const exact = document.createElement("div");
+      exact.textContent = `${name}(${JSON.stringify(args)})`;
+      exact.style.overflowWrap = "anywhere";
+      details.append(summary, exact);
+      div.appendChild(details);
+    }
 
     const actions = document.createElement("div");
     actions.className = "confirm-actions";
@@ -1093,8 +1110,37 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
-  async function speak(text, btn) {
-    if (btn) btn.disabled = true;
+  // --- Reading a reply aloud, and stopping it (NEXT_VERSION) ---
+  // One reply plays at a time. While it does, its button says Stop; Escape, typing, sending, the microphone and (with
+  // "Talk over replies" on) your voice stop it too.
+  let speaking = null;   // {btn, listener}
+
+  function markPlaying(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle("playing", on);
+    btn.textContent = on ? "\u25a0 Stop" : "\u{1f50a}";
+    btn.title = on ? "Stop" : "Play";
+    btn.setAttribute("aria-label", btn.title);
+  }
+
+  function stopSpeaking() {
+    if (!speaking) return;
+    const was = speaking;
+    speaking = null;
+    playbackAudio.pause();
+    if (was.url) URL.revokeObjectURL(was.url);
+    markPlaying(was.btn, false);
+    if (was.listener) was.listener.end();
+  }
+
+  // Only the reply's own end counts: the silent clip that unlocks sound can end just after a reply was asked for.
+  playbackAudio.addEventListener("ended", () => { if (speaking?.url && playbackAudio.src === speaking.url) stopSpeaking(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") stopSpeaking(); });
+
+  async function speak(text, btn, asked = false) {
+    stopSpeaking();
+    const mine = speaking = { btn };
+    markPlaying(btn, true);   // it can be stopped while it's still being made
     try {
       const response = await api("/siris/voice/speak", {
         method: "POST",
@@ -1102,15 +1148,111 @@
         raw: true,
       });
       const blob = await response.blob();
-      playbackAudio.src = URL.createObjectURL(blob);
+      if (speaking !== mine) return;
+      mine.url = URL.createObjectURL(blob);
+      playbackAudio.src = mine.url;
       await playbackAudio.play();
+      if (speaking === mine && talkOver) mine.listener = listenOver(mine);
     } catch (err) {
+      if (speaking !== mine) return;
+      stopSpeaking();
       // Autoplay can be blocked by the browser until the user has
       // interacted with the page at all -- not worth an error bubble for
       // the automatic case, the speaker button is still right there.
-      if (btn) addMessage(err.message, "error");
+      if (asked) addMessage(err.message, "error");
+    }
+  }
+
+  // "Talk over replies": the microphone is open only while a reply plays. The browser takes the reply's own sound out of
+  // it (echo cancellation), and only a voice clearly louder than what's left counts. Then the reply stops, and what you
+  // say until you pause is sent; "stop" just stops.
+  let talkOver = false;
+  const VOICE = { rate: 50, over: 3, least: 0.03, start: 5, pause: 1200, longest: 20000 };
+  const STOP_WORDS = /^\W*(?:(?:hey )?siris\W+)?(?:(?:ok(?:ay)?|please) )?(?:stop(?: it| talking| that)?|be quiet|quiet|shush|hush|shut up|enough|that'?s enough|never ?mind|cancel)\W*(?:please|thanks|thank you)?\W*$/i;
+
+  function listenOver(reply) {
+    const self = { closed: false, heard: false };
+    let stream, context, timer, recorder, chunks = [], floor = 0, ticks = 0, loud = 0, quietSince = 0, began = 0, restarted = 0;
+
+    const record = () => {
+      chunks = [];
+      const into = chunks;
+      recorder = new MediaRecorder(stream);
+      recorder.addEventListener("dataavailable", (e) => { if (e.data.size) into.push(e.data); });
+      recorder.start();
+      restarted = Date.now();
+    };
+    const close = () => {
+      if (self.closed) return;
+      self.closed = true;
+      clearInterval(timer);
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (context) context.close().catch(() => {});
+      micBtn.classList.remove("recording");
+    };
+    // The reply ended or was stopped: unless you're in the middle of saying something, the microphone closes.
+    self.end = () => { if (!self.heard) close(); };
+
+    const finish = () => {
+      const type = recorder.mimeType || "audio/webm", said = chunks;
+      recorder.addEventListener("stop", () => sendSpoken(new Blob(said, { type })));
+      close();
+    };
+
+    const tick = (analyser, samples) => {
+      analyser.getFloatTimeDomainData(samples);
+      const level = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
+      ticks += 1;
+      if (ticks <= 10) { floor = Math.max(floor, level); return; }   // the first half second: what the room and the reply sound like
+      const voice = level > Math.max(VOICE.least, floor * VOICE.over);
+      if (!self.heard) {
+        if (!voice) floor = floor * 0.98 + level * 0.02;
+        loud = voice ? loud + 1 : 0;
+        if (loud >= VOICE.start) {
+          self.heard = true;
+          began = quietSince = Date.now();
+          micBtn.classList.add("recording");
+          stopSpeaking();
+        } else if (!loud && Date.now() - restarted > 1500) {   // keep only the last moment, so your first word is in it
+          recorder.stop();
+          record();
+        }
+        return;
+      }
+      if (voice) quietSince = Date.now();
+      if (Date.now() - quietSince > VOICE.pause || Date.now() - began > VOICE.longest) finish();
+    };
+
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }).then((s) => {
+      stream = s;
+      if (self.closed || speaking !== reply) { self.closed = false; close(); return; }
+      context = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      record();
+      timer = setInterval(() => tick(analyser, samples), VOICE.rate);
+    }).catch((err) => { close(); talkOver = false; talkOverToggle.checked = false; addMessage(`Microphone unavailable: ${err.message}`, "error"); });
+    return self;
+  }
+
+  async function sendSpoken(blob) {
+    const form = new FormData();
+    form.append("file", blob, "recording.webm");
+    const placeholder = chatInput.placeholder;
+    chatInput.placeholder = "Transcribing...";
+    try {
+      const text = ((await api("/siris/voice/transcribe", { method: "POST", body: form })).text || "").trim();
+      if (!text || STOP_WORDS.test(text)) return;
+      if (running || chatInput.value.trim()) { chatInput.value = `${chatInput.value} ${text}`.trim(); return; }   // nothing of yours is lost
+      chatInput.value = text;
+      chatForm.requestSubmit();
+    } catch (err) {
+      addMessage(err.message, "error");
     } finally {
-      if (btn) btn.disabled = false;
+      chatInput.placeholder = placeholder;
     }
   }
 
@@ -1124,6 +1266,7 @@
       mediaRecorder.stop();
       return;
     }
+    stopSpeaking();
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1163,6 +1306,7 @@
     micBtn.classList.add("recording");
   });
 
+  chatInput.addEventListener("input", stopSpeaking);
   const chatSendBtn = document.getElementById("chat-send-btn");
 
   // While a reply is being produced the Send button becomes Stop. Stopping
@@ -1238,6 +1382,7 @@
   chatForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     unlockAudio();
+    stopSpeaking();
     if (running) return;
     const images = pendingImages;
     const prompt = chatInput.value.trim() || (images.length ? "What's in this picture?" : "");
@@ -1266,7 +1411,7 @@
       conversationId = result.conversation_id;
       rememberConversation(conversationId);
       if (result.confirmation_required) {
-        addConfirmationPrompt(result.confirmation_required.name, result.confirmation_required.arguments, result.used_planner);
+        addConfirmationPrompt(result.confirmation_required.name, result.confirmation_required.arguments, result.used_planner, result.confirmation_required.description);
       }
     } catch (err) {
       if (err && err.aborted) addMessage("Stopped. SirisAI may still finish anything it had already started.", "tool");
@@ -2337,6 +2482,16 @@
   autoSpeakToggle.addEventListener("change", () => {
     autoSpeakEnabled = autoSpeakToggle.checked;
     try { localStorage.setItem(AUTO_SPEAK_KEY, autoSpeakEnabled ? "1" : "0"); } catch (err) { /* ignore */ }
+  });
+  const TALK_OVER_KEY = "sirisai_talk_over";
+  const talkOverToggle = document.getElementById("talk-over-toggle");
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) talkOverToggle.closest("label").hidden = true;   // needs https
+  else try { talkOver = localStorage.getItem(TALK_OVER_KEY) === "1"; } catch (err) { /* off */ }
+  talkOverToggle.checked = talkOver;
+  talkOverToggle.addEventListener("change", () => {
+    talkOver = talkOverToggle.checked;
+    if (!talkOver && speaking?.listener) speaking.listener.end();
+    try { localStorage.setItem(TALK_OVER_KEY, talkOver ? "1" : "0"); } catch (err) { /* ignore */ }
   });
   autoThinkingToggle.addEventListener("change", () => {
     autoShowThinking = autoThinkingToggle.checked;

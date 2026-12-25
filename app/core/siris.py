@@ -365,6 +365,10 @@ from app.plugins.builtin.career import CareerDraftsTool, CareerLogCpdTool
 from app.triage import morning as _triage  # noqa: F401 - registers its attention actions
 from app.plugins.builtin.email import EmailDraftReplyTool, EmailListUnreadTool, EmailReadTool, EmailSendReplyTool
 from app.plugins.builtin.energy import CancelDeferredJobTool, EnergyStatusTool, ListDeferredJobsTool, ScheduleForCheapEnergyTool
+from app.plugins.builtin.prices import PRICE_TOOLS
+from app.evals import compare as _compare  # noqa: F401 - registers its attention actions
+from app.triage import today as _today  # noqa: F401 - registers its attention actions
+from app.calendar import from_email as _email_events  # noqa: F401 - registers its attention actions
 from app.plugins.builtin.remediation import RemediationStatusTool
 from app.plugins.builtin.tracking import ListUntrackedTool, ResumeTrackingTool, StopTrackingTool
 from app.plugins.builtin.habits import AcceptHabitSuggestionSkill, DismissHabitSuggestionTool, HabitSuggestionsSkill
@@ -746,9 +750,11 @@ class SirisAI:
         self.tools.register(SearchConversationsTool(self.conversation, self.settings.timezone, self))
         self.tools.register(RecentConversationsTool(self.conversation, self.settings.timezone))
         if self.settings.web_tools_enabled:
-            web_client = WebSearchClient(searx_url=self.settings.web_search_url)
+            web_client = self.web_client = WebSearchClient(searx_url=self.settings.web_search_url)
             self.tools.register(WebSearchTool(web_client))
             self.tools.register(WebFetchTool(web_client))
+            for price_tool in PRICE_TOOLS:   # NEXT_VERSION
+                self.tools.register(price_tool(self))
         self.tools.register(CreateGoalTool(self.goals))
         self.tools.register(ListGoalsTool(self.goals))
         self.tools.register(UpdateGoalStatusTool(self.goals))
@@ -1356,8 +1362,9 @@ class SirisAI:
 
     def _quiet_cards(self) -> set[str]:
         from app.hub import cards
+        from app.triage import today
 
-        return cards.quiet(self)
+        return cards.quiet(self) | today.folding(self)   # NEXT_VERSION: and the ones the Today card covers
 
     def hidden_tool_names(self) -> set[str]:
         """Tools you chose not to offer the model (7.27, SIRISAI_HIDDEN_TOOLS)."""

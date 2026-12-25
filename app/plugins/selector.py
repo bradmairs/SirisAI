@@ -156,6 +156,9 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     # 7.6: meals (app/household/meals.py)
     (frozenset("cook cooking dinner lunch breakfast meal meals recipe recipes fridge pantry eat eating ingredients".split()),
      ("meal_", "meal_context", "home_assistant_get_todo_items")),
+    # NEXT_VERSION: once, later (app/cortex/later.py)
+    (frozenset("minutes hour hours later timer planned tonight".split()), ("do_later", "planned_actions", "cancel_planned_action")),
+    (frozenset("price prices cheaper drops drop below sale http https www".split()), ("price_watch", "price_watches")),   # NEXT_VERSION
     # 7.6: "tell me when..." (app/reminders/watches.py)
     (frozenset("tell let know alert notify ping when once until".split()), ("watch_for", "watches", "create_state_reminder")),
     # 7.27: music by voice (app/plugins/builtin/music.py)

@@ -109,8 +109,8 @@ class WebSearchClient:
             response.raise_for_status()
             return _parse_duckduckgo(response.text)[:limit]
 
-    def fetch(self, url: str, max_chars: int = 6000) -> dict[str, Any]:
-        max_chars = max(500, min(int(max_chars), 20000))
+    def _get(self, url: str) -> tuple[str, str, str]:
+        """(where it ended up, its content type, its text), with every hop checked."""
         current = url
         with self._client() as client:
             for _ in range(_MAX_REDIRECTS + 1):
@@ -131,17 +131,24 @@ class WebSearchClient:
                         body += chunk
                         if len(body) > _MAX_BYTES:
                             break
-                    text = body.decode(response.encoding or "utf-8", errors="replace")
-                    title, content = html_to_text(text) if "html" in kind else ("", text)
-                    truncated = len(content) > max_chars
-                    return {
-                        "url": current,
-                        "title": title,
-                        "text": content[:max_chars],
-                        "truncated": truncated,
-                        "note": UNTRUSTED_NOTE,
-                    }
+                    return current, kind, body.decode(response.encoding or "utf-8", errors="replace")
         raise WebAccessError("Too many redirects.")
+
+    def page(self, url: str) -> str:
+        """The page as it was sent, for reading its price (app/shopping/prices.py). Never shown to the model."""
+        return self._get(url)[2]
+
+    def fetch(self, url: str, max_chars: int = 6000) -> dict[str, Any]:
+        max_chars = max(500, min(int(max_chars), 20000))
+        current, kind, text = self._get(url)
+        title, content = html_to_text(text) if "html" in kind else ("", text)
+        return {
+            "url": current,
+            "title": title,
+            "text": content[:max_chars],
+            "truncated": len(content) > max_chars,
+            "note": UNTRUSTED_NOTE,
+        }
 
 
 _RESULT_RE = re.compile(r'<a[^>]+class="result__a"[^>]+href="(?P<href>[^"]+)"[^>]*>(?P<title>.*?)</a>', re.S)

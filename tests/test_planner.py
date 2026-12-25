@@ -312,7 +312,7 @@ def test_chat_confirm_with_use_planner_continues_the_plan_over_http(client: Test
         first_body = first.json()
         assert first_body["tool_call"] is None
         assert first_body["plan"] is None  # nothing ran yet -- stopped immediately for confirmation
-        assert first_body["confirmation_required"] == {"name": "dangerous_action", "arguments": {"target": "prod-server"}}
+        assert first_body["confirmation_required"] == {"name": "dangerous_action", "arguments": {"target": "prod-server"}, "description": None}
         conversation_id = first_body["conversation_id"]
 
         confirm = client.post(

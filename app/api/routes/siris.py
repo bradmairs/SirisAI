@@ -333,6 +333,8 @@ class ToolCallResult(BaseModel):
 class PendingToolCall(BaseModel):
     name: str
     arguments: dict[str, Any]
+    # NEXT_VERSION: what it does in plain words, with a trial run for a new automation or routine.
+    description: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -363,6 +365,15 @@ def _to_tool_call_result(outcome: ToolCallOutcome) -> ToolCallResult:
     return ToolCallResult(
         name=outcome.name, arguments=outcome.arguments, result=outcome.result
     )
+
+
+async def _explained(siris: SirisAI, response: ChatResponse) -> ChatResponse:
+    pending = response.confirmation_required
+    if pending is not None:
+        from app.automations import trial
+
+        pending.description = await asyncio.to_thread(trial.describe, siris, pending.name, pending.arguments)
+    return response
 
 
 def _shape_response(result: CortexResult) -> ChatResponse:
@@ -494,7 +505,7 @@ async def chat(
         images=images,
         card=request.card.model_dump() if request.card else None,
     )
-    return _shape_response(result)
+    return await _explained(siris, _shape_response(result))
 
 
 @router.post("/ask", response_class=PlainTextResponse)
@@ -593,7 +604,7 @@ async def confirm_tool_call(
             request.arguments,
             use_planner=request.use_planner,
         )
-    return _shape_response(result)
+    return await _explained(siris, _shape_response(result))
 
 
 # Background turn tasks are held here until they finish so a streaming
@@ -609,6 +620,7 @@ def _sse(event: dict[str, Any]) -> str:
 
 
 def _stream_turn(
+    siris: SirisAI,
     run: Callable[[Callable[[dict[str, Any]], Awaitable[None]]], Awaitable[Any]],
 ) -> StreamingResponse:
     """Run one Cortex turn in the background and relay its progress events
@@ -648,7 +660,7 @@ def _stream_turn(
                 return
             if event["type"] == "final":
                 try:
-                    body = _shape_response(event["result"]).model_dump(mode="json")
+                    body = (await _explained(siris, _shape_response(event["result"]))).model_dump(mode="json")
                     event = {"type": "final", "response": body}
                 except HTTPException as exc:
                     event = {"type": "error", "status": exc.status_code, "detail": exc.detail}
@@ -704,7 +716,7 @@ async def chat_stream(
             card=request.card.model_dump() if request.card else None,
         )
 
-    return _stream_turn(run)
+    return _stream_turn(siris, run)
 
 
 @router.post("/chat/confirm/stream")
@@ -729,7 +741,7 @@ async def confirm_tool_call_stream(
                 use_planner=request.use_planner,
             )
 
-    return _stream_turn(run)
+    return _stream_turn(siris, run)
 
 
 class MessageResponse(BaseModel):

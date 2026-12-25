@@ -86,12 +86,14 @@ def save(siris: "SirisAI", wanted: list[str] | None) -> list[str]:
 
 def how(siris: "SirisAI", ask: str) -> dict[str, Any]:
     """How this would be answered now: {"how": instant | command | model | not_set_up, "note"}. Nothing runs."""
-    from app.cortex import clarify, instant, quick
+    from app.cortex import clarify, instant, later, quick
 
     try:
         planned = quick.plan(siris, ask)
         if isinstance(planned, clarify.Question):
             return {"how": "command", "note": f"Asks first: {planned.text}"}
+        if isinstance(planned, later.Several) or (planned is not None and planned.tool == "do_later"):
+            return {"how": "command", "note": ""}
         if planned is not None:
             reads = siris.tools.get(planned.tool)
             return {"how": "instant" if planned.reply is None and reads is not None and reads.permission.value == "read" else "command", "note": ""}
