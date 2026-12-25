@@ -23,6 +23,9 @@ UNDO_WINDOW = timedelta(minutes=15)
 PROTOCOL_UNDO_WINDOW = timedelta(minutes=60)
 IGNORED_AFTER = timedelta(days=3)
 
+# Taking something back says it was wrong, not that undoing was the answer to it (NEXT_VERSION).
+UNDOING = frozenset({"undo_last", "undo_last_protocol", "undo_history"})
+
 _OPPOSITE = {
     "turn_on": "turn_off",
     "turn_off": "turn_on",
@@ -155,7 +158,7 @@ def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedel
             if not wrong:
                 continue
             end = user_turns[n + 2] if n + 2 < len(user_turns) else len(messages)
-            right = [m[3] for m in messages[correction_at + 1 : end] if m[1] == "tool" and m[3]]
+            right = [m[3] for m in messages[correction_at + 1 : end] if m[1] == "tool" and m[3] and m[3] not in UNDOING]
             case = {
                 "conversation_id": cid,
                 "request": messages[start][2],

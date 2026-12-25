@@ -154,3 +154,9 @@ def test_seeing_cancelling_and_undoing(client: TestClient) -> None:
     assert _say(siris, "483-cancel", "cancel the heater timer") == ["Okay, I won't turn the Hallway Heater off."]
     _say(siris, "483-cancel", "undo that")
     assert later.waiting(siris) == [] and siris.llm.asked == 0 and ha.called == []
+    from app.learning import observe
+
+    observe.corrections(siris)
+    from app.learning.reflection import learned_cases
+
+    assert not any("undo_last" in c.get("expect", []) for c in learned_cases(siris))

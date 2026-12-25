@@ -7,6 +7,7 @@ kind: feature
 - **When to leave.** "Leave by 8:45 am for Dentist: about 25 minutes' drive, 10 more than usual with the traffic." Off until you set `SIRISAI_LEAVE_BY=waze`, which uses Home Assistant's Waze Travel Time. Waze sees the zone you're in and the event's address.
 - **Price watch.** "Tell me when this drops below $300", with a link. Checked daily from the price the shop publishes; one that blocks or doesn't publish it is said straight away.
 - **Trial runs.** The approval for a new Home Assistant automation says how often it would have run in the past week, from Home Assistant's history. A new routine says how often it will run and which steps will stop for your OK. The web page shows approvals in plain words.
+- Fixed: saying "undo that" taught SirisAI that undoing was the right answer to the request before it, which could skew which tool it picks. What it had learned that way is ignored.
 - **One Today card.** Problems, clashes, events, bills, parcels, emails to answer, birthdays and reminders in one card, instead of a card each. "Show each one" brings the separate cards back. `SIRISAI_TODAY_CARD`.
 
 ## Milestone

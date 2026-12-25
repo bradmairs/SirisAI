@@ -54,7 +54,7 @@ Reply with only a JSON array of objects: [{{"fact": "...", "why": "..."}}]
 
 
 def learned_cases(siris: "SirisAI") -> list[dict[str, Any]]:
-    return list(siris.state.get(LEARNED_CASES_KEY) or [])
+    return [c for c in siris.state.get(LEARNED_CASES_KEY) or [] if not set(c.get("expect") or []) & observe.UNDOING]
 
 
 def _add_cases(siris: "SirisAI", found: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
