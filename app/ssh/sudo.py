@@ -122,9 +122,10 @@ def simple_command(command: str) -> str | None:
 
 
 def as_root(send: Callable[[str, str], dict[str, Any]], server: str, user: str, command: str, what: str,
-            rule: str | None = None) -> dict[str, Any]:
+            rule: str | None = None, feed: str | None = None) -> dict[str, Any]:
     """Run `command` as root with this request's password. `send(remote command, stdin)` returns exit_code, stdout and
-    stderr. Raises SudoRequired when there's no password, SudoRejected when it's wrong."""
+    stderr. `feed` is for the command's own stdin; when sudo didn't need the password, its line comes first there, so the
+    command must skip to a marker of its own (app/servers/power_cut.py). Raises SudoRequired when there's no password, SudoRejected when it's wrong."""
     holder = _given.get()
     password = holder.for_server(server) if holder else None
     if password is None:
@@ -134,7 +135,7 @@ def as_root(send: Callable[[str, str], dict[str, Any]], server: str, user: str, 
         count, until = _wrong.get(server, (0, 0.0))
     if until > now:
         raise SudoRejected(f"sudo_locked: Too many wrong passwords for {server}. Try again in {int((until - now) // 60) + 1} minutes.")
-    out = send(f"sudo -S -p '' sh -c {shlex.quote(f'exec </dev/null; echo {_IN}; {command}')}", password + "\n")
+    out = send(f"sudo -S -p '' sh -c {shlex.quote(("exec </dev/null; " if feed is None else "") + f"echo {_IN}; {command}")}", password + "\n" + (feed or ""))
     stdout, stderr = (str(out.get(k) or "").replace(password, "***") for k in ("stdout", "stderr"))
     if _IN in stdout:
         with _lock:
@@ -156,14 +157,14 @@ def as_root(send: Callable[[str, str], dict[str, Any]], server: str, user: str, 
 
 
 def run(client: SshClient, host: SshHost, build: Callable[[SshHost], str], what: str, timeout: float | None = None,
-        rule: str | None = None) -> dict[str, Any]:
+        rule: str | None = None, feed: str | None = None) -> dict[str, Any]:
     """Run `build(host)`, a command that exits 77 without passwordless sudo (client.sudo_check). When it does, run the
     same thing as root with the password from this request, or raise SudoRequired."""
-    result = client.run(host.name, build(host), timeout=timeout)
+    result = client.run(host.name, build(host), timeout=timeout, **({} if feed is None else {"stdin": feed}))
     # The check can't read every sudoers rule: when it let the command through and sudo then wanted a password, sudo
     # didn't run it, so it's the same question.
     refused = result["exit_code"] != 0 and host.user != "root" and wants_password(result["stderr"])
     if result["exit_code"] != NEEDS_SUDO_EXIT and not refused:
         return result
     return as_root(lambda remote, stdin: client.run(host.name, remote, timeout=timeout, stdin=stdin),
-                   host.name, host.user, build(replace(host, user="root")), what, rule)
+                   host.name, host.user, build(replace(host, user="root")), what, rule, feed)
