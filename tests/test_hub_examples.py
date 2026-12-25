@@ -229,6 +229,8 @@ def produced(client: TestClient) -> dict[str, Any]:
             out["health_tags_request"] = {"date": (today - timedelta(days=1)).isoformat(), "tags": {"late_screen": True, "alcohol": False}}
             out["health_tags"] = client.put("/siris/hub/v1/health/tags", json=out["health_tags_request"], headers=hx).json()
             out["health_tags_list_request"] = {"key": "worked_late", "action": "add"}
+            out["health_woke"] = client.get("/siris/hub/v1/health/woke", headers=hx).json()
+            out["health_woke_request"] = {"temperature": ["sensor.bedroom_temperature"], "noise": ["sensor.bedroom_sound"], "movement": []}
         out["health_workouts"] = client.get("/siris/hub/v1/health/workouts", params={"days": 7}, headers=hx).json()
 
         notify_confirmation_needed(siris, "routine 'morning heat'", switch.name, {"domain": "switch", "service": "turn_on", "entity_id": "switch.heater"})
