@@ -48,3 +48,12 @@ def test_letters_still_become_notes_and_no_car_note_means_no_line() -> None:
     letter = {"kind": "letter", "title": "Council rates notice", "sender": "Banyule Council", "summary": "Rates for Q3.", "due": []}
     assert service._note(_Siris(brain), letter, "text", None) == "Council rates notice"
     assert service._note(_Siris(brain), {"kind": "bill", "title": "Mechanic", "summary": "Car service.", "due": []}, "", None) is None
+
+
+def test_a_record_with_no_date_of_its_own_gets_your_day_not_the_containers() -> None:
+    from datetime import date
+
+    brain = _Brain({"Car Servicing"})
+    doc = {"kind": "bill", "title": "TAX INVOICE", "sender": "Alphington Automotive", "summary": "Log Book Service.", "due": []}
+    assert service._note(_Siris(brain), doc, "TAX INVOICE", None, date(2027, 1, 1)) == "Car Servicing"
+    assert brain.learned[0]["content"].startswith("2027-01-01: ")

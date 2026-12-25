@@ -200,14 +200,14 @@ def _amount(doc: dict[str, Any], text: str) -> float | None:
     return max(found) if found else None
 
 
-def lasting_line(doc: dict[str, Any], text: str) -> tuple[str, str] | None:
+def lasting_line(doc: dict[str, Any], text: str, today: date | None = None) -> tuple[str, str] | None:
     """(note title, line) for the one lasting fact a record holds, e.g. a car service on Car Servicing;
     None for everything else (fuel, groceries, a one-off purchase)."""
     about = f"{doc.get('title', '')} {doc.get('summary', '')} {doc.get('sender', '')}"
     for pattern, note, unless in _LASTING:
         if pattern.search(about) and not unless.search(about):
             amount = _amount(doc, text)
-            when = doc.get("date") or date.today().isoformat()
+            when = doc.get("date") or (today or datetime.now(UTC).date()).isoformat()
             line = f"{when}: {doc.get('summary') or doc.get('title')}".rstrip(".")
             if doc.get("sender"):
                 line += f" ({doc['sender']}"
@@ -218,12 +218,14 @@ def lasting_line(doc: dict[str, Any], text: str) -> tuple[str, str] | None:
     return None
 
 
-def _note(siris: "SirisAI", doc: dict[str, Any], text: str, embed: str | None) -> str | None:
+def _note(siris: "SirisAI", doc: dict[str, Any], text: str, embed: str | None, today: date | None = None) -> str | None:
+    """`today` is by your clock: the container's own is UTC, which is yesterday until 11am."""
+    today = today or datetime.now(UTC).date()
     brain = getattr(siris, "second_brain", None)
     if brain is None:
         return None
     if is_record(doc):
-        lasting = lasting_line(doc, text)
+        lasting = lasting_line(doc, text, today)
         if lasting is None:
             return None
         note, line = lasting
@@ -235,7 +237,7 @@ def _note(siris: "SirisAI", doc: dict[str, Any], text: str, embed: str | None) -
         except Exception:  # noqa: BLE001 - the document is still kept here
             logger.exception("Adding a document's line to Siris failed")
             return None
-    lines = [f"*{doc['kind'].title()}{' from ' + doc['sender'] if doc['sender'] else ''}, added {date.today().isoformat()}.*", "", doc["summary"]]
+    lines = [f"*{doc['kind'].title()}{' from ' + doc['sender'] if doc['sender'] else ''}, added {today.isoformat()}.*", "", doc["summary"]]
     if doc["due"]:
         lines += ["", "**Due**"] + [
             f"- {d['date']}: {d['what'] or 'due'}" + (f" (${d['amount']:,.2f})" if d.get("amount") else "") for d in doc["due"]
@@ -269,7 +271,7 @@ async def ingest(siris: "SirisAI", filename: str, content_type: str, data: bytes
             embed = brain.save_attachment(f"{today.isoformat()} {filename}", data)
         except Exception:  # noqa: BLE001
             logger.exception("Saving a document into Siris failed")
-    note_title = await asyncio.to_thread(_note, siris, doc, text, embed)
+    note_title = await asyncio.to_thread(_note, siris, doc, text, embed, today)
     reminders = _remind(siris, doc, today)
     with siris.conversation._session_factory() as session:
         row = Document(
