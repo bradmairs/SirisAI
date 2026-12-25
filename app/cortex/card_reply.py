@@ -86,6 +86,24 @@ def answers(siris: "SirisAI", prompt: str) -> dict[str, Any] | None:
     return {"title": title[:1].upper() + title[1:120], "content": f"Asked {asked}, Brad said: {prompt.strip()}", "source": "Brad's answer to Siris's question"}
 
 
+_YES = re.compile(r"^\W*(?:(?:yes|yep|yeah|yup|correct|right|true|it is|that'?s right|still (?:is|right|true|correct|the same)|no change|same)\W*)+$", re.I)
+
+
+def still_right(siris: "SirisAI", prompt: str) -> bool:
+    """"Yes" to "Is this still right?" (4.83.0): the note stays as it is, and isn't asked about for six months."""
+    card = _question(siris)
+    if card is None or not _YES.match(" ".join(prompt.replace("\u2019", "'").split())):
+        return False
+    from app.second_brain import asking
+
+    gap = asking.gap_of(siris.attention._payload(card["id"]))  # noqa: SLF001
+    if gap is None or gap["kind"] != "stale":
+        return False
+    asking.still_true(siris, gap)
+    saved(siris)
+    return True
+
+
 def saved(siris: "SirisAI") -> None:
     """The question's been answered: put its card away and don't ask it again."""
     card = _question(siris)

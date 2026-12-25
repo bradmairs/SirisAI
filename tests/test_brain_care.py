@@ -150,4 +150,6 @@ def test_a_notes_own_history_is_not_a_clash() -> None:
 
 def test_reviews_read_both_lessons_pages() -> None:
     brain = FakeBrain({"Lessons Learned": "- Test early ([[A]], 2026-10-02)", "App Lessons": "- Pin versions ([[B]], 2026-10-03)"})
-    assert len(jobs._month_lines(jobs._lessons(brain), date(2026, 10, 1), r", %s-\d\d\)$")) == 2
+    assert jobs._lessons(brain, date(2026, 10, 3), date(2026, 10, 31)) == ["Pin versions ([[B]])"]
+    brain.lessons = lambda start, end: [{"date": start, "note": "C", "group": "Work", "text": "Ask first"}]
+    assert jobs._lessons(brain, date(2026, 10, 1), date(2026, 10, 31)) == ["Ask first ([[C]])"]

@@ -254,9 +254,9 @@ def _audit_weekly(siris: "SirisAI", now: datetime) -> Any:
 
 
 def _health_check(siris: "SirisAI", now: datetime) -> Any:
-    from app.health import insights
+    from app.health import insights, woke
 
-    return {"getting_sick": insights.check_sick(siris, now)}
+    return {"getting_sick": insights.check_sick(siris, now), "woke": woke.morning(siris)}
 
 
 def _health_weekly(siris: "SirisAI", now: datetime) -> Any:

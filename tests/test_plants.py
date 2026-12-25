@@ -54,3 +54,31 @@ def test_a_model_that_is_down_is_a_502(client: TestClient, monkeypatch: pytest.M
 
     monkeypatch.setattr(get_siris(), "vision", Down())
     assert client.post("/siris/plants/identify", files=_photo()).status_code == 502
+
+
+POORLY = {"plant": True, "looks": "unwell", "seen": "Lower leaves are yellow and the soil looks wet.", "water": "less", "look_again_days": 10,
+          "problems": [{"what": "Too much water", "why": "Yellow leaves on wet soil.", "do": "Let it dry out.", "sure": "medium"}]}
+
+
+def test_a_check_up_says_whats_wrong_knowing_the_plant(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[dict] = []
+    monkeypatch.setattr(get_siris(), "vision", _vision(json.dumps(POORLY), seen))
+    about = {"name": "Monty", "species": "Monstera deliciosa", "place": "inside", "every": 7, "watered_days_ago": 1, "season": "summer"}
+    got = client.post("/siris/plants/check-up", files=_photo(), data={"about": json.dumps(about)})
+    assert got.status_code == 200, got.text
+    assert got.json() == {k: v for k, v in POORLY.items() if k != "plant"}
+    asked = seen[0]["messages"][0]["content"]
+    assert "Monstera deliciosa" in asked and "every 7 days" in asked and "watered 1 days ago" in asked and "summer" in asked
+    assert client.post("/siris/plants/check-up", files=_photo(), data={"about": "[1]"}).status_code == 422
+
+
+def test_a_check_ups_odd_answers_are_put_right() -> None:
+    got = plants.parse_check('{"looks": "Healthy", "problems": [{"what": "x"}], "water": "lots", "look_again_days": 900}')
+    assert got == {"looks": "healthy", "seen": None, "problems": [], "water": "same", "look_again_days": 60}
+    got = plants.parse_check('{"looks": "watch", "problems": ["dry", {"what": "Dry tips", "sure": "yes"}], "look_again_days": true}')
+    assert got["problems"] == [{"what": "Dry tips", "why": None, "do": None, "sure": "low"}] and got["look_again_days"] == 14
+    with pytest.raises(plants.NotAPlant):
+        plants.parse_check('{"plant": false, "looks": "healthy"}')
+    with pytest.raises(plants.NotAPlant):
+        plants.parse_check("no idea")
+    assert plants.about({"name": "{x}", "every": "7"}) == "It is recorded as: {x}."

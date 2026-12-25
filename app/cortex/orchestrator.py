@@ -402,7 +402,20 @@ class Cortex:
 
     async def _card_answer(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """An answer typed on the day's question, saved as it was said (app/cortex/card_reply.py)."""
-        item = card_reply.answers(siris, prompt) if get_turn_role() == "adult" and siris.tools.get("brain_learn") else None
+        if get_turn_role() != "adult" or not siris.tools.get("brain_learn"):
+            return None
+        try:
+            unchanged = await asyncio.to_thread(card_reply.still_right, siris, prompt)
+        except Exception:  # noqa: BLE001 - then it's saved as an answer below
+            logger.exception("Noting that a fact still holds failed")
+            unchanged = False
+        if unchanged:
+            self.timer.path = "quick"
+            text = "Good, I'll leave it as it is."
+            siris.conversation.add_message(conversation_id, role="assistant", content=text)
+            await self._emit({"type": "content", "delta": text})
+            return CortexResult(conversation_id=conversation_id, response=text, model_role="card")
+        item = card_reply.answers(siris, prompt)
         if item is None:
             return None
         await self._emit({"type": "tool_start", "name": "brain_learn", "arguments": item})

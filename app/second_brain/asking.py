@@ -27,6 +27,7 @@ WHICH_NOTE = "brain_which_note"  # attention source: a poor answer, and the note
 OPEN_KEY = "second_brain_open_question"          # {date, question}: what the chat knows was asked
 NEVER_KEY = "second_brain_questions_never"       # gaps Brad said not to ask about
 LOOKED_KEY = "second_brain_feedback_looked_at"   # the newest thumbs-down already turned into a card
+STALE_KEY = "second_brain_stale_asked"           # the day a fact that may be out of date was last asked about
 MAX_CARDS = 3
 _NOTE_TOOLS = {"brain_search", "brain_get_note", "recall", "recall_entity_facts", "obsidian_search_notes"}
 
@@ -57,7 +58,7 @@ def ask_today(siris: "SirisAI", day: date) -> dict[str, Any]:
         siris.state.set(jobs.UNKNOWN_KEY, unknown[1:])
         gap = {"title": unknown[0]["question"], "kind": "unknown", "detail": unknown[0]["date"]}
     else:
-        gap = next((g for g in siris.second_brain.gaps()   # best first (engine 3.41)
+        gap = _out_of_date(siris, day, asked, never) or next((g for g in siris.second_brain.gaps()   # best first (engine 3.41)
                     if g["kind"] in ("fill_in", "confirm", "unwritten") and g.get("worth", 1) > 0
                     and _key(g) not in never and jobs._due_again(asked, _key(g), day)), None)
     if gap is None:
@@ -69,8 +70,29 @@ def ask_today(siris: "SirisAI", day: date) -> dict[str, Any]:
     jobs._push(siris, question + "\n\nReply in chat and I'll keep it.", "Siris: one question")
     siris.attention.raise_item(f"{QUESTION}:{_id(_key(gap))}", "suggestion", question[:300], source=QUESTION, severity="info",
                                body="Reply here or in chat and I'll put it in Siris.", payload={"gap": _key(gap), "title": gap["title"], "kind": gap["kind"], "detail": gap["detail"]},
-                               actions=[action("not_now", "Not now"), action("never", "Don't ask again")])
+                               actions=[*([action("still_true", "Still right")] if gap["kind"] == "stale" else []),
+                                        action("not_now", "Not now"), action("never", "Don't ask again")])
     return {"asked": gap["title"]}
+
+
+def _out_of_date(siris: "SirisAI", day: date, asked: dict[str, str], never: set[str]) -> dict[str, str] | None:
+    """Once a week the question is a fact that has probably changed (4.83.0; vault engine 3.85): the car's kilometres, a
+    price, something "currently" true months ago."""
+    from app.second_brain import jobs
+    from app.second_brain.client import SecondBrainError
+
+    last = siris.state.get(STALE_KEY)
+    if last and date.fromisoformat(last) + timedelta(days=7) > day:
+        return None
+    try:
+        found = siris.second_brain.stale(20)
+    except SecondBrainError:   # an older engine
+        return None
+    gap = next((g for x in found if (g := {"title": x["title"], "kind": "stale", "detail": x["detail"]})
+                and _key(g) not in never and jobs._due_again(asked, _key(g), day)), None)
+    if gap is not None:
+        siris.state.set(STALE_KEY, day.isoformat())
+    return gap
 
 
 def open_question(siris: "SirisAI", day: date) -> str | None:
@@ -102,6 +124,16 @@ def answered(siris: "SirisAI", item: dict[str, Any]) -> None:
 def _not_now(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
     siris.state.set(OPEN_KEY, {})
     return None, "Not now"
+
+
+def still_true(siris: "SirisAI", payload: dict[str, Any]) -> None:
+    siris.second_brain.still_true(payload["title"], payload["detail"])
+    siris.state.set(OPEN_KEY, {})
+
+
+def _still_true(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
+    still_true(siris, payload)
+    return None, "Still right"
 
 
 def _never(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
@@ -167,6 +199,7 @@ def _none(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigg
     return None, "I'll ask you for the answer"
 
 
+register_action(QUESTION, "still_true", _still_true)
 register_action(QUESTION, "not_now", _not_now)
 register_action(QUESTION, "never", _never)
 for _n in range(4):

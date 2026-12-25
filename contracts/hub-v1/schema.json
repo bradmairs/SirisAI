@@ -174,6 +174,12 @@
     "health_tags_list_request": {
       "$ref": "#/$defs/SleepTagsListChange"
     },
+    "health_woke": {
+      "$ref": "#/$defs/WhatWokeYou"
+    },
+    "health_woke_request": {
+      "$ref": "#/$defs/WokeSensors"
+    },
     "health_readiness_app": {
       "$ref": "#/$defs/AppReadinessKept"
     },
@@ -5942,6 +5948,128 @@
       "title": "WeatherNow",
       "type": "object"
     },
+    "WhatWokeYou": {
+      "additionalProperties": false,
+      "description": "Your wake-ups against the bedroom's temperature, noise and movement (4.84.0, app/health/woke.py).",
+      "properties": {
+        "guest_mode": {
+          "title": "Guest Mode",
+          "type": "boolean"
+        },
+        "available": {
+          "default": false,
+          "description": "Home Assistant answered",
+          "title": "Available",
+          "type": "boolean"
+        },
+        "sensors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WokeSensors"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "chosen": {
+          "default": false,
+          "description": "You chose the sensors; false means they were found by name",
+          "title": "Chosen",
+          "type": "boolean"
+        },
+        "choices": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "temperature, noise and movement: [{id, name}], the bedroom's first",
+          "title": "Choices"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "causes": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[{kind, title, likely, enough, hits, of, text}], the likeliest first",
+          "title": "Causes"
+        },
+        "nights": {
+          "default": 0,
+          "title": "Nights",
+          "type": "integer"
+        },
+        "wakeups": {
+          "default": 0,
+          "title": "Wakeups",
+          "type": "integer"
+        },
+        "read": {
+          "default": 0,
+          "description": "Nights the sensors were read for",
+          "title": "Read",
+          "type": "integer"
+        },
+        "recent": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last 7 nights: [{day, wakes: [{at, minutes, temperature, noise, movement}]}]; noise and movement say whether there was any in the 5 minutes before",
+          "title": "Recent"
+        }
+      },
+      "required": [
+        "guest_mode"
+      ],
+      "title": "WhatWokeYou",
+      "type": "object"
+    },
     "Whereabouts": {
       "additionalProperties": false,
       "description": "4.36: where you are, from Home Assistant: the zone of your person entity and whether your phone says you're driving.",
@@ -6176,6 +6304,38 @@
         "unavailable"
       ],
       "title": "Widgets",
+      "type": "object"
+    },
+    "WokeSensors": {
+      "additionalProperties": false,
+      "description": "The bedroom sensors your wake-ups are checked against (4.84.0): Home Assistant entity ids.",
+      "properties": {
+        "temperature": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "title": "Temperature",
+          "type": "array"
+        },
+        "noise": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Noise",
+          "type": "array"
+        },
+        "movement": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Movement",
+          "type": "array"
+        }
+      },
+      "title": "WokeSensors",
       "type": "object"
     }
   }

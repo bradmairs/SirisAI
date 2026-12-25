@@ -732,6 +732,35 @@ def hub_health_tags_list(body: c.SleepTagsListChange, siris: SirisAI = Depends(g
     return c.SleepTags(guest_mode=False, date=day.isoformat(), **sleep_tags.page(siris, day))
 
 
+@router.get("/health/woke", response_model=c.WhatWokeYou)
+def hub_health_woke(siris: SirisAI = Depends(get_siris)) -> c.WhatWokeYou:
+    """What woke you up (4.84.0): your wake-ups against the bedroom's temperature, noise and movement."""
+    from app.health import woke
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.WhatWokeYou(guest_mode=True)
+    return c.WhatWokeYou(guest_mode=False, **woke.page(siris))
+
+
+@router.put("/health/woke/sensors", response_model=c.WhatWokeYou)
+def hub_health_woke_sensors(body: c.WokeSensors, siris: SirisAI = Depends(get_siris)) -> c.WhatWokeYou:
+    """Choose the bedroom's sensors (4.84.0); the nights Home Assistant still has are read again with them."""
+    from app.health import woke
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.WhatWokeYou(guest_mode=True)
+    if _ha(siris) is None:
+        raise HTTPException(status_code=409, detail="Home Assistant isn't connected.")
+    try:
+        woke.save_sensors(siris, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception as exc:
+        logger.info("Choosing the bedroom's sensors failed", exc_info=True)
+        raise HTTPException(status_code=502, detail="Home Assistant didn't answer.") from exc
+    return c.WhatWokeYou(guest_mode=False, **woke.page(siris))
+
+
 @router.put("/health/readiness/app", response_model=c.AppReadinessKept)
 def hub_health_readiness_app(body: c.AppReadiness, siris: SirisAI = Depends(get_siris)) -> c.AppReadinessKept:
     """My SETSTRA's kept mornings (4.63): used as they are, so SirisOS and the app always show the same readiness."""

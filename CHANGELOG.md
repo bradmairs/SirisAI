@@ -8,6 +8,23 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.84.0 — 2026-12-25
+
+- **What woke you up:** the times you were awake for 5 minutes or more, against the bedroom's temperature, noise and movement in Home Assistant (`GET /siris/hub/v1/health/woke`). It compares with your unbroken nights and the rest of the night, so a room that's always warm or noisy isn't blamed
+- The bedroom's sensors are found by name, or you choose them. Each night is read once, the morning after, because Home Assistant only keeps about 10 days
+- **A check-up for a plant** (`POST /siris/plants/check-up`): from a photo and how it's watered, how it looks, what's likely wrong, what to do, and whether to water it more or less
+- **Safe shutdown in a power cut** (`POST /siris/servers/{name}/power-cut`): sets a Debian or Ubuntu server up to turn itself off before the UPS runs out, with a practice run that goes all the way to the shutdown command without turning anything off
+- What's costing your sleep looks back a year for anything too rare to weigh over 6 weeks, and says so
+
+## 4.83.0 — 2026-12-25
+
+- **"Brief me on Melrose East"**: one page from Siris with where it stands, the latest, decisions, people, what's open and lessons, each linked to its note
+- **"What did I know about the GVW Dashboard in October?"**: what a note said on a past date, and what has changed since
+- Once a week the daily question is a fact that has probably gone out of date, such as the car's kilometres. "Still right" leaves it for six months, and a new figure goes on the note
+- When you mention someone whose note says very little, a card offers to add your sentence to it. Nothing is added without a tap
+- In early January, "2026 in review" is written to Siris: what you decided and how it turned out, lessons, and what you finished and learned. No tasks
+- The monthly test of the notes' backup is watched, and you hear about it only if it fails
+
 ## 4.82.0 — 2026-12-24
 
 - Last night's tags beside How rested, filled in from Apple Health: awake over an hour, how many times you woke, slow to fall asleep, late to bed, awake early and little deep sleep

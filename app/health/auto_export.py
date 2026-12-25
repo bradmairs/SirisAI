@@ -33,8 +33,9 @@ copies of this reader; since 5.8 it passes the raw export here instead.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from statistics import mean
 from typing import Any
 
@@ -170,6 +171,17 @@ def when(value: Any) -> datetime | None:
             return None
 
 
+def _zone_of(raw: str) -> tzinfo | None:
+    """The offset a stamp was recorded with: "+1100", "+11:00" or "Z"."""
+    found = re.search(r"([+-])(\d{2}):?(\d{2})$|Z$", raw.strip())
+    if not found or len(raw) < 19:
+        return None
+    if found.group(1) is None:
+        return UTC
+    away = timedelta(hours=int(found.group(2)), minutes=int(found.group(3)))
+    return timezone(-away if found.group(1) == "-" else away)
+
+
 def night_of(t: datetime, windows: dict[str, tuple[datetime, datetime]]) -> str | None:
     """The wake-up day whose sleep this moment falls in, else (no sleep
     recorded around it) its own day if it's before 7am."""
@@ -242,6 +254,7 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
     sleep_times: dict[str, dict[str, str]] = {}
     ignored: set[str] = set()
     windows: dict[str, tuple[datetime, datetime]] = {}
+    wakes: dict[str, dict[str, Any]] = {}
     for m in data.get("metrics") or []:
         if isinstance(m, dict) and str(m.get("name") or "").strip().lower() == "sleep_analysis":
             for day, night in nights(m.get("data") or [], str(m.get("units") or "")).items():
@@ -250,6 +263,8 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
                 if night.get("start") is not None:
                     windows[day] = (night["start"] - timedelta(minutes=15), night["end"])
                     sleep_times[day] = {"start": night["raw_start"], "end": night["raw_end"]}
+                if night.get("wakes"):
+                    wakes[day] = night["wakes"]
     hourly: dict[str, dict[str, dict[str, list[float]]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     # 4.17: every summed metric hour by hour, so a sync split into several requests adds up instead of replacing the day.
     sums: dict[str, dict[str, dict[str, float]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
@@ -346,7 +361,7 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
     intraday = {day: {hour: {k: round(sum(v) if k in ("kcal", "steps", "mindful") else mean(v), 1) for k, v in vals.items()}
                       for hour, vals in hours.items()} for day, hours in hourly.items()}
     return {"metrics": dict(metrics), "sleep": sleep_times, "workouts": dict(workouts), "ignored": sorted(ignored), "intraday": intraday,
-            "hour_sums": {d: {m: dict(h) for m, h in ms.items()} for d, ms in sums.items()}, "workout_series": series, "hr_samples": hr_samples,
+            "hour_sums": {d: {m: dict(h) for m, h in ms.items()} for d, ms in sums.items()}, "workout_series": series, "hr_samples": hr_samples, "wakes": wakes,
             "meta": describe(data)}
 
 
@@ -532,25 +547,35 @@ def _same_night(first: dict[str, Any], then: dict[str, Any]) -> bool:
             and not any(NAP_FROM <= s["start"].hour < NAP_UNTIL for s in (first, then)))
 
 
-def broken_sleep(sess: dict[str, Any], sessions: list[dict[str, Any]], segments: list[tuple[datetime, datetime, str, str, str]]) -> dict[str, float]:
-    """How broken a night was: times awake for 5 minutes or more, the longest of them (hours), and how long it took to
-    fall asleep (minutes, when time in bed was recorded). A time up of 2 to 4 hours, which leaves the night's hours as
-    My SETSTRA counts them (the longer part), still counts as awake here. What isn't known is left out."""
+def wake_spells(sess: dict[str, Any], sessions: list[dict[str, Any]],
+                segments: list[tuple[datetime, datetime, str, str, str]]) -> list[tuple[datetime, datetime]] | None:
+    """The times awake for 5 minutes or more in a night, or None when it's one plain "Asleep" and there's no telling."""
     start, end = sess["start"], sess["end"]
     asleep = _joined([(a, b) for a, b, _ in sess["pieces"]])
     awake = [(max(a, start), min(b, end)) for a, b, _, _, f in segments if f == "awake" and b > start and a < end]
     awake += [(a[1], b[0]) for a, b in zip(asleep, asleep[1:])]
     i = sessions.index(sess)
-    split_before = i > 0 and _same_night(sessions[i - 1], sess)
-    if split_before:
+    if i > 0 and _same_night(sessions[i - 1], sess):
         awake.append((sessions[i - 1]["end"], start))
     if i + 1 < len(sessions) and _same_night(sess, sessions[i + 1]):
         awake.append((end, sessions[i + 1]["start"]))
+    if not awake and all(f == "asleep" for _, _, f in sess["pieces"]):
+        return None
+    return [(a, b) for a, b in _joined(awake) if b - a >= WAKE_MIN]
+
+
+def broken_sleep(sess: dict[str, Any], sessions: list[dict[str, Any]], segments: list[tuple[datetime, datetime, str, str, str]]) -> dict[str, float]:
+    """How broken a night was: times awake for 5 minutes or more, the longest of them (hours), and how long it took to
+    fall asleep (minutes, when time in bed was recorded). A time up of 2 to 4 hours, which leaves the night's hours as
+    My SETSTRA counts them (the longer part), still counts as awake here. What isn't known is left out."""
+    start = sess["start"]
+    i = sessions.index(sess)
+    split_before = i > 0 and _same_night(sessions[i - 1], sess)
     out: dict[str, float] = {}
-    if awake or any(f != "asleep" for _, _, f in sess["pieces"]):  # else one plain "Asleep": no telling
-        spells = [b - a for a, b in _joined(awake) if b - a >= WAKE_MIN]
+    spells = wake_spells(sess, sessions, segments)
+    if spells is not None:
         out["sleep_wakeups"] = float(len(spells))
-        out["sleep_awake_longest_h"] = round(max(spells, default=timedelta()).total_seconds() / 3600, 2)
+        out["sleep_awake_longest_h"] = round(max((b - a for a, b in spells), default=timedelta()).total_seconds() / 3600, 2)
     before = _joined([(a, b) for a, b, _, _, f in segments if f in ("awake", "inBed") and a < start], WAKE_MIN)
     if not split_before and before and before[-1][1] >= start - WAKE_MIN and start - before[-1][0] <= LATENCY_MAX:
         out["sleep_latency_min"] = round((start - before[-1][0]).total_seconds() / 60)
@@ -600,6 +625,12 @@ def segment_nights(segments: list[tuple[datetime, datetime, str, str, str]]) -> 
         out[day] = {"hours": {**{SLEEP_FIELDS[k]: round(v, 2) for k, v in hours.items()}, **broken_sleep(sess, sessions, segments)},
                     "start": start, "end": end,
                     "raw_start": sess["raw_start"], "raw_end": sess["raw_end"]}
+        spells = wake_spells(sess, sessions, segments)
+        if spells is not None:  # for what woke you up (app/health/woke.py)
+            zone = _zone_of(sess["raw_start"])  # the clock on the wall, back on the real time line for Home Assistant
+            real = lambda t: t.replace(tzinfo=zone).isoformat()  # noqa: E731, B023
+            out[day]["wakes"] = {"start": real(min([start, *(a for a, _ in spells)])), "end": real(max([end, *(b for _, b in spells)])),
+                                 "wakes": [{"at": real(a), "minutes": round((b - a).total_seconds() / 60)} for a, b in spells]}
     for day, h in nap_hours([(x["start"], x["end"], _union_hours([(a, b) for a, b, _ in x["pieces"]])) for x in sessions]).items():
         out[day]["hours"]["nap_hours"] = h
     return out

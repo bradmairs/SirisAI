@@ -146,6 +146,7 @@ from app.plugins.builtin.obsidian import (
     ObsidianSearchTool,
 )
 from app.plugins.builtin.second_brain import (
+    BrainBriefTool,
     BrainDeleteNoteTool,
     BrainGetNoteTool,
     BrainInsightsTool,
@@ -158,6 +159,7 @@ from app.plugins.builtin.second_brain import (
     BrainUndoTool,
     BrainSearchTool,
     BrainPastProjectsTool,
+    BrainPastTool,
     BrainNotCPEngEvidenceTool,
     BrainUnlinkNotesTool,
     BrainDoneTool,
@@ -350,6 +352,7 @@ from app.upkeep import tool_usage as _tool_usage  # noqa: F401 - registers its a
 from app.learning import fixes as learned_fixes  # 7.27: also registers its attention actions
 from app.media import watching  # 7.27: watchlist and next seasons (registers its attention actions)
 from app.memory import tidy as _memory_tidy  # noqa: F401 - 7.6: registers its attention actions
+from app.second_brain import people_notes as _people_notes  # noqa: F401 - 4.83.0: registers its attention actions
 from app.second_brain import projects as _note_projects  # noqa: F401 - 4.74: registers its attention actions
 from app.second_brain import asking as _note_asking  # noqa: F401 - 4.68: registers its attention actions
 from app.second_brain import disagree as _note_disagree  # noqa: F401 - 4.64: registers its attention actions
@@ -1089,6 +1092,8 @@ class SirisAI:
             self.tools.register(BrainNotCPEngEvidenceTool(self.second_brain, self.state))
             self.tools.register(BrainGetNoteTool(self.second_brain))
             self.tools.register(BrainInsightsTool(self.second_brain))
+            self.tools.register(BrainBriefTool(self.second_brain))
+            self.tools.register(BrainPastTool(self.second_brain))
             self.tools.register(BrainLinkNotesTool(self.second_brain))
             self.tools.register(BrainMergeNotesTool(self.second_brain))
             self.tools.register(BrainNotesDistinctTool(self.second_brain))
