@@ -85,6 +85,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     ),
     (frozenset("note notes obsidian vault".split()), ("obsidian_",)),
     (frozenset("brain knowledge learned learn note notes vault".split()), ("brain_",)),
+    (frozenset("brief rundown overview changed history back since then".split()), ("brain_brief", "brain_past")),
     (frozenset("goal goals objective objectives".split()), ("create_goal", "list_goals", "update_goal_status", "add_goal_objective", "complete_goal_objective", "goal_")),
     (frozenset("routine routines every nightly daily weekday weekdays weekend".split()), ("create_routine", "list_routines", "set_routine_enabled")),
     (

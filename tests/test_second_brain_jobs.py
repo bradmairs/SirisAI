@@ -44,6 +44,9 @@ class FakeBrain:
     def doctor(self) -> dict:
         return {"notes": len(self.notes), "problems": [], "tidy": [], "fixed": {}}
 
+    def stale(self, limit: int = 10) -> list[dict]:
+        return []
+
     def project_pages(self) -> list[dict]:
         return self.pages
 
