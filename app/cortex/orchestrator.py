@@ -514,7 +514,7 @@ class Cortex:
         return result
 
     async def _several(self, siris: "SirisAI", conversation_id: str, several: later.Several) -> CortexResult:
-        """Quick commands said together, one after another (NEXT_VERSION, app/cortex/later.py)."""
+        """Quick commands said together, one after another (4.85.0, app/cortex/later.py)."""
         said: list[str] = []
         ran: list[ToolCallOutcome] = []
         failed = 0

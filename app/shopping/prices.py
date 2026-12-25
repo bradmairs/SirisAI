@@ -1,4 +1,4 @@
-"""Price watch (NEXT_VERSION): "tell me when this drops below $300", with a link.
+"""Price watch (4.85.0): "tell me when this drops below $300", with a link.
 
 The page is fetched once a day (SIRISAI_PRICE_WATCH_HOUR_LOCAL, 9am) and its price read from what shops publish for search
 engines: the product data in JSON-LD, or the price meta tags. Prices are never guessed from the page's words, because a

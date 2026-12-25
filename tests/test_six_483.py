@@ -1,4 +1,4 @@
-"""NEXT_VERSION: one Today card, emails into the calendar, when to leave, price watch, trial runs, trying models."""
+"""4.85.0: one Today card, emails into the calendar, when to leave, price watch, trial runs, trying models."""
 
 import asyncio
 import json

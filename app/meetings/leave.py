@@ -1,4 +1,4 @@
-"""When to leave (NEXT_VERSION): "Leave by 8:40 am for Dentist: 25 minutes, traffic is heavy".
+"""When to leave (4.85.0): "Leave by 8:40 am for Dentist: 25 minutes, traffic is heavy".
 
 Off until you choose a traffic service, because it has to be told where you're starting and where you're going.
 SIRISAI_LEAVE_BY=waze asks Home Assistant's own Waze Travel Time integration, which needs no key; Waze then sees the

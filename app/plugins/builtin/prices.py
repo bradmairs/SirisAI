@@ -1,4 +1,4 @@
-"""Price watch by chat (app/shopping/prices.py, NEXT_VERSION)."""
+"""Price watch by chat (app/shopping/prices.py, 4.85.0)."""
 
 from typing import TYPE_CHECKING, Any
 

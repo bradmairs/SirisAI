@@ -231,4 +231,4 @@ EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, WatchForTool, WatchesTool, SetupCheckTool, Se
 
 from app.plugins.builtin.later import LATER_TOOLS  # noqa: E402
 
-EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, *LATER_TOOLS)   # NEXT_VERSION
+EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, *LATER_TOOLS)   # 4.85.0

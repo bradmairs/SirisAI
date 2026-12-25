@@ -144,7 +144,7 @@ def lines(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> list[
     by: dict[str, list[str]] = {}
     off = quiet(siris)
     for source, title in rows:
-        if source not in off:   # NEXT_VERSION: kept aside by the Today card, not turned off
+        if source not in off:   # 4.85.0: kept aside by the Today card, not turned off
             continue
         by.setdefault(source, []).append(str(title))
     return [f"{name(s)}: {'; '.join(titles[:3])}" + (f"; and {len(titles) - 3} more" if len(titles) > 3 else "") + "." for s, titles in sorted(by.items())]

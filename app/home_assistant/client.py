@@ -96,7 +96,7 @@ class HomeAssistantClient:
         ]
 
     def ask_service(self, domain: str, service: str, data: dict[str, Any], timeout: float = 40.0) -> dict[str, Any]:
-        """A service that answers instead of acting (NEXT_VERSION, "when to leave")."""
+        """A service that answers instead of acting (4.85.0, "when to leave")."""
         response = self._client.post(f"/api/services/{domain}/{service}", params={"return_response": "true"}, json=data, timeout=timeout)
         response.raise_for_status()
         return response.json().get("service_response") or {}

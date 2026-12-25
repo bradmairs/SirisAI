@@ -16,7 +16,7 @@ Started from the checks page (/checks), the chat ("compare the models") or POST 
 few minutes and the graphics card swaps models meanwhile, so replies are slower while it runs. The result is a card; the
 switch is yours to press.
 
-Since NEXT_VERSION a newly pulled model is compared by itself, overnight and once (`nightly`). When there's only one model there's
+Since 4.85.0 a newly pulled model is compared by itself, overnight and once (`nightly`). When there's only one model there's
 nothing to compare, so a card offers to download one to try; nothing is downloaded without that tap.
 """
 

@@ -106,7 +106,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):
         return (f"added the automation \"{arguments.get('alias', '')}\"",
                 [{"tool": "home_assistant_delete_automation", "arguments": {"automation_id": result["automation_id"]}}])
-    if name == "do_later" and isinstance(result, dict) and result.get("id") is not None:   # NEXT_VERSION
+    if name == "do_later" and isinstance(result, dict) and result.get("id") is not None:   # 4.85.0
         return (f"planned to {result.get('what', '')}"[:120], [{"tool": "cancel_planned_action", "arguments": {"which": str(result["id"])}}])
     if name in ("run_protocol", "run_scene"):
         return (f"ran {arguments.get('name') or arguments.get('scene_id') or 'a scene'}", [{"protocol_undo": True}])

@@ -13,7 +13,7 @@ It only acts when everything is clear-cut; anything else goes to the model
 as before:
 
 - the sentence is exactly one of the shapes below (nothing else in it, no
-  "all", "every", "unless" or conditions; since NEXT_VERSION several joined with "and", and a time for them, are taken
+  "all", "every", "unless" or conditions; since 4.85.0 several joined with "and", and a time for them, are taken
   apart first by app/cortex/later.py);
 - one light, switch or fan matches the name (an exact name wins; "the lounge lights" are all of them; when several
   fit it asks which, since 4.67);
@@ -184,7 +184,7 @@ def _device(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
 
 
 def _others(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
-    """A TV, a speaker or an air conditioner to turn on or off (NEXT_VERSION), and "the heater" or "the TV" when there's only one."""
+    """A TV, a speaker or an air conditioner to turn on or off (4.85.0), and "the heater" or "the TV" when there's only one."""
     from app.cortex import clarify
 
     words = command.name.split()
@@ -351,7 +351,7 @@ _CANCEL_LATER = re.compile(rf"^{_POLITE}cancel (?:the |my )?(?P<name>.+?) timer{
 
 
 def _cancel_later(siris: "SirisAI", text: str) -> QuickPlan | None:
-    """"Cancel the heater timer" (NEXT_VERSION), when something waiting is about it."""
+    """"Cancel the heater timer" (4.85.0), when something waiting is about it."""
     from app.cortex import later
 
     m = _CANCEL_LATER.match(text)
@@ -386,7 +386,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
 
 
 def plan(siris: "SirisAI", text: str) -> "QuickPlan | later.Several | Question | None":
-    """The tool call for a quick command, and what to say once done; several of them (NEXT_VERSION, app/cortex/later.py); a
+    """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
     from app.cortex import later
 

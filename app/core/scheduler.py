@@ -539,7 +539,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
     every_tick = lambda _siris: interval_seconds  # noqa: E731
     return [
         Job("reminders", lambda s: tick(s, datetime.now(UTC)), every_tick),
-        Job("later", lambda s: _quiet(s, "app.cortex.later", "run") if s.state.get("later:actions") else None, lambda _s: 15),  # NEXT_VERSION
+        Job("later", lambda s: _quiet(s, "app.cortex.later", "run") if s.state.get("later:actions") else None, lambda _s: 15),  # 4.85.0
         Job("tool_alerts", lambda s: alert_on_broken_tools(s, datetime.now(UTC)), lambda _s: _HEALTH_EVERY_SECONDS),
         Job("spoken_brief", _spoken_brief, every_tick),
         Job("brief_ready", lambda s: _brief_ready(s), lambda _s: 600),
@@ -572,7 +572,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("watches", lambda s: _quiet(s, "app.reminders.watches", "check") if s.state.get("reminders:watches") else None, lambda _s: 60),
         Job("music_follow", lambda s: _quiet(s, "app.plugins.builtin.music", "follow") if s.settings.music_follow_me else None, lambda _s: 20),
         Job("meeting_prep", lambda s: _quiet(s, "app.meetings.prep", "check") if s.settings.meeting_prep_minutes > 0 else None, lambda _s: 300),  # 4.66
-        Job("today", lambda s: _quiet(s, "app.triage.today", "check"), lambda _s: 600),  # NEXT_VERSION
+        Job("today", lambda s: _quiet(s, "app.triage.today", "check"), lambda _s: 600),  # 4.85.0
         Job("email_events", lambda s: _quiet(s, "app.calendar.from_email", "check") if s.settings.email_events_minutes > 0 else None, _settings_every("email_events_minutes", 60)),
         Job("leave_by", lambda s: _quiet(s, "app.meetings.leave", "check") if s.settings.leave_by != "off" else None, lambda _s: 300),
         Job("devices", lambda s: run_device_watch(s), _settings_every("network_device_watch_minutes", 60)),

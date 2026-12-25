@@ -23,7 +23,7 @@ UNDO_WINDOW = timedelta(minutes=15)
 PROTOCOL_UNDO_WINDOW = timedelta(minutes=60)
 IGNORED_AFTER = timedelta(days=3)
 
-# Taking something back says it was wrong, not that undoing was the answer to it (NEXT_VERSION).
+# Taking something back says it was wrong, not that undoing was the answer to it (4.85.0).
 UNDOING = frozenset({"undo_last", "undo_last_protocol", "undo_history"})
 
 _OPPOSITE = {

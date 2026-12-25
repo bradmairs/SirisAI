@@ -1,4 +1,4 @@
-"""NEXT_VERSION: several quick commands at once, and things for later."""
+"""4.85.0: several quick commands at once, and things for later."""
 
 from datetime import UTC, datetime, timedelta
 

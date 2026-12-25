@@ -1,4 +1,4 @@
-"""One "Today" card (NEXT_VERSION): the day in one place instead of a card each.
+"""One "Today" card (4.85.0): the day in one place instead of a card each.
 
 From SIRISAI_TRIAGE_HOUR_LOCAL (6am) there's one card with, in this order: what's wrong, events that clash, today's
 events, bills, parcels arriving, emails that need a reply, birthdays and reminders. While it stands for the day, the

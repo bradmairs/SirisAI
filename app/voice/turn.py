@@ -199,7 +199,7 @@ class VoiceTurn:
             confirmation = {"name": name, "arguments": arguments}
             blocked = self.siris.settings.voice_confirmation_blocked_domain_set()
             description = describe_call(name, arguments).rstrip(".")
-            tried = await asyncio.to_thread(trial.line, self.siris, name, arguments)   # NEXT_VERSION
+            tried = await asyncio.to_thread(trial.line, self.siris, name, arguments)   # 4.85.0
             if name in ("run_protocol", "undo_last_protocol"):
                 # An undo can unlock doors; a protocol only if one of its steps would be blocked by voice alone.
                 confirmable = name == "run_protocol" and protocol_voice_confirmable(self.siris, str(arguments.get("name", "")), blocked)

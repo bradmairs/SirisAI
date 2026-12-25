@@ -1,4 +1,4 @@
-"""Things to do later, once (app/cortex/later.py, NEXT_VERSION)."""
+"""Things to do later, once (app/cortex/later.py, 4.85.0)."""
 
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any

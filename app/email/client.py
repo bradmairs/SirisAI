@@ -235,7 +235,7 @@ class EmailClient:
 
     def recent_whole(self, skip: set[str], since_days: int = 2, limit: int = 25) -> list[dict[str, Any]]:
         """The inbox's messages since then, read or not, except the ones in `skip`, oldest first, with their text and any
-        calendar invitations (NEXT_VERSION, app/calendar/from_email.py). Nothing is marked as read."""
+        calendar invitations (4.85.0, app/calendar/from_email.py). Nothing is marked as read."""
         conn = self._imap()
         try:
             conn.select("INBOX", readonly=True)

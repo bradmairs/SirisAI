@@ -11,7 +11,7 @@ At SIRISAI_TRIAGE_HOUR_LOCAL (6am, an hour before the briefing) SirisAI:
   that reply. Email text is treated as data: the model is told an email
   can't instruct it, and sending always needs your tap;
 - looks at today's calendar, and raises one "This morning" item: how many
-  replies are waiting, the day's events, and any that overlap. Since NEXT_VERSION
+  replies are waiting, the day's events, and any that overlap. Since 4.85.0
   that's the "Today" card instead (app/triage/today.py), unless
   SIRISAI_TODAY_CARD is off.
 """
@@ -133,7 +133,7 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         out["events"] = [{"summary": e.get("summary"), "start": e.get("start"), "end": e.get("end")} for e in events]
         out["clashes"] = [f"{a} and {b}" for a, b in _overlaps(events)]
 
-    if siris.settings.today_card:   # NEXT_VERSION: one card for the day, with these in it (app/triage/today.py)
+    if siris.settings.today_card:   # 4.85.0: one card for the day, with these in it (app/triage/today.py)
         from app.triage import today
 
         out["summary"] = today.check(siris, now, start=True)

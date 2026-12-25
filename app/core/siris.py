@@ -756,7 +756,7 @@ class SirisAI:
             web_client = self.web_client = WebSearchClient(searx_url=self.settings.web_search_url)
             self.tools.register(WebSearchTool(web_client))
             self.tools.register(WebFetchTool(web_client))
-            for price_tool in PRICE_TOOLS:   # NEXT_VERSION
+            for price_tool in PRICE_TOOLS:   # 4.85.0
                 self.tools.register(price_tool(self))
         self.tools.register(CreateGoalTool(self.goals))
         self.tools.register(ListGoalsTool(self.goals))
@@ -1369,7 +1369,7 @@ class SirisAI:
         from app.hub import cards
         from app.triage import today
 
-        return cards.quiet(self) | today.folding(self)   # NEXT_VERSION: and the ones the Today card covers
+        return cards.quiet(self) | today.folding(self)   # 4.85.0: and the ones the Today card covers
 
     def hidden_tool_names(self) -> set[str]:
         """Tools you chose not to offer the model (7.27, SIRISAI_HIDDEN_TOOLS)."""

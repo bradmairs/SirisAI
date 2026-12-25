@@ -1,4 +1,4 @@
-"""Two things at once, and things for later, without the model (NEXT_VERSION).
+"""Two things at once, and things for later, without the model (4.85.0).
 
 "Turn off the lounge lights and the TV", "turn the heater off in 30 minutes", "all the lights off at 11", "turn the fan
 on for 20 minutes": app/cortex/quick.py used to hand these to the model because of the "and", "in" or "at". Here the

@@ -182,7 +182,7 @@ class AttentionFeed:
         return len(items)
 
     def held(self, source: str) -> list[dict[str, Any]]:
-        """This source's cards that still stand, shown or kept aside (NEXT_VERSION, app/triage/today.py)."""
+        """This source's cards that still stand, shown or kept aside (4.85.0, app/triage/today.py)."""
         with self._session_factory() as session:
             rows = session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status.in_(("open", QUIET)))
                                    .order_by(AttentionItem.id.desc()).limit(50)).all()
@@ -431,7 +431,7 @@ def raise_confirmation(siris: "SirisAI", context: str, tool_name: str, arguments
         from app.voice.confirmations import describe_call
 
         description = describe_call(tool_name, arguments)
-        tried = trial.line(siris, tool_name, arguments)   # NEXT_VERSION
+        tried = trial.line(siris, tool_name, arguments)   # 4.85.0
     except Exception:  # noqa: BLE001 - a plain tool name is a fine fallback
         pass
     return siris.attention.raise_item(

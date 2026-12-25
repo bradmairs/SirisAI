@@ -1,4 +1,4 @@
-"""Emails into your calendar (NEXT_VERSION): bookings, appointments and invitations, offered and never just added.
+"""Emails into your calendar (4.85.0): bookings, appointments and invitations, offered and never just added.
 
 Every SIRISAI_EMAIL_EVENTS_MINUTES (30; 0 = off) the inbox's new messages are looked at:
 

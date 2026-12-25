@@ -333,7 +333,7 @@ class ToolCallResult(BaseModel):
 class PendingToolCall(BaseModel):
     name: str
     arguments: dict[str, Any]
-    # NEXT_VERSION: what it does in plain words, with a trial run for a new automation or routine.
+    # 4.85.0: what it does in plain words, with a trial run for a new automation or routine.
     description: str | None = None
 
 

@@ -1,4 +1,4 @@
-"""A trial run before something goes live (NEXT_VERSION): what it would have done over the past week.
+"""A trial run before something goes live (4.85.0): what it would have done over the past week.
 
 An automation runs by itself from the moment you approve it, so the approval now also says how often it would have run:
 "In the past 7 days it would have run 23 times, most recently Tue at 9:14 pm." The triggers and conditions are replayed
