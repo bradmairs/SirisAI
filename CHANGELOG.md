@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.85.1 — 2026-12-25
+
+- Documents filed in the morning are dated today, not yesterday
+- Until 11am in Melbourne a filed document said it was added the day before, and a car service with no date of its own went on Car Servicing under yesterday. Both now use your time zone.
+- pypdf 7.4.2, a security update for the part that reads PDFs.
+
 ## 4.85.0 — 2026-12-25
 
 - **Several commands at once, and commands for later, without the model.** "Turn off the lounge lights and the TV", "turn the heater off in 30 minutes", "lights off at 11", "turn the fan on for 20 minutes". The answer says when it will happen. "What's planned?" lists them, "cancel the heater timer" or "undo that" stops one, and they survive a restart. If any part isn't understood the whole message goes to the model. Only things that need no OK can wait. TVs, speakers and heaters can now be turned on and off by quick command too.
