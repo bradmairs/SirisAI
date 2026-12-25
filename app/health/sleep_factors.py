@@ -24,7 +24,7 @@ Every tag is weighed when it's known, whether or not it's on your list.
 rested you felt and your readiness: a broken night is a short one anyway, so its hours don't count toward the weight.
 They come as `night` factors, and one of them at most is among the clearest, so what you did in the evening still shows.
 
-NEXT_VERSION: a factor without 4 evenings each way in the 6 weeks is looked for over the last year instead, and says so. The
+4.84.0: a factor without 4 evenings each way in the 6 weeks is looked for over the last year instead, and says so. The
 iPhone app sends every night your Watch recorded, so a drink now and then, or a trip, can be weighed too.
 """
 

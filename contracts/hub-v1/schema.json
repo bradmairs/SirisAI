@@ -5950,7 +5950,7 @@
     },
     "WhatWokeYou": {
       "additionalProperties": false,
-      "description": "Your wake-ups against the bedroom's temperature, noise and movement (NEXT_VERSION, app/health/woke.py).",
+      "description": "Your wake-ups against the bedroom's temperature, noise and movement (4.84.0, app/health/woke.py).",
       "properties": {
         "guest_mode": {
           "title": "Guest Mode",
@@ -6308,7 +6308,7 @@
     },
     "WokeSensors": {
       "additionalProperties": false,
-      "description": "The bedroom sensors your wake-ups are checked against (NEXT_VERSION): Home Assistant entity ids.",
+      "description": "The bedroom sensors your wake-ups are checked against (4.84.0): Home Assistant entity ids.",
       "properties": {
         "temperature": {
           "items": {

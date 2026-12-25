@@ -734,7 +734,7 @@ def hub_health_tags_list(body: c.SleepTagsListChange, siris: SirisAI = Depends(g
 
 @router.get("/health/woke", response_model=c.WhatWokeYou)
 def hub_health_woke(siris: SirisAI = Depends(get_siris)) -> c.WhatWokeYou:
-    """What woke you up (NEXT_VERSION): your wake-ups against the bedroom's temperature, noise and movement."""
+    """What woke you up (4.84.0): your wake-ups against the bedroom's temperature, noise and movement."""
     from app.health import woke
 
     if compose._guest(siris)[0]:  # noqa: SLF001
@@ -744,7 +744,7 @@ def hub_health_woke(siris: SirisAI = Depends(get_siris)) -> c.WhatWokeYou:
 
 @router.put("/health/woke/sensors", response_model=c.WhatWokeYou)
 def hub_health_woke_sensors(body: c.WokeSensors, siris: SirisAI = Depends(get_siris)) -> c.WhatWokeYou:
-    """Choose the bedroom's sensors (NEXT_VERSION); the nights Home Assistant still has are read again with them."""
+    """Choose the bedroom's sensors (4.84.0); the nights Home Assistant still has are read again with them."""
     from app.health import woke
 
     if compose._guest(siris)[0]:  # noqa: SLF001

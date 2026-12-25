@@ -64,7 +64,7 @@ class PowerCut(BaseModel):
 
 @router.get("/power-cut")
 def power_cut_servers(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
-    """Which servers were set up to shut down in a power cut, and when each last practised (NEXT_VERSION)."""
+    """Which servers were set up to shut down in a power cut, and when each last practised (4.84.0)."""
     _need_ssh(siris)
     return power_cut.page(siris)
 

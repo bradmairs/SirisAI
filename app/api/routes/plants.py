@@ -41,7 +41,7 @@ async def identify(file: UploadFile = File(...), siris: SirisAI = Depends(get_si
 
 @router.post("/check-up")
 async def check_up(file: UploadFile = File(...), about: str = Form("{}", max_length=2000), siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
-    """NEXT_VERSION: {looks, seen, problems, water, look_again_days}, going by the photo and `about` (JSON: name, species,
+    """4.84.0: {looks, seen, problems, water, look_again_days}, going by the photo and `about` (JSON: name, species,
     place, every, watered_days_ago, season). A guess to check, and nothing is kept."""
     try:
         known = json.loads(about)

@@ -4,7 +4,7 @@ A photo of a plant goes to the vision model on this machine (SIRISAI_VISION_MODE
 and how thirsty that kind of plant is. It's a guess for the person to check, never kept here: SirisOS shows it,
 asks whether the plant is inside or outside, and works out how often to water it.
 
-NEXT_VERSION, the check-up: a photo of one of your plants, with what SirisOS knows about it (what it is, where it lives, how
+4.84.0, the check-up: a photo of one of your plants, with what SirisOS knows about it (what it is, where it lives, how
 often it's watered and when it last was), gets how it looks, what's likely wrong and what to do, and whether to water it
 more or less. SirisOS works out the days, and changes nothing until you say so.
 """

@@ -1,4 +1,4 @@
-"""Safe shutdown in a power cut (NEXT_VERSION, Brad's pick): each server listens to the UPS and turns itself off before its
+"""Safe shutdown in a power cut (4.84.0, Brad's pick): each server listens to the UPS and turns itself off before its
 battery runs out, with a practice run to prove it.
 
 The UPS is plugged into one machine (a NAS, say) that shares it with NUT (Network UPS Tools). The others need NUT's

@@ -488,7 +488,7 @@ class SleepTagsListChange(_Model):
 
 
 class WokeSensors(_Model):
-    """The bedroom sensors your wake-ups are checked against (NEXT_VERSION): Home Assistant entity ids."""
+    """The bedroom sensors your wake-ups are checked against (4.84.0): Home Assistant entity ids."""
 
     temperature: list[str] = Field(default_factory=list, max_length=1)
     noise: list[str] = Field(default_factory=list, max_length=5)
@@ -496,7 +496,7 @@ class WokeSensors(_Model):
 
 
 class WhatWokeYou(_Model):
-    """Your wake-ups against the bedroom's temperature, noise and movement (NEXT_VERSION, app/health/woke.py)."""
+    """Your wake-ups against the bedroom's temperature, noise and movement (4.84.0, app/health/woke.py)."""
 
     guest_mode: bool
     available: bool = Field(False, description="Home Assistant answered")

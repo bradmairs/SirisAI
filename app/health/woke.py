@@ -1,4 +1,4 @@
-"""What woke you up (NEXT_VERSION, Brad's pick): the times you woke, against the bedroom's sensors in Home Assistant.
+"""What woke you up (4.84.0, Brad's pick): the times you woke, against the bedroom's sensors in Home Assistant.
 
 - **The wake-ups** are each night's times awake for 5 minutes or more (auto_export.wake_spells), sent by the iPhone app.
 - **The sensors:** a temperature, any that measure sound, and any that see movement (motion, presence, a door). The
