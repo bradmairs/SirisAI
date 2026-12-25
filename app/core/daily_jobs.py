@@ -113,6 +113,18 @@ def _travel(siris: "SirisAI", now: datetime) -> Any:
     return [t["title"] for t in service.check(siris, now)]
 
 
+def _price_watch(siris: "SirisAI", now: datetime) -> Any:
+    from app.shopping import prices
+
+    return prices.check(siris, now)
+
+
+def _compare_new(siris: "SirisAI", now: datetime) -> Any:
+    from app.evals import compare
+
+    return compare.nightly(siris, now)
+
+
 def _reflect(siris: "SirisAI", now: datetime) -> Any:
     from app.learning.reflection import reflect
 
@@ -295,6 +307,8 @@ JOBS: list[DailyJob] = [
     DailyJob("bills", lambda s: s.settings.bills_hour_local if getattr(s, "email_client", None) is not None else None, _bills),
     DailyJob("things_from_email", lambda s: s.settings.things_email_hour_local if getattr(s, "email_client", None) is not None else None, _things_email),
     DailyJob("travel", lambda s: s.settings.travel_hour_local if getattr(s, "calendar", None) is not None else None, _travel),
+    DailyJob("price_watch", lambda s: s.settings.price_watch_hour_local if s.state.get("prices:watches") else None, _price_watch),
+    DailyJob("compare_new_models", lambda s: 2 if s.settings.compare_new_models and s.settings.llm_provider == "ollama" else None, _compare_new),
     DailyJob("health_check", lambda s: s.settings.health_check_hour_local, _health_check),
     DailyJob("health_weekly", lambda s: 19, _health_weekly, weekday=lambda s: 6),
     DailyJob("health_monthly", lambda s: 19, _health_monthly, monthday=1),

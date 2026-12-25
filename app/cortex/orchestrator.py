@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, numbers, persona, quick, talk, timings, trial, why
+from app.cortex import card_reply, clarify, instant, later, numbers, persona, quick, talk, timings, trial, why
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -496,6 +496,8 @@ class Cortex:
         if isinstance(planned, clarify.Question):
             return await self._ask_which(siris, conversation_id, planned)
         self.timer.path = "quick"
+        if isinstance(planned, later.Several):
+            return await self._several(siris, conversation_id, planned)
         result = await self._run_single_tool(
             siris, conversation_id, planned.tool, planned.arguments,
             confirmed=False, trigger="chat: quick command (no model needed)",
@@ -510,6 +512,28 @@ class Cortex:
             siris.conversation.add_message(conversation_id, role="assistant", content=reply)
             await self._emit({"type": "content", "delta": reply})
         return result
+
+    async def _several(self, siris: "SirisAI", conversation_id: str, several: later.Several) -> CortexResult:
+        """Quick commands said together, one after another (NEXT_VERSION, app/cortex/later.py)."""
+        said: list[str] = []
+        ran: list[ToolCallOutcome] = []
+        failed = 0
+        for step in several.steps:
+            result = await self._run_single_tool(
+                siris, conversation_id, step.tool, step.arguments, confirmed=False, trigger="chat: quick command (no model needed)")
+            if result.tool_call is None or result.error or result.pending_confirmation:
+                if not ran and step is several.steps[-1]:
+                    return result
+                failed += 1
+                what = re.sub(r"^(?:Done, |Okay, I'll |I'll )|(?: (?:is|are) \S+)?\.$", "", step.reply or step.tool.replace("_", " "))
+                said.append(f"That didn't work for {what}.")
+                continue
+            ran.append(result.tool_call)
+            said.append(step.reply or "Done.")
+        text = later.together(said)
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
 
     async def _ask_which(self, siris: "SirisAI", conversation_id: str, question: clarify.Question) -> CortexResult:
         """"Did you mean the Lounge Lamp or the Lounge Strip?" (4.67, app/cortex/clarify.py)."""

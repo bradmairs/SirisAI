@@ -258,3 +258,13 @@ def test_recorder_stops_at_max_length() -> None:
     recorder = _recorder()
     statuses = [recorder.feed("s", True) for _ in range(25)]
     assert DONE in statuses
+
+
+def test_stop_ends_it_without_listening_for_a_follow_up() -> None:
+    """Interrupted with the wake word, then "stop": it goes quiet and waits for the wake word again."""
+    first = [{"type": "transcript", "text": "tell me about it"}, _sentence("A long answer."), {"type": "final", "response": "A long answer."}]
+    stop = [{"type": "transcript", "text": "stop"}, {"type": "final", "response": None, "stopped": True, "expects_reply": False, "ends_conversation": True}]
+    audio = _FakeAudioInput([b"question", b"stop", b"the telly"], interrupt_after=0.05)
+    output, client = _FakeAudioOutput(play_seconds=5), _FakeSirisClient([first, stop])
+    Satellite(audio, output, client, follow_up_seconds=6).converse()
+    assert output.stopped == 1 and audio.utterances == [b"the telly"]   # it never listened again

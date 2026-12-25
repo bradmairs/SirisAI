@@ -181,6 +181,26 @@ class AttentionFeed:
             self._publish("remove", item)
         return len(items)
 
+    def held(self, source: str) -> list[dict[str, Any]]:
+        """This source's cards that still stand, shown or kept aside (NEXT_VERSION, app/triage/today.py)."""
+        with self._session_factory() as session:
+            rows = session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status.in_(("open", QUIET)))
+                                   .order_by(AttentionItem.id.desc()).limit(50)).all()
+            return [self._serialize(r) for r in rows]
+
+    def show(self, source: str) -> int:
+        """Bring back this source's cards that were kept aside, unless you turned the source off."""
+        with self._session_factory() as session:
+            rows = [r for r in session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status == QUIET))
+                    if not self._is_quiet(r.source, r.kind, r.severity)]
+            for r in rows:
+                r.status = "open"
+            session.commit()
+            items = [self._serialize(r) for r in rows]
+        for item in items:
+            self._publish("upsert", item)
+        return len(items)
+
     def close(self, item_id: int, status: str, outcome: str | None = None) -> dict[str, Any] | None:
         with self._session_factory() as session:
             row = session.get(AttentionItem, item_id)
@@ -405,11 +425,13 @@ def _auto_fix(siris: "SirisAI", item: dict[str, Any] | None) -> None:
 def raise_confirmation(siris: "SirisAI", context: str, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
     if getattr(siris, "attention", None) is None:  # a stand-in SirisAI without a feed
         return None
-    description = tool_name
+    description, tried = tool_name, ""
     try:
+        from app.automations import trial
         from app.voice.confirmations import describe_call
 
         description = describe_call(tool_name, arguments)
+        tried = trial.line(siris, tool_name, arguments)   # NEXT_VERSION
     except Exception:  # noqa: BLE001 - a plain tool name is a fine fallback
         pass
     return siris.attention.raise_item(
@@ -418,7 +440,7 @@ def raise_confirmation(siris: "SirisAI", context: str, tool_name: str, arguments
         f"Approve: {description}",
         source=source_from_trigger(context),
         severity="attention",
-        body=f"{context} wants to run {tool_name} and needs your OK.",
+        body=f"{context} wants to run {tool_name} and needs your OK." + (f" {tried}" if tried else ""),
         actions=[action("approve", "Approve", "primary"), action("decline", "Decline", "secondary")],
         payload={"tool": tool_name, "arguments": arguments, "context": context},
     )

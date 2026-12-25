@@ -145,6 +145,17 @@ def attachments(message: Message) -> list[dict[str, Any]]:
     return out[:8]
 
 
+def invitations(message: Message) -> list[bytes]:
+    """Calendar files in the message: a text/calendar part or an attached .ics, each once."""
+    out: list[bytes] = []
+    for part in message.walk():
+        if part.get_content_type() in ("text/calendar", "application/ics") or filename(part).lower().endswith(".ics"):
+            data = part.get_payload(decode=True)
+            if data and len(data) < 500_000 and data not in out:
+                out.append(data)
+    return out[:3]
+
+
 def inline_images(message: Message) -> list[dict[str, Any]]:
     """Pictures inside the email, by Content-ID: logos mostly, but some shops send the whole receipt as one."""
     out = []
@@ -218,6 +229,24 @@ class EmailClient:
                         "why": reasons,
                     }
                 )
+            return out
+        finally:
+            conn.logout()
+
+    def recent_whole(self, skip: set[str], since_days: int = 2, limit: int = 25) -> list[dict[str, Any]]:
+        """The inbox's messages since then, read or not, except the ones in `skip`, oldest first, with their text and any
+        calendar invitations (NEXT_VERSION, app/calendar/from_email.py). Nothing is marked as read."""
+        conn = self._imap()
+        try:
+            conn.select("INBOX", readonly=True)
+            since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - since_days * 86400))
+            status, data = conn.uid("search", None, "SINCE", since)
+            uids = [u.decode() for u in data[0].split()] if status == "OK" and data and data[0] else []
+            out = []
+            for uid in [u for u in uids if u not in skip][:limit]:
+                message = self._fetch(conn, uid)
+                out.append({"uid": uid, "from": _header(message, "From"), "subject": _header(message, "Subject"), "date": _header(message, "Date"),
+                            "body": body_text(message), "invitations": invitations(message)})
             return out
         finally:
             conn.logout()

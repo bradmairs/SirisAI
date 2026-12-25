@@ -228,3 +228,7 @@ class CompareModelsTool(Tool):
 
 
 EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, WatchForTool, WatchesTool, SetupCheckTool, ServicesTestTool, CompareModelsTool)   # 7.6, 4.66
+
+from app.plugins.builtin.later import LATER_TOOLS  # noqa: E402
+
+EVERYDAY_TOOLS = (*EVERYDAY_TOOLS, *LATER_TOOLS)   # NEXT_VERSION

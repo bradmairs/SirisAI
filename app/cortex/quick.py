@@ -13,7 +13,8 @@ It only acts when everything is clear-cut; anything else goes to the model
 as before:
 
 - the sentence is exactly one of the shapes below (nothing else in it, no
-  "and", "all", "every", "unless", times or conditions);
+  "all", "every", "unless" or conditions; since NEXT_VERSION several joined with "and", and a time for them, are taken
+  apart first by app/cortex/later.py);
 - one light, switch or fan matches the name (an exact name wins; "the lounge lights" are all of them; when several
   fit it asks which, since 4.67);
 - the call needs no confirmation (SIRISAI_HOME_ASSISTANT_NO_CONFIRM_DOMAINS).
@@ -38,6 +39,7 @@ from app.cortex.clarify import Question
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+    from app.cortex import later
 
 DOMAINS = ("light", "switch", "fan")
 _POLITE = r"(?:(?:please|hey siris|siris|ok siris)[, ]+)?"
@@ -168,12 +170,31 @@ def _device(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         return QuickPlan("home_assistant_call_service", {
             "domain": "light", "service": command.service, "entity_id": [s["entity_id"] for s in found],
             **({"service_data": command.data} if command.data else {})}, f"Done, the {', '.join(names[:-1])} and {names[-1]} are {said}.")
-    plans = [_switch(command, s["entity_id"], clarify.label(s)) for s in found]
+    if not found and "brightness_pct" not in command.data:
+        found = _others(siris, command)
+    player = siris.tools.get("home_assistant_media_control") is not None   # it never needs an OK
+    plans = [QuickPlan("home_assistant_media_control", {"player": s["entity_id"], "action": command.service.removeprefix("turn_")},
+                       f"Done, the {clarify.label(s)} is {command.service.removeprefix('turn_')}.")
+             if player and s["entity_id"].startswith("media_player.") else _switch(command, s["entity_id"], clarify.label(s)) for s in found]
     if len(plans) == 1:
         return plans[0]
     if 2 <= len(plans) <= clarify.MOST:   # 4.67: it went to the model, which picked one
         return Question([clarify.Option(clarify.label(s), p.tool, p.arguments, p.reply) for s, p in zip(found, plans, strict=True)], phrase=text)
     return None
+
+
+def _others(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
+    """A TV, a speaker or an air conditioner to turn on or off (NEXT_VERSION), and "the heater" or "the TV" when there's only one."""
+    from app.cortex import clarify
+
+    words = command.name.split()
+    here = [s for s in clarify.states(siris) if s.get("state") not in ("unavailable", "unknown")]
+    if all(w in clarify._GENERIC for w in words):  # noqa: SLF001
+        if any(w.endswith("s") for w in words):
+            return []
+        found = clarify.matching(here, command.name, (*DOMAINS, "media_player", "climate"))
+        return found if len(found) == 1 else []
+    return clarify.matching(here, command.name, ("media_player", "climate"))
 
 
 def _switch(command: QuickCommand, entity_id: str, label: str) -> QuickPlan:
@@ -326,36 +347,63 @@ def _brief(siris: "SirisAI", text: str) -> QuickPlan | None:
     return QuickPlan("brief_me", {}, None)
 
 
-def plan(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
-    """The tool call for a quick command, and what to say once done; a question when two or more things fit (4.67,
-    app/cortex/clarify.py); or None to leave the message to the model."""
+_CANCEL_LATER = re.compile(rf"^{_POLITE}cancel (?:the |my )?(?P<name>.+?) timer{_TAIL}$", re.I)
+
+
+def _cancel_later(siris: "SirisAI", text: str) -> QuickPlan | None:
+    """"Cancel the heater timer" (NEXT_VERSION), when something waiting is about it."""
+    from app.cortex import later
+
+    m = _CANCEL_LATER.match(text)
+    if not m or siris.tools.get("cancel_planned_action") is None:
+        return None
+    words = set(_norm(m.group("name")).split())
+    if not any(words <= set(_norm(e["what"]).split()) for e in later.waiting(siris)):
+        return None
+    return QuickPlan("cancel_planned_action", {"which": m.group("name")}, None)
+
+
+def _allowed(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
+    from app.plugins.base import ToolPermission
+
+    tool = siris.tools.get(found.tool)
+    if tool is None or found.tool in excluded:
+        return False
+    if found.tool == "do_later":   # what waits has to be allowed too
+        return _allowed(siris, QuickPlan(found.arguments["tool_name"], found.arguments["arguments"], None), excluded)
+    return not (tool.permission is ToolPermission.CONFIRM_REQUIRED and tool.needs_confirmation(found.arguments))
+
+
+def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
+    """One plain command."""
+    for attempt in (_learned, _all_lights, _cancel_later, _brief, _rest, _gym_last, _device, _scene, _media, _climate):
+        if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
+            break
+        found = attempt(siris, text)
+        if found is not None:
+            return found
+    return None
+
+
+def plan(siris: "SirisAI", text: str) -> "QuickPlan | later.Several | Question | None":
+    """The tool call for a quick command, and what to say once done; several of them (NEXT_VERSION, app/cortex/later.py); a
+    question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
+    from app.cortex import later
+
     if not siris.settings.quick_commands:
         return None
     text = " ".join(text.strip().split())
-    if not text or len(text) > 80:
+    if not text or len(text) > 160:
         return None
     if _UNDO.match(text):
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
     excluded = siris.restricted_tool_names_to_exclude()
-    found: QuickPlan | Question | None = None
-    for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, _device, _scene, _media, _climate):
-        if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
-            break
-        try:
-            found = attempt(siris, text)
-        except Exception:  # noqa: BLE001 - Home Assistant unreachable: let the model explain
-            return None
-        if found is not None:
-            break
-    if isinstance(found, Question):
-        return None if any(o.tool in excluded or siris.tools.get(o.tool) is None for o in found.options) else found
-    if found is None or found.tool in excluded:
+    try:
+        found = (_single(siris, text) if len(text) <= 80 else None) or later.plan(siris, text, lambda part: _single(siris, part))
+        if isinstance(found, Question):
+            return found if all(_allowed(siris, QuickPlan(o.tool, o.arguments, o.reply), excluded) or o.tool not in excluded and siris.tools.get(o.tool) is not None
+                                and o.tool != "do_later" for o in found.options) else None
+        steps = found.steps if isinstance(found, later.Several) else [found] if found is not None else []
+        return found if steps and all(_allowed(siris, s, excluded) for s in steps) else None
+    except Exception:  # noqa: BLE001 - Home Assistant unreachable: let the model explain
         return None
-    tool = siris.tools.get(found.tool)
-    if tool is None:
-        return None
-    from app.plugins.base import ToolPermission
-
-    if tool.permission is ToolPermission.CONFIRM_REQUIRED and tool.needs_confirmation(found.arguments):
-        return None
-    return found

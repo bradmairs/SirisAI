@@ -303,7 +303,7 @@ def test_stream_endpoint_surfaces_confirmation_required_then_confirm_stream_runs
 
     assert {"type": "tool_end", "name": "dangerous_action", "status": "needs_confirmation"} in events
     final = events[-1]["response"]
-    assert final["confirmation_required"] == {"name": "dangerous_action", "arguments": {"target": "prod"}}
+    assert final["confirmation_required"] == {"name": "dangerous_action", "arguments": {"target": "prod"}, "description": None}
 
     confirm_events = _events(
         _post_stream(

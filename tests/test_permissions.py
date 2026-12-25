@@ -97,7 +97,7 @@ def test_chat_surfaces_confirmation_required_without_running_the_tool(client: Te
         assert response.status_code == 200
         body = response.json()
         assert body["tool_call"] is None
-        assert body["confirmation_required"] == {"name": "dangerous_action", "arguments": {"target": "prod-server"}}
+        assert body["confirmation_required"] == {"name": "dangerous_action", "arguments": {"target": "prod-server"}, "description": None}
         conversation_id = body["conversation_id"]
 
         # Not yet run: no tool exchange recorded in the conversation.

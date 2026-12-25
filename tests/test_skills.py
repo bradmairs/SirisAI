@@ -132,7 +132,7 @@ def test_run_tool_directly_requires_confirmation_then_confirms(client: TestClien
 
     pending = client.post(f"/siris/tools/{_ConfirmTool.name}/run", json={})
     assert pending.status_code == 200
-    assert pending.json()["confirmation_required"] == {"name": _ConfirmTool.name, "arguments": {}}
+    assert pending.json()["confirmation_required"] == {"name": _ConfirmTool.name, "arguments": {}, "description": None}
     assert pending.json()["tool_call"] is None
 
     confirmed = client.post(f"/siris/tools/{_ConfirmTool.name}/run", json={"confirmed": True})

@@ -223,6 +223,7 @@ def _email_siris(llm_text: str | None) -> tuple[SirisAI, dict[str, Fake]]:
 
 def test_triage_drafts_replies_never_sends_them_and_finds_clashes() -> None:
     siris, tools = _email_siris("Hi Sam,\n\nIt's Class 3. I'll send the drawings separately.\n\nBrad")
+    siris.settings.today_card = False   # the Today card has this otherwise (tests/test_six_483.py)
     report = morning.run(siris, datetime(2026, 6, 9, 20, 0, tzinfo=UTC))
     assert report["replies"] == [{"from": "Sam Lee", "subject": "Werribee RFI", "drafted": True, "saved": True}]
     assert tools["email_draft_reply"].calls == [{"uid": "7", "body": "Hi Sam,\n\nIt's Class 3. I'll send the drawings separately.\n\nBrad"}]
@@ -241,6 +242,7 @@ def test_triage_drafts_replies_never_sends_them_and_finds_clashes() -> None:
 
 def test_triage_without_a_model_just_flags_what_needs_a_reply() -> None:
     siris, tools = _email_siris(None)
+    siris.settings.today_card = False
     report = morning.run(siris, datetime(2026, 6, 9, 20, 0, tzinfo=UTC))
     assert report["replies"][0]["drafted"] is False and tools["email_draft_reply"].calls == []
     email = next(i for i in _items(siris, "triage") if i["title"].startswith("Reply to"))
