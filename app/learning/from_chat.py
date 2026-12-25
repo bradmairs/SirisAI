@@ -358,6 +358,7 @@ async def learn(siris: "SirisAI", conversation_id: str, *, automatic: bool = Fal
     """Read a conversation and keep what's worth keeping. `automatic` skips one that was read already, a self-test's,
     and one where nothing was said but questions; None when it was skipped."""
     messages = siris.conversation.get_messages(conversation_id)
+    already = already_read(siris, conversation_id)
     if automatic:
         if not siris.settings.learn_from_chats or not siris.settings.auto_memory_extraction_enabled:
             return None
@@ -377,6 +378,13 @@ async def learn(siris: "SirisAI", conversation_id: str, *, automatic: bool = Fal
     day = datetime.now(UTC).astimezone(clock.get_zone(siris.settings.timezone)).date().isoformat()
     kept = await asyncio.to_thread(keep, siris, found, f"SirisAI conversation, {day}")
     _done(siris, conversation_id, len(messages))
+    if automatic:   # NEXT_VERSION: what it left about someone whose note says little
+        try:
+            from app.second_brain import people_notes
+
+            await asyncio.to_thread(people_notes.offer, siris, messages[already:], {str(f["title"]) for f in kept["facts"]})
+        except Exception:  # noqa: BLE001 - an older engine, or no notes: the chat has been learned from either way
+            logger.info("Looking for something about a person failed", exc_info=True)
     if any(kept.values()):   # 4.66: for "Learned" in the weekly summary
         from app.upkeep import week_review
 

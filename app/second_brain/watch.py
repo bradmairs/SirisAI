@@ -79,6 +79,7 @@ def problems(siris: "SirisAI", now: datetime | None = None) -> dict[str, str]:
         ("server-inventory", "The nightly server inventory", timedelta(hours=s.brain_watch_inventory_hours)),
         ("secrets-backup", "The encrypted secrets backup", timedelta(days=s.brain_watch_backup_days)),
         ("notes-backup", "The nightly copy of the notes on the NAS", timedelta(days=2)),   # vault engine 3.64
+        ("backup-test", "The monthly test of the notes' backup", timedelta(days=35)),   # vault engine 3.85
     ):
         b = beats.get(name)
         if not b:

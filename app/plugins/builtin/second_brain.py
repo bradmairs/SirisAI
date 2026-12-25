@@ -207,6 +207,61 @@ class BrainInsightsTool(Tool):
         return self._client.insights(days=max(7, min(int(days or 30), 365)))
 
 
+class BrainBriefTool(Tool):
+    name = "brain_brief"
+    description = (
+        "Everything Siris has on one topic, on one page: \"brief me on Melrose East\", \"give me a rundown of the Setstra "
+        "project before my meeting\". Where it stands, the latest, decisions, people, open tasks and questions, lessons and "
+        "the other notes that mention it. In chat, show `markdown` as it is, keeping its [[links]]; by voice, say where it "
+        "stands, then the two or three things that matter most. Not for the day's briefing (daily_briefing)."
+    )
+    permission = ToolPermission.READ
+    parameters = {
+        "type": "object",
+        "properties": {"topic": {"type": "string", "description": "A project, person, place or subject, e.g. 'Melrose East'."}},
+        "required": ["topic"],
+    }
+
+    def __init__(self, client: SecondBrainClient) -> None:
+        self._client = client
+
+    def run(self, topic: str = "", **kwargs: Any) -> Any:
+        try:
+            found = self._client.brief(topic)
+        except SecondBrainError as exc:
+            return {"error": str(exc)}
+        return {k: found[k] for k in ("title", "as_of", "markdown") if k in found}
+
+
+class BrainPastTool(Tool):
+    name = "brain_past"
+    description = (
+        "What a note in Siris said on a past date, and what has been added and taken out since: \"what did I know about the "
+        "GVW Dashboard in October?\", \"how has the Setstra plan changed since November?\". Give `on` as a date (the last day of a "
+        "month or season he names), and `to` only when he compares two past dates. `text` is what it said then; `added` and "
+        "`removed` are the changes. Sum up the change in a few sentences and say the dates. The notes started on 2 October 2026."
+    )
+    permission = ToolPermission.READ
+    parameters = {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "The note, e.g. 'GVW Dashboard'."},
+            "on": {"type": "string", "description": "The day to look back to, YYYY-MM-DD."},
+            "to": {"type": "string", "description": "The later day to compare with, YYYY-MM-DD. Leave out for now."},
+        },
+        "required": ["title", "on"],
+    }
+
+    def __init__(self, client: SecondBrainClient) -> None:
+        self._client = client
+
+    def run(self, title: str = "", on: str = "", to: str = "", **kwargs: Any) -> Any:
+        try:
+            return self._client.past(title, on, to)
+        except SecondBrainError as exc:
+            return {"error": str(exc)}
+
+
 class BrainLinkNotesTool(Tool):
     name = "brain_link_notes"
     description = (

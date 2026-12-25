@@ -635,6 +635,35 @@ class SecondBrainClient:
         self._maybe_pull()
         return self._engine_call(["week", "--days", str(days)])
 
+    def lessons(self, start: str, end: str) -> list[dict]:
+        """Lessons the notes wrote down between two days, newest first: {date, note, group, text} (engine 3.85)."""
+        self._maybe_pull()
+        return self._engine_call(["lessons", "--from", start, "--to", end])
+
+    def brief(self, topic: str) -> dict:
+        """One page on a topic (engine 3.85): `markdown`, and the same as parts (now, updates, decisions, people, tasks…)."""
+        self._maybe_pull()
+        return self._engine_call(["brief", "--output", "json", "--", topic])
+
+    def past(self, title: str, on: str, to: str = "") -> dict:
+        """What a note said on a day, and what was `added` and `removed` by `to`, or by now (engine 3.85, from git)."""
+        self._maybe_pull()
+        return self._engine_call(["past", f"--on={on}", *([f"--to={to}"] if to else []), "--", title])
+
+    def year(self, year: int) -> dict:
+        """The year in review (engine 3.85): `markdown`, decisions with their outcomes, lessons, finished, learned."""
+        self._maybe_pull()
+        return self._engine_call(["year", "--output", "json", str(year)])
+
+    def stale(self, limit: int = 10) -> list[dict]:
+        """Facts likely out of date, the likeliest first: {title, kind, detail, as_of, days} (engine 3.85)."""
+        self._maybe_pull()
+        return self._engine_call(["stale", "--limit", str(limit)])
+
+    def still_true(self, title: str, fact: str) -> dict:
+        """Brad says a fact `stale` found still holds: it isn't asked about for six months."""
+        return self._write(["still-true", "--", title, fact], message=lambda r: f"siris: {r['title']} still true")
+
     def question_learned(self, question: str, note: str) -> dict:
         """Remember that `note` answers `question`: search puts it first, and the recall check asks it (engine 3.41)."""
         return self._write(["question", "--note", note, "--", question], message=lambda r: f"siris: {r['note']} answers a question Brad asked")
