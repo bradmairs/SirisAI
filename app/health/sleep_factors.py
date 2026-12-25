@@ -23,18 +23,24 @@ Every tag is weighed when it's known, whether or not it's on your list.
 4.82.0: last night's own tags (awake over an hour, many wake-ups, late to bed, ...) are weighed as well, by how
 rested you felt and your readiness: a broken night is a short one anyway, so its hours don't count toward the weight.
 They come as `night` factors, and one of them at most is among the clearest, so what you did in the evening still shows.
+
+NEXT_VERSION: a factor without 4 evenings each way in the 6 weeks is looked for over the last year instead, and says so. The
+iPhone app sends every night your Watch recorded, so a drink now and then, or a trip, can be weighed too.
 """
 
 from __future__ import annotations
 
 import statistics
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
 DAYS = 42
+YEAR = 365
 MIN_EACH = 4
 
 
@@ -58,28 +64,20 @@ def _late(siris: "SirisAI", workouts: list[dict[str, Any]]) -> set[str]:
     return out
 
 
-def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
-    from app.health import overview
-
-    on = on or overview.today(siris)
-    data = overview.days(siris, on, DAYS + 2)
-    ready = {r["date"]: r["score"] for r in overview.recent_readiness(siris, on, DAYS + 1) if r.get("score") is not None}
-    late = _late(siris, siris.health.workouts((on - timedelta(days=DAYS + 1)).isoformat()))
-    screen_key = next((k for k in ("screen_time_minutes", "screen_time_h", "screen_time") if any(k in (m or {}) for m in data.values())), None)
-    screens = [float(m[screen_key]) for m in data.values() if screen_key and (m or {}).get(screen_key) is not None]
-    screen_median = statistics.median(screens) if screens else None
-    rested = {d: float(m["rested"]) * 20 for d, m in data.items() if (m or {}).get("rested") is not None}
-
+def _weigh(span: int, on: date, data: dict[str, dict[str, float]], ready: dict[str, float], late: set[str], rested: dict[str, float],
+           night: Callable[[str], Any], keys: dict[str, str]) -> list[dict[str, Any]]:
+    """Each factor with MIN_EACH evenings either way in the last `span` days, against the night and morning that followed."""
     from app.health import sleep_tags
 
-    hard = sleep_tags.hard_day_kcal(data)
+    recent = {d: m for d, m in data.items() if d >= (on - timedelta(days=span + 2)).isoformat()}
+    screen_key = next((k for k in ("screen_time_minutes", "screen_time_h", "screen_time") if any(k in (m or {}) for m in recent.values())), None)
+    screens = [float(m[screen_key]) for m in recent.values() if screen_key and (m or {}).get(screen_key) is not None]
+    screen_median = statistics.median(screens) if screens else None
+    hard = sleep_tags.hard_day_kcal(recent)
 
     def tagged(key: str):  # yours first, then Apple Health's (4.63)
         return lambda d, m: sleep_tags.value(key, m, d in late, hard, night(d))
 
-    often = sleep_tags.the_list(siris, on)["often"]
-    night = sleep_tags.nights(data, siris.health.sleep_times((on - timedelta(days=DAYS + 2 + sleep_tags.USUAL_NIGHTS)).isoformat()), often)
-    keys = {words.format(n=often): key for key, _, words, _ in [*sleep_tags.TAGS, *sleep_tags.NIGHT]}
     tests = {
         **{words: tagged(key) for words, key in keys.items()},
         "more screen time than usual": lambda d, m: (float(m[screen_key]) > screen_median) if screen_key and m.get(screen_key) is not None and screen_median is not None else None,
@@ -88,7 +86,7 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     for name, test in tests.items():
         with_sleep, without_sleep, with_ready, without_ready = [], [], [], []
         with_rested, without_rested = [], []
-        for i in range(1, DAYS + 1):
+        for i in range(1, span + 1):
             evening = on - timedelta(days=i)
             morning = (evening + timedelta(days=1)).isoformat()
             m = data.get(evening.isoformat()) or {}
@@ -111,25 +109,44 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
         weight = (0 if of_night else abs(sleep_diff) / 0.25) + (abs(ready_diff) / 4 if ready_diff is not None else 0) + (abs(rested_diff) / 10 if rested_diff is not None else 0)
         results.append({"factor": name, "evenings": len(with_sleep), "others": len(without_sleep), "sleep_diff_h": round(sleep_diff, 2),
                         "readiness_diff": round(ready_diff) if ready_diff is not None else None,
-                        "rested_diff": round(rested_diff) if rested_diff is not None else None, "weight": round(weight, 2), "night": of_night})
+                        "rested_diff": round(rested_diff) if rested_diff is not None else None, "weight": round(weight, 2), "night": of_night, "days": span})
+    return results
+
+
+def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
+    from app.health import overview, sleep_tags
+
+    on = on or overview.today(siris)
+    since = on - timedelta(days=YEAR + 2)
+    data = overview.days(siris, on, YEAR + 2)
+    ready = {r["date"]: r["score"] for r in overview.recent_readiness(siris, on, YEAR + 1) if r.get("score") is not None}
+    late = _late(siris, siris.health.workouts(since.isoformat()))
+    rested = {d: float(m["rested"]) * 20 for d, m in data.items() if (m or {}).get("rested") is not None}
+    often = sleep_tags.the_list(siris, on)["often"]
+    night = lru_cache(maxsize=None)(sleep_tags.nights(data, siris.health.sleep_times((since - timedelta(days=sleep_tags.USUAL_NIGHTS)).isoformat()), often))
+    keys = {words.format(n=often): key for key, _, words, _ in [*sleep_tags.TAGS, *sleep_tags.NIGHT]}
+    results = _weigh(DAYS, on, data, ready, late, rested, night, keys)
+    known = {r["factor"] for r in results}
+    results += [r for r in _weigh(YEAR, on, data, ready, late, rested, night, keys) if r["factor"] not in known]
     results.sort(key=lambda r: -r["weight"])
     strong = [r for r in results if r["weight"] >= 1]
     clear = [r for r in strong if not r["night"]][:2] + [r for r in strong if r["night"]][:1]
 
     def phrase(r: dict[str, Any]) -> str:
         mins = round(abs(r["sleep_diff_h"]) * 60)
+        year = " in the last year" if r["days"] > DAYS else ""
         ready = f"readiness was {abs(r['readiness_diff'])} {'lower' if r['readiness_diff'] < 0 else 'higher'}" if r["readiness_diff"] else ""
         rested = f"you felt {abs(r['rested_diff'])}% {'less' if r['rested_diff'] < 0 else 'more'} rested" if r["rested_diff"] else ""
         slept = f"you slept {mins} minutes {'less' if r['sleep_diff_h'] < 0 else 'more'}"
         if r["night"]:  # how you felt comes first; the hours only when they differ
             said = [x for x in (rested, ready, slept if mins >= 5 else "") if x] or ["you felt and slept about the same"]
-            return f"On nights {r['factor']}, " + ", ".join(said[:-1]) + (" and " if said[1:] else "") + said[-1] + f", over {r['evenings']} nights"
-        return f"After {r['factor']} {slept}" + (f" and {ready}" if ready else "") + (f", and {rested}" if rested else "") + f", over {r['evenings']} evenings"
+            return f"On nights {r['factor']}, " + ", ".join(said[:-1]) + (" and " if said[1:] else "") + said[-1] + f", over {r['evenings']} nights{year}"
+        return f"After {r['factor']} {slept}" + (f" and {ready}" if ready else "") + (f", and {rested}" if rested else "") + f", over {r['evenings']} evenings{year}"
 
     if clear:
-        text = ". ".join(phrase(r) for r in clear) + ". These are patterns in your data over the last 6 weeks, not proof of cause."
+        text = ". ".join(phrase(r) for r in clear) + f". These are patterns in your data over the last {'year' if any(r['days'] > DAYS for r in clear) else '6 weeks'}, not proof of cause."
     elif any(not r["night"] for r in results):
-        text = "Nothing stands out: " + ", ".join(r["factor"] for r in results if not r["night"]) + " made little difference to your sleep over the last 6 weeks."
+        text = "Nothing stands out: " + ", ".join(r["factor"] for r in results if not r["night"]) + f" made little difference to your sleep over the last {'year' if any(r['days'] > DAYS for r in results) else '6 weeks'}."
     else:
         text = "Not enough logged yet: each factor needs at least 4 evenings with it and 4 without (log drinks and caffeine, or let workouts sync)."
     for r in results:

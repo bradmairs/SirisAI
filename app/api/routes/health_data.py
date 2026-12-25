@@ -78,6 +78,10 @@ async def post_metrics(request: Request, siris: SirisAI = Depends(get_siris)) ->
         gym_effort.keep_series(siris, parsed.get("workout_series") or [])
         gym_effort.keep_samples(siris, parsed.get("hr_samples") or [])
         battery.keep_intraday(siris, parsed.get("intraday") or {})
+        from app.health import woke
+
+        # Only whole nights: Health Auto Export's "since last sync" can hold just the end of one.
+        woke.keep(siris, (parsed.get("wakes") or {}) if source == "sirisos" else {})
         meta = parsed.get("meta")
         overview.note_import(siris, source, result, meta)
         if meta and meta.get("kind") == "metrics" and meta.get("workouts_sent"):  # one automation sending both

@@ -5,11 +5,14 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, SecretStr
 
+from app.api.routes.settings import _guard
 from app.core.auth import require_api_key
 from app.core.siris import SirisAI, get_siris
 from app.core.user_context import resolve_user_id
-from app.servers import checks, wake, watch
+from app.servers import checks, power_cut, wake, watch
+from app.ssh import sudo
 from app.ssh.client import SshError
 
 router = APIRouter(prefix="/siris/servers", tags=["servers"], dependencies=[Depends(require_api_key), Depends(resolve_user_id)])
@@ -47,6 +50,41 @@ async def run_updates(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
 async def run_disks(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     _need_ssh(siris)
     return await asyncio.to_thread(watch.check_disks, siris)
+
+
+class PowerCut(BaseModel):
+    action: power_cut.Action
+    ups: str = Field("ups", max_length=64, description="The UPS's name where it's shared")
+    ups_host: str = Field("", max_length=253, description="The machine the UPS is plugged into")
+    user: str = Field("monuser", max_length=64)
+    password: SecretStr = Field(SecretStr(""), max_length=64, description="NUT's password there. Kept only in the server's own upsmon.conf")
+    pin: str | None = Field(None, max_length=32)
+    sudo_password: SecretStr | None = Field(None, max_length=256)
+
+
+@router.get("/power-cut")
+def power_cut_servers(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Which servers were set up to shut down in a power cut, and when each last practised (NEXT_VERSION)."""
+    _need_ssh(siris)
+    return power_cut.page(siris)
+
+
+@router.post("/{name}/power-cut")
+def power_cut_act(name: str, body: PowerCut, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Set one up, practise, or undo it (app/servers/power_cut.py). Takes up to three minutes."""
+    _need_ssh(siris)
+    _guard(siris, body.pin)
+    try:
+        with sudo.given(body.sudo_password):
+            return power_cut.run(siris, name, body.action, body.ups, body.ups_host, body.user, body.password.get_secret_value())
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except SshError:  # not its words: they'd have the whole command in them
+        raise HTTPException(status_code=502, detail=f"{name} didn't answer.") from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
 @router.get("/{name}/controls")

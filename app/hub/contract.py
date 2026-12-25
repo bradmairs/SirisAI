@@ -487,6 +487,31 @@ class SleepTagsListChange(_Model):
     action: Literal["add", "decline"]
 
 
+class WokeSensors(_Model):
+    """The bedroom sensors your wake-ups are checked against (NEXT_VERSION): Home Assistant entity ids."""
+
+    temperature: list[str] = Field(default_factory=list, max_length=1)
+    noise: list[str] = Field(default_factory=list, max_length=5)
+    movement: list[str] = Field(default_factory=list, max_length=5)
+
+
+class WhatWokeYou(_Model):
+    """Your wake-ups against the bedroom's temperature, noise and movement (NEXT_VERSION, app/health/woke.py)."""
+
+    guest_mode: bool
+    available: bool = Field(False, description="Home Assistant answered")
+    sensors: WokeSensors | None = None
+    chosen: bool = Field(False, description="You chose the sensors; false means they were found by name")
+    choices: dict[str, list[dict[str, str]]] | None = Field(None, description="temperature, noise and movement: [{id, name}], the bedroom's first")
+    text: str | None = None
+    causes: list[dict[str, Any]] | None = Field(None, description="[{kind, title, likely, enough, hits, of, text}], the likeliest first")
+    nights: int = 0
+    wakeups: int = 0
+    read: int = Field(0, description="Nights the sensors were read for")
+    recent: list[dict[str, Any]] | None = Field(None, description="The last 7 nights: [{day, wakes: [{at, minutes, temperature, noise, movement}]}]; "
+                                                "noise and movement say whether there was any in the 5 minutes before")
+
+
 class AppReadinessPart(_Model):
     key: str = Field(max_length=60)
     label: str = Field("", max_length=80)
@@ -1114,6 +1139,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "health_tags_request": SleepTagsChange,
     "health_tags": SleepTags,
     "health_tags_list_request": SleepTagsListChange,
+    "health_woke": WhatWokeYou,
+    "health_woke_request": WokeSensors,
     "health_readiness_app": AppReadinessKept,
     "controls": Controls,
     "control_request": ControlRequest,
