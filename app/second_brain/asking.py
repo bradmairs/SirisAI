@@ -76,7 +76,7 @@ def ask_today(siris: "SirisAI", day: date) -> dict[str, Any]:
 
 
 def _out_of_date(siris: "SirisAI", day: date, asked: dict[str, str], never: set[str]) -> dict[str, str] | None:
-    """Once a week the question is a fact that has probably changed (NEXT_VERSION; vault engine 3.85): the car's kilometres, a
+    """Once a week the question is a fact that has probably changed (4.83.0; vault engine 3.85): the car's kilometres, a
     price, something "currently" true months ago."""
     from app.second_brain import jobs
     from app.second_brain.client import SecondBrainError

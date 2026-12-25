@@ -1,4 +1,4 @@
-"""NEXT_VERSION: facts that go stale, offering to fill in a person's note, briefs and past notes, and the year in review."""
+"""4.83.0: facts that go stale, offering to fill in a person's note, briefs and past notes, and the year in review."""
 import asyncio
 import json
 from datetime import UTC, date, datetime

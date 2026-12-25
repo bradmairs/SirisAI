@@ -127,7 +127,7 @@ async def run_due(siris: "SirisAI", now: datetime | None = None) -> dict[str, An
     if due("project", s.brain_question_hour_local):
         from app.second_brain import projects
         jobs.append(("project", lambda: asyncio.to_thread(projects.ask_today, siris, today)))
-    if today.month == 1 and 2 <= today.day <= 14 and due("yearly", s.brain_weekly_hour_local):   # NEXT_VERSION; a day off is made up
+    if today.month == 1 and 2 <= today.day <= 14 and due("yearly", s.brain_weekly_hour_local):   # 4.83.0; a day off is made up
         jobs.append(("yearly", lambda: year_review(siris, today)))
     if today.day == 1 and due("monthly", s.brain_weekly_hour_local):
         jobs.append(("monthly", lambda: monthly_review(siris, today)))

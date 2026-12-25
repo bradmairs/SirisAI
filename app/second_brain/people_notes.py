@@ -1,4 +1,4 @@
-"""Offering to add what Brad said about someone to their note (NEXT_VERSION).
+"""Offering to add what Brad said about someone to their note (4.83.0).
 
 Some people's notes say next to nothing ("Brad's dad."), while Brad mentions them in chat all the time. What the model
 picks out of a chat is filed already (app/learning/from_chat.py); this catches what it left. When a chat goes quiet and

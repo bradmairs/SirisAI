@@ -90,7 +90,7 @@ _YES = re.compile(r"^\W*(?:(?:yes|yep|yeah|yup|correct|right|true|it is|that'?s 
 
 
 def still_right(siris: "SirisAI", prompt: str) -> bool:
-    """"Yes" to "Is this still right?" (NEXT_VERSION): the note stays as it is, and isn't asked about for six months."""
+    """"Yes" to "Is this still right?" (4.83.0): the note stays as it is, and isn't asked about for six months."""
     card = _question(siris)
     if card is None or not _YES.match(" ".join(prompt.replace("\u2019", "'").split())):
         return False

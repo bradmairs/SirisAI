@@ -378,7 +378,7 @@ async def learn(siris: "SirisAI", conversation_id: str, *, automatic: bool = Fal
     day = datetime.now(UTC).astimezone(clock.get_zone(siris.settings.timezone)).date().isoformat()
     kept = await asyncio.to_thread(keep, siris, found, f"SirisAI conversation, {day}")
     _done(siris, conversation_id, len(messages))
-    if automatic:   # NEXT_VERSION: what it left about someone whose note says little
+    if automatic:   # 4.83.0: what it left about someone whose note says little
         try:
             from app.second_brain import people_notes
 
