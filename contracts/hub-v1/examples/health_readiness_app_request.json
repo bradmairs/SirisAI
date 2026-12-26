@@ -1,8 +1,10 @@
 {
   "days": [
     {
-      "day": "2026-12-24",
+      "day": "2026-12-25",
       "score": 82,
+      "base": 81.6,
+      "drop": 2.0,
       "band": "Primed",
       "advice": "A good day to push: a hard session will land well.",
       "early": false,
@@ -22,6 +24,6 @@
     }
   ],
   "signature": "7.50:on",
-  "rules": 5,
-  "app_version": "0.83.0"
+  "rules": 7,
+  "app_version": "0.99.0"
 }

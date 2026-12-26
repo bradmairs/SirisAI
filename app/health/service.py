@@ -33,6 +33,8 @@ from app.health.auto_export import COMBINE, NIGHT_FIELDS, SLEEP_FIELDS, when
 
 DEFAULT_PRIORITY = ("health_auto_export", "apple_export", "shortcut", "sirisos", "manual")
 
+MOST = {"alcohol_drinks", "alcohol_after_midnight"}  # metrics where the most any source has counts
+
 # Accepted metric names, with the aliases common exports use.
 METRICS = {
     "sleep_hours": ("sleep_hours", "sleep", "sleep_duration_hours", "asleep_hours"),
@@ -151,6 +153,21 @@ class HealthStore:
     def _rank(self, source: str) -> int:
         return self.priority.index(source) if source in self.priority else len(self.priority)
 
+    def _trusted(self, metric: str, rows: list[HealthReading]) -> HealthReading:
+        """The reading that counts: the best-ranked source's. Drinks take the most any source has (NEXT_VERSION): one logged
+        in SirisOS is added to what Apple Health already had, which used to win, so the drink was lost."""
+        return max(rows, key=lambda r: (r.value, -self._rank(r.source))) if metric in MOST else min(rows, key=lambda r: self._rank(r.source))
+
+    def most(self, metric: str, since: str, until: str, user_id: str | None = None) -> dict[str, float]:
+        """Each day's largest reading from any source, so days kept before `_trusted` are right too."""
+        user_id = user_id or get_current_user_id()
+        out: dict[str, float] = {}
+        with self._session_factory() as session:
+            for r in session.scalars(select(HealthReading).where(HealthReading.user_id == user_id, HealthReading.metric == metric,
+                                                                 HealthReading.day >= since, HealthReading.day <= until)):
+                out[r.day] = max(out.get(r.day, 0.0), float(r.value))
+        return out
+
     def record(self, metrics: dict[str, float], day: str, user_id: str | None = None, source: str = "shortcut") -> int:
         return self.record_days({day: metrics}, user_id, source)
 
@@ -181,7 +198,7 @@ class HealthStore:
                         else:
                             mine.value, mine.updated_at = float(value), datetime.now(UTC)
                         count += 1
-                        best = min(rows, key=lambda r: self._rank(r.source))
+                        best = self._trusted(metric, rows)
                         sample = sample_by_key.get((day, metric))
                         if sample is None:
                             sample = HealthSample(user_id=user_id, metric=metric, day=day, value=best.value)
@@ -317,6 +334,13 @@ class HealthStore:
             rows = session.scalars(select(HealthNote).where(HealthNote.user_id == user_id, HealthNote.day >= since).order_by(HealthNote.at.desc())).all()
             return [{"id": r.id, "day": r.day, "kind": r.kind, "text": r.text, "at": r.at.isoformat()} for r in rows]
 
+    def delete_note(self, note_id: int, user_id: str | None = None) -> bool:
+        user_id = user_id or get_current_user_id()
+        with self._session_factory() as session:
+            gone = session.execute(delete(HealthNote).where(HealthNote.user_id == user_id, HealthNote.id == note_id)).rowcount or 0
+            session.commit()
+            return bool(gone)
+
     def last_day(self, user_id: str | None = None) -> str | None:
         user_id = user_id or get_current_user_id()
         with self._session_factory() as session:
@@ -341,7 +365,7 @@ class HealthStore:
             session.commit()
         best: dict[tuple[str, str], tuple[str, float]] = {}
         for day, metric, src, value in left:
-            if (day, metric) not in best or self._rank(src) < self._rank(best[(day, metric)][0]):
+            if (day, metric) not in best or (value > best[(day, metric)][1] if metric in MOST else self._rank(src) < self._rank(best[(day, metric)][0])):
                 best[(day, metric)] = (src, value)
         rebuilt: dict[str, dict[str, float]] = {}
         for (day, metric), (_, value) in best.items():

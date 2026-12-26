@@ -84,7 +84,7 @@ COMBINE.update({m: "sum" for m in SLEEP_FIELDS.values()})
 COMBINE.update({"mood_valence": "mean", "mood_entries": "sum"})  # State of Mind (6.18)
 # 4.49: caffeine after 2pm and food after 8pm, from when each was logged (not when the export groups by day).
 LATE = {"dietary_caffeine": ("caffeine_late_mg", 14), "dietary_energy": ("dietary_kcal_late", 20)}
-COMBINE.update({"caffeine_late_mg": "sum", "dietary_kcal_late": "sum", "nap_hours": "sum"})
+COMBINE.update({"alcohol_after_midnight": "sum", "caffeine_late_mg": "sum", "dietary_kcal_late": "sum", "nap_hours": "sum"})
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
 
 
@@ -224,6 +224,10 @@ def convert(metric: str, units: str, qty: float) -> float:
     return qty
 
 
+def metric_is_alcohol(name: str) -> bool:
+    return name in METRICS and METRICS[name][0] == "alcohol_drinks"
+
+
 def combine(metric: str, values: list[float]) -> float:
     how = COMBINE.get(metric, "mean")
     v = sum(values) if how == "sum" else min(values) if how == "min" else max(values) if how == "max" else values[-1] if how == "last" else mean(values)
@@ -312,6 +316,9 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
             if name in LATE and (v := _num(r.get("qty"))) is not None:
                 late_metric, from_hour = LATE[name]
                 readings[(day, late_metric)].append(convert(METRICS[name][0], units, v) if t.hour >= from_hour else 0.0)
+            if metric_is_alcohol(name) and (v := _num(r.get("qty"))) is not None:
+                # Drinks before 5am are the evening before's (app/health/logged.py).
+                readings[(day, "alcohol_after_midnight")].append(v if t.hour < 5 else 0.0)
             if name == "heart_rate" and (pt := _points([r])):
                 hr_samples.append(pt[0])  # 4.39: each reading, for lining sets up with heart rate
             if name in INTRADAY:

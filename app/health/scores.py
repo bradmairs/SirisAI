@@ -9,10 +9,12 @@ SIRISAI_HEALTH_READINESS_LOCK_HOUR (10am; 2pm at the latest) it's kept as it
 was (app/health/overview.py), so a hard session or a stressful afternoon
 doesn't rewrite it. How the day is going is the energy score
 (app/health/battery.py).
-- Heart rate variability while asleep against your last 30 nights (35%):
+- Heart rate variability while asleep against your last 30 nights (28%):
   higher than your usual is good.
-- Resting heart rate against your usual (20%): lower is good.
-- Last night's sleep against the sleep target set in Health (30%; 7.5 h unless
+- HRV trend (6%, NEXT_VERSION): the last 7 days' average, with at least 3 of
+  them, against the 30 days before. One reading jumps about; the week doesn't.
+- Resting heart rate against your usual (19%): lower is good.
+- Last night's sleep against the sleep target set in Health (25%; 7.5 h unless
   changed, 4.63: it was what you usually sleep, so a short night after a run
   of short nights still scored 100). 60% of the target scores 0, all of it 100.
 - Sleep debt (4.53; hours owed since 4.60; 4.63 any of it): the hours owed
@@ -22,10 +24,18 @@ doesn't rewrite it. How the day is going is the energy score
   lifts the score. It can be left out of readiness altogether
   (`DebtRule.in_readiness`, a setting kept in step with My SETSTRA:
   app/health/sleep_debt.py).
-- Vitals (10%): respiratory rate a breath a minute over your usual, wrist
+- How restful it was (8%, NEXT_VERSION): the average of what's known of time
+  awake (as the sleep score has it), wake-ups over your usual (20 off for each)
+  and deep sleep against your usual (all of it 100, 40% of it 0).
+- Vitals (7%): respiratory rate a breath a minute over your usual, wrist
   temperature 0.5 °C over, or blood oxygen under 94% each count against you.
   Together they're an early sign of getting sick.
-- Yesterday's load (5%): a much harder day than usual leaves you less fresh.
+- Recent training (7%): how hard the last three days were, yesterday in full,
+  the day before by half and the one before that by a quarter, against what
+  that usually comes to for you. By effort (`training_load`) since
+  NEXT_VERSION; exercise minutes when there are no workouts to go on.
+What you log yourself (drinks, how rested you feel, a symptom) goes on top:
+app/health/logged.py. NEXT_VERSION's weights were 35, 20, 30, 10 and 5 before.
 Missing parts are left out and the rest re-weighted; with neither HRV nor
 sleep there's no score. 70 and over is **Primed**, 45 to 69 **Steady**, under
 45 **Recover**. Until there are 7 days of history it's marked as early.
@@ -65,6 +75,10 @@ LABELS: dict[str, tuple[str, str]] = {
     "resting_heart_rate": ("Resting heart rate", "bpm"),
     "sleep_hours": ("Sleep", "h"),
     "sleep_debt": ("Sleep debt", "h"),
+    "hrv_trend": ("HRV this week", "ms"),
+    "sleep_quality": ("Restful sleep", ""),
+    "vitals": ("Vitals", ""),
+    "load": ("Recent training", ""),
     "respiratory_rate": ("Respiratory rate", "/min"),
     "wrist_temperature": ("Wrist temperature", "°C"),
     "blood_oxygen": ("Blood oxygen", "%"),
@@ -154,6 +168,86 @@ def night_hrv(days: Days, on: date) -> tuple[str, tuple[str, float] | None, tupl
     return "heart_rate_variability", latest(days, "heart_rate_variability", on), baseline(days, "heart_rate_variability", on)
 
 
+def band(score: float) -> str:
+    return "Primed" if score >= 70 else "Steady" if score >= 45 else "Recover"
+
+
+ADVICE = {
+    "Primed": "A good day to push: a hard session or a long run will land well.",
+    "Steady": "Train as planned, but keep the hard efforts measured.",
+    "Recover": "Go easy: a walk, mobility or rest. Hard training today costs more than it gives.",
+}
+
+
+def summary(contributors: list[dict[str, Any]]) -> str:
+    """The part that most explains the score (lowest first): the lowest when it's under 50, else the best."""
+    if not contributors:
+        return ""
+    return contributors[0]["text"] if (contributors[0].get("score") or 0) < 50 else contributors[-1]["text"]
+
+
+def hrv_trend(days: Days, on: date, key: str) -> tuple[float, float, float] | None:
+    """The last 7 days' average HRV, the average of the 30 days before them, and how far apart they are in spreads
+    (a week's average moves about half as much as a day's reading)."""
+    week = [float(v) for i in range(7) if (v := (days.get((on - timedelta(days=i)).isoformat()) or {}).get(key)) is not None]
+    base = baseline(days, key, on - timedelta(days=6))
+    if len(week) < 3 or base is None:
+        return None
+    now = mean(week)
+    return now, base[0], (now - base[0]) / max(base[1] / 2, abs(base[0]) * 0.04, 1e-6)
+
+
+def restful(days: Days, on: date) -> tuple[float, str] | None:
+    """How restful last night was, 0 to 100, from what's known of it, and why."""
+    m = days.get(on.isoformat()) or {}
+    asleep = float(m.get("sleep_hours") or 0)
+    if asleep <= 0:
+        return None
+    marks: list[float] = []
+    words: list[str] = []
+    if (awake := m.get("sleep_awake_h")) is not None:
+        marks.append(clamp((asleep / (asleep + float(awake)) - 0.7) / 0.2 * 100))
+        words.append(f"awake for {float(awake) * 60:.0f} min")
+    if (woke := m.get("sleep_wakeups")) is not None and (base := baseline(days, "sleep_wakeups", on)):
+        marks.append(clamp(100 - 20 * max(0.0, float(woke) - base[0])))
+        words.append(f"woke {float(woke):.0f} {'time' if round(float(woke)) == 1 else 'times'}")
+    if (deep := m.get("sleep_deep_h")) and (base := baseline(days, "sleep_deep_h", on)) and base[0] > 0:
+        marks.append(clamp((float(deep) / base[0] - 0.4) / 0.6 * 100))
+        words.append(f"{float(deep):.1f} h of deep sleep, usually {base[0]:.1f}")
+    if not marks:
+        return None
+    text = ", ".join(words)
+    return mean(marks), text[0].upper() + text[1:]
+
+
+def recent_training(days: Days, on: date) -> tuple[float, float, float] | None:
+    """How hard the last three days were (yesterday 1, the day before 0.5, the one before that 0.25), what that usually
+    comes to, and how far over it is in spreads. By `training_load` when there's any in the last five weeks, where a day on
+    file without a workout is a rest day; else by exercise minutes."""
+    def day(i: int) -> dict[str, float] | None:
+        return days.get((on - timedelta(days=i)).isoformat())
+
+    by_load = any((day(i) or {}).get("training_load") for i in range(1, 34))
+
+    def hard(i: int) -> float | None:
+        m = day(i)
+        if m is None:
+            return None
+        v = m.get("training_load") if by_load else m.get("exercise_minutes")
+        return float(v) if v is not None else 0.0 if by_load else None
+
+    def over_three(i: int) -> float | None:
+        first = hard(i)
+        return None if first is None else first + 0.5 * (hard(i + 1) or 0) + 0.25 * (hard(i + 2) or 0)
+
+    now = over_three(1)
+    usual = [v for i in range(2, 32) if (v := over_three(i)) is not None]
+    if now is None or len(usual) < 5:
+        return None
+    mu = mean(usual)
+    return now, mu, (now - mu) / max(pstdev(usual), mu * 0.25, 10.0)
+
+
 def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, Any] | None:
     parts: list[tuple[str, float, float, dict[str, Any]]] = []  # key, weight, score, detail
     history = sum(1 for d in days if d < on.isoformat())
@@ -167,20 +261,26 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
     if hrv and base:
         z = _z(hrv[1], base, 0.08)
         what = "Overnight HRV" if hrv_key == "hrv_overnight" else "HRV"
-        add("heart_rate_variability", 0.35, 60 + 22 * z, round(hrv[1]), round(base[0]),
+        add("heart_rate_variability", 0.28, 60 + 22 * z, round(hrv[1]), round(base[0]),
             f"{what} {hrv[1]:.0f} ms, {'above' if z > 0.3 else 'below' if z < -0.3 else 'around'} your usual {base[0]:.0f}")
+    if trend := hrv_trend(days, on, hrv_key):
+        now, usual, z = trend
+        add("hrv_trend", 0.06, 60 + 22 * z, round(now), round(usual),
+            f"7-day HRV {now:.0f} ms, {'above' if z > 0.5 else 'below' if z < -0.5 else 'around'} your usual {usual:.0f}")
     rhr, base = latest(days, "resting_heart_rate", on), baseline(days, "resting_heart_rate", on)
     if rhr and base:
         z = _z(rhr[1], base, 0.03)
-        add("resting_heart_rate", 0.2, 60 - 22 * z, round(rhr[1]), round(base[0]),
+        add("resting_heart_rate", 0.19, 60 - 22 * z, round(rhr[1]), round(base[0]),
             f"Resting heart rate {rhr[1]:.0f}, {'up on' if z > 0.3 else 'down on' if z < -0.3 else 'in line with'} your usual {base[0]:.0f}")
     sleep = latest(days, "sleep_hours", on, back=0)
     if sleep:  # 4.63: against the sleep target set in Health, not what you usually sleep
         target = rule.target_h
         ratio = sleep[1] / target
-        add("sleep_hours", 0.3, (ratio - 0.6) / 0.4 * 100, round(sleep[1], 1), target,
+        add("sleep_hours", 0.25, (ratio - 0.6) / 0.4 * 100, round(sleep[1], 1), target,
             f"Slept {sleep[1]:.1f} h of your {_hours(target)} h target" if round(sleep[1], 1) < target
             else f"Slept {sleep[1]:.1f} h, your {_hours(target)} h target met")
+    if rest := restful(days, on):
+        add("sleep_quality", 0.08, rest[0], None, None, rest[1])
     debt = sleep_debt(days, on, rule) if rule.in_readiness else None
     penalty = 0.0
     if debt and debt[0] > 0:  # 4.63: any debt takes points off; none never adds any
@@ -202,27 +302,24 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
     if spo2 and spo2[1] < 94:
         flags.append(f"blood oxygen {spo2[1]:.0f}%")
     if any(latest(days, k, on) for k in ("respiratory_rate", "wrist_temperature", "blood_oxygen")):
-        add("vitals", 0.1, 100 - 40 * len(flags), None, None, "Vitals normal" if not flags else "Watch out: " + ", ".join(flags))
-    y = (on - timedelta(days=1))
-    load_y, load_b = (days.get(y.isoformat()) or {}).get("exercise_minutes"), baseline(days, "exercise_minutes", y)
-    if load_y is not None and load_b:
-        z = _z(float(load_y), load_b, 0.25)
-        add("load", 0.05, 100 if z < 1 else 100 - 30 * (z - 1), round(float(load_y)), round(load_b[0]),
-            f"Yesterday {load_y:.0f} min of exercise" + (", a big day" if z >= 1.5 else ""))
+        add("vitals", 0.07, 100 - 55 * len(flags), None, None, "Vitals normal" if not flags else "Watch out: " + ", ".join(flags))
+    if training := recent_training(days, on):
+        now, usual, z = training
+        add("load", 0.07, 100 - 35 * max(0.0, z - 0.5), round(now), round(usual),
+            f"The last three days' training was {'much harder than' if z >= 1.5 else 'harder than' if z > 0.5 else 'lighter than' if z < -0.5 else 'about'} your usual")
     total = sum(w for _, w, _, _ in parts)
-    score = round(clamp(sum(w * s for _, w, s, _ in parts) / total - penalty))
-    band = "Primed" if score >= 70 else "Steady" if score >= 45 else "Recover"
+    base_score = clamp(sum(w * s for _, w, s, _ in parts) / total - penalty)
+    # What a night after drinks already lost, so alcohol doesn't take it off twice (logged.py).
+    drop = sum(w * max(0.0, 60 - s) for k, w, s, _ in parts if k in ("heart_rate_variability", "resting_heart_rate")) / total
+    score = round(base_score)
+    where = band(score)
     details = [d for *_, d in parts] + ([debt_part] if penalty > 0 else [])
     contributors = sorted(details, key=lambda d: d["score"])  # a tie keeps the order they were added in
-    advice = {
-        "Primed": "A good day to push: a hard session or a long run will land well.",
-        "Steady": "Train as planned, but keep the hard efforts measured.",
-        "Recover": "Go easy: a walk, mobility or rest. Hard training today costs more than it gives.",
-    }[band]
+    advice = ADVICE[where]
     if flags:
         advice = "Your vitals suggest you might be coming down with something. Rest, drink water and see how tomorrow looks."
-    return {"date": on.isoformat(), "score": score, "band": band, "advice": advice, "early": history < 7,
-            "contributors": contributors, "summary": contributors[0]["text"] if contributors and contributors[0]["score"] < 50 else contributors[-1]["text"]}
+    return {"date": on.isoformat(), "score": score, "band": where, "advice": advice, "early": history < 7,
+            "contributors": contributors, "summary": summary(contributors), "flags": flags, "base": round(base_score, 4), "drop": round(drop, 4)}
 
 
 def _minutes_after_6pm(stamp: str) -> float | None:

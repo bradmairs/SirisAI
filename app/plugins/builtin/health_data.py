@@ -114,7 +114,7 @@ class HealthLogTool(_HealthTool):
         "type": "object",
         "properties": {
             "kind": {"type": "string", "enum": [*LOG_KINDS, *NOTE_KINDS]},
-            "amount": {"type": "number", "description": "For water (ml), caffeine (mg), alcohol (drinks), mood or energy (1-5)."},
+            "amount": {"type": "number", "description": "For water (ml), caffeine (mg), alcohol (drinks), mood or energy (1-5). Less than 0 takes some back."},
             "text": {"type": "string", "description": "For a symptom, supplement, medication, feeling or note: in the user's words."},
         },
         "required": ["kind"],
@@ -127,8 +127,16 @@ class HealthLogTool(_HealthTool):
                 raise ValueError(f"How much? ({LOG_KINDS[kind][1]})")
             metric, unit = LOG_KINDS[kind]
             current = dict(self._siris.health.series(metric, day)).get(day, 0.0)
-            value = float(amount) if kind in ("mood", "energy") else current + float(amount)
-            self._siris.health.record({metric: value}, day, source="manual")
+            value = float(amount) if kind in ("mood", "energy") else max(0.0, current + float(amount))
+            record = {metric: value}
+            if kind == "alcohol":  # NEXT_VERSION: before 5am it's the evening before's (app/health/logged.py)
+                from app.core import clock
+
+                late = dict(self._siris.health.series("alcohol_after_midnight", day)).get(day, 0.0)
+                if clock.now_local(self._siris.settings.timezone).hour < 5:
+                    late += float(amount)
+                record["alcohol_after_midnight"] = min(value, max(0.0, late))
+            self._siris.health.record(record, day, source="manual")
             return {"logged": kind, "amount": amount, "unit": unit, "today_total": value}
         if kind in NOTE_KINDS:
             if not text.strip():

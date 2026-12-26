@@ -215,12 +215,19 @@ def produced(client: TestClient) -> dict[str, Any]:
             out["health_sleep_debt"] = client.put("/siris/hub/v1/health/sleep-debt", json={"target_h": 7.5, "in_readiness": True, "updated_at": f"{today.isoformat()}T09:00:00Z"}, headers=hx).json()
             out["health_rested"] = client.post("/siris/hub/v1/health/rested", json={"rating": 4, "date": today.isoformat()}, headers=hx).json()
             # 4.63: My SETSTRA's kept mornings, used as they are
-            app_morning = {"day": (today - timedelta(days=1)).isoformat(), "score": 82, "band": "Primed", "advice": "A good day to push: a hard session will land well.",
+            app_morning = {"day": (today - timedelta(days=1)).isoformat(), "score": 82, "base": 81.6, "drop": 2.0, "band": "Primed", "advice": "A good day to push: a hard session will land well.",
                            "early": False, "summary": "Slept 7.6 h, your 7.5 h target met", "flags": [],
                            "parts": [{"key": "sleep_hours", "label": "Sleep", "unit": "h", "value": 7.6, "usual": 7.5, "score": 100, "text": "Slept 7.6 h, your 7.5 h target met"}]}
-            out["health_readiness_app_request"] = {"days": [app_morning], "signature": "7.50:on", "rules": 5, "app_version": "0.83.0"}
+            out["health_readiness_app_request"] = {"days": [app_morning], "signature": "7.50:on", "rules": 7, "app_version": "0.99.0"}
             out["health_readiness_app"] = client.put("/siris/hub/v1/health/readiness/app", json=out["health_readiness_app_request"], headers=hx).json()
             siris.state.delete("health_readiness_app:example-health")
+            # What you logged that counts in readiness, and taking a note back
+            siris.health.record({"alcohol_drinks": 2.0}, (today - timedelta(days=1)).isoformat(), "example-logged", "manual")
+            siris.health.record({"rested": 4.0}, today.isoformat(), "example-logged", "sirisos")
+            note = siris.health.add_note("symptom", "Sore throat", today.isoformat(), "example-logged")
+            logged_as = {**hx, "X-Siris-User": "example-logged"}
+            out["health_readiness_logged"] = client.get("/siris/hub/v1/health/readiness/logged", headers=logged_as).json()
+            out["health_note_removed"] = {**client.delete(f"/siris/hub/v1/health/notes/{note['id']}", headers=logged_as).json(), "removed": 1}
             # 4.71: My SETSTRA's charge, which energy then shows
             out["health_charge_app_request"] = {"day": today.isoformat(), "start": 82, "woke": f"{today.isoformat()}T06:30:00Z", "app_version": "0.86.0",
                                                 "workouts": [{"label": "Push", "at": f"{today.isoformat()}T07:00:00Z", "points": 24}]}
