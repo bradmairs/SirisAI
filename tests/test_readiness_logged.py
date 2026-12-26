@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.core.siris import SirisAI
 from app.core.user_context import set_current_user_id
-from app.health import auto_export, battery, logged, overview, scores
+from app.health import auto_export, battery, logged, overview, scores, sleep_tags
 
 SHARED = json.loads((Path(__file__).parent / "data" / "readiness_cases.json").read_text())
 CASES, USUAL = SHARED["cases"], SHARED["usual"]
@@ -113,6 +113,16 @@ def app_day(**extra) -> dict:
         {"key": "sleep_hours", "label": "Sleep", "unit": "h", "value": 7.5, "usual": 7.5, "score": 100, "text": "Slept"}], "summary": "Slept", **extra}
 
 
+def test_the_alcohol_tag_counts_as_two_drinks_unless_you_said_how_many(siris) -> None:
+    eve = "2026-12-25"
+    siris.health.record({sleep_tags.metric("alcohol"): 1.0}, eve, source="sirisos")
+    assert logged.by_day(siris, ON, ON)["2026-12-26"] == logged.Logged(drinks=2.0, tagged=True)
+    siris.health.record({"alcohol_drinks": 4.0}, eve, source="manual")
+    assert logged.by_day(siris, ON, ON)["2026-12-26"] == logged.Logged(drinks=4.0)
+    siris.health.record({sleep_tags.metric("alcohol"): 0.0}, eve, source="sirisos")  # you say there was none: yours wins
+    assert logged.by_day(siris, ON, ON) == {}
+
+
 def test_my_setstras_morning_gets_the_same_put_on_top(siris) -> None:
     nights(siris)
     siris.health.record({"alcohol_drinks": 3.0}, "2026-12-25", source="manual")
@@ -147,7 +157,7 @@ def test_the_routes(client: TestClient, siris) -> None:
     siris.health.record({"alcohol_drinks": 2.0, "rested": 4.0}, "2026-12-25", source="manual")
     note = siris.health.add_note("symptom", "chills all night", "2026-12-25")
     got = client.get("/siris/hub/v1/health/readiness/logged", headers=head).json()
-    assert got["days"] == [{"day": "2026-12-25", "drinks": None, "rested": 4, "cap": 40}, {"day": "2026-12-26", "drinks": 2.0, "rested": None, "cap": 40}]
+    assert got["days"] == [{"day": "2026-12-25", "drinks": None, "rested": 4, "cap": 40, "tagged": False}, {"day": "2026-12-26", "drinks": 2.0, "rested": None, "cap": 40, "tagged": False}]
     assert "chills" not in json.dumps(got)
     assert client.delete(f"/siris/hub/v1/health/notes/{note['id']}", headers=head).json()["removed"] == note["id"]
     assert client.delete(f"/siris/hub/v1/health/notes/{note['id']}", headers=head).status_code == 404

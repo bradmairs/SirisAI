@@ -3628,6 +3628,12 @@
           "default": null,
           "description": "The most readiness can be, from a symptom you logged",
           "title": "Cap"
+        },
+        "tagged": {
+          "default": false,
+          "description": "The Alcohol tag with no number of drinks, so `drinks` is what it counts as",
+          "title": "Tagged",
+          "type": "boolean"
         }
       },
       "required": [

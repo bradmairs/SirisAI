@@ -9,7 +9,8 @@ rating given at noon, or a note taken back changes the score at once, and the ke
   drinks and 4 for each after, up to 20 (3 drinks: 10). Drinking already shows in the night's HRV and resting heart rate,
   so what those two took off comes out of it first, but at least half of it always counts. Overnight recovery fell by 9,
   24 and 39 points in 100 with light, moderate and heavy drinking in 4,098 people (Pietilä et al., JMIR Mental Health
-  2018). No drinks logged says nothing either way: it never adds points.
+  2018). The Alcohol tag with no number counts as two drinks and says so; tapped off, that evening had none, whatever
+  Apple Health says. No drinks logged says nothing either way: it never adds points.
 - **How rested you feel** (1 to 5): 10 or 5 points off for 1 or 2, nothing for 3, 3 or 5 on for 4 or 5. Not answered, it's
   left out. How you feel follows training load better than most measurements (Saw et al. 2016).
 - Tired after drinks is one bad night, not two: with both, the bigger counts in full and the other by half.
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 
 ALCOHOL_MOST = 20.0
 RESTED = {1: (-10.0, 0), 2: (-5.0, 30), 3: (0.0, 60), 4: (3.0, 85), 5: (5.0, 100)}  # points, and how the part reads
+TAG_DRINKS = 2.0  # the Alcohol tag, with no number logged
 SEVERE_CAP, MILD_CAP = 40, 60
 AFTER_MIDNIGHT_H = 5  # a drink before 5am belongs to the evening before
 
@@ -55,6 +57,7 @@ class Logged:
     drinks: float | None = None
     rested: int | None = None
     cap: int | None = None
+    tagged: bool = False  # you tapped the Alcohol tag and never said how many, so `drinks` is TAG_DRINKS
 
     def __bool__(self) -> bool:
         return bool(self.drinks) or self.rested is not None or self.cap is not None
@@ -106,7 +109,9 @@ def apply(ready: dict[str, Any] | None, log: Logged) -> dict[str, Any] | None:
         full = alcohol_points(log.drinks)
         parts.append({"key": "alcohol", "label": "Alcohol", "unit": "drinks", "value": round(log.drinks, 1), "baseline": None,
                       "score": round(scores.clamp(100 - 5 * full)), "points": -round(alcohol, 1),
-                      "text": f"{_short(log.drinks)} {'drink' if log.drinks == 1 else 'drinks'} the evening before: {_short(alcohol)} "
+                      "text": (f"Alcohol the evening before, counted as {_short(log.drinks)} drinks: " if log.tagged else
+                               f"{_short(log.drinks)} {'drink' if log.drinks == 1 else 'drinks'} the evening before: ")
+                              + f"{_short(alcohol)} "
                               f"{'point' if _short(alcohol) == '1' else 'points'} off"
                               + (", as part of it already shows in your HRV and heart rate" if drop > 0 else "")})
     if log.rested is not None:
@@ -151,9 +156,13 @@ def by_day(siris: "SirisAI", since: date, until: date) -> dict[str, Logged]:
         on = since + timedelta(days=i)
         d, eve = on.isoformat(), (on - timedelta(days=1)).isoformat()
         had = max(0.0, drinks.get(eve, 0.0) - late.get(eve, 0.0)) + late.get(d, 0.0)
+        tag = (data.get(eve) or {}).get("tag_alcohol")  # what you tapped for that evening (app/health/sleep_tags.py)
+        tagged = bool(tag) and had <= 0
+        if tag is not None:
+            had = 0.0 if not tag else had or TAG_DRINKS
         rated = (data.get(d) or {}).get("rested")
         log = Logged(drinks=round(had, 2) if had > 0 else None,
-                     rested=max(1, min(5, math.floor(float(rated) + 0.5))) if rated is not None else None, cap=caps.get(d))
+                     rested=max(1, min(5, math.floor(float(rated) + 0.5))) if rated is not None else None, cap=caps.get(d), tagged=tagged)
         if log:
             out[d] = log
     return out
@@ -169,5 +178,5 @@ def on_top(siris: "SirisAI", mornings: dict[str, dict[str, Any]]) -> dict[str, d
 
 def wire(siris: "SirisAI", on: date, days: int = 150) -> list[dict[str, Any]]:
     """For My SETSTRA, which puts them on its own mornings. Never the words of a note, only how far it holds the score."""
-    return [{"day": d, "drinks": v.drinks, "rested": v.rested, "cap": v.cap}
+    return [{"day": d, "drinks": v.drinks, "rested": v.rested, "cap": v.cap, "tagged": v.tagged}
             for d, v in sorted(by_day(siris, on - timedelta(days=days - 1), on).items())]

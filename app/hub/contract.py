@@ -553,6 +553,7 @@ class LoggedMorning(_Model):
     drinks: float | None = Field(None, description="Drinks the day and evening before, and after midnight; null with none logged")
     rested: int | None = Field(None, description="How rested you feel, 1 to 5")
     cap: int | None = Field(None, description="The most readiness can be, from a symptom you logged")
+    tagged: bool = Field(False, description="The Alcohol tag with no number of drinks, so `drinks` is what it counts as")
 
 
 class LoggedMornings(_Model):
