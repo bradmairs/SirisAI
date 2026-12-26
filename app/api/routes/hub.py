@@ -48,6 +48,8 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/health/sleep-debt        the sleep debt settings: target hours, in readiness (4.60)
     PUT  /siris/hub/v1/health/sleep-debt        change them (the newer change wins); every kept readiness is scored again
     PUT  /siris/hub/v1/health/readiness/app     My SETSTRA's kept mornings, used as they are (4.63)
+    GET  /siris/hub/v1/health/readiness/logged  what you logged that counts in readiness, by morning: drinks, how rested, a symptom's cap
+    DELETE /siris/hub/v1/health/notes/{id}      take a health note back
     PUT  /siris/hub/v1/health/charge/app        My SETSTRA's charge today, which energy then shows (4.71)
     GET  /siris/hub/v1/health/tags              an evening's tags (late caffeine, alcohol, ...), yesterday's by default (4.63)
     PUT  /siris/hub/v1/health/tags              set them
@@ -768,8 +770,28 @@ def hub_health_readiness_app(body: c.AppReadiness, siris: SirisAI = Depends(get_
 
     if compose._guest(siris)[0]:  # noqa: SLF001
         return c.AppReadinessKept(guest_mode=True)
-    out = overview.keep_app_mornings(siris, [d.model_dump() for d in body.days], body.signature, body.app_version)
+    out = overview.keep_app_mornings(siris, [d.model_dump() for d in body.days], body.signature, body.app_version, body.rules)
     return c.AppReadinessKept(guest_mode=False, **out)
+
+
+@router.get("/health/readiness/logged", response_model=c.LoggedMornings)
+def hub_health_readiness_logged(siris: SirisAI = Depends(get_siris)) -> c.LoggedMornings:
+    """What you logged that counts in readiness (NEXT_VERSION), for My SETSTRA to put on its own mornings by the same rule."""
+    from app.health import logged, overview
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.LoggedMornings(guest_mode=True)
+    return c.LoggedMornings(guest_mode=False, days=[c.LoggedMorning(**d) for d in logged.wire(siris, overview.today(siris))])
+
+
+@router.delete("/health/notes/{note_id}", response_model=c.HealthNoteRemoved)
+def hub_health_note_remove(note_id: int, siris: SirisAI = Depends(get_siris)) -> c.HealthNoteRemoved:
+    """Take back a health note (NEXT_VERSION): a symptom logged by mistake would hold readiness down for days."""
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.HealthNoteRemoved(guest_mode=True)
+    if not siris.health.delete_note(note_id):
+        raise HTTPException(status_code=404, detail="That note has already gone.")
+    return c.HealthNoteRemoved(guest_mode=False, removed=note_id)
 
 
 @router.put("/health/charge/app", response_model=c.AppChargeKept)

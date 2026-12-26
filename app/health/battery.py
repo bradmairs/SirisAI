@@ -209,17 +209,45 @@ def _app_drains(siris: "SirisAI", workouts: list[dict[str, Any]], resting: float
         at = auto_export.when(w.get("start"))
         if at is None:
             continue
-        name = str(w.get("name") or "").lower()
-        if w.get("avg_hr") and maximum > rest:
-            hard = min(1.0, max(0.1, 0.2 + 0.8 * (float(w["avg_hr"]) - rest) / (maximum - rest)))
-        elif w.get("source") == "sirisgym":
-            hard = 0.5
-        else:
-            hard = next((v for words, v in APP_KINDS if any(x in name for x in words)), 0.4)
-        points = min(50, _half_up(float(w.get("minutes") or 0) * hard * 0.8))
+        points = _points(w, rest, maximum)
         if points > 0:
             out.append({"label": str(w.get("name") or "Workout"), "at": at, "points": points})
     return sorted(out, key=lambda d: d["at"])
+
+
+def _kind(w: dict[str, Any]) -> float:
+    name = str(w.get("name") or "").lower()
+    return 0.5 if w.get("source") == "sirisgym" else next((v for words, v in APP_KINDS if any(x in name for x in words)), 0.4)
+
+
+def _points(w: dict[str, Any], rest: float, maximum: float) -> int:
+    """What a workout takes from the charge: its minutes by how hard it was, from its heart rate where there is one."""
+    hard = _kind(w)
+    if w.get("avg_hr") and maximum > rest:
+        hard = min(1.0, max(0.1, 0.2 + 0.8 * (float(w["avg_hr"]) - rest) / (maximum - rest)))
+    return min(50, _half_up(float(w.get("minutes") or 0) * hard * 0.8))
+
+
+def training_load(workouts: list[dict[str, Any]], resting: float | None, maximum: float) -> float:
+    """How hard a day's training was, for readiness: what its workouts take from the charge, added up. Lifting counts at
+    least as much as it would with no heart rate, as sets to failure tire you more than your pulse shows. The same workout
+    from two apps (one covers half the other or more) counts once, the harder one. My SETSTRA's `TrainingLoad.day`."""
+    from app.health import strain
+
+    each = []
+    for w in strain.without_doubles(workouts):
+        at, minutes = auto_export.when(w.get("start")), float(w.get("minutes") or 0)
+        if at is None or minutes <= 0:
+            continue
+        points = _points(w, resting or 60.0, maximum)
+        if _kind(w) == 0.5:
+            points = max(points, min(50, _half_up(minutes * 0.5 * 0.8)))
+        each.append((points, at, at + timedelta(minutes=minutes)))
+    kept: list[tuple[int, datetime, datetime]] = []
+    for p, a, b in sorted(each, key=lambda x: (-x[0], x[1])):
+        if not any((min(b, d) - max(a, c)) * 2 >= min(b - a, d - c) for _, c, d in kept):
+            kept.append((p, a, b))
+    return float(sum(p for p, _, _ in kept))
 
 
 def _app_today(siris: "SirisAI", readiness: dict[str, Any] | None, wake: datetime, resting: float | None,
@@ -237,7 +265,9 @@ def _app_today(siris: "SirisAI", readiness: dict[str, Any] | None, wake: datetim
             return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(zone).replace(tzinfo=None)
 
         drains = [{**d, "at": local(d["at"])} for d in kept.get("workouts") or []]
-        return from_app(int(kept["start"]), local(kept["woke"]), drains, now)
+        # NEXT_VERSION: it started at this morning's readiness, which a drink or a rating logged since may have moved.
+        start = int(readiness["score"]) if readiness and readiness.get("source") == "My SETSTRA" else int(kept["start"])
+        return from_app(start, local(kept["woke"]), drains, now)
     if not timedelta(0) < on - day <= timedelta(days=APP_GONE) or now <= wake:
         return None
     return from_app(int(readiness["score"]) if readiness else 70, wake, _app_drains(siris, workouts, resting, on), now, estimated=True)
