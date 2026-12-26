@@ -533,8 +533,8 @@ class AppReadinessDay(_Model):
     parts: list[AppReadinessPart] = Field(default_factory=list, max_length=12)
     summary: str = Field("", max_length=300)
     flags: list[str] = Field(default_factory=list, max_length=6)
-    base: float | None = Field(None, ge=0, le=100, description="NEXT_VERSION: the score unrounded, before what you logged goes on top")
-    drop: float | None = Field(None, ge=0, le=100, description="NEXT_VERSION: points HRV and resting heart rate already took off")
+    base: float | None = Field(None, ge=0, le=100, description="4.86.0: the score unrounded, before what you logged goes on top")
+    drop: float | None = Field(None, ge=0, le=100, description="4.86.0: points HRV and resting heart rate already took off")
 
 
 class AppReadiness(_Model):
@@ -547,7 +547,7 @@ class AppReadiness(_Model):
 
 
 class LoggedMorning(_Model):
-    """What you logged that bears on one morning's readiness (NEXT_VERSION, app/health/logged.py)."""
+    """What you logged that bears on one morning's readiness (4.86.0, app/health/logged.py)."""
 
     day: str
     drinks: float | None = Field(None, description="Drinks the day and evening before, and after midnight; null with none logged")

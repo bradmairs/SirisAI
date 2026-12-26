@@ -1,4 +1,4 @@
-"""What you log yourself, and what it does to a morning's readiness (NEXT_VERSION, Brad's request 2026-12-26).
+"""What you log yourself, and what it does to a morning's readiness (4.86.0, Brad's request 2026-12-26).
 
 `scores.readiness` works the body's part out from the night. This puts what only you can say on top of it, in SirisAI and
 in My SETSTRA by the same rule (`Readiness.applying`; `tests/data/readiness_cases.json` is the same file in both, so

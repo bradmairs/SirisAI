@@ -41,7 +41,7 @@ def night_changed(kept: dict[str, Any], data: scores.Days, on: date) -> bool:
 
 
 def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: datetime | None = None) -> dict[str, Any] | None:
-    """A morning's readiness with what you logged on top (NEXT_VERSION, `logged`): drinks, how rested you feel, a symptom.
+    """A morning's readiness with what you logged on top (4.86.0, `logged`): drinks, how rested you feel, a symptom.
     Those count whenever they're logged; the night underneath is kept (`night_readiness`)."""
     ready = night_readiness(siris, on, data, now)
     return logged.on_top(siris, {on.isoformat(): ready})[on.isoformat()] if ready else None
@@ -84,7 +84,7 @@ def night_readiness(siris: "SirisAI", on: date, data: scores.Days, now: datetime
     return kept[on.isoformat()]
 
 
-RULES = 8  # NEXT_VERSION: HRV over the week, how restful the night was, three days of training, and what you log on top; 4.66.3: this morning's is scored again too when the rules change (it kept 4.63's old score all day); 4.63: sleep against the target set in Health, and any sleep debt takes points off; 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; 4.60: sleep debt as hours owed; kept mornings from before are scored again
+RULES = 8  # 4.86.0: HRV over the week, how restful the night was, three days of training, and what you log on top; 4.66.3: this morning's is scored again too when the rules change (it kept 4.63's old score all day); 4.63: sleep against the target set in Health, and any sleep debt takes points off; 4.52: sleep worked out as My SETSTRA does; 4.53: sleep debt; 4.53.1: mornings kept from part of a night; 4.60: sleep debt as hours owed; kept mornings from before are scored again
 READINESS_INPUTS = ("sleep_hours", "hrv_overnight", "heart_rate_variability", "resting_heart_rate", "respiratory_rate",
                     "wrist_temperature", "blood_oxygen", "exercise_minutes", "sleep_awake_h", "sleep_wakeups", "sleep_deep_h")
 
@@ -165,7 +165,7 @@ def kept_mornings(siris: "SirisAI") -> dict[str, dict[str, Any]]:
 # they are: SirisOS, chat, the brief and My SETSTRA all show the same score. Days it hasn't sent are worked out here.
 
 APP_KEY = "health_readiness_app"
-# NEXT_VERSION: My SETSTRA's `Readiness.rules` that are this module's RULES. Mornings an older app sent are by the old rule, so
+# 4.86.0: My SETSTRA's `Readiness.rules` that are this module's RULES. Mornings an older app sent are by the old rule, so
 # they're worked out here instead until the app's updated and sends them again.
 APP_RULES = 7
 

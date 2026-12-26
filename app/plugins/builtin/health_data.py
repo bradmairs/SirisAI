@@ -129,7 +129,7 @@ class HealthLogTool(_HealthTool):
             current = dict(self._siris.health.series(metric, day)).get(day, 0.0)
             value = float(amount) if kind in ("mood", "energy") else max(0.0, current + float(amount))
             record = {metric: value}
-            if kind == "alcohol":  # NEXT_VERSION: before 5am it's the evening before's (app/health/logged.py)
+            if kind == "alcohol":  # 4.86.0: before 5am it's the evening before's (app/health/logged.py)
                 from app.core import clock
 
                 late = dict(self._siris.health.series("alcohol_after_midnight", day)).get(day, 0.0)

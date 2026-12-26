@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.86.0 — 2026-12-26
+
+- **Alcohol counts in readiness.** The drinks you log, in SirisOS or Apple Health, take points off the next morning: 3 for each of the first two and 4 for each after, up to 20. What HRV and resting heart rate already lost comes out of that first, but at least half always counts. The Alcohol tag with no number counts as two drinks.
+- **How rested you feel counts**: up to 10 points off when tired, up to 5 on when rested. Tired after drinks counts as one bad night, not two.
+- **A logged symptom holds the score down.** Fever, vomiting, flu and the like: 40 at most that day and the next, then 60. A cold, cough or migraine: 60 at most for two days. A sore knee does nothing.
+- **Three more parts:** your HRV over the week, how restful the night was (time awake, wake-ups, deep sleep), and how hard the last three days' training was instead of only yesterday's minutes.
+- New weights: HRV 28% (was 35), HRV week 6%, resting heart rate 19% (20), sleep 25% (30), restful sleep 8%, vitals 7% (10), recent training 7% (5). A usual morning scores about as it did. Sleep debt works as before.
+- **Every kept morning is scored again** by the new rule, this morning's included. Nothing you logged is changed.
+- Fixed: a drink logged in SirisOS was ignored when Apple Health already had one that day. One after midnight counts for the evening before.
+- A drink or a health note logged by mistake can be taken back.
+
 ## 4.85.1 — 2026-12-25
 
 - Documents filed in the morning are dated today, not yesterday

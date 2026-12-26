@@ -11,7 +11,7 @@ doesn't rewrite it. How the day is going is the energy score
 (app/health/battery.py).
 - Heart rate variability while asleep against your last 30 nights (28%):
   higher than your usual is good.
-- HRV trend (6%, NEXT_VERSION): the last 7 days' average, with at least 3 of
+- HRV trend (6%, 4.86.0): the last 7 days' average, with at least 3 of
   them, against the 30 days before. One reading jumps about; the week doesn't.
 - Resting heart rate against your usual (19%): lower is good.
 - Last night's sleep against the sleep target set in Health (25%; 7.5 h unless
@@ -24,7 +24,7 @@ doesn't rewrite it. How the day is going is the energy score
   lifts the score. It can be left out of readiness altogether
   (`DebtRule.in_readiness`, a setting kept in step with My SETSTRA:
   app/health/sleep_debt.py).
-- How restful it was (8%, NEXT_VERSION): the average of what's known of time
+- How restful it was (8%, 4.86.0): the average of what's known of time
   awake (as the sleep score has it), wake-ups over your usual (20 off for each)
   and deep sleep against your usual (all of it 100, 40% of it 0).
 - Vitals (7%): respiratory rate a breath a minute over your usual, wrist
@@ -33,9 +33,9 @@ doesn't rewrite it. How the day is going is the energy score
 - Recent training (7%): how hard the last three days were, yesterday in full,
   the day before by half and the one before that by a quarter, against what
   that usually comes to for you. By effort (`training_load`) since
-  NEXT_VERSION; exercise minutes when there are no workouts to go on.
+  4.86.0; exercise minutes when there are no workouts to go on.
 What you log yourself (drinks, how rested you feel, a symptom) goes on top:
-app/health/logged.py. NEXT_VERSION's weights were 35, 20, 30, 10 and 5 before.
+app/health/logged.py. 4.86.0's weights were 35, 20, 30, 10 and 5 before.
 Missing parts are left out and the rest re-weighted; with neither HRV nor
 sleep there's no score. 70 and over is **Primed**, 45 to 69 **Steady**, under
 45 **Recover**. Until there are 7 days of history it's marked as early.

@@ -154,7 +154,7 @@ class HealthStore:
         return self.priority.index(source) if source in self.priority else len(self.priority)
 
     def _trusted(self, metric: str, rows: list[HealthReading]) -> HealthReading:
-        """The reading that counts: the best-ranked source's. Drinks take the most any source has (NEXT_VERSION): one logged
+        """The reading that counts: the best-ranked source's. Drinks take the most any source has (4.86.0): one logged
         in SirisOS is added to what Apple Health already had, which used to win, so the drink was lost."""
         return max(rows, key=lambda r: (r.value, -self._rank(r.source))) if metric in MOST else min(rows, key=lambda r: self._rank(r.source))
 

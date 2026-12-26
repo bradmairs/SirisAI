@@ -776,7 +776,7 @@ def hub_health_readiness_app(body: c.AppReadiness, siris: SirisAI = Depends(get_
 
 @router.get("/health/readiness/logged", response_model=c.LoggedMornings)
 def hub_health_readiness_logged(siris: SirisAI = Depends(get_siris)) -> c.LoggedMornings:
-    """What you logged that counts in readiness (NEXT_VERSION), for My SETSTRA to put on its own mornings by the same rule."""
+    """What you logged that counts in readiness (4.86.0), for My SETSTRA to put on its own mornings by the same rule."""
     from app.health import logged, overview
 
     if compose._guest(siris)[0]:  # noqa: SLF001
@@ -786,7 +786,7 @@ def hub_health_readiness_logged(siris: SirisAI = Depends(get_siris)) -> c.Logged
 
 @router.delete("/health/notes/{note_id}", response_model=c.HealthNoteRemoved)
 def hub_health_note_remove(note_id: int, siris: SirisAI = Depends(get_siris)) -> c.HealthNoteRemoved:
-    """Take back a health note (NEXT_VERSION): a symptom logged by mistake would hold readiness down for days."""
+    """Take back a health note (4.86.0): a symptom logged by mistake would hold readiness down for days."""
     if compose._guest(siris)[0]:  # noqa: SLF001
         return c.HealthNoteRemoved(guest_mode=True)
     if not siris.health.delete_note(note_id):

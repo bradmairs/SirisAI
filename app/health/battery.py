@@ -265,7 +265,7 @@ def _app_today(siris: "SirisAI", readiness: dict[str, Any] | None, wake: datetim
             return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(zone).replace(tzinfo=None)
 
         drains = [{**d, "at": local(d["at"])} for d in kept.get("workouts") or []]
-        # NEXT_VERSION: it started at this morning's readiness, which a drink or a rating logged since may have moved.
+        # 4.86.0: it started at this morning's readiness, which a drink or a rating logged since may have moved.
         start = int(readiness["score"]) if readiness and readiness.get("source") == "My SETSTRA" else int(kept["start"])
         return from_app(start, local(kept["woke"]), drains, now)
     if not timedelta(0) < on - day <= timedelta(days=APP_GONE) or now <= wake:
