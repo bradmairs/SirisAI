@@ -14,13 +14,15 @@ from app.core.siris import SirisAI
 from app.core.user_context import set_current_user_id
 from app.health import auto_export, battery, logged, overview, scores
 
-CASES = json.loads((Path(__file__).parent / "data" / "readiness_cases.json").read_text())
+SHARED = json.loads((Path(__file__).parent / "data" / "readiness_cases.json").read_text())
+CASES, USUAL = SHARED["cases"], SHARED["usual"]
 ON = date(2026, 12, 26)
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_the_shared_cases(case) -> None:
-    r = logged.apply(scores.readiness(case["days"], date.fromisoformat(case["on"])), logged.Logged(**case["logged"]))
+    days = {d: {m: v for m, v in {**figures, **case["changes"].get(d, {})}.items() if v is not None} for d, figures in USUAL.items()}
+    r = logged.apply(scores.readiness(days, date.fromisoformat(SHARED["on"])), logged.Logged(**case["logged"]))
     want = case["expect"]
     assert (r["score"], r["band"], r["base"], r["drop"]) == (want["score"], want["band"], want["base"], want["drop"])
     assert [[p["key"], p["score"], p["text"]] for p in r["contributors"]] == want["parts"]
@@ -61,8 +63,7 @@ def siris(client: TestClient, monkeypatch):
 
 
 def nights(siris) -> None:
-    usual = CASES[0]["days"]
-    siris.health.record_days({d: {k: v for k, v in m.items() if k != "training_load"} for d, m in usual.items()}, source="sirisos")
+    siris.health.record_days({d: {k: v for k, v in m.items() if k != "training_load"} for d, m in USUAL.items()}, source="sirisos")
 
 
 def ready(siris, on=ON):
