@@ -91,14 +91,14 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("routine routines every nightly daily weekday weekdays weekend".split()), ("create_routine", "list_routines", "set_routine_enabled")),
     (
         frozenset("remind reminder reminders snooze timer timers alarm minutes hours notify notification push alert".split()),
-        ("set_reminder", "list_reminders", "cancel_reminder", "snooze_reminder", "change_reminder", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
+        ("set_reminder", "list_reminders", "cancel_reminder", "snooze_reminder", "change_reminder", "timer_control", "reminders_sent", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
     ),
     (frozenset("cron crontab scheduled schedule jobs".split()), ("cron_",)),
     (frozenset("weather forecast rain raining umbrella sunny cold hot wind".split()), ("weather_",)),
-    (frozenset("calendar meeting meetings appointment event events agenda today tomorrow".split()), ("calendar_", "meeting_prep", "home_assistant_get_calendar_events")),
+    (frozenset("calendar meeting meetings appointment event events agenda today tomorrow".split()), ("calendar_", "day_plan", "meeting_prep", "home_assistant_get_calendar_events")),
     (frozenset("todo todos to-do shopping groceries list tasks task".split()), ("home_assistant_get_todo_items", "home_assistant_add_todo_item", "home_assistant_complete_todo_item", "home_assistant_clear_todo_list")),
     (frozenset("search web google news latest lookup online website article".split()), ("web_search", "web_fetch")),
-    (frozenset("forget remember memory memories know saved earlier previously conversation conversations discussed talked".split()), ("search_conversations", "recent_conversations")),
+    (frozenset("forget remember memory memories know saved earlier previously conversation conversations discussed talked".split()), ("search_conversations", "recent_conversations", "asked_lately")),
     (frozenset("why explain undo rollback trust audit activity did".split()), ("explain_recent_action", "rollback_last_action", "trust_ledger")),
     (
         frozenset("briefing morning goodnight bed sleep night evening day house everything".split()),

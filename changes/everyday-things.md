@@ -1,0 +1,15 @@
+kind: feature
+
+- **Your day in one answer.** "What do I need to do today?", "what's my plan for tomorrow?" and "summarise my day" give the calendar, your tasks due and overdue (with SirisOS 12.95.0), reminders, bills due and the weather together. Anything that couldn't be checked is said. Also "what time do I start tomorrow?", "what's coming up?", "when is the next bill due?", "when did I last work out?" and "what's for dinner tomorrow?" (from either meal plan).
+- **Timers you can pause.** "Pause the pasta timer", "resume the timer", "cancel all my timers". "How long is left?" includes the ones on hold.
+- **Skip along what's playing.** "Skip forward 30 seconds", "go back 10 seconds", "skip this episode", and "how long until the movie finishes?", on a TV or speaker that tells Home Assistant where it's up to.
+- **Comfort in plain words.** "It's too loud", "it's too bright", "make it a bit brighter in here", "make the bedroom warmer", "switch the lights to blue", "leave the hall light on for 10 minutes". "Turn off the heater" with several asks which.
+- **Vacuum one room.** "Vacuum the kitchen", when Home Assistant and the vacuum can clean by room; if they can't, it says so and offers the whole place.
+- **What it was asked and told.** "What did I ask you yesterday?" and "what did you remind me about today?".
+- **Also:** "run the dishwasher when power is cheap", "which container uses the most memory?", "tell me when the dryer finishes" with only a running sensor, "should I water the garden?", "tell everyone to come downstairs", and "add lunch with Jo on Friday at 12" without saying calendar.
+- **Straight answers instead of guesses** when there's nothing to snooze, nothing playing in that room, nowhere it knows your keys are, no dinner planned, or it can't do it (phone calls, subtitles).
+- **Fixed:** a birthday's date was said twice, "good night" read timers out as reminders, "milk eggs and bread" went on the list as "milk eggs" and "bread", and "when is the next bill due?" gave up.
+
+## Milestone
+
+**Done** -- The everyday things that still went to the model (NEXT_VERSION). A set of 157 everyday phrases was run against a stand-in house with a calendar, email, reminders and machines in it; 63 of them still went to the model. `app/cortex/day.py` answers about your day, from one tool, `day_plan`, that reads the calendar, SirisOS's open tasks, reminders, bills and the weather and names what didn't answer. `app/cortex/comforts.py` has the small things around the house, and says so plainly when there's nothing to do. A paused timer is kept in the state store (`app/reminders/paused.py`), so it survives a restart and never goes off by itself. Skipping along uses Home Assistant's `media_seek`, worked out from where the player says it's up to; one-room cleaning uses its `vacuum.clean_area` and only where the vacuum offers it. Verified with 80 new tests, the phrase set again (the ones left need something the stand-in house doesn't have, or are for the model), a run just before midnight and the six fault modes. Not tried on the real house.

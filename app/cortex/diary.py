@@ -29,6 +29,7 @@ _RANGE = re.compile(rf"(?:\bfrom |\bat )?\b(?P<a>{_CLOCK}) ?(?P<ah>[ap]\.?m\.?)?
 _BY = re.compile(rf"^(?:move|push|shift|bring) (?P<what>.+?) (?P<way>back|forward|later|earlier)?(?: ?by)? ?(?P<span>{change._SPAN})(?: (?P<way2>later|earlier))?$", re.I)  # noqa: SLF001
 _DROP = re.compile(r"^(?:cancel|delete|remove|take|clear|scrap) (?P<what>.+?)(?: off| out)?$", re.I)
 _NOT_EVENTS = re.compile(r"\b(?:reminder|alarm|timer|light|lights|lamp|list|order|subscription|automation|routine|download|email|scene|protocol|heater|volume|temperature)s?\b", re.I)
+_SOCIAL = re.compile(r"\b(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|appointment|meeting|party|haircut|dentist|doctor|physio|vet|interview|inspection|golf|tennis|football|movies|bbq|barbecue|wedding|birthday)\b", re.I)
 _IT = re.compile(r"^(?:it|that|this|that one|that (?:appointment|meeting|event))$", re.I)
 SOON = timedelta(days=180)
 
@@ -55,6 +56,8 @@ def _add(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | 
         return None
     rest, verb = m.group("rest"), m.group("verb").lower()
     event = _EVENT.match(rest)
+    if not said_calendar and verb in ("add", "put in", "put", "schedule") and not event and _SOCIAL.search(rest) and (looks := dated.take(rest)) is not None and {"time", "day"} <= set(looks.got):
+        said_calendar = True   # NEXT_VERSION: "add lunch with Jo on Friday at 12"
     if not said_calendar and verb != "book in" and not (event and verb not in ("book", "make", "set up")):   # "make an appointment": with them, not just in the calendar
         return None
     if event and not event.group("kept"):

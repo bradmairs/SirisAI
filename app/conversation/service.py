@@ -6,6 +6,7 @@ SirisAI as well as HTTP routes.
 """
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -95,6 +96,15 @@ class ConversationStore:
                 }
                 for m in rows
             ]
+
+    def asked_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """What the user said in that time, oldest first (NEXT_VERSION); never the self-test's or the evals' own questions."""
+        first, last = (t.astimezone(UTC).replace(tzinfo=None) for t in (start, end))
+        with self._session_factory() as session:
+            rows = session.scalars(select(Message).where(Message.role == "user", Message.created_at >= first, Message.created_at < last,
+                                                         Message.conversation_id.not_like("self-test%"), Message.conversation_id.not_like("eval-%"))
+                                   .order_by(Message.created_at, Message.id)).all()
+            return [{"content": m.content, "at": m.created_at.replace(tzinfo=UTC)} for m in rows if (m.content or "").strip()]
 
     def recent_conversations(self, limit: int = 10) -> list[dict[str, Any]]:
         """Conversations that have at least one user message, newest first,

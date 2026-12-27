@@ -357,7 +357,7 @@ class SirisOSFactsTool(Tool):
         "and a step for any behind), 'plan' (today's plan) or 'walks' (SirisTrails' walks and hikes: in a period, default this year, "
         "or every one matching q, a name, place, peak, park or track; with distance, time, climb and weather), 'day' (everything that "
         "happened in a period from every SirisOS section: walks, workouts, spending, dinners, tasks done, trips, habits; give start/end "
-        "or a period, default today) or 'search' (when q last came up in the last year, newest first: a shop, an exercise, a dish, a place). "
+        "or a period, default today) or 'tasks' (SirisOS 12.95: open tasks that are overdue, due today and due this week) or 'search' (when q last came up in the last year, newest first: a shop, an exercise, a dish, a place). "
         "Use for 'what did I do last Saturday', 'when did I last go to Bunnings', 'when did I last do legs', 'what did I spend on fuel last month', "
         "'when did we last have spag bol', 'how far behind am I on my CPD goal', 'what's left in the groceries "
         "budget', 'what subscriptions do I have', 'what's my plan today', 'how far have I walked this year', 'when did I last walk Mount Lofty'."
@@ -366,7 +366,7 @@ class SirisOSFactsTool(Tool):
     parameters = {
         "type": "object",
         "properties": {
-            "topic": {"type": "string", "enum": ["spending", "budget", "subscriptions", "meals", "goals", "plan", "walks", "day", "search"]},
+            "topic": {"type": "string", "enum": ["spending", "budget", "subscriptions", "meals", "goals", "plan", "walks", "day", "search", "tasks"]},
             "q": {"type": "string", "description": "Words to match: a shop or budget line for spending, a dish for meals, a walk's name or place for walks, anything for search."},
             "period": {"type": "string", "enum": ["this-week", "last-week", "this-month", "last-month", "last-30-days", "this-year"],
                        "description": "For spending (default this-month) and walks (default this-year)."},

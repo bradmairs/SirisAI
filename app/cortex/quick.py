@@ -204,6 +204,10 @@ def _others(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
         if words[-1] in ("tv", "tvs"):   # the lights behind it are called TV too
             return [s for s in here if s["entity_id"].startswith("media_player.") and _A_TV.search(clarify.label(s))]
         found = clarify.matching(here, command.name, (*DOMAINS, "media_player", "climate"))
+        if len(found) > 1 and words[-1] in ("heater", "heating", "fan"):   # NEXT_VERSION: which one, instead of the model picking
+            if command.service == "turn_off" and (on := [s for s in found if s["state"] not in ("off", "idle", "standby")]):
+                found = on
+            return found if len(found) <= clarify.MOST else []
         return found if len(found) == 1 else []
     return clarify.matching(here, command.name, ("media_player", "climate"))
 
@@ -454,14 +458,14 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation", "schedule_move",
+    return found.tool in ("home_assistant_call_service", "schedule_for_cheap_energy", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation", "schedule_move",
                           "docker_restart_container",
                           "docker_update_containers", "radarr_add_movie", "sonarr_add_series", "unifi_block_client", "unifi_unblock_client", "phone_message") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    from app.cortex import around, devices, facts, here, phones, premises, screens
+    from app.cortex import around, comforts, devices, facts, here, phones, premises, screens
 
     for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, here.room_lights, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
@@ -469,7 +473,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         found = attempt(siris, text)
         if found is not None:
             return found
-    return facts.command(siris, text) or around.command(siris, text) or premises.command(siris, text) or screens.command(siris, text) or phones.command(siris, text) or devices.command(siris, text)   # 4.98.0, 4.104.0, 4.105.0
+    return facts.command(siris, text) or around.command(siris, text) or premises.command(siris, text) or screens.command(siris, text) or phones.command(siris, text) or comforts.command(siris, text) or devices.command(siris, text)   # 4.98.0, 4.104.0, 4.105.0
 
 
 _NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?! ?(?:am|pm|a\.m|p\.m|%|percent|degrees)|[\d:.])", re.I)
@@ -507,7 +511,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import around, change, corrected, errands, everyday, followed, here, instant, jot, later, mine, plans, schedules, spoken, taught, that, whenever
+    from app.cortex import around, change, comforts, corrected, errands, everyday, followed, here, instant, jot, later, mine, plans, schedules, spoken, taught, that, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -540,6 +544,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             text = tidy = more
         said = spoken.with_it(siris, conversation_id, tidy)
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
+            if (level := comforts.level(siris, said) or comforts.level(siris, text)) is not None and _allowed(siris, level, excluded):   # NEXT_VERSION: "make it brighter in here"
+                return level
             louder = _LOUDER.match(said)   # 4.93.0: "turn it up" is whatever's playing
             sound = _adjust(siris, f"volume {louder.group('way')}{louder.group('bit') or ''}") if louder else None
             return sound if isinstance(sound, QuickPlan) and _allowed(siris, sound, excluded) else None
@@ -556,7 +562,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
         found = found or schedules.tell(siris, tidy)   # 4.103.0: "tell me the weather every weekday at 7"
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
-        found = found or mine.command(siris, tidy, conversation_id) or jot.plan(siris, tidy) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
+        found = found or mine.command(siris, tidy, conversation_id) or comforts.timers(siris, tidy) or jot.plan(siris, tidy) or comforts.when_cheap(siris, tidy, commands) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
         found = found or _am_or_pm(tidy, lambda words: schedules.tell(siris, words) or whenever.plan(siris, words, commands) or commands(words))
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)

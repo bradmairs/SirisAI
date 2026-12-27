@@ -244,6 +244,8 @@ def plan(siris: "SirisAI", text: str, single: Any, now: datetime | None = None) 
     before = None
     while before != text:
         before, text = text, _TIDY.sub("", text).strip()
+    if m := re.match(r"^(?:leave|keep) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<way>on|running) (?P<long>for .+)$", text, re.I):   # NEXT_VERSION
+        text = f"turn on {m.group('what')} {m.group('long')}"
     if _CONDITION.search(re.sub(r"\bin the (?:morning|evening)\b|\b(?:tell|let|to) everyone\b", "", text, flags=re.I)):
         return None
     when = split_time(text, now, clock.get_zone(siris.settings.timezone))

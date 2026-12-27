@@ -26,9 +26,9 @@ _WARMER = re.compile(rf"^make (?:it|{_NAME}|it in {_NAME.replace('<name>', '<nam
 _VOLUME = re.compile(rf"^(?:(?:turn |put )?(?:the )?volume (?P<way>up|down)|(?:turn|put) (?P<way2>up|down) the volume|(?:make it |a bit |turn it )?(?P<way3>louder|quieter)){_BIT}"
                      rf"(?: on {_NAME})?$|^(?:turn|put) (?P<way4>up|down) {_NAME.replace('<name>', '<name2>')} volume$|^(?:turn|put) {_NAME.replace('<name>', '<name3>')} volume (?P<way5>up|down)$", re.I)
 _VOLUME_TO = re.compile(rf"^(?:set |turn |put )?(?:the )?volume (?:(?:on|of) {_NAME} )?(?:to |at |down to |up to )?(?P<pct>\d{{1,3}}) ?(?:%|percent)?$", re.I)
-_PLAYER = re.compile(r"^(?P<action>pause|play|resume|stop|mute|unmute|next|skip|previous)(?: (?:it|this|that|the music|music|the song|this song|that song|song|track|this track|the next song))?$", re.I)
+_PLAYER = re.compile(r"^(?P<action>pause|play|resume|stop|mute|unmute|next|skip|previous)(?: (?:it|this|that|the music|music|(?:this |the |the next )?episode|the song|this song|that song|song|track|this track|the next song))?$", re.I)
 _SKIP = re.compile(r"^(?:next|skip|previous)\b|\b(?:song|track)$", re.I)
-_COLOUR = re.compile(rf"^(?:turn|make|set|change) {_NAME}(?: to)? (?P<colour>red|green|blue|yellow|orange|purple|pink|cyan|turquoise|magenta|gold|teal|lavender|"
+_COLOUR = re.compile(rf"^(?:turn|make|set|change|switch) {_NAME}(?: to)? (?P<colour>red|green|blue|yellow|orange|purple|pink|cyan|turquoise|magenta|gold|teal|lavender|"
                      r"warm white|soft white|cool white|bright white|daylight|white)$", re.I)
 _HEAT_TO = re.compile(r"^(?:set|turn|put) (?:the |my )?(?P<name>(?:[\w']+ ){0,3}(?:heat|heating|heater|thermostat|aircon|air ?con|ac|a/c|temperature))(?: up| down| on)? (?:to|at) "
                       r"(?P<deg>\d{2}(?:\.5)?)(?: ?(?:degrees|°c?|c))?$", re.I)
@@ -209,7 +209,12 @@ def _up_down(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
 
 
 def _colour(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
-    targets, colour = _lights(siris, _first(m, "name")), m.group("colour").lower()
+    from app.cortex import devices
+
+    targets, colour = devices._the_lights(siris, _first(m, "name")), m.group("colour").lower()  # noqa: SLF001
+    if _first(m, "name") in ("lights", "all lights", "all the lights"):   # NEXT_VERSION: the ones that are on, and can
+        can = [t for t in targets if set((t.get("attributes") or {}).get("supported_color_modes") or []) & _COLOUR_MODES]
+        targets = can or targets
     modes = [set((t.get("attributes") or {}).get("supported_color_modes") or []) for t in targets]
     kelvin = _KELVIN.get(colour)
     if not targets or not all(have & _COLOUR_MODES or (kelvin and "color_temp" in have) for have in modes):

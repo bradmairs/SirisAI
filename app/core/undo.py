@@ -178,6 +178,12 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "returned" and isinstance(result, dict) and result.get("returned"):
         r = result["returned"]
         return f"noted the {r['what']} was returned"[:120], [{"tool": "lend", "arguments": {"what": r["what"], "who": r["who"], "borrowed": r["borrowed"]}}]
+    if name == "timer_control" and isinstance(result, dict):   # NEXT_VERSION
+        if result.get("paused"):
+            return "paused a timer", [{"tool": name, "arguments": {"action": "resume", "reminder_id": result["paused"]}}]
+        if result.get("resumed"):
+            return "started a paused timer", [{"tool": name, "arguments": {"action": "pause", "reminder_id": result["id"]}}]
+        return ("cancelled every timer", [{"tool": "set_reminder", "arguments": w} for w in result["was"]]) if result.get("was") else None
     if name == "be_quiet" and isinstance(result, dict) and result.get("until"):
         return "went quiet for a while", [{"tool": "be_quiet", "arguments": {"minutes": 0}}]
     if name == "home_assistant_add_todo_item" and arguments.get("item") and isinstance(result, dict) and result.get("list"):   # 4.99.0
