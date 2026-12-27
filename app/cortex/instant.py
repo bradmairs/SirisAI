@@ -352,7 +352,7 @@ def _plex_line(found: Any) -> list[str]:
 
 
 def _music_line(found: Any) -> list[str]:
-    return [f"{t['title']}" + (f" by {t['artist']}" if t.get("artist") else "") + (f" in the {t['where']}" if t.get("where") else "")
+    return [f"{t['title']}" + (f" by {t['artist']}" if t.get("artist") else "") + (f" {'on' if re.search(r'(?:speakers?|tv|television|sonos|homepod|echo|mini)$', t['where'], re.I) else 'in'} the {t['where']}" if t.get("where") else "")
             for t in _rows(found) if t.get("title")]
 
 
@@ -1006,6 +1006,10 @@ _ABILITIES = [
     (("email_search", "email_list_unread"), "Email", ["any new emails?", "who hasn't replied to me?"]),
     (("look_into",), "Research", ["look into quiet pond pumps and get back to me"]),
     (("health_overview",), "Health", ["how did I sleep?", "tag last night as busy mind"]),
+    (("music_play",), "Music", ["play some jazz in the lounge", "who sings this?", "move the music to the kitchen"]),
+    (("announce",), "Announcements", ["tell everyone dinner's ready"]),
+    (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
+    (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
     (("docker_list_containers", "ssh_server_health"), "Your servers", ["is the server healthy?", "is Plex running?", "did the backups run?"]),
     (("brain_ask", "brain_search", "remember"), "What you've told me", ["remember my passport is in the top drawer", "where's my passport?"]),
@@ -1139,9 +1143,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import everyday, house_history, recap
+    from app.cortex import around, everyday, house_history, recap, taught
 
-    return [*house_history.SHAPES, *recap.SHAPES, *everyday.SHAPES, *_SHAPES]
+    return [*taught.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
 
 
 def _find(siris: "SirisAI", text: str) -> Instant | None:

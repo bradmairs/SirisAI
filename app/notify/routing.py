@@ -6,6 +6,7 @@ notify tool, reminders and background jobs alike:
 - **High or urgent** (reminders are high): pushed straight away, whatever the time.
 - **Quiet hours** (SIRISAI_QUIET_HOURS, default 22-7): anything else is held and read out in the
   morning briefing ("Also since last time").
+- **Quiet for a while** (app/notify/quiet.py), asked for: held, and sent together when it ends.
 - **At home with the HUD open** (presence says home, and a HUD that can play sound checked in
   within the last two minutes): spoken on the HUD instead of buzzing the phone. If the HUD doesn't
   confirm it played within SPOKEN_TIMEOUT seconds, it's pushed to the phone after all.
@@ -22,6 +23,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
+from app.notify import quiet
 from app.notify.client import NotifyClient, _ntfy_priority
 
 if TYPE_CHECKING:
@@ -82,6 +84,9 @@ class RoutedNotifyClient:
         level = _ntfy_priority(priority) or 3
         siris = self._siris
         if level < 4 and not actions:
+            if quiet.until(siris, now) is not None:   # NEXT_VERSION: "don't disturb me for an hour"
+                siris.pending_notifications.queue(f"{title}: {message}" if title else message, "notify", quiet.CATEGORY)
+                return "held"
             if in_quiet_hours(siris, now):
                 siris.pending_notifications.queue(f"{title}: {message}" if title else message, "notify", "quiet hours")
                 return "held"

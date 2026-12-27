@@ -153,12 +153,18 @@ def _temperature(siris: "SirisAI", name: str, *, to: float | None = None, by: fl
 def _player(siris: "SirisAI", name: str, states: tuple[str, ...] = ("playing",)) -> dict[str, Any] | None:
     """The named speaker or TV; with no name, the only one playing, or the only one there is."""
     from app.cortex import clarify
+    from app.cortex import here as rooms
 
     players = [s for s in _here(siris) if s["entity_id"].startswith("media_player.")]
     if name:
         players = clarify.matching(players, name, ("media_player",))
         return players[0] if len(players) == 1 else None
     active = [p for p in players if p["state"] in states]
+    if len(active) > 1 and rooms.room():   # NEXT_VERSION: "turn the music down", said in the kitchen
+        from app.cortex import around
+
+        near = around._speaker_in(siris, rooms.room() or "")  # noqa: SLF001
+        return near if near in active else None
     return active[0] if len(active) == 1 else players[0] if len(players) == 1 and not active else None
 
 

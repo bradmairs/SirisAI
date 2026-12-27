@@ -383,12 +383,16 @@ def _where(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     def fits(rows: list[dict[str, Any]]) -> list[str]:
         out = []
         for r in rows:
-            said = re.match(rf"^(?P<what>.+?) (?:is|are|lives?) {_PLACE} .+$", str(r.get("content") or ""), re.I)
+            said = re.match(rf"^(?P<what>.+?) (?:is|are|lives?)(?: parked| kept| stored| hidden)? {_PLACE} .+$", str(r.get("content") or ""), re.I)
             if said and wanted <= {w.rstrip("s") for w in re.findall(r"[\w']+", said.group("what").lower())}:
                 out.append(str(r["content"]))
         return out
 
     known = fits(siris.memory.list_all())   # newest first
+    from app.cortex import around   # NEXT_VERSION: "where's my drill?" "Sam has it."
+
+    if (out := around._who_has(siris, m_) if (m_ := around._WHO_HAS.match(f"who has my {m.group('name')}")) else None) is not None:  # noqa: SLF001
+        return out
     if not known:
         return None
     text = re.sub(r"\bmy\b", "your", known[0].rstrip(". "), flags=re.I)
@@ -473,9 +477,21 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("weather_current", {})], say)
 
 
+_SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
+    (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
+    (r"^(?:did|have) (?:i|we) (?:leave|left) (?:anything|something|any lights) on$", "what's still on"),
+    (r"^(?:is )?(?:anything|something) (?:broken|down|wrong with the server|not working)$", "how's the server"),
+    (r"^what(?:'s| is) next(?: today)?$", "what's my next event"),
+    (r"^(?:what(?:'s| is)|how(?:'s| is)) the weekend(?: weather)?(?: (?:look|looking|like))*$|^what(?:'s| is) the weather(?: like)? (?:on|at|over|for) the weekend$", "what's the weather this weekend"),
+)]
+
+
 def same(text: str) -> str:
     """The same question in words the shapes know. The forecast is by the day, so "this afternoon" is today's."""
     text = re.sub(r"\b(?:on|at|over|for) the weekend\b", "this weekend", text, flags=re.I)
+    for shape, plain in _SAME:   # NEXT_VERSION
+        if shape.match(text):
+            return plain
     if re.match(r"^\W*(?:will it|is it going to|do i need|what(?:'s| is|'ll| will) the (?:weather|forecast)|how (?:hot|cold|warm))", text, re.I):
         text = re.sub(r"\b(?:later(?: today| on)?|this (?:morning|afternoon|evening))\b", "today", text, flags=re.I)
     return text

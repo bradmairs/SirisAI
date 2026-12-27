@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, mixed, numbers, offer, persona, quick, reading, talk, timings, trial, why, without_model
+from app.cortex import card_reply, clarify, instant, later, mixed, numbers, offer, persona, quick, reading, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -294,6 +294,12 @@ class Cortex:
         module docstring) as a side effect before returning it."""
         self.timer = timings.TurnTimer()
         self._offered = None
+        as_said = prompt
+        if use_tools and not images and card is None:   # NEXT_VERSION: "movie time" is what you taught it to mean
+            try:
+                prompt = await asyncio.to_thread(taught.meaning, siris, prompt) or prompt
+            except Exception:  # noqa: BLE001 - as it was said, then
+                logger.info("Looking for taught phrases failed", exc_info=True)
         set_turn_question("")
         card_reply.begin(siris, card)   # 4.70: typed on a card in SirisOS
         why.begin()   # 4.66: what this answer is based on, for "why did you say that?"
@@ -306,6 +312,7 @@ class Cortex:
             use_planner=use_planner,
             model_role=model_role,
             images=images,
+            as_said=as_said,
         )
         # The answer is complete here -- tell a streaming client now, so it
         # doesn't sit waiting on memory extraction (a whole extra LLM pass)
@@ -688,7 +695,8 @@ class Cortex:
             if result.pending_confirmation or result.error or result.tool_call is None:
                 return result
             ran.append(result.tool_call)
-            said.append(option.reply if option.reply and option.reply != "Done." else f"Done, the {option.label}.")
+            told = result.tool_call.result.get("message") if option.reply is None and isinstance(result.tool_call.result, dict) else None
+            said.append(option.reply if option.reply and option.reply != "Done." else str(told) if told else f"Done, the {option.label}.")
         if len(options) == 1 and phrase:
             try:
                 quick.learn(siris, phrase, options[0].tool, options[0].arguments)
@@ -765,6 +773,7 @@ class Cortex:
         use_planner: bool = False,
         model_role: str | None = None,
         images: list[bytes] | None = None,
+        as_said: str | None = None,
     ) -> CortexResult:
         assert siris.llm is not None
         assert siris.model_router is not None
@@ -773,7 +782,7 @@ class Cortex:
         if images:
             await self._emit({"type": "status", "message": "Looking at the image"})
             image_note = await self._describe_images(siris, prompt, images)
-        stored_prompt = prompt if image_note is None else f"{prompt}\n\n[[image: {image_note}]]"
+        stored_prompt = (as_said or prompt) if image_note is None else f"{prompt}\n\n[[image: {image_note}]]"
         siris.conversation.add_message(conversation_id, role="user", content=stored_prompt)
         taint.begin_turn("", prompt)   # again below with the background context, when it's the model's
         if use_tools and card_reply.current() is not None:   # the shortcuts below read a message by itself
@@ -806,6 +815,11 @@ class Cortex:
             if two is not None:
                 return two
         messages = self._load_messages(siris, conversation_id)
+        if as_said is not None and as_said != prompt:   # the conversation keeps "movie time"; the model gets what it means
+            for m in reversed(messages):
+                if m.get("role") == "user":
+                    m["content"] = prompt
+                    break
         # 4.57: "and tomorrow?" or "who watched it?" says little by itself: tools, memories and notes are looked up
         # with the question it follows on from.
         about = follow_up.in_full(prompt, messages)

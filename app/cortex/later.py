@@ -36,7 +36,7 @@ MOST = 30
 FURTHEST = timedelta(days=7)
 TOO_LATE = timedelta(minutes=10)
 PARTS = 6
-SWITCHING = {"home_assistant_call_service", "home_assistant_media_control", "run_scene"}
+SWITCHING = {"home_assistant_call_service", "home_assistant_media_control", "run_scene", "music_play", "music_move", "music_pause_all", "announce"}
 _lock = threading.RLock()
 
 _NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -186,6 +186,14 @@ def label(siris: "SirisAI", step: "QuickPlan", said: str) -> str:
     service = str(a.get("service") or (f"turn_{a['action']}" if a.get("action") in ("on", "off") else ""))
     if a.get("entity_id") == "all":
         return "turn all the lights off"
+    if step.tool == "music_play":   # NEXT_VERSION
+        return f"play {a['query']}" + (f" in the {a['room']}" if a.get("room") else "")
+    if step.tool == "music_pause_all":
+        return "pause everything that's playing"
+    if step.tool == "music_move":
+        return f"move the music to the {a['to_room']}"
+    if step.tool == "announce":
+        return f"say \"{str(a['message']).rstrip('.')}\" " + (f"in the {a['room']}" if a.get("room") else "everywhere")
     if names and service in ("turn_on", "turn_off"):
         pct = (a.get("service_data") or {}).get("brightness_pct")
         return f"set the {names.group(1)} to {pct}%" if pct else f"turn the {names.group(1)} {service.removeprefix('turn_')}"
@@ -228,7 +236,7 @@ def plan(siris: "SirisAI", text: str, single: Any, now: datetime | None = None) 
     before = None
     while before != text:
         before, text = text, _TIDY.sub("", text).strip()
-    if _CONDITION.search(re.sub(r"\bin the (?:morning|evening)\b", "", text)):
+    if _CONDITION.search(re.sub(r"\bin the (?:morning|evening)\b|\b(?:tell|let|to) everyone\b", "", text, flags=re.I)):
         return None
     when = split_time(text, now, clock.get_zone(siris.settings.timezone))
     if when is not None and siris.tools.get("do_later") is None:

@@ -101,7 +101,7 @@ class MusicPlayTool(_Music):
                     "Playing music by name needs Music Assistant in Home Assistant (music_assistant.play_media wasn't there)."
                 ) from None
             raise
-        return {"playing": query, "on": _name(player), "entity_id": player["entity_id"]}
+        return {"playing": query, "on": _name(player), "entity_id": player["entity_id"], "message": f"Playing {query} on the {_name(player)}."}
 
 
 class MusicNowPlayingTool(_Music):
@@ -140,7 +140,7 @@ class MusicPauseAllTool(_Music):
             if p.get("state") == "playing":
                 client.call_service("media_player", "media_pause", p["entity_id"])
                 paused.append(_name(p))
-        return {"paused": paused}
+        return {"paused": paused, "message": f"Done, everything's paused ({', '.join(paused)})." if len(paused) > 1 else f"Done, the {paused[0]} is paused." if paused else "Nothing was playing."}
 
 
 class MusicMoveTool(_Music):
@@ -167,11 +167,11 @@ def move(siris: Any, to_room: str, from_player: str | None = None) -> dict[str, 
     if target is None:
         raise ValueError(f"I couldn't find a speaker in the {to_room}.")
     if source is None:
-        return {"moved": False, "note": "Nothing is playing."}
+        return {"moved": False, "note": "Nothing is playing.", "message": "Nothing is playing."}
     if source["entity_id"] == target["entity_id"]:
-        return {"moved": False, "note": f"It's already playing on the {_name(target)}."}
+        return {"moved": False, "note": f"It's already playing on the {_name(target)}.", "message": f"It's already playing on the {_name(target)}."}
     client.call_service("music_assistant", "transfer_queue", target["entity_id"], source_player=source["entity_id"])
-    return {"moved": True, "from": _name(source), "to": _name(target)}
+    return {"moved": True, "from": _name(source), "to": _name(target), "message": f"Done, it's on the {_name(target)} now."}
 
 
 def follow(siris: Any) -> dict[str, Any] | None:

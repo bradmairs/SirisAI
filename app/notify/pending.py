@@ -43,6 +43,16 @@ class PendingNotificationStore:
             )
             return [self._serialize(row) for row in session.scalars(stmt).all()]
 
+    def take(self, category: str) -> list[dict[str, Any]]:
+        """The ones queued under `category`, oldest first, no longer queued."""
+        with self._session_factory() as session:
+            rows = session.scalars(select(PendingNotification).where(PendingNotification.category == category).order_by(PendingNotification.created_at.asc())).all()
+            taken = [self._serialize(row) for row in rows]
+            for row in rows:
+                session.delete(row)
+            session.commit()
+            return taken
+
     def clear(self) -> int:
         """Deletes every currently-queued item and returns how many there
         were -- called once a caller (daily_briefing) has actually folded

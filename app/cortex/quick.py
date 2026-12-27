@@ -458,7 +458,7 @@ def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    from app.cortex import here
+    from app.cortex import around, here
 
     for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, here.room_lights, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
@@ -466,7 +466,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         found = attempt(siris, text)
         if found is not None:
             return found
-    return None
+    return around.command(siris, text)   # NEXT_VERSION: music, announcements, quiet, who has what
 
 
 _NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?! ?(?:am|pm|a\.m|p\.m|%|percent|degrees)|[\d:.])", re.I)
@@ -504,11 +504,14 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import change, errands, everyday, followed, here, jot, later, plans, spoken, whenever
+    from app.cortex import around, change, errands, everyday, followed, here, instant, jot, later, plans, spoken, taught, whenever
 
     if not siris.settings.quick_commands:
         return None
     text = " ".join(text.strip().split())
+    if text and len(text) <= 500 and (lesson := taught.command(siris, spoken.apostrophes(text), lambda words: plan(siris, words) is not None or instant.match(siris, words) is not None)) is not None:
+        hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
+        return lesson if _allowed(siris, lesson, hidden) else None   # NEXT_VERSION: "when I say movie time, ..."
     if not text or len(text) > 160:
         return None
     if _UNDO.match(text):
@@ -519,7 +522,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         tidy = here.fill(spoken.tidy(text))   # 4.96.0: "in here" is the room you're in
         if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):
             return None if "home_assistant_call_service" in excluded else lights
-        moved = None if _learned(siris, text) else change.plan(siris, tidy, conversation_id) or _diary(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"
+        moved = None if _learned(siris, text) else around.forget_it(siris, tidy, conversation_id) or change.plan(siris, tidy, conversation_id) or _diary(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"
         if moved is not None:
             needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
             return None if needs & excluded else moved
