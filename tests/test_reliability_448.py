@@ -88,7 +88,7 @@ def test_a_made_up_tool_is_answered_with_the_real_ones_and_the_turn_still_answer
     siris = _siris(llm)
     cid = siris.conversation.create_conversation()
 
-    result = asyncio.run(Cortex().process(siris, cid, "What's 15% of 2,480?", use_context=False, use_planner=False))
+    result = asyncio.run(Cortex().process(siris, cid, "What would 15 percent of last month's 2,480 be?", use_context=False, use_planner=False))
 
     assert result.error is None
     assert result.response == "15% of 2,480 is 372."

@@ -129,7 +129,7 @@ def house_cases(siris: "SirisAI", now: datetime | None = None) -> list[dict[str,
     for i in range(min(HOUSE_CASES, len(found))):
         s = found[(week * HOUSE_CASES + i) % len(found)]
         name, on = clarify.label(s), i % 2 == 0
-        out.append({"prompt": f"could you {'put' if on else 'switch'} the {name} {'on' if on else 'off'} for me, thanks",
+        out.append({"prompt": f"it's {'dark' if on else 'too bright'} in here, would you mind getting the {name} {'on' if on else 'off'}",
                     "expect": ["home_assistant_call_service", "home_assistant_resolve_entity"], "house": True,
                     "args": {"home_assistant_call_service": {"service": ["turn_on" if on else "turn_off"], "entity_id": [s["entity_id"], name]},
                              "home_assistant_resolve_entity": {"name_hint": [name]}}})

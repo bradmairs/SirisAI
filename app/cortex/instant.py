@@ -102,7 +102,7 @@ def _span(siris: "SirisAI", when: str) -> tuple[date, date, str]:
 
 # ---- calendar ----
 
-_CALENDAR = _rx(rf"what(?:'s| is| do i have| have i got)(?: on| happening)?(?: (?:in |on )?my calendar| my calendar)?(?: for)? {_WHEN}"
+_CALENDAR = _rx(rf"what(?:'s| is| do i have| have i got| am i doing)(?: on| happening)?(?: (?:in |on )?my calendar| my calendar)?(?: for)? {_WHEN}"
                 rf"|(?:do i have|have i got|is there|am i doing) (?:anything|something)(?: on)?(?: (?:in|on) my calendar)?(?: for)? {_WHEN.replace('<when>', '<when2>')}"
                 rf"|what(?:'s| is)(?: (?:in|on))? my (?:calendar|schedule|day)(?: look(?:ing)? like)? {_WHEN.replace('<when>', '<when3>')}")
 
@@ -187,7 +187,7 @@ def _forecast(siris: "SirisAI", when: str, rain: bool) -> Instant:
 
 _LIGHTS = _rx(r"(?:what|which) lights are(?: still)? on(?: (?:right now|now|at the moment))?|(?:are|have i left)(?: there)? any (?:of the )?lights(?: still| left)? on(?: (?:right now|now))?|did i leave any lights on")
 _SECURE = _rx(r"is (?:the house|everything|the place|home) (?:locked(?: up)?|secure|shut|closed)(?: up)?|is any(?:thing| doors?| windows?| doors? or windows?) (?:still |left )?(?:open|unlocked)|are (?:all )?the doors (?:locked|shut|closed)")
-_IS_IT = _rx(r"is (?:the |my )?(?P<name>.+?) (?P<state>on or off|locked or unlocked|open or closed|on|off|open|closed|shut|locked|unlocked)(?: (?:right now|now|at the moment|currently))?")
+_IS_IT = _rx(r"(?:is|are) (?:the |my )?(?P<name>.+?) (?P<state>on or off|locked or unlocked|open or closed|on|off|open|closed|shut|locked|unlocked)(?: (?:right now|now|at the moment|currently))?")
 _WHO = _rx(r"who(?:'s| is)(?: at)? home(?: (?:right now|now|at the moment))?|is any(?:one|body)(?: at)? home(?: (?:right now|now))?")
 _IS_HOME = _rx(r"is (?P<name>[a-z][a-z'\-]+) (?:at )?home(?: (?:yet|right now|now))?")
 _ALL_LIGHTS = _rx(r"(?:turn|switch) (?:off )?(?:all |all of )(?:the |my )?lights(?: off)?|(?:turn|switch) (?:the |my )?lights all off|all (?:the )?lights off")
@@ -386,8 +386,8 @@ def _downloads(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 _EMAIL = _rx(r"(?:do i have|have i got|are there|is there)?(?: )?any (?:new |unread |important )*(?:emails?|mail)|how many (?:unread |new )*emails (?:do i have|have i got)|check my emails?")
 _REMINDERS = _rx(r"(?:what|which) reminders (?:do i have|have i got|are set|are coming up)|(?:list|show me|what are) my reminders|(?:do i have|have i got) any reminders(?: set)?")
-_BILLS = _rx(r"(?:what|which) bills(?: are| do i have)?(?: due)?(?: (?:soon|coming up|this week|this month))?|(?:do i have |are there |have i got )?any bills(?: due| coming up)?(?: soon)?|what(?:'s| is) due soon")
-_PARCELS = _rx(r"(?:are|is)(?: there)? any (?:parcels?|packages?|deliver(?:y|ies))(?: (?:on the way|coming|due|arriving))?(?: today| soon)?|where(?:'s| is| are) my (?:parcels?|packages?|deliver(?:y|ies))|(?:do i have|have i got) any (?:parcels|packages|deliveries)(?: (?:coming|on the way))?|what (?:parcels|deliveries) are (?:coming|on the way)")
+_BILLS = _rx(r"(?:what|which) bills(?: are| do i have)?(?: due)?(?: (?:soon|coming up|this week|this month))?|(?:do i have |are there |have i got )?any bills(?: due| coming up)?(?: soon)?|what(?:'s| is) due(?: soon| this week| this month)?")
+_PARCELS = _rx(r"(?:(?:are|is)(?: there)? )?any (?:parcels?|packages?|deliver(?:y|ies))(?: (?:on the way|coming|due|arriving))?(?: today| soon)?|where(?:'s| is| are) my (?:parcels?|packages?|deliver(?:y|ies))|(?:do i have|have i got) any (?:parcels|packages|deliveries)(?: (?:coming|on the way))?|what (?:parcels|deliveries) are (?:coming|on the way)")
 
 
 def _email(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -470,7 +470,7 @@ def _health(siris: "SirisAI", m: re.Match[str], sleep: bool) -> Instant:
 # ---- the servers ----
 
 _SERVER = _rx(r"is (?:the |my )?(?:home )?server (?:healthy|ok|okay|fine|up|all right|alright)|how(?:'s| is) (?:the |my )?(?:home )?server(?: (?:doing|going))?")
-_UPDATES = _rx(r"(?:which|what|are there any|do any|any)(?: docker)? (?:containers? (?:have |need |has )?updates?(?: available| waiting)?|container updates?(?: available| waiting)?)(?: are (?:available|waiting))?")
+_UPDATES = _rx(r"(?:which|what|are there any|do any|any)(?: docker)? (?:containers? (?:have |need |has )?updates?(?: available| waiting)?|updates (?:to install|available|waiting)|container updates?(?: available| waiting)?)(?: are (?:available|waiting))?")
 
 
 def _server(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -529,6 +529,136 @@ def _date(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([], lambda: f"It's {now:%A}, {now.day} {now:%B %Y}.")
 
 
+# ---- NEXT_VERSION: more of what gets asked ----
+
+_NEXT = _rx(r"(?:when|what)(?:'s| is) (?:my |the )?next (?:appointment|meeting|event|thing(?: on my calendar| on)?)|what(?:'s| is) (?:next|coming up) (?:in|on) my calendar")
+_HOT = _rx(rf"how (?:hot|cold|warm) (?:will|is) it (?:get|be|going to (?:get|be))(?: {_WHEN})?|what(?:'s| is) the (?:high|top|maximum)(?: temperature)? {_WHEN.replace('<when>', '<when2>')}")
+_JACKET = _rx(r"(?:do|will|should) i (?:need|take|wear|bring) (?:a |my )?(?:jacket|coat|jumper)(?: today| tonight)?")
+_ON_LIST = _rx(r"(?:what(?:'s| is)|show me|read(?: me)?|what do (?:i|we) have)(?: (?:on|what's on))? (?:the |my |our )(?:(?P<name>[\w' \-]+?) )?list|what do (?:i|we) need (?:from|at) the (?P<shop>shops?|supermarket)")
+_TIMER_LEFT = _rx(r"how (?:long|much time)(?:'s| is| has| have)?(?: i got)?(?: left| to go)(?: (?:on|for) (?:the |my )?(?P<what>.+?)(?: timers?)?)?|(?:cancel|stop) (?:the|my) timer")
+_INSIDE = _rx(r"(?:what(?:'s| is) the temperature|how (?:hot|cold|warm) is it) (?:inside|indoors|in (?:here|the house)|in (?:the |my )?(?P<room>[\w' ]+?))(?: (?:right now|now))?")
+_SET_TO = _rx(r"what(?:'s| is) (?:the |my )?(?P<name>[\w' ]*?(?:heater|heating|thermostat|aircon|air con|ac)) (?:set to|on)")
+
+
+def _next(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    now = _now(siris)
+
+    def say(found: Any) -> str:
+        ahead = []
+        for e in _rows(found):
+            if e.get("start"):
+                on, at = _at(siris, str(e["start"]))
+                if at is not None and at.tzinfo is not None and at > now:   # an all-day event isn't an appointment
+                    ahead.append((at, on, str(e.get("summary") or "something without a title").strip()))
+        if not ahead:
+            return "Nothing with a time in your calendar for the next two weeks."
+        at, on, title = min(ahead)
+        return f"{title}, {_day(on, now.date())} at {_clock(at)}."
+
+    return Instant([("calendar_upcoming_events", {"days_ahead": 14})], say)
+
+
+def _jacket(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    today = _now(siris).date().isoformat()
+
+    def say(found: Any) -> str:
+        d = next(d for d in [*_rows(found), {}] if not d or d.get("date") == today)
+        if d.get("high_c") is None:
+            raise _Miss
+        high, low, chance = round(d["high_c"]), d.get("low_c"), d.get("rain_chance_percent") or 0
+        why = f"a high of {high} °C" + (f" and a low of {round(low)}" if low is not None else "") + (f", {chance}% chance of rain" if chance >= 30 else "")
+        need = "Yes" if high < 18 or chance >= 60 else "Maybe for later" if low is not None and low < 13 else "Probably not"
+        return f"{need}: {why} today."
+
+    return Instant([("weather_forecast", {"days": 1})], say)
+
+
+def _on_list(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import jot
+
+    where = jot.the_list(siris, "shopping" if m.group("shop") else m.group("name"))
+    if where is None:
+        return None
+
+    def say(found: Any) -> str:
+        rows = _rows(found)
+        if len(rows) != 1 or rows[0].get("error"):
+            raise _Miss
+        names = [str(i.get("summary") or i.get("item") or "") if isinstance(i, dict) else str(i) for i in rows[0].get("items") or []]
+        names = [n for n in names if n]
+        return f"{len(names)} on {where[1]}: {_some(names, 12)}." if names else f"Nothing on {where[1]}."
+
+    return Instant([("home_assistant_get_todo_items", {"list_name": where[0]})], say)
+
+
+def _timer_left(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    from app.cortex import jot
+
+    return Instant([("list_reminders", {})], lambda found: jot.timers_left(_rows(found), m.group("what") or ""))
+
+
+def _degrees(value: Any) -> float:
+    if isinstance(value, bool):
+        raise _Miss
+    return float(value)
+
+
+def _set_to(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import clarify
+
+    heaters = [s for s in clarify.states(siris) if s["entity_id"].startswith("climate.")]
+    words = [w for w in m.group("name").lower().split() if w not in ("heater", "heating", "thermostat", "aircon", "air", "con", "ac")]
+    heaters = clarify.matching(heaters, " ".join(words), ("climate",)) if words else heaters
+    if len(heaters) != 1:
+        return None
+
+    def say(found: Any) -> str:
+        if found.get("state") == "off":
+            return f"The {clarify.label(heaters[0])} is off."
+        attributes = found["attributes"]
+        there = f", and it's {_degrees(attributes['current_temperature']):g}° there now" if attributes.get("current_temperature") is not None else ""
+        return f"The {clarify.label(heaters[0])} is set to {_degrees(attributes['temperature']):g}°{there}."
+
+    return Instant([("home_assistant_get_state", {"entity_id": heaters[0]["entity_id"]})], say)
+
+
+def _inside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import clarify
+
+    states, room = [s for s in clarify.states(siris) if s.get("state") not in ("unavailable", "unknown")], (m.group("room") or "").lower()
+    heat = [s for s in states if s["entity_id"].startswith("climate.") and (s.get("attributes") or {}).get("current_temperature") is not None]
+    sensors = [s for s in states if s["entity_id"].startswith("sensor.") and (s.get("attributes") or {}).get("device_class") == "temperature"]
+    if room:   # that room's own sensor, or its heater's
+        found = clarify.matching(sensors, f"{room} temperature", ("sensor",)) or clarify.matching(sensors, room, ("sensor",)) or clarify.matching(heat, room, ("climate",))
+        if len(found) != 1:
+            return None
+    else:
+        found = heat
+        if not 1 <= len(found) <= 5:
+            return None
+
+    def say(*now: Any) -> str:
+        parts = []
+        for s, n in zip(found, now, strict=True):
+            value = _degrees(n["attributes"]["current_temperature"] if s["entity_id"].startswith("climate.") else n["state"])
+            unit = str((n.get("attributes") or {}).get("unit_of_measurement") or "°C")
+            parts.append(f"{value:g} {unit}" + (f" in the {room}" if room else f" at the {clarify.label(s)}"))
+        return f"It's {_join(parts)}."
+
+    return Instant([("home_assistant_get_state", {"entity_id": s["entity_id"]}) for s in found], say)
+
+
+_STEPS = _rx(r"how many steps (?:have i (?:done|taken|got|walked)|did i do)(?: so far)?(?: today)?|what(?:'s| is) my step count(?: today)?")
+
+
+def _steps(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    return Instant([("health_overview", {})], lambda found: f"{round(_degrees(found['steps_today'])):,} steps so far today.")
+
+
+_SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|heaps|siris|mate|very much))*$", re.I), "You're welcome."),
+              (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
+
+
 _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
     ("calendar", _CALENDAR, _calendar),
     ("weather", _WEATHER, lambda s, m: _forecast(s, m.group("when") or m.group("when2"), False)),
@@ -548,6 +678,14 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("reminders", _REMINDERS, _reminders),
     ("bills", _BILLS, _bills),
     ("parcels", _PARCELS, _parcels),
+    ("next", _NEXT, _next),
+    ("hot", _HOT, lambda s, m: _forecast(s, m.group("when") or m.group("when2") or "today", False)),
+    ("jacket", _JACKET, _jacket),
+    ("list", _ON_LIST, _on_list),
+    ("timer", _TIMER_LEFT, _timer_left),
+    ("set to", _SET_TO, _set_to),
+    ("inside", _INSIDE, _inside),
+    ("steps", _STEPS, _steps),
     ("sleep", _SLEEP, lambda s, m: _health(s, m, True)),
     ("readiness", _READY, lambda s, m: _health(s, m, False)),
     ("server", _SERVER, _server),
@@ -573,6 +711,14 @@ def match(siris: "SirisAI", text: str) -> Instant | None:
     text = _tidy(text)
     if not text or len(text) > 90:
         return None
+    for shape, reply in _SAID_BACK:
+        if shape.match(text.strip(" .!")):
+            return Instant([], lambda said=reply: said)
+    from app.cortex import spoken, sums
+
+    text = spoken.tidy(text)
+    if (worked := sums.answer(text, _now(siris).date())) is not None:   # NEXT_VERSION
+        return Instant([], lambda: worked)
     hidden: set[str] | None = None
     for _, shape, build in _SHAPES:
         m = shape.match(text)

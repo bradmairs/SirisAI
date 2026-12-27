@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+MOST_AT_ONCE = 40
 KEY = "undo:journal"
 KEEP = 30
 UNDO_HOURS = 2
@@ -48,15 +49,42 @@ def capture(siris: "SirisAI", name: str, arguments: dict[str, Any]) -> Any:
     if name != "home_assistant_call_service":
         return None
     entity = arguments.get("entity_id")
-    if not isinstance(entity, str) or "." not in entity or entity in ("all", "none"):
-        return None
     tool = siris.tools.get("home_assistant_call_service")
     client = getattr(tool, "_client", None)
+    if isinstance(entity, list) or entity == "all":   # NEXT_VERSION: a room's lights, or all of them
+        domain = str(arguments.get("domain") or "")
+        try:
+            states = client.list_states(domain=domain) if client is not None and domain else []
+        except Exception:  # noqa: BLE001
+            return None
+        return [copy.deepcopy(s) for s in states if entity == "all" or s["entity_id"] in entity][:MOST_AT_ONCE] or None
+    if not isinstance(entity, str) or "." not in entity or entity == "none":
+        return None
     try:
         state = client.get_state_or_none(entity) if client is not None else None
         return copy.deepcopy(state)
     except Exception:  # noqa: BLE001 - no undo is better than no action
         return None
+
+
+def _reverse_several(arguments: dict[str, Any], result: Any, prior: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]] | None:
+    """Each one back to how it was; the ones that were already that way are left alone."""
+    service = str(arguments.get("service") or "")
+    wanted = service.removeprefix("turn_")
+    steps: list[dict[str, Any]] = []
+    for s in prior:
+        if s.get("state") in ("unavailable", "unknown") or (s.get("state") == wanted and not arguments.get("service_data")):
+            continue
+        one = _reverse_service_call({**arguments, "entity_id": s["entity_id"]}, None, s)
+        if one is not None:
+            steps += one[1]
+    if not steps:
+        return None
+    words = {"turn_on": "turned on", "turn_off": "turned off"}.get(service, service.replace("_", " "))
+    pct = (arguments.get("service_data") or {}).get("brightness_pct")
+    names = [(s.get("attributes") or {}).get("friendly_name") or s["entity_id"].split(".", 1)[-1].replace("_", " ") for s in prior]
+    what = "all the lights" if arguments.get("entity_id") == "all" else ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
+    return f"{f'set to {pct}%' if pct is not None else words} {what}", steps
 
 
 def _reverse_service_call(arguments: dict[str, Any], result: Any, prior: dict[str, Any] | None) -> tuple[str, list[dict[str, Any]]] | None:
@@ -100,7 +128,7 @@ def _reverse_service_call(arguments: dict[str, Any], result: Any, prior: dict[st
 def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tuple[str, list[dict[str, Any]]] | None:
     """(what was done, the steps that undo it) or None when it can't be undone."""
     if name == "home_assistant_call_service":
-        return _reverse_service_call(arguments, result, prior)
+        return _reverse_several(arguments, result, prior) if isinstance(prior, list) else _reverse_service_call(arguments, result, prior)
     if name == "set_reminder" and isinstance(result, dict) and result.get("id") is not None:
         return (f"set a reminder: {result.get('message', '')}"[:120], [{"tool": "cancel_reminder", "arguments": {"reminder_id": result["id"]}}])
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):

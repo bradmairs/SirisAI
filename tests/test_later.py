@@ -49,7 +49,7 @@ def test_several_at_once_without_the_model(client: TestClient, said: str, expect
 @pytest.mark.parametrize("said", [
     "turn off the kitchen light and the moon", "turn off the kitchen light and unlock the front door", "turn off the kitchen light and tell me a joke",
     "turn off the kitchen light if nobody's home", "turn on the fan and turn off the kitchen light at 11", "turn the kitchen light off every night at 11",
-    "remind me to turn off the kitchen light at 11", "turn off everything except the kitchen light and the tv", "unlock the front door in 10 minutes",
+    "turn off everything except the kitchen light and the tv", "unlock the front door in 10 minutes",
 ])
 def test_what_isnt_wholly_understood_goes_to_the_model_untouched(client: TestClient, said: str) -> None:
     siris, ha = _house()

@@ -65,6 +65,7 @@ class Several:
     """Quick commands to run one after another."""
 
     steps: list["QuickPlan"]
+    reply: str = ""   # said when they all worked, instead of one after another
 
 
 @dataclass
