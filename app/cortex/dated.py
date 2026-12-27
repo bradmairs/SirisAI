@@ -1,0 +1,270 @@
+"""Reminders for another day, ones that repeat, alarms and snoozing, without the model (NEXT_VERSION).
+
+"Remind me on Friday at 3 to ring the bank", "remind me every second Tuesday at 7pm to put the bins out", "wake me up at
+6:30", "snooze that". The day, the repeat and the time are taken off either end of the sentence, and what's left is the
+reminder. When a time or a day could be two it asks which ("at 7": morning or evening?), and the answer always says the
+day and time it settled on. Anything left over that's about time or a condition goes to the model.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+from app.core import clock
+from app.cortex import later
+from app.cortex.clarify import Option, Question
+from app.reminders import repeat
+
+if TYPE_CHECKING:
+    from app.core.siris import SirisAI
+    from app.cortex.quick import QuickPlan
+
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_MONTH = rf"(?:{'|'.join(_MONTHS)}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)"
+_NTH = r"\d{1,2}(?:st|nd|rd|th)"
+_LIST = rf"{repeat.DAY}(?:(?:,? and |, ?){repeat.DAY})*"
+_PIECES = [(kind, body) for kind, body in (
+    ("every", rf"(?:every|each) (?:(?:second|other|third|fourth|\d) )?(?:{_LIST}|weekdays?|weekends?|day|week(?: on {_LIST})?|fortnight(?: on {_LIST})?|weeks(?: on {_LIST})?|month(?: on the {_NTH})?)"),
+    ("every", rf"(?:on )?the {_NTH} of (?:every|each) month"), ("every", rf"fortnightly(?: on {_LIST})?|weekly(?: on {_LIST})?|daily|monthly"),
+    ("everypart", r"(?:every|each) (?P<everypart>morning|afternoon|evening|night)"),
+    ("day", rf"(?:on |this |next |on next )?{repeat.DAY}"), ("day", rf"(?:on )?(?:the )?{_NTH}(?: of)?(?: {_MONTH})?"), ("day", rf"(?:on )?(?:\d{{1,2}} {_MONTH}|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?)"),
+    ("day", r"tomorrow|today|tonight"),
+    ("time", r"(?:at|for) \d{1,2}(?:[:.][0-5]\d)? ?(?:[ap]\.?m\.?)?(?: ?o'?clock)?|\d{1,2}(?:[:.][0-5]\d)? ?[ap]\.?m\.?|(?:at )?(?:midday|noon|midnight)"),
+    ("part", r"(?:in the |this )?(?:morning|afternoon|evening)|at night|night"),
+)]
+_FRONT = [(k, re.compile(rf"^(?:{b})(?=$|[, ])[, ]*", re.I)) for k, b in _PIECES]
+_BACK = [(k, re.compile(rf"(?:^|[, ]+)(?:{b})$", re.I)) for k, b in _PIECES]
+_HANGING = re.compile(r"\b(?:about|for|before|until|till|by|from|of|the|after|since|on|at|in|to|and|or|every|last|next|this|than|with)$", re.I)
+_LEFT_OVER = re.compile(rf"\b(?:{repeat.DAY}|tomorrow|tonight|every|each|unless|until|when|whenever|if|before|after|except)\b|\b(?:at|in) \d", re.I)
+_PART_HOURS = {"morning": 8, "afternoon": 14, "evening": 19, "night": 20}
+_WAKE = re.compile(r"^wake me(?: up)?(?: (?P<rest>.+))?$", re.I)
+_ALARM = re.compile(r"^(?:set|make|create|give me|put)(?: me)? (?:an|my|the) alarm (?P<rest>.+)$", re.I)
+_STOP_ALARM = re.compile(r"^(?:cancel|delete|clear|remove) (?:my|the) (?:wake[- ]?up )?alarm$", re.I)
+_SNOOZE = re.compile(r"^(?:snooze(?: (?:it|that|this|the (?:reminder|alarm|timer)))?(?: for| by)?|remind me (?:about (?:that|it|this) )?again(?: in)?|(?:give me |another )(?=\w)(?:another )?)(?: ?(?P<len>.+?))?(?: more)?$", re.I)
+ALARMS = ("Alarm", "Time to wake up")
+NOT_AN_ALARM = "It's a notification on your phone, so use the phone's own alarm for anything you can't miss."
+
+
+@dataclass
+class Said:
+    rest: str
+    got: dict[str, str] = field(default_factory=dict)
+
+
+def take(text: str) -> Said | None:
+    """The time words off both ends. None when the same kind of thing is said twice."""
+    said, going = Said(" ".join(text.split())), True
+    while going and said.rest:
+        going = False
+        for shapes in (_FRONT, _BACK):
+            for kind, shape in shapes:
+                m = shape.search(said.rest)
+                if m is None:
+                    continue
+                if kind in said.got:
+                    return None
+                said.got[kind] = m.group(0).strip(" ,").lower()
+                said.rest = (said.rest[:m.start()] + said.rest[m.end():]).strip(" ,")
+                going = True
+                break
+            if going:
+                break
+    return said
+
+
+def _hours(got: dict[str, str], wake: bool) -> tuple[list[int], int] | None:
+    """(the hours it could be, minute); None when it isn't a time."""
+    part = next((p for p in _PART_HOURS if p in f"{got.get('part', '')} {got.get('everypart', '')}" or (p == "night" and got.get("day") == "tonight")), None)
+    said = got.get("time")
+    if said is None:
+        return ([_PART_HOURS[part]], 0) if part else ([9], 0)
+    if "midnight" in said:
+        return None   # the start of the day or the end of it?
+    if "noon" in said or "midday" in said:
+        return [12], 0
+    m = re.search(r"(\d{1,2})(?:[:.](\d\d))? ?([ap])?", said)
+    if m is None or int(m.group(1)) > 23:
+        return None
+    h, minute, half = int(m.group(1)), int(m.group(2) or 0), m.group(3)
+    if half:
+        return ([h % 12 + (12 if half == "p" else 0)], minute) if 1 <= h <= 12 else None
+    if h == 0 or h > 12:
+        return [h], minute
+    if part:
+        return ([h % 12] if part == "morning" else [h % 12 + 12] if h != 12 or part == "afternoon" else [0]), minute
+    if wake:
+        return [h % 12 if h != 12 else 12], minute
+    if 5 <= h <= 8:
+        return [h, h + 12], minute
+    return [h if h >= 9 else h + 12], minute   # 9 to 12 in the day, 1 to 4 in the afternoon
+
+
+def _dates(said: str | None, now: datetime) -> list[date] | None:
+    """`now` is local. The dates a day could be, soonest first; [] when no day was said."""
+    if said is None:
+        return []
+    today = now.date()
+    if said in ("today", "tonight"):
+        return [today]
+    if said == "tomorrow":
+        return [today + timedelta(days=1)]
+    words = said.replace(",", " ").split()
+    if (wanted := repeat.weekday(words[-1])) is not None:
+        ahead = (wanted - today.weekday()) % 7
+        if "next" in words:   # this coming one, or the one after?
+            first = today + timedelta(days=ahead or 7)
+            return [first, first + timedelta(days=7)] if ahead else [first]
+        return [today + timedelta(days=ahead)] + ([today + timedelta(days=7)] if ahead == 0 else [])
+    n = re.search(r"\d+", said)
+    month = next((i + 1 for i, name in enumerate(_MONTHS) if any(len(w) >= 3 and name.startswith(w) for w in words)), None)
+    if n is None:
+        return None
+    d = today
+    for _ in range(367):
+        if d.day == int(n.group(0)) and (month is None or d.month == month):
+            return [d]
+        d += timedelta(days=1)
+    return None
+
+
+def _moment(d: date, hour: int, minute: int, zone: Any) -> datetime:
+    return datetime(d.year, d.month, d.day, hour, minute, tzinfo=zone).astimezone(UTC)
+
+
+def _said_at(at: datetime, now: datetime, zone: Any) -> str:
+    """With the date when it's a week or more away."""
+    there, here = at.astimezone(zone), now.astimezone(zone)
+    text = later.said_when(at, now, zone)
+    return text if (there.date() - here.date()).days < 7 else text.replace(f"on {there:%A}", f"on {there:%A} {there.day} {there:%B}")
+
+
+def _build(siris: "SirisAI", got: dict[str, str], message: str, lead: str, tail: str, now: datetime, wake: bool) -> "QuickPlan | Question | None":
+    from app.cortex.quick import QuickPlan
+
+    zone = clock.get_zone(siris.settings.timezone)
+    hours = _hours(got, wake)
+    if hours is None or ("day" in got and ("every" in got or "everypart" in got)) or ("every" in got and "everypart" in got):
+        return None
+    again = got.get("every") or ("daily" if "everypart" in got else None)
+    plans: list[tuple[str, QuickPlan]] = []
+    local = now.astimezone(zone)
+    if again:
+        for h in hours[0]:
+            try:
+                rule = repeat.rule(again, local.replace(hour=h, minute=hours[1]))
+            except ValueError:
+                return None
+            at = repeat.following(rule, now, zone)
+            there = at.astimezone(zone)
+            when = f"{repeat.words(rule)} {later.said_when(at, at, zone)}, starting {'today' if there.date() == local.date() else 'tomorrow' if (there.date() - local.date()).days == 1 else f'{there:%A} {there.day} {there:%B}'}"
+            plans.append((there.strftime("%p"), QuickPlan("set_reminder", {"message": message, "at": there.strftime("%Y-%m-%dT%H:%M"), "repeat": repeat.words(rule)},
+                                                          f"{lead} {when}.{tail}")))
+        by_date = False
+    else:
+        days = _dates(got.get("day"), local)
+        if days is None:
+            return None
+        next_one = "next" in got.get("day", "").split() and len(days) > 1
+        moments = [m for d in (days or [local.date(), local.date() + timedelta(days=1)]) for h in hours[0] if (m := _moment(d, h, hours[1], zone)) > now]
+        if not next_one and moments:   # the first day it fits, at either time
+            first = moments[0].astimezone(zone).date()
+            moments = [m for m in moments if m.astimezone(zone).date() == first]
+        for at in moments:
+            there = at.astimezone(zone)
+            plans.append((there.strftime("%p") if not next_one else f"{there:%A} {there.day} {there:%B}",
+                          QuickPlan("set_reminder", {"message": message, "at": there.strftime("%Y-%m-%dT%H:%M")}, f"{lead} {_said_at(at, now, zone)}.{tail}")))
+        by_date = next_one
+    if len(plans) == 1:
+        return plans[0][1]
+    if len(plans) != 2:
+        return None
+    if by_date:
+        names = [label for label, _ in plans]
+        return Question([Option(f"{label} {repeat.nth(int(label.split()[1]))} {which}", p.tool, p.arguments, p.reply) for (label, p), which in zip(plans, ("this", "after"), strict=True)], text=f"Do you mean {names[0]} or {names[1]}?")
+    shown = f"{hours[0][0]}{f':{hours[1]:02d}' if hours[1] else ''}"
+    return Question([Option(f"{'morning' if label == 'AM' else 'evening night'} {label} {shown}{label}", p.tool, p.arguments, p.reply) for label, p in plans],
+                    text=f"{shown} in the morning or {shown} in the evening?")
+
+
+def _reminder(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | None":
+    m = re.match(r"^(?:remind me|(?:set|make|create|add) (?:me )?a reminder) (?P<rest>.+)$", text, re.I)
+    said = take(m.group("rest")) if m else None
+    if said is None or not said.got or set(said.got) == {"time"}:   # a time alone is jot.py's
+        return None
+    how = re.match(r"^(to|about|that) (?P<what>.+)$", said.rest, re.I)
+    if how is None:
+        return None
+    what, word = how.group("what").strip(), how.group(1).lower()
+    if _HANGING.search(what) or _LEFT_OVER.search(what):
+        return None
+    yours = re.sub(r"\bmy\b", "your", re.sub(r"\bi'm\b", "you're", what, flags=re.I), flags=re.I)
+    return _build(siris, said.got, what[0].upper() + what[1:], f"Okay, I'll remind you {word} {yours}", "", now, False)
+
+
+def _alarm(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | None":
+    from app.cortex import jot
+    from app.cortex.quick import QuickPlan
+
+    wake = _WAKE.match(text)
+    m = wake or _ALARM.match(text)
+    if m is None or not m.group("rest"):
+        return None
+    message = ALARMS[1] if wake else ALARMS[0]
+    lead, tail = ("Okay, I'll wake you" if wake else "Okay, your alarm is set for"), f" {NOT_AN_ALARM}"
+    if soon := re.match(rf"^(?:for |in )+(?P<len>{jot.LENGTH})(?: from now)?$", m.group("rest"), re.I):
+        span = jot.length(soon.group("len"))
+        if span is None or span > timedelta(hours=24):
+            return None
+        until = later.said_when(now + span, now, clock.get_zone(siris.settings.timezone))
+        return QuickPlan("set_reminder", {"message": message, "in_minutes": round(span.total_seconds() / 60, 3)}, f"{lead} {until}.{tail}".replace("for at ", "for "))
+    said = take(m.group("rest"))
+    if said is None or said.rest or "time" not in said.got:
+        return None
+    found = _build(siris, said.got, message, lead, tail, now, bool(wake))
+    for p in found.options if isinstance(found, Question) else [found] if found else []:
+        p.reply = (p.reply or "").replace("for at ", "for ").replace("for on ", "for ")
+    return found
+
+
+def _stop_alarm(siris: "SirisAI", text: str) -> "QuickPlan | None":
+    from app.cortex.quick import QuickPlan
+
+    if not _STOP_ALARM.match(text) or siris.tools.get("cancel_reminder") is None:
+        return None
+    mine = [r for r in siris.reminders.list_pending() if r["message"] in ALARMS]
+    if len(mine) != 1:   # none: it may be the house alarm
+        return None
+    return QuickPlan("cancel_reminder", {"reminder_id": mine[0]["id"]}, "Okay, your alarm's cancelled.")
+
+
+def _snooze(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
+    from app.cortex import jot
+    from app.cortex.quick import QuickPlan
+    from app.plugins.builtin.reminders import SNOOZE_MINUTES, SNOOZE_WITHIN
+
+    m = _SNOOZE.match(text)
+    if m is None or siris.tools.get("snooze_reminder") is None:
+        return None
+    said = re.sub(r"^(?:for|in|another) ", "", m.group("len") or "", flags=re.I)
+    span = timedelta(minutes=SNOOZE_MINUTES) if not said else jot.length(said) if re.fullmatch(jot.LENGTH, said, re.I) else None
+    if span is None or (not re.match(r"^(?:snooze|remind)", text, re.I) and "more" not in text.lower() and "another" not in text.lower()):
+        return None
+    last = siris.reminders.last_sent(now - SNOOZE_WITHIN)
+    if last is None:
+        return None
+    at = later.said_when(now + span, now, clock.get_zone(siris.settings.timezone))
+    return QuickPlan("snooze_reminder", {"in_minutes": round(span.total_seconds() / 60, 3), "reminder_id": last["id"]}, f"Okay, again {at}: {last['message']}.")
+
+
+def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan | Question | None":
+    """`text` as app/cortex/spoken.py's `tidy` leaves it."""
+    now = now or datetime.now(UTC)
+    if found := _stop_alarm(siris, text) or _snooze(siris, text, now):
+        return found
+    return (_alarm(siris, text, now) or _reminder(siris, text, now)) if siris.tools.get("set_reminder") is not None else None
+
+
+__all__ = ["plan", "take"]

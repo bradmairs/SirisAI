@@ -116,8 +116,8 @@ def test_what_is_playing(client: TestClient, said: str, player: str | None, acti
     "is it off", "day off", "what goes on", "I'm off", "the meeting is on", "turn up at the kitchen", "open the calendar", "open the lounge debate", "close the ticket", "lock it in",
     "put the kettle on", "turn the page", "make it a big one", "set the table", "bring the lounge lamp", "I want the kitchen light off when I leave", "don't turn off the kitchen light",
     "why is the kitchen light off", "should I turn the heater up", "turn the heater up to 60", "set the heater to 5", "play", "add it to the list", "add that to the shopping list",
-    "remind me to stretch every day at 9", "remind me to call Jo on Friday at 3", "remind me to call Jo at 3 when I get home", "remind me about tomorrow", "remind me",
-    "time 10 people", "how long left in the match", "put it on the list", "the lights are off", "the kitchen light is still on", "kitchen light was on", "put the bins out", "wake me up at 7",
+    "remind me to call Jo at 3 when I get home", "remind me about tomorrow", "remind me",
+    "time 10 people", "how long left in the match", "put it on the list", "the lights are off", "the kitchen light is still on", "kitchen light was on", "put the bins out", 
 ])
 def test_what_it_must_not_guess_at(client: TestClient, said: str) -> None:
     siris, ha = _home()

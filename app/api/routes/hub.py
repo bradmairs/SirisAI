@@ -547,7 +547,7 @@ async def hub_reminder_create(body: c.ReminderCreate, siris: SirisAI = Depends(g
 
 @router.post("/reminders/{reminder_id}/done", response_model=c.ReminderDone)
 async def hub_reminder_done(reminder_id: int, siris: SirisAI = Depends(get_siris)) -> c.ReminderDone:
-    if not await asyncio.to_thread(siris.reminders.cancel, reminder_id):
+    if not await asyncio.to_thread(siris.reminders.done, reminder_id):
         raise HTTPException(status_code=404, detail="No pending reminder with that id.")
     return c.ReminderDone(id=reminder_id, status="cancelled")
 

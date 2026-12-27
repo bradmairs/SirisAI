@@ -49,6 +49,8 @@ _ADDED_COLUMNS = [
     # dismiss/resolve state for a gap that used to just accumulate forever.
     ("capability_gaps", "status", "TEXT NOT NULL DEFAULT 'open'"),
     ("capability_gaps", "resolution_detail", "TEXT"),
+    # NEXT_VERSION: reminders that come round again
+    ("reminders", "repeat", "TEXT"),
 ]
 
 

@@ -89,8 +89,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("goal goals objective objectives".split()), ("create_goal", "list_goals", "update_goal_status", "add_goal_objective", "complete_goal_objective", "goal_")),
     (frozenset("routine routines every nightly daily weekday weekdays weekend".split()), ("create_routine", "list_routines", "set_routine_enabled")),
     (
-        frozenset("remind reminder reminders timer timers alarm minutes hours notify notification push alert".split()),
-        ("set_reminder", "list_reminders", "cancel_reminder", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
+        frozenset("remind reminder reminders snooze timer timers alarm minutes hours notify notification push alert".split()),
+        ("set_reminder", "list_reminders", "cancel_reminder", "snooze_reminder", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
     ),
     (frozenset("cron crontab scheduled schedule jobs".split()), ("cron_",)),
     (frozenset("weather forecast rain raining umbrella sunny cold hot wind".split()), ("weather_",)),
