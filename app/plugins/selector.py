@@ -160,10 +160,10 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("cook cooking dinner lunch breakfast meal meals recipe recipes fridge pantry eat eating ingredients".split()),
      ("meal_", "meal_context", "home_assistant_get_todo_items")),
     # 4.85.0: once, later (app/cortex/later.py)
-    (frozenset("minutes hour hours later timer planned tonight".split()), ("do_later", "planned_actions", "cancel_planned_action")),
+    (frozenset("minutes hour hours later timer planned tonight".split()), ("do_later", "planned_actions", "cancel_planned_action", "when_happens")),
     (frozenset("price prices cheaper drops drop below sale http https www".split()), ("price_watch", "price_watches")),   # 4.85.0
     # 7.6: "tell me when..." (app/reminders/watches.py)
-    (frozenset("tell let know alert notify ping when once until".split()), ("watch_for", "watches", "create_state_reminder")),
+    (frozenset("tell let know alert notify ping when once until".split()), ("watch_for", "watches", "create_state_reminder", "when_happens")),
     # 7.27: music by voice (app/plugins/builtin/music.py)
     (frozenset("music song songs playing play album artist playlist radio jazz rock pause speaker speakers tune tunes sings singing".split()),
      ("music_", "home_assistant_media_control")),

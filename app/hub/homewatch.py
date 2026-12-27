@@ -27,6 +27,13 @@ DOOR_CLASSES = {"door", "window", "garage_door", "opening"}
 APPLIANCE = re.compile(r"\b(washer|washing|dryer|dishwasher|laundry)", re.I)
 APPLIANCE_STATE = re.compile(r"(state|status|run|operation|cycle|job|progress|machine)", re.I)
 MAX_SENSORS = 150
+ME_KEY = "home:me"   # the person SirisOS follows
+
+
+def me(siris: "SirisAI", people: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Which of Home Assistant's people "I" is: the one picked in SirisOS, else the setting, else the only one."""
+    by_id = {p["entity_id"]: p for p in people}
+    return by_id.get(str(siris.state.get(ME_KEY) or "")) or by_id.get(os.getenv("SIRISAI_WHEREABOUTS_PERSON", "").strip()) or (people[0] if len(people) == 1 else None)
 
 
 def _ha(siris: "SirisAI") -> Any:
@@ -97,6 +104,8 @@ def whereabouts(siris: "SirisAI", who: str | None = None) -> c.Whereabouts:
     people = [s for s in states if str(s.get("entity_id", "")).startswith("person.")]
     by_id = {s["entity_id"]: s for s in people}
     person = by_id.get(who or "") or by_id.get(os.getenv("SIRISAI_WHEREABOUTS_PERSON", "").strip()) or (people[0] if people else None)
+    if who and who in by_id and siris.state.get(ME_KEY) != who:   # NEXT_VERSION: "when I get home" is about them
+        siris.state.set(ME_KEY, who)
     act_id = os.getenv("SIRISAI_WHEREABOUTS_ACTIVITY", "").strip()
     acts = [s for s in states if re.fullmatch(r"sensor\.\w+_activity", str(s.get("entity_id", "")))]
     act = next((s for s in acts if s["entity_id"] == act_id), acts[0] if acts else None)

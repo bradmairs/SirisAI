@@ -122,7 +122,7 @@ def last_things(siris: "SirisAI", conversation_id: str | None, now: datetime | N
             break
         if m["role"] == "user" and found:
             break
-        if m["role"] == "tool" and str(m.get("tool_name") or "").startswith(("home_assistant_", "do_later")):
+        if m["role"] == "tool" and str(m.get("tool_name") or "").startswith(("home_assistant_", "home_history", "do_later")):
             found = [e for e in _entities(m.get("tool_arguments") or {}) if e not in found] + found
     return found
 

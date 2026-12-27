@@ -378,13 +378,13 @@ _CANCEL_LATER = re.compile(rf"^{_POLITE}cancel (?:the |my )?(?P<name>.+?) timer{
 
 def _cancel_later(siris: "SirisAI", text: str) -> QuickPlan | None:
     """"Cancel the heater timer" (4.85.0), when something waiting is about it."""
-    from app.cortex import later
+    from app.cortex import later, whenever
 
     m = _CANCEL_LATER.match(text)
     if not m or siris.tools.get("cancel_planned_action") is None:
         return None
     words = set(_norm(m.group("name")).split())
-    if not any(words <= set(_norm(e["what"]).split()) for e in later.waiting(siris)):
+    if not any(words <= set(_norm(e["what"]).split()) for e in [*later.waiting(siris), *whenever.waiting(siris)]):
         return None
     return QuickPlan("cancel_planned_action", {"which": m.group("name")}, None)
 
@@ -397,6 +397,8 @@ def _allowed(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
         return False
     if found.tool == "do_later":   # what waits has to be allowed too
         return _allowed(siris, QuickPlan(found.arguments["tool_name"], found.arguments["arguments"], None), excluded)
+    if found.tool == "when_happens" and not all(_allowed(siris, QuickPlan(s["tool"], s["arguments"], None), excluded) for s in found.arguments.get("do") or []):
+        return False
     return not (tool.permission is ToolPermission.CONFIRM_REQUIRED and tool.needs_confirmation(found.arguments))
 
 
@@ -410,6 +412,28 @@ _DISMISS = re.compile(r"^(?:dismiss|ignore|clear|acknowledge|got) (?:it|that|tha
 
 
 _LOUDER = re.compile(r"^(?:turn|put) (?:it|that|this) (?P<way>up|down)(?P<bit> a (?:little )?(?:bit|little|touch|notch)| a lot)?$", re.I)
+
+
+_LOCK_UP = re.compile(r"^lock (?:up(?: (?:the )?(?:house|home|place))?|(?:the )?house(?: up)?|everything(?: up)?|(?:all )?(?:of )?(?:the )?doors)$", re.I)
+
+
+def _lock_up(siris: "SirisAI", text: str) -> QuickPlan | None:
+    """"Lock up" (NEXT_VERSION): every lock that isn't, in one go; what's open is said, since a lock can't shut it. With
+    nothing to lock, app/cortex/instant.py says how things are."""
+    from app.cortex import clarify, instant
+
+    if not _LOCK_UP.match(text) or siris.tools.get("home_assistant_call_service") is None:
+        return None
+    states = clarify.states(siris)
+    loose = [s for s in states if s["entity_id"].startswith("lock.") and s.get("state") == "unlocked"]
+    if not loose:
+        return None
+    ajar = [clarify.label(s) for s in states if (s["entity_id"].startswith("cover.") and s.get("state") == "open" and (s.get("attributes") or {}).get("device_class") in ("garage", "door", "gate"))
+            or (s["entity_id"].startswith("binary_sensor.") and s.get("state") == "on" and (s.get("attributes") or {}).get("device_class") in instant._OPENINGS)]  # noqa: SLF001
+    names = [f"the {clarify.label(s)}" for s in loose]
+    ids = [s["entity_id"] for s in loose]
+    reply = f"Done, {instant._join(names)} {'are' if len(names) > 1 else 'is'} locked." + (f" Still open: {instant._some(ajar)}." if ajar else "")  # noqa: SLF001
+    return QuickPlan("home_assistant_call_service", {"domain": "lock", "service": "lock", "entity_id": ids[0] if len(ids) == 1 else ids}, reply)
 
 
 def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> QuickPlan | None:
@@ -433,7 +457,7 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list") and siris.tools.get(found.tool) is not None and found.tool not in excluded
+    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
@@ -460,7 +484,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import change, errands, jot, later, spoken
+    from app.cortex import change, errands, jot, later, spoken, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -481,11 +505,19 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             louder = _LOUDER.match(said)   # 4.93.0: "turn it up" is whatever's playing
             sound = _adjust(siris, f"volume {louder.group('way')}{louder.group('bit') or ''}") if louder else None
             return sound if isinstance(sound, QuickPlan) and _allowed(siris, sound, excluded) else None
+
+        def commands(words: str) -> Any:
+            """One plain command, or several."""
+            return _single(siris, spoken.command(words)) or later.plan(siris, words, lambda part: _single(siris, spoken.command(part)))
+
+        from app.cortex import house_history
+
         # What it has learned, then in plain order (app/cortex/spoken.py), then as it was said, then a time or several things.
-        found = _learned(siris, text) or _attention(siris, conversation_id, tidy)
+        found = _learned(siris, text) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
-        found = found or jot.plan(siris, tidy) or errands.plan(siris, tidy) or later.plan(siris, said, lambda part: _single(siris, spoken.command(part)))
+        found = found or whenever.plan(siris, tidy, commands)   # NEXT_VERSION: "when Sam gets home..."
+        found = found or jot.plan(siris, tidy) or errands.plan(siris, tidy) or commands(said)
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)
         if isinstance(found, Question):
