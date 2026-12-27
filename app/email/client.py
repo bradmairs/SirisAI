@@ -65,16 +65,16 @@ def _header(message: Message, name: str) -> str:
         text = str(make_header(decode_header(value)))
     except (ValueError, LookupError):
         text = str(value)
-    return re.sub(r"\s*[\r\n]+\s*", " ", text).strip()   # NEXT_VERSION: a long header comes folded over several lines
+    return re.sub(r"\s*[\r\n]+\s*", " ", text).strip()   # 4.89.1: a long header comes folded over several lines
 
 
 def _attached(part: Message) -> bool:
-    # A header with raw 8-bit letters in it isn't a str (NEXT_VERSION).
+    # A header with raw 8-bit letters in it isn't a str (4.89.1).
     return str(part.get("Content-Disposition") or "").strip().lower().startswith("attachment")
 
 
 def _decoded(payload: bytes, charset: str | None) -> str:
-    """Whatever character set it claims: one nobody has heard of must not stop every other email being read (NEXT_VERSION)."""
+    """Whatever character set it claims: one nobody has heard of must not stop every other email being read (4.89.1)."""
     try:
         return payload.decode(charset or "utf-8", errors="replace")
     except LookupError:
@@ -82,7 +82,7 @@ def _decoded(payload: bytes, charset: str | None) -> str:
 
 
 def _searchable(phrase: str) -> str:
-    """What an IMAP search can carry: plain ASCII. "Café Luna" is looked up as "Luna" (NEXT_VERSION: it was an error)."""
+    """What an IMAP search can carry: plain ASCII. "Café Luna" is looked up as "Luna" (4.89.1: it was an error)."""
     clean = re.sub(r'["\\\r\n]', " ", phrase).strip()
     if clean.isascii():
         return clean
@@ -233,7 +233,7 @@ class EmailClient:
         return email.message_from_bytes(raw)
 
     def _each(self, conn: imaplib.IMAP4, uids: list[str], read: Callable[[str, Message], dict[str, Any]]) -> list[dict[str, Any]]:
-        """`read` for each message; one that's gone or can't be read is left out, not the end of the rest (NEXT_VERSION)."""
+        """`read` for each message; one that's gone or can't be read is left out, not the end of the rest (4.89.1)."""
         out = []
         for uid in uids:
             try:
@@ -395,7 +395,7 @@ class EmailClient:
         subject = _header(original, "Subject")
         reply["Subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}"
         reply["From"] = self.address
-        # NEXT_VERSION: read before decoding, so "Smith, Jo" in the name isn't taken for two people.
+        # 4.89.1: read before decoding, so "Smith, Jo" in the name isn't taken for two people.
         raw = str(original.get("Reply-To") or original.get("From") or "")
         people = []
         for name, address in email.utils.getaddresses([re.sub(r"[\r\n]+", " ", raw)]):
@@ -411,7 +411,7 @@ class EmailClient:
         reply["Date"] = email.utils.formatdate(localtime=True)
         message_id = original.get("Message-ID")
         if message_id:
-            # NEXT_VERSION: unfolded: in any longer thread References is several lines, and the reply was refused.
+            # 4.89.1: unfolded: in any longer thread References is several lines, and the reply was refused.
             reply["In-Reply-To"] = " ".join(str(message_id).split())
             reply["References"] = " ".join(f"{original.get('References') or ''} {message_id}".split())
         reply.set_content(body)

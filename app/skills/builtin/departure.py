@@ -42,7 +42,7 @@ def _left_open(siris: "SirisAI") -> list[str]:
     if locks:
         found.append(f"{', '.join(locks)} {'is' if len(locks) == 1 else 'are'} unlocked")
     silent = [name(s) for s in states if s["entity_id"].startswith("lock.") and s.get("state") in ("unavailable", "unknown", "jammed")]
-    if silent:   # NEXT_VERSION
+    if silent:   # 4.89.1
         found.append(f"{', '.join(silent)} {'isn' if len(silent) == 1 else 'aren'}'t answering, so check {'it' if len(silent) == 1 else 'them'}")
     lights = [name(s) for s in states if s["entity_id"].startswith("light.") and s.get("state") == "on"]
     if lights:

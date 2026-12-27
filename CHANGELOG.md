@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.89.1 — 2026-12-27
+
+- **"Good night", "I'm heading out" and "is the house locked up?" only say what was really checked.** If Home Assistant didn't answer, they said everything was off and locked. Now they say what couldn't be checked, and a lock that isn't answering is named instead of counted as locked.
+- **They use the names you know:** "Laundry Window", not `binary_sensor.laundry_window`. A doorbell seeing someone no longer counts as an open door.
+- **Email replies** work in longer threads. Before, saving or sending a reply failed there with an error about line breaks. A sender shown as "Smith, Jo" is no longer taken for two people.
+- **One odd email doesn't hide the rest.** A message in an unknown character set, or one deleted at that moment, stopped the whole list of unread email.
+- **The monthly house list stays** until you deal with it. It was closed a minute after it appeared.
+- A leak, fridge or door sensor that drops offline keeps its alert, instead of being called back to normal.
+
 ## 4.89.0 — 2026-12-27
 
 - **Repeating reminders:** "remind me every second Tuesday at 7pm to put the bins out", "every weekday at 8:30", "on the 1st of every month". They keep their time when the clocks change, and "cancel the bins reminder" ends them. Marking one done in SirisOS only skips that one.

@@ -75,7 +75,7 @@ def problems(siris: "SirisAI", states: list[dict[str, Any]], now: datetime) -> l
         kind = attrs.get("device_class")
         name = _name(st)
         if st.get("state") in ("unavailable", "unknown") and entity in seen:
-            active[entity] = seen[entity]   # NEXT_VERSION: a sensor that drops out hasn't said it's fine
+            active[entity] = seen[entity]   # 4.89.1: a sensor that drops out hasn't said it's fine
             continue
         if domain == "binary_sensor" and st.get("state") == "on" and (kind == "moisture" or (kind is None and _WET.search(name))):
             active[entity] = seen.get(entity) or now.isoformat()

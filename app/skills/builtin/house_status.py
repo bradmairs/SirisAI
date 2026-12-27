@@ -15,7 +15,7 @@ device_class isn't in `home_assistant_list_entities`'s trimmed
 entity_id+state shape), the same heuristic style
 `docker_resolve_container`/`home_assistant_resolve_entity` (milestone 66)
 already use rather than inventing a stricter classification scheme this
-milestone doesn't need. Since NEXT_VERSION the kind of sensor is used when Home
+milestone doesn't need. Since 4.89.1 the kind of sensor is used when Home
 Assistant gives one, things are named as you'd say them, and a lock or door
 that isn't answering is listed in `cant_tell` rather than taken as shut. A binary_sensor's "on" state means the condition
 is detected (Home Assistant's own convention) -- open, not closed.

@@ -1,4 +1,4 @@
-"""NEXT_VERSION: a check that couldn't be made is never "all clear", and one odd email doesn't hide the rest."""
+"""4.89.1: a check that couldn't be made is never "all clear", and one odd email doesn't hide the rest."""
 
 import email
 from datetime import UTC, datetime, timedelta

@@ -43,7 +43,7 @@ class BedtimeCheckSkill(Skill):
         suggestions: list[str] = []
 
         if siris.tools.get("home_assistant_list_entities") is not None:
-            # NEXT_VERSION: what couldn't be asked is said. It used to count as nothing on and nothing unlocked.
+            # 4.89.1: what couldn't be asked is said. It used to count as nothing on and nothing unlocked.
             missed: list[str] = []
             lights_on = self._states(siris, "light", "on", missed)
             media_on = self._states(siris, "media_player", "playing", missed)
