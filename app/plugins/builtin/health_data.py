@@ -542,7 +542,7 @@ class HealthSleepTagTool(Tool):
     name = "health_sleep_tag"
     description = (
         "Tag last night's sleep or the evening before it, so SirisAI learns what goes with better or worse sleep: busy mind, blocked nose, sore or in pain, "
-        "disturbed by someone, sleep aid, late meal, alcohol, stressed, feeling sick and more. For 'tag last night as busy mind', 'I had a blocked nose last night'."
+        "disturbed by someone, sleep aid, Sleepbuds, woke with a headache, late meal, alcohol, stressed, feeling sick and more. For 'tag last night as busy mind', 'I had a blocked nose last night'."
     )
     permission = ToolPermission.SAFE_ACTION
     parameters = {

@@ -26,6 +26,9 @@ barely moved and a noisy evening; busy mind, sore or in pain, blocked nose, dist
 tap. They join every list, one looked over this week too, and are in front for their first MORNINGS days; after that they
 stay or go like the rest. "Than usual" is against the middle of the USUAL_DAYS before, so a slow change isn't a tick.
 
+4.105.1: two more he asked for by name. Sleepbuds is something done that evening, so the night's hours count toward what
+it does for you; woke with a headache belongs to the night. Both are his to tap, and get the same first MORNINGS days.
+
 Kept per person in state, `health_tags_list:<user>`.
 """
 
@@ -134,6 +137,7 @@ TAGS: list[tuple[str, str, str, Auto | None]] = [
     ("noisy_evening", "Noisy evening", "a noisy evening", _at_least("noise_evening_db", LOUD_DB)),
     ("sore", "Sore or in pain", "a day you were sore or in pain", None),
     ("sleep_aid", "Sleep aid", "a sleep aid", None),
+    ("sleepbuds", "Sleepbuds", "going to bed with Sleepbuds in", None),   # 4.105.1
 ]
 
 
@@ -188,12 +192,13 @@ NIGHT: list[tuple[str, str, str, Auto | None]] = [
     ("busy_mind", "Busy mind", "you had a busy mind", None),
     ("blocked_nose", "Blocked nose", "your nose was blocked", None),
     ("disturbed", "Disturbed by someone", "someone or something woke you", None),
+    ("woke_headache", "Woke with headache", "you woke with a headache", None),   # 4.105.1
 ]
 NIGHT_KEYS = [t[0] for t in NIGHT]
 KEYS = [t[0] for t in TAGS] + NIGHT_KEYS
 NIGHT_START = ["awake_long", "woke_often"]  # on everyone's list; the other night tags join when Apple Health fills them in
 ASKED = ["little_rem", "running_warm", "disturbed_breathing", "barely_moved", "noisy_evening",
-         "busy_mind", "sore", "blocked_nose", "disturbed", "sleep_aid"]  # asked for by name: they join whether or not there's data yet
+         "busy_mind", "sore", "blocked_nose", "disturbed", "sleep_aid", "sleepbuds", "woke_headache"]  # asked for by name: they join whether or not there's data yet
 START = KEYS[:10]  # on everyone's list to begin with
 START_IF_KNOWN = ["little_daylight", "hard_day", "mindful", "low_mood"]  # and these, when Apple Health fills them in
 _BY_KEY = {t[0]: t for t in [*TAGS, *NIGHT]}
@@ -290,6 +295,8 @@ _CALLED: dict[str, str] = {
     "blocked_nose": r"(?:blocked|stuffy|blocked up|runny) nose|hay ?fever|congested|congestion|nose blocked",
     "disturbed": r"disturbed|disturbed by (?:someone|something|noise|the \w+)|woken up|woken by .{2,30}",
     "sleep_aid": r"sleep(?:ing)? (?:aid|tablets?|pills?)|melatonin|magnesium|melatonin and magnesium|magnesium and melatonin",
+    "sleepbuds": r"(?:(?:bose|ozlo) )?sleep ?buds?(?: in)?",
+    "woke_headache": r"(?:woke|waking|woken)(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine)|morning headache|headache (?:this morning|on waking|when i woke(?: up)?)",
     "alcohol": r"alcohol|drinks?|drinking|wine|beers?",
     "late_caffeine": r"late (?:caffeine|coffee)|coffee late",
     "late_meal": r"late (?:meal|dinner)|ate late|eating late",

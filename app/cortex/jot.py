@@ -230,7 +230,8 @@ def _tick(siris: "SirisAI", text: str) -> "QuickPlan | None":
 
 _TAG = re.compile(r"^(?:tag|mark) (?:last night|(?P<today>today|tonight)|yesterday|my sleep) (?:as|with|for) (?P<tag>.+)$|"
                   r"^(?:add|log|tag|mark) (?P<tag2>.+?)(?: tag)? (?:to|for|as a tag for|on) (?:last night|(?P<today2>today|tonight)|yesterday|my sleep)(?:'s)?(?: sleep| tags)?$|"
-                  r"^(?:i (?:had|was|took|felt|got)|my) (?P<tag3>.+?)(?: before bed)? (?:last night|yesterday)$", re.I)
+                  r"^(?:i (?:had|was|took|felt|got|wore|used|slept with)|my) (?P<tag3>.+?)(?: before bed| to bed)? (?:last night|yesterday)$|"
+                  r"^i(?:'ve)? (?P<tag4>w[ao]ken?(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine))(?: (?:this morning|today|again))?$", re.I)   # 4.105.1
 
 
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
@@ -239,7 +240,7 @@ def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
     from app.health import sleep_tags
 
     m = _TAG.match(text)
-    said = next((v for k in ("tag", "tag2", "tag3") if m and (v := m.group(k))), "")
+    said = next((v for k in ("tag", "tag2", "tag3", "tag4") if m and (v := m.group(k))), "")
     key = sleep_tags.key_for(said) if said else None
     if key is None or siris.tools.get("health_sleep_tag") is None:
         return None
