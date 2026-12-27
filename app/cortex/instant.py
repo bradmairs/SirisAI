@@ -216,11 +216,18 @@ def _secure(siris: "SirisAI", m: re.Match[str]) -> Instant:
         names = [str(x.get("name") or x.get("entity_id")) if isinstance(x, dict) else str(x) for x in found.get("open_openings") or []]
         unlocked = [str(x.get("name") or x.get("entity_id")) if isinstance(x, dict) else str(x) for x in found.get("unlocked_locks") or []]
         silent = [str(x) for x in found.get("cant_tell") or []]
+        watched = found.get("watched") or {"openings": 1, "locks": 1}
         if not names and not unlocked and not silent:
+            if not watched["openings"] and not watched["locks"]:
+                return "I can't tell: Home Assistant has no locks, and no door or window sensors."
+            if not watched["locks"]:
+                return "The doors and windows with a sensor are shut. I can't tell if they're locked: Home Assistant has no locks."
+            if not watched["openings"]:
+                return "It's locked. I can't tell if anything's open: Home Assistant has no door or window sensors."
             return "Everything's shut and locked."
         return " ".join(p for p in (f"Open: {_some(names)}." if names else "", f"Unlocked: {_some(unlocked)}." if unlocked else "",
                                     f"I can't tell about {_some(silent)}: {'it isn' if len(silent) == 1 else 'they aren'}'t answering." if silent else "",
-                                    "The rest is shut and locked." if silent and not names and not unlocked else "") if p)
+                                    "The rest is shut and locked." if silent and not names and not unlocked and all(watched.values()) else "") if p)
 
     return Instant([("house_status_check", {})], say)
 
@@ -716,7 +723,7 @@ def _night(siris: "SirisAI") -> Instant | None:
             other.insert(0, f"Home Assistant didn't answer about {_some(list(found['couldnt_check']), 6)}, so check yourself")
         parts += [f"{word}: {_some(names, 6)}." for word, names in left.items() if names] + [f"{w}." for w in other[:3]]
         if found.get("all_clear"):
-            parts.append("Everything's off and locked up.")
+            parts.append("Everything's off and locked up." if found.get("locks", 1) else "Everything's off.")
         ahead = found.get("tomorrow") or {}
         soon = [str(ahead["first_event"])] if ahead.get("first_event") else []
         soon += [str(ahead["weather"])] if ahead.get("weather") else []

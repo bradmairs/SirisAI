@@ -78,7 +78,18 @@ def _which(siris: "SirisAI", m: re.Match[str], pending: list[dict[str, Any]], it
             return []
         return [r for r in pending if r["message"] in dated.ALARMS]
     rows = jot._named([r for r in pending if jot._is_timer(r) == (kind == "timer")], what)  # noqa: SLF001
-    return [it] if it in rows and not what else rows
+    return [it] if it in rows else _next_one(rows)
+
+
+def _next_one(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """NEXT_VERSION: a repeating reminder moved "just this time" is two with one name, the moved one and the rest. "The
+    bins reminder" is then the one coming up. Two that don't repeat are still a question."""
+    from app.cortex import jot
+
+    if len(rows) < 2 or len({r["message"] for r in rows}) > 1 or sum(1 for r in rows if not r.get("repeat")) != 1:
+        return rows
+    soonest = min(rows, key=jot._due)  # noqa: SLF001
+    return rows if soonest.get("repeat") else [soonest]
 
 
 def _span(text: str) -> tuple[int, timedelta] | None:

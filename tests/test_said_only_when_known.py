@@ -167,3 +167,20 @@ def test_leaving_with_a_lock_that_is_not_answering(client: TestClient) -> None:
         assert "closed up" not in DepartureCheckSkill().run(siris)["summary"]
     finally:
         siris._home_assistant_client = was  # noqa: SLF001
+
+
+def test_a_house_with_no_locks_is_not_locked(client: TestClient) -> None:
+    siris, ha = _house()
+    def said() -> str:
+        return instant.match(siris, "is the house locked up").say(HouseStatusSkill().run(siris))  # type: ignore[union-attr]
+
+    assert said() == "Everything's shut and locked."
+    everything = list(ha.rows)
+    ha.rows[:] = [r for r in everything if not r["entity_id"].startswith("lock.")]
+    assert said() == "The doors and windows with a sensor are shut. I can't tell if they're locked: Home Assistant has no locks."
+    night = instant._night(siris).say(BedtimeCheckSkill().run(siris))  # type: ignore[union-attr]  # noqa: SLF001
+    assert "Everything's off." in night and "locked" not in night
+    ha.rows[:] = [r for r in everything if not r["entity_id"].startswith("binary_sensor.")]
+    assert said() == "It's locked. I can't tell if anything's open: Home Assistant has no door or window sensors."
+    ha.rows[:] = [r for r in everything if not r["entity_id"].startswith(("binary_sensor.", "lock."))]
+    assert said() == "I can't tell: Home Assistant has no locks, and no door or window sensors."

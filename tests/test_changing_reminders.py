@@ -180,3 +180,35 @@ def test_undoing_with_an_integration_that_is_gone_is_said_plainly(client: TestCl
     siris.tools._tools.pop("home_assistant_call_service")  # noqa: SLF001
     out = siris.run_tool("rollback_last_action", {"tool_name": "home_assistant_call_service"}, confirmed=True)
     assert out["rolled_back"] is False and "isn't set up" in out["reason"]
+
+
+def test_one_moved_just_this_time_has_the_same_name(client: TestClient) -> None:
+    siris = _fresh()
+    said = _say(siris, "twice-1", "remind me every second Tuesday at 7pm to test the bins", "move the bins reminder to Wednesday", "just this time", "move the bins reminder to 8pm")
+    assert "on Wednesday at 7:00 pm" in said[2] or "tomorrow at 7:00 pm" in said[2]
+    assert said[3].startswith("Okay, moved to ") and "8:00 pm" in said[3] and siris.llm.asked == 0
+    moved, rest = sorted(siris.reminders.list_pending(), key=lambda r: r["due_at"])
+    assert not moved.get("repeat") and rest["repeat"].endswith("/2@19:00")   # the rest is as it was
+    assert _say(siris, "twice-2", "push the bins reminder back an hour")[0].endswith("9:00 pm: Test the bins.")   # in another chat: the one coming up
+    asked, done = _say(siris, "twice-3", "cancel the bins reminder", "the second one")
+    assert asked.startswith("Which one: Test the bins ") and asked.endswith(", every second Tuesday?") and done == "Okay, cancelled: Test the bins."
+    assert [r["id"] for r in siris.reminders.list_pending()] == [moved["id"]] and siris.llm.asked == 0
+    siris.reminders.create("Test the bins", datetime.now(UTC) + timedelta(days=5))
+    assert change.plan(siris, "cancel that", "twice-9") is None and isinstance(change.plan(siris, "push the bins reminder back an hour"), Question)
+
+
+def test_a_quick_reply_is_not_corrected(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.cortex import numbers, orchestrator
+
+    siris = _fresh()
+
+    async def meddle(siris_: Any, result: Any, prompt: str) -> None:
+        result.response = "corrected"
+
+    async def rescue(*a: Any) -> str:
+        return "rescued"
+
+    monkeypatch.setattr(numbers, "check", meddle)
+    monkeypatch.setattr(orchestrator.lookup, "rescue", rescue)
+    said = _say(siris, "meddle-1", "set a pasta timer for 40 minutes", "add 5 minutes")
+    assert said[1].startswith("Okay, 45 minutes left on the pasta timer")

@@ -61,6 +61,7 @@ class BedtimeCheckSkill(Skill):
                 try:
                     house = siris.run_tool("house_status_check", {})
                     result["house_warnings"] = house.get("warnings", [])
+                    result["locks"] = (house.get("watched") or {}).get("locks", 1)
                 except Exception:  # noqa: BLE001
                     logger.info("The bedtime check couldn't read the doors and windows", exc_info=True)
                     missed.append("the doors and windows")
