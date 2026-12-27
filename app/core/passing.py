@@ -1,4 +1,4 @@
-"""Is this failure one that passes by itself? (NEXT_VERSION)
+"""Is this failure one that passes by itself? (4.107.0)
 
 Home Assistant restarts for an update, the Wi-Fi drops for a minute, a power cut ends. Something left for later had one
 try, so "turn the heater off at 11" during a restart left the heater on until you noticed. A failure that passes is tried

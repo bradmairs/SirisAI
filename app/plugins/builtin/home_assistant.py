@@ -1217,7 +1217,7 @@ class HomeAssistantMediaControlTool(Tool):
         return {"player": entity_id, "action": action, **({"volume_percent": volume_percent} if action == "volume" else {})}
 
     def verify(self, arguments: dict[str, Any], result: Any) -> ToolVerification:
-        """Off is off and the volume is the volume (NEXT_VERSION). Playing or pausing depends on what's there to play."""
+        """Off is off and the volume is the volume (4.107.0). Playing or pausing depends on what's there to play."""
         action, entity = arguments.get("action"), result.get("player") if isinstance(result, dict) else None
         if not entity or action not in ("on", "off", "volume"):
             raise NotImplementedError(f"{self.name} can't check {action}")

@@ -1,4 +1,4 @@
-"""Whether things really happened (NEXT_VERSION): app/cortex/away.py and app/household/missed.py."""
+"""Whether things really happened (4.107.0): app/cortex/away.py and app/household/missed.py."""
 
 from __future__ import annotations
 

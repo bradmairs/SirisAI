@@ -5,7 +5,7 @@ switches, locks, covers, climate...) is checked right after it runs. One
 whose check fails is looked at again after FIRST_SECONDS (30): a device
 asleep on Zigbee or a slow cover often catches up. If it hasn't, and asking
 twice is harmless (a light, a heater: never a garage door or a lock), it's
-sent once more, to just the devices that missed it (NEXT_VERSION). At
+sent once more, to just the devices that missed it (4.107.0). At
 AGAIN_SECONDS (120) anything still not so is said, in the attention feed and
 on your phone. Protocols, schedules and things left for later run through the
 same tools, so they're followed up too.

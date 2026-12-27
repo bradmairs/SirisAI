@@ -1,4 +1,4 @@
-"""NEXT_VERSION: done means done. What a device really did, planned things that keep trying, and Home Assistant being away."""
+"""4.107.0: done means done. What a device really did, planned things that keep trying, and Home Assistant being away."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta

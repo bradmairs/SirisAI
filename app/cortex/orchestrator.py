@@ -311,7 +311,7 @@ class Cortex:
                 logger.info("Looking for taught phrases failed", exc_info=True)
         set_turn_question("")
         card_reply.begin(siris, card)   # 4.70: typed on a card in SirisOS
-        outcome.begin()   # NEXT_VERSION: whether what it did really happened
+        outcome.begin()   # 4.107.0: whether what it did really happened
         why.begin()   # 4.66: what this answer is based on, for "why did you say that?"
         result = await self._process_inner(
             siris,
@@ -589,7 +589,7 @@ class Cortex:
             if told is None:
                 logger.exception("Quick command check failed")
                 return None
-            self.timer.path = "quick"   # NEXT_VERSION: Home Assistant isn't there, and the model can't reach it either
+            self.timer.path = "quick"   # 4.107.0: Home Assistant isn't there, and the model can't reach it either
             siris.conversation.add_message(conversation_id, role="assistant", content=told)
             await self._emit({"type": "content", "delta": told})
             return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
@@ -610,7 +610,7 @@ class Cortex:
                 output = result.tool_call.result
                 reply = ((output or {}).get("message") or (output or {}).get("text")) if isinstance(output, dict) else None
                 reply = reply or "Done."
-            if (check := outcome.take(planned.tool)) is not None:   # NEXT_VERSION: not "Done" when it isn't
+            if (check := outcome.take(planned.tool)) is not None:   # 4.107.0: not "Done" when it isn't
                 reply = f"{outcome.instead(reply, check)} {outcome.promise(self._again(siris, planned.tool, planned.arguments))}"
             result.response = reply
             hidden = planned.tool in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
@@ -808,7 +808,7 @@ class Cortex:
                 return result
             ran.append(result.tool_call)
             told = result.tool_call.result.get("message") if option.reply is None and isinstance(result.tool_call.result, dict) else None
-            if (check := outcome.take(option.tool)) is not None:   # NEXT_VERSION
+            if (check := outcome.take(option.tool)) is not None:   # 4.107.0
                 said.append(f"{outcome.instead(option.reply or '', check)} {outcome.promise(self._again(siris, option.tool, option.arguments))}")
                 continue
             said.append(option.reply if option.reply and option.reply != "Done." else str(told) if told else f"Done, the {option.label}.")
@@ -1511,7 +1511,7 @@ class Cortex:
 
     @staticmethod
     def _failed_checks(ran: list[str]) -> list[str]:
-        """Only this turn's (NEXT_VERSION): one that failed earlier in the conversation used to be brought up again."""
+        """Only this turn's (4.107.0): one that failed earlier in the conversation used to be brought up again."""
         out = []
         for row in outcome.failed(set(ran)):
             detail = row["check"].detail.rstrip(".")

@@ -1289,7 +1289,7 @@ class SirisAI:
         if getattr(self, "_home_assistant_client", None) is not None:
             from app.plugins.builtin.follow_through import FOLLOW_THROUGH_TOOLS
 
-            for follow_through in FOLLOW_THROUGH_TOOLS:   # NEXT_VERSION
+            for follow_through in FOLLOW_THROUGH_TOOLS:   # 4.107.0
                 self.tools.register(follow_through(self))
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
         from app.plugins.builtin.days import DAY_TOOLS
@@ -1794,7 +1794,7 @@ class SirisAI:
         if name in taint.EXTERNAL_CONTENT_TOOLS:
             taint.add_untrusted(json.dumps(result, default=str))
 
-        if name in ("home_assistant_call_service", "home_assistant_media_control"):   # NEXT_VERSION: what was asked of it before is over
+        if name in ("home_assistant_call_service", "home_assistant_media_control"):   # 4.107.0: what was asked of it before is over
             from app.core import followup
 
             followup.newer(followup.devices(arguments, result))
@@ -1819,7 +1819,7 @@ class SirisAI:
                 from app.household import missed
 
                 try:
-                    missed.note(self, arguments, result, verification)   # NEXT_VERSION: which devices keep missing what they're asked
+                    missed.note(self, arguments, result, verification)   # 4.107.0: which devices keep missing what they're asked
                 except Exception:  # noqa: BLE001 - only a count
                     logger.debug("Counting a missed command failed", exc_info=True)
 

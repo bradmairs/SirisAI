@@ -1,4 +1,4 @@
-"""Did the device do what it was asked? (NEXT_VERSION)
+"""Did the device do what it was asked? (4.107.0)
 
 Home Assistant says yes to a command even when the device never hears it. The check that followed only knew "on" and
 "off", so a heater that was turned on (its state is "heat") or a TV ("playing") counted as a failure, and a light sent to

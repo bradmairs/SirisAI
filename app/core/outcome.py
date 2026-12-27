@@ -1,4 +1,4 @@
-"""What this turn's actions really came to (NEXT_VERSION).
+"""What this turn's actions really came to (4.107.0).
 
 run_tool checks an action after it runs. The answer was already worded by then: "Done, the lamp is off", with "Heads up:
 I checked afterwards and 'light.lamp' is 'on'" under it. The checks of a turn are kept here, so a command's own answer can

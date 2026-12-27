@@ -184,7 +184,7 @@ def run_due(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any
 
             last = datetime.fromisoformat(job["deadline"]) + timedelta(hours=1) if job["deadline"] else None
             if (last is None or now < last) and passing.passes(siris, exc, job["tool_name"], job["arguments"]):
-                logger.info("Deferred job #%s waits for the next look: %s", job["id"], exc)   # NEXT_VERSION: it's still cheap in a minute
+                logger.info("Deferred job #%s waits for the next look: %s", job["id"], exc)   # 4.107.0: it's still cheap in a minute
                 ran.append({"id": job["id"], "status": "waiting", "error": str(exc)[:200]})
                 continue
             siris.deferred_jobs.finish(job["id"], "failed", str(exc))

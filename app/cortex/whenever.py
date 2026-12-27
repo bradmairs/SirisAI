@@ -179,7 +179,7 @@ def _happened(siris: "SirisAI", e: dict[str, Any], at: datetime, now: datetime) 
             siris.run_tool(s["tool"], s["arguments"], trigger=f"later: you asked me to {e['what']}")
         except Exception as exc:  # noqa: BLE001
             said_why = plain_errors.say(exc, s["tool"])[:300] or type(exc).__name__
-            if passing.passes(siris, exc, s["tool"], s["arguments"]):   # NEXT_VERSION: it goes on being tried, like something left for a time
+            if passing.passes(siris, exc, s["tool"], s["arguments"]):   # 4.107.0: it goes on being tried, like something left for a time
                 later.try_again(siris, {"id": e["id"], "at": now.isoformat(), "tool": s["tool"], "arguments": s["arguments"], "what": e["what"], "user": e.get("user"),
                                         "created": e.get("created")}, now, said_why)
                 continue

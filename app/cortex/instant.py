@@ -1228,7 +1228,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
         text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
-    from app.cortex import worked   # NEXT_VERSION
+    from app.cortex import worked   # 4.107.0
 
     if found := worked.question(siris, conversation_id, text):
         return found

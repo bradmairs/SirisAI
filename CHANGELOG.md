@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.107.0 — 2026-12-27
+
+- **"Done" means done.** SirisAI checks the device itself after every home command. If it didn't work, that's the answer: "The Hall Lamp isn't responding", not "Done" with a note under it. It now checks brightness, temperature, fan speed and volume too, not only on and off.
+- **It tries again.** A light, plug, fan, heater or TV that missed a command is sent it once more half a minute later. If that doesn't work either, you're told on your phone. Locks, garage doors and the alarm are never sent twice by themselves.
+- **Planned things keep trying.** "Turn the heater off at 11" had one go, so if Home Assistant was restarting at 11 the heater stayed on. It now keeps trying: up to 2 hours for turning something off, 10 minutes for anything else. The same goes for "when I get home, turn on the lights" and jobs waiting for cheap power.
+- **When Home Assistant is down,** it says so straight away and asks "Shall I do it when it's back?" Say yes and it does it, then tells you.
+- **"Did that work?"** looks at the device again and says.
+- **Unreliable devices.** "Which lights keep failing?" and "how reliable is the hall lamp?" are answered from a count of every command. One that keeps missing them gets a card on Saturday morning. Also "what isn't responding?" and "is the hall lamp responding?".
+- **Fixed:** turning on a heater, air conditioner or TV could be reported as a failure, because it says "heat" or "playing" rather than "on". A failure from earlier in a conversation was brought up again after the next command. "Did I leave the oven on?" is answered even when Home Assistant keeps no history for it. Checking ten lights that didn't respond took ten times as long as one.
+
 ## 4.106.2 — 2026-12-27
 
 - "Which container uses the most memory?" with no Docker connected, and "vacuum the kitchen" with no robot vacuum, say so. The model made up an answer

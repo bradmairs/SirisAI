@@ -1,4 +1,4 @@
-"""When Home Assistant isn't there (NEXT_VERSION).
+"""When Home Assistant isn't there (4.107.0).
 
 "Turn the heater off" while Home Assistant restarts went to the model, which couldn't reach it either and took its time
 saying so. Now it's said at once, with an offer: "Shall I do it when it's back?" What you said is kept, read again once Home

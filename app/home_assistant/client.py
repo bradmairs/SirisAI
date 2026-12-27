@@ -82,7 +82,7 @@ class HomeAssistantClient:
         return self._services[1]
 
     def running(self) -> bool:
-        """It has finished starting (NEXT_VERSION). It answers well before that, with half its devices missing."""
+        """It has finished starting (4.107.0). It answers well before that, with half its devices missing."""
         response = self._client.get("/api/config")
         response.raise_for_status()
         return str((response.json() or {}).get("state") or "RUNNING").upper() == "RUNNING"

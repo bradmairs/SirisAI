@@ -35,7 +35,7 @@ KEY = "later:actions"
 MOST = 30
 FURTHEST = timedelta(days=7)
 TOO_LATE = timedelta(minutes=10)
-KEEP_TRYING = timedelta(minutes=10)   # NEXT_VERSION: while Home Assistant is restarting or out of reach
+KEEP_TRYING = timedelta(minutes=10)   # 4.107.0: while Home Assistant is restarting or out of reach
 OFF_LATE = timedelta(hours=2)   # turning something off is worth doing late: the heater that was to go off at 11
 SAY_LATE = timedelta(minutes=3)
 PARTS = 6
