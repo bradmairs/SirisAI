@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.106.2 — 2026-12-27
+
+- "Which container uses the most memory?" with no Docker connected, and "vacuum the kitchen" with no robot vacuum, say so. The model made up an answer
+
 ## 4.106.1 — 2026-12-27
 
 - Asked to turn everything off except something it doesn't know, SirisAI leaves everything as it is and says so
