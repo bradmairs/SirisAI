@@ -7,7 +7,8 @@ what's so instead.
 
 `look` answers with one of:
     so     it's done
-    moving a blind on its way, a lock turning, a TV starting: nothing wrong, looked at again later
+    moving a blind on its way, a lock turning, a TV starting, an air conditioner that reports back once a minute: nothing
+           wrong yet, looked at again later
     not    it answered, and it's something else
     gone   the device isn't answering at all
 """
@@ -100,7 +101,7 @@ def look(entity_id: str, service: str, data: dict[str, Any] | None, state: dict[
         if now == "off":
             return "not", f"the {name} is still off"
         wanted, got = _wanted_level(data), level(state)
-        if kind == "light" and not attrs.get("entity_id") and wanted is not None and got is not None and abs(wanted - got) > 7:
+        if kind == "light" and not attrs.get("entity_id") and not attrs.get("is_hue_group") and wanted is not None and got is not None and abs(wanted - got) > 7:
             return "not", f"the {name} is at {got}%, not {wanted:g}%"
         speed, has = _number(data.get("percentage")), _number(attrs.get("percentage"))
         if kind == "fan" and speed is not None and has is not None and abs(speed - has) > max(10.0, _number(attrs.get("percentage_step")) or 0):
@@ -110,15 +111,15 @@ def look(entity_id: str, service: str, data: dict[str, Any] | None, state: dict[
         wanted, has = _number(data.get("temperature")), _number(attrs.get("temperature"))
         if wanted is None or has is None:   # a range, or a heater that's off and shows no target
             return "so", f"the {name} is set"
-        return ("so", f"the {name} is set to {has:g}°") if abs(wanted - has) <= 0.5 else ("not", f"the {name} is still set to {has:g}°, not {wanted:g}°")
+        return ("so", f"the {name} is set to {has:g}°") if abs(wanted - has) <= 0.5 else ("moving", f"the {name} is still set to {has:g}°, not {wanted:g}°")
     if service == "set_hvac_mode":
         mode = str(data.get("hvac_mode") or "").lower()
-        return ("so", f"the {name} is on {now}") if now == mode else ("not", f"the {name} is on {now.replace('_', ' ')}, not {mode.replace('_', ' ')}")
+        return ("so", f"the {name} is on {now}") if now == mode else ("moving", f"the {name} is on {now.replace('_', ' ')}, not {mode.replace('_', ' ')}")
     if service == "volume_set":
         wanted, has = _number(data.get("volume_level")), _number(attrs.get("volume_level"))
         if wanted is None or has is None or abs(wanted - has) <= 0.06:
             return "so", f"the {name} is set"
-        return "not", f"the {name}'s volume is still {has * 100:.0f}%"
+        return "moving", f"the {name}'s volume is still {has * 100:.0f}%"
     if service == "set_cover_position":
         wanted, has = _number(data.get("position")), _number(attrs.get("current_position"))
         if now in ("opening", "closing"):

@@ -32,7 +32,7 @@ AGAIN_SECONDS = 120.0
 MAX_PENDING = 50
 AWAY_FOR = 900.0   # Home Assistant itself not answering: wait this long before giving up on the check
 TOLD_KEY = "followup:told"
-TELL_AGAIN = timedelta(hours=20)   # a lamp that's been unplugged for a month isn't news every night
+TELL_AGAIN = timedelta(days=7)   # a lamp that's been unplugged for a month isn't news every night; a heater that's still on is
 TRIGGER = "followup: it didn't work the first time"
 _lock = threading.Lock()
 _pending: list[dict[str, Any]] = []
@@ -136,7 +136,7 @@ def check(siris: "SirisAI", now: float | None = None) -> list[dict[str, Any]]:
             item["missed"] = still
         item["tries"] += 1
         if item["tries"] < 2:
-            did = "no" if verification.pending else _once_more(siris, tool, item)
+            did = _once_more(siris, tool, item)
             if did == "left":
                 continue
             item["again"] = did == "sent"
@@ -166,7 +166,7 @@ def _tell(siris: "SirisAI", item: dict[str, Any], detail: str) -> None:
         return
     now = datetime.now(UTC)
     told = {e: at for e, at in (siris.state.get(TOLD_KEY) or {}).items() if now - datetime.fromisoformat(at) < TELL_AGAIN}
-    if all(e in told for e in item["missed"]):
+    if all(e in told and e.startswith("light.") for e in item["missed"]):
         return
     siris.state.set(TOLD_KEY, {**told, **{e: now.isoformat() for e in item["missed"]}})
     try:

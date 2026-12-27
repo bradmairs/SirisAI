@@ -103,11 +103,11 @@ def _feed(siris: Any, source: str) -> list[str]:
     ("light.a", "turn_on", {}, "on", {}, "so"), ("light.a", "turn_off", {}, "on", {}, "not"), ("light.a", "turn_off", {}, "unavailable", {}, "gone"),
     ("climate.a", "turn_on", {}, "heat", {}, "so"), ("climate.a", "turn_on", {}, "off", {}, "not"), ("climate.a", "turn_off", {}, "off", {}, "so"),
     ("media_player.a", "turn_on", {}, "playing", {}, "so"), ("media_player.a", "turn_on", {}, "off", {}, "moving"), ("media_player.a", "turn_off", {}, "standby", {}, "so"),
-    ("media_player.a", "turn_off", {}, "unavailable", {}, "so"), ("media_player.a", "volume_set", {"volume_level": .3}, "playing", {"volume_level": .8}, "not"),
+    ("media_player.a", "turn_off", {}, "unavailable", {}, "so"), ("media_player.a", "volume_set", {"volume_level": .3}, "playing", {"volume_level": .8}, "moving"),
     ("light.a", "turn_on", {"brightness_pct": 30}, "on", {"brightness": 204}, "not"), ("light.a", "turn_on", {"brightness_pct": 30}, "on", {"brightness": 77}, "so"),
     ("light.a", "turn_on", {"brightness_pct": 30}, "on", {"brightness": 204, "members": ["light.b"]}, "so"),
-    ("climate.a", "set_temperature", {"temperature": 21}, "heat", {"temperature": 19}, "not"), ("climate.a", "set_temperature", {"temperature": 21.4}, "heat", {"temperature": 21.5}, "so"),
-    ("climate.a", "set_temperature", {"temperature": 21}, "off", {"temperature": None}, "so"), ("climate.a", "set_hvac_mode", {"hvac_mode": "cool"}, "heat", {}, "not"),
+    ("climate.a", "set_temperature", {"temperature": 21}, "heat", {"temperature": 19}, "moving"), ("climate.a", "set_temperature", {"temperature": 21.4}, "heat", {"temperature": 21.5}, "so"),
+    ("climate.a", "set_temperature", {"temperature": 21}, "off", {"temperature": None}, "so"), ("climate.a", "set_hvac_mode", {"hvac_mode": "cool"}, "heat", {}, "moving"),
     ("fan.a", "set_percentage", {"percentage": 40}, "on", {"percentage": 33, "percentage_step": 33.3}, "so"), ("fan.a", "set_percentage", {"percentage": 90}, "on", {"percentage": 33}, "not"),
     ("fan.a", "set_percentage", {"percentage": 0}, "off", {}, "so"),
     ("cover.a", "close_cover", {}, "closing", {}, "moving"), ("cover.a", "close_cover", {}, "open", {}, "not"), ("cover.a", "open_cover", {}, "open", {}, "so"),
@@ -226,6 +226,27 @@ def test_you_are_told_once_when_it_never_does(real: Any) -> None:
     t0 = _missed_lamp(real)   # tonight's again: it's in the feed, without another push
     followup.check(real, t0 + 31)
     assert len(followup.check(real, t0 + 125)) == 1 and len(real.pushed) == 1
+
+
+def test_an_aircon_that_reports_back_slowly(real: Any) -> None:
+    real.world.deaf = {"climate.lounge"}
+    assert _say(real, "set the lounge heater to 22").response == "Done, the Lounge Heater is set to 22°."   # not a failure yet
+    (item,) = followup.pending()
+    real.house.sent.clear()
+    followup.check(real, item["since"] + 31)
+    assert real.house.sent == [("climate/set_temperature", {"entity_id": "climate.lounge", "temperature": 22})]
+    followup.check(real, item["since"] + 125)
+    assert real.pushed == ["The Lounge Heater is still set to 19°, not 22°. I tried twice."]
+
+
+def test_a_heater_still_on_is_always_told(real: Any) -> None:
+    real.world.deaf = {"climate.lounge"}
+    for n in (1, 2):
+        real.run_tool("home_assistant_call_service", OFF, trigger="later: x")
+        (item,) = followup.pending()
+        followup.check(real, item["since"] + 31)
+        followup.check(real, item["since"] + 125)
+        assert len(real.pushed) == n
 
 
 def test_something_newer_ends_it(real: Any) -> None:
@@ -406,6 +427,13 @@ def test_what_isnt_responding(real: Any) -> None:
         real.house.rows[e]["state"] = "unavailable"
     assert _ask(real, "is the lounge lamp responding?") == "No, the Lounge Lamp isn't responding." and _ask(real, "is the kitchen light offline?") == "No, the Kitchen Light is responding."
     assert _ask(real, "which devices are offline?") == "The Lounge Heater and the Lounge Lamp aren't responding."
+
+
+def test_left_on_without_any_history(real: Any) -> None:
+    from app.cortex import house_history
+
+    found = house_history._left(real, house_history._LEFT.match("did I leave the kitchen light on"))  # type: ignore[arg-type]  # noqa: SLF001
+    assert found is not None and found.optional and found.say(None) == "Yes, the Kitchen Light is on."
 
 
 def test_the_count_comes_from_every_command(real: Any) -> None:

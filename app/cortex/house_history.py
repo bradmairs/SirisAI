@@ -199,6 +199,7 @@ def _left(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     seen: dict[str, bool] = {}
 
     def say(found: Any) -> str:
+        found = found if isinstance(found, dict) and found.get("now") else {"now": thing["state"]}   # NEXT_VERSION: no history kept, but how it is now is known
         state = str(found["now"])
         if state.lower() in _UNKNOWN:
             return f"I can't tell: the {label} {'aren' if are == 'are' else 'isn'}'t responding."
@@ -216,7 +217,7 @@ def _left(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
         return ([step], f"Shall I turn {'them' if are == 'are' else 'it'} off?") if _allowed(siris, step, hidden) else ([], "")
 
-    return Instant([_call(entity, now - timedelta(days=2), now, wanted)], say, offer=offer)
+    return Instant([_call(entity, now - timedelta(days=2), now, wanted)], say, optional=True, offer=offer)
 
 
 _DID = {"on": "came on", "off": "went off", "open": "opened", "closed": "closed", "locked": "was locked", "unlocked": "was unlocked"}
