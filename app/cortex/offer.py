@@ -50,7 +50,7 @@ def answered(siris: "SirisAI", conversation_id: str, text: str, now: datetime | 
 
 # ---- what's still on ----
 
-def turn_off(siris: "SirisAI", *, heaters: bool) -> tuple[list["QuickPlan"], list[str]]:
+def turn_off(siris: "SirisAI", *, heaters: bool, leave: set[str] | None = None) -> tuple[list["QuickPlan"], list[str]]:
     """(the steps that turn off what's on, their names): the lights as one step, then what's playing, then heaters when
     you're leaving. Things that need an OK are left out."""
     from app.cortex import clarify
@@ -58,6 +58,8 @@ def turn_off(siris: "SirisAI", *, heaters: bool) -> tuple[list["QuickPlan"], lis
 
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     states = clarify.states(siris)
+    if leave:   # NEXT_VERSION: "everything except the heater"
+        states = [s for s in states if s["entity_id"] not in leave and not clarify._members(s) & leave]  # noqa: SLF001
 
     def kind(domain: str, *are: str) -> list[dict[str, Any]]:
         return [s for s in states if s["entity_id"].startswith(f"{domain}.") and s.get("state") in are]

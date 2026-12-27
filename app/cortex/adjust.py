@@ -70,6 +70,8 @@ def _names(targets: list[dict[str, Any]]) -> tuple[str, str]:
     from app.cortex import clarify
 
     names = [f"the {clarify.label(t)}" for t in targets]
+    if len(names) > 4:
+        return f"all {len(names)} lights", "are"
     return (names[0], clarify.is_are(names[0])) if len(names) == 1 else (f"{', '.join(names[:-1])} and {names[-1]}", "are")
 
 
@@ -83,8 +85,16 @@ def _lights(siris: "SirisAI", name: str) -> list[dict[str, Any]]:
             return called
         lit = clarify.one_each([s for s in here if s["entity_id"].startswith("light.") and s["state"] == "on"])
         return lit if len(lit) == 1 else []
+    from app.cortex import here as rooms
+
+    room = re.sub(r" (?:lights|lighting)$", "", name)
+    if room != name and rooms.inside(siris, room) is not None and not rooms.called(_here(siris), name) and 1 < len(all_there := rooms.lights(siris, room)) <= rooms.MOST_LIGHTS:
+        return all_there   # NEXT_VERSION: the kitchen's lights, whatever they're called
     found = clarify.matching(_here(siris), name, ("light",))
-    return found if len(found) == 1 or (clarify.plural_lights(name, found) and len(found) <= quick.MOST_TOGETHER) else []
+    if len(found) == 1 or (clarify.plural_lights(name, found) and len(found) <= quick.MOST_TOGETHER):
+        return found
+    in_there = rooms.lights(siris, re.sub(r" (?:lights?|lighting)$", "", name))   # NEXT_VERSION: "make the lounge brighter"
+    return in_there if len(in_there) <= rooms.MOST_LIGHTS else []
 
 
 def _brightness(siris: "SirisAI", name: str, up: bool, bit: str, amount: float | None, dim: bool = False) -> "QuickPlan | None":

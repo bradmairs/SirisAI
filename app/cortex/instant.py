@@ -997,18 +997,18 @@ def quick_lock_up() -> re.Pattern[str]:
 _ABLE = _rx(r"what (?:can|do) you do|what are you able to do|what can i (?:ask|say)(?: (?:you|to you))?|help(?: me)?|what else can you do|what are you good (?:at|for)")
 # (what it needs, what it is, things to say)
 _ABILITIES = [
-    (("home_assistant_call_service",), "The house", ["turn off the lounge lights", "make it warmer in here", "what's still on?"]),
+    (("home_assistant_call_service",), "The house", ["turn off the lounge lights", "turn off all the lights except the lamp", "it's too dark in here", "what's still on?"]),
     (("home_history",), "What the house has been doing", ["when did the front door last open?", "what happened while I was out?"]),
     (("when_happens",), "Doing something when something happens", ["when I get home turn on the lights", "tell me when the washing machine finishes", "what's planned?"]),
     (("set_reminder",), "Reminders and timers", ["remind me to call the bank tomorrow at 9", "set a timer for 10 minutes"]),
     (("calendar_upcoming_events",), "Your calendar", ["what's on tomorrow?", "when am I free on Friday?"]),
-    (("home_assistant_add_todo_item",), "Lists", ["add milk to the shopping list"]),
+    (("home_assistant_add_todo_item",), "Lists", ["add milk to the shopping list", "we're out of milk"]),
     (("email_search", "email_list_unread"), "Email", ["any new emails?", "who hasn't replied to me?"]),
     (("look_into",), "Research", ["look into quiet pond pumps and get back to me"]),
     (("health_overview",), "Health", ["how did I sleep?", "tag last night as busy mind"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
-    (("docker_list_containers", "ssh_server_health"), "Your servers", ["is the server healthy?", "any updates?"]),
-    (("brain_ask", "brain_search", "remember"), "What you've told me", ["what did I say about the pool pump?"]),
+    (("docker_list_containers", "ssh_server_health"), "Your servers", ["is the server healthy?", "is Plex running?", "did the backups run?"]),
+    (("brain_ask", "brain_search", "remember"), "What you've told me", ["remember my passport is in the top drawer", "where's my passport?"]),
 ]
 
 
@@ -1111,15 +1111,19 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     if not siris.settings.quick_commands:
         return None
     said_ = text
-    text = _tidy(text)
+    from app.cortex.spoken import apostrophes
+
+    text = apostrophes(_tidy(text))
     if not text or len(text) > 90:
         return None
     for shape, reply in _SAID_BACK:
         if shape.match(text.strip(" .!")):
             return Instant([], lambda said=reply: said)
-    from app.cortex import spoken, sums
+    from app.cortex import everyday, here, spoken, sums
 
-    text = spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))
+    text = everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text)))
+    if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in
+        return found
     if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
         return Instant([], lambda: last)
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
@@ -1135,9 +1139,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import house_history, recap
+    from app.cortex import everyday, house_history, recap
 
-    return [*house_history.SHAPES, *recap.SHAPES, *_SHAPES]
+    return [*house_history.SHAPES, *recap.SHAPES, *everyday.SHAPES, *_SHAPES]
 
 
 def _find(siris: "SirisAI", text: str) -> Instant | None:
