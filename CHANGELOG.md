@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.110.0 — 2026-12-27
+
+- Receipts among the photos on the iPhone. SirisOS sends the photos that read like a receipt each night, and SirisAI keeps one only when it's plainly a receipt for something already paid for, with the shop, the date and the total all read from it.
+- The total has to be a figure that's really printed on it, and the date has to make sense for when the photo was taken. Anything else isn't kept, and SirisAI says why.
+- The same photo sent twice is kept once. A photo of a purchase that already has a receipt, say from email, is kept as that one's duplicate.
+
 ## 4.109.0 — 2026-12-27
 
 - **Notes, kept and forgotten.** "Note to self, buy a new tap", "where did I park?", "which filter does the fridge take?", "what do you remember about me?", "what was the last thing I told you?". "The spare key is in the shed now" replaces the old place, and "forget where I parked" removes it and says what it removed. Passwords and door codes still aren't kept.

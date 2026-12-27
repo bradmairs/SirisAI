@@ -178,7 +178,7 @@ def dedupe(siris: "SirisAI", shops: set[str] | None = None) -> dict[str, Any]:
 
 
 def set_aside(siris: "SirisAI", doc_id: int, keep_id: int) -> None:
-    """NEXT_VERSION: one receipt known to be another's duplicate (a photo of a purchase that has one already)."""
+    """4.110.0: one receipt known to be another's duplicate (a photo of a purchase that has one already)."""
     with siris.conversation._session_factory() as session:
         row = session.get(Document, doc_id)
         if row is None or row.kind != "receipt" or doc_id == keep_id:

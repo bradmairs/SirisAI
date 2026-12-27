@@ -47,7 +47,7 @@ async def add_receipt(file: UploadFile = File(...), siris: SirisAI = Depends(get
 
 @router.post("/documents/receipts/photo")
 async def add_photo_receipt(file: UploadFile = File(...), taken: str = Form(""), siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
-    """NEXT_VERSION: a photo that may be a receipt (SirisOS's nightly look through Apple Photos). Kept only if it surely is
+    """4.110.0: a photo that may be a receipt (SirisOS's nightly look through Apple Photos). Kept only if it surely is
     one; otherwise `receipt` is false, with `why` and whether it's `unsure`. 503: the model is busy, try again later."""
     from app.documents import service
     from app.things import from_photo

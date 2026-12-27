@@ -1,4 +1,4 @@
-"""NEXT_VERSION: receipts among the photos on Brad's iPhone, sent by SirisOS each night.
+"""4.110.0: receipts among the photos on Brad's iPhone, sent by SirisOS each night.
 
 Unlike a receipt you add by hand (from_email.upload), nobody has said this picture is one, and SirisOS offers the photo
 for deletion once it's filed. So nothing is kept unless it's plainly a receipt for something already paid for, with the
