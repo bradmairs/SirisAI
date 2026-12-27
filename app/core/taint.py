@@ -76,6 +76,7 @@ EXTERNAL_CONTENT_TOOLS = frozenset(
         "obsidian_list_notes",
         "home_assistant_get_calendar_events",
         "calendar_upcoming_events",
+        "calendar_find_event",
         "home_assistant_get_todo_items",
         "plex_search",
         "plex_now_playing",

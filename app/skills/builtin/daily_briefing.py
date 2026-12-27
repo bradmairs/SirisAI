@@ -112,6 +112,8 @@ class DailyBriefingSkill(Skill):
                 )
             except Exception:
                 pass
+            if missing := getattr(getattr(siris, "calendar", None), "unread", None):   # NEXT_VERSION: say so, not "nothing on"
+                briefing["calendars_that_could_not_be_read"] = list(missing)
         elif siris.tools.get("home_assistant_get_calendar_events") is not None:
             # No CalDAV configured: use the calendars Home Assistant already has.
             try:

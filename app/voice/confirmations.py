@@ -13,6 +13,7 @@ standing near a satellite (SIRISAI_VOICE_CONFIRMATION_BLOCKED_DOMAINS).
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any
 
 _PENDING_TTL_SECONDS = 120.0
@@ -68,6 +69,17 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
         from app.automations import guard
 
         return f"add the automation \"{arguments.get('alias') or 'new automation'}\": {guard.summarize(arguments)}"
+    if tool_name in ("calendar_move_event", "calendar_remove_event"):   # NEXT_VERSION
+        def when(key: str) -> str:
+            from app.plugins.builtin.calendar import said
+
+            text = str(arguments.get(key) or "")
+            try:
+                return " " + said(date.fromisoformat(text) if len(text) == 10 else datetime.fromisoformat(text))
+            except ValueError:
+                return ""
+        title = arguments.get("summary") or "that event"
+        return f"move {title} from{when('start').removeprefix(' on')} to{when('new_start').removeprefix(' on')}" if tool_name == "calendar_move_event" else f"take {title}{when('start')} off your calendar"
     words = tool_name.replace("_", " ")
     if tool_name == "run_protocol" and arguments.get("name"):
         return f"run the {str(arguments['name']).replace('_', ' ')} protocol"

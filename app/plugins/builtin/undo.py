@@ -12,7 +12,7 @@ class UndoLastTool(Tool):
     name = "undo_last"
     description = (
         "Undo the last thing SirisAI did for this person in the last two hours: a light or device it turned on or "
-        "off, a thermostat it set, a scene or protocol, a reminder, an automation, a filed document or a setting. "
+        "off, a thermostat it set, a scene or protocol, a reminder, a calendar event, an automation, a filed document or a setting. "
         "For 'undo that', 'take that back', 'put it back'. Never unlocks, opens or disarms anything."
     )
     # Asks first only when a reversing call would itself ask (deleting an

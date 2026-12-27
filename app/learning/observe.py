@@ -129,6 +129,11 @@ def unverified(siris: "SirisAI", now: datetime | None = None, lookback: timedelt
     return recorded
 
 
+# "Actually, make that 8" (NEXT_VERSION): you changed your mind, it didn't pick the wrong tool.
+CHANGED_MIND = {**{t: ("change_reminder", "cancel_reminder") for t in ("set_reminder", "change_reminder", "snooze_reminder")},
+                **{t: ("calendar_move_event", "calendar_remove_event") for t in ("calendar_create_event", "calendar_move_event")}}
+
+
 def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedelta = timedelta(days=2)) -> list[dict[str, Any]]:
     """Chat turns where a tool ran and the user's next message corrected it
     ("no, I meant the kitchen"). Each is a `corrected` outcome for the tool
@@ -143,6 +148,8 @@ def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedel
             cid: session.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at, Message.id)).all()
             for cid in ids
         }
+        # Oldest first, so the newest correction is the last one recorded: DISTINCT gives them in any order (NEXT_VERSION).
+        conversations = dict(sorted(conversations.items(), key=lambda c: c[1][-1].id if c[1] else 0))
         turns = {
             cid: [(m.id, m.role, m.content or "", m.tool_name) for m in messages] for cid, messages in conversations.items()
         }
@@ -159,6 +166,8 @@ def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedel
                 continue
             end = user_turns[n + 2] if n + 2 < len(user_turns) else len(messages)
             right = [m[3] for m in messages[correction_at + 1 : end] if m[1] == "tool" and m[3] and m[3] not in UNDOING]
+            if right and right[0] in CHANGED_MIND.get(wrong[0], ()):
+                continue
             case = {
                 "conversation_id": cid,
                 "request": messages[start][2],
