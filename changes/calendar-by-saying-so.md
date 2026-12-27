@@ -6,6 +6,7 @@ kind: feature
 - **A calendar that can't be read is mentioned.** "Nothing on tomorrow" used to be said even when one of your calendars wasn't answering. "Good night" and the daily briefing say so too.
 - **New events go in a real calendar.** iCloud lists its reminder lists as calendars as well, and the first in the list was used.
 - **Small answers without the model:** "what day is Christmas?", "how many weeks until March?", "how long until 5pm?", "split $86.40 between 3", "flip a coin", "what alarms do I have?" and "say that again".
+- **Changing your mind isn't taken as a mistake.** "Actually, make that 8" was filed as SirisAI having picked the wrong tool, and it learned from that.
 
 ## Milestone
 

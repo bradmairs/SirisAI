@@ -192,6 +192,19 @@ def _corrected_conversation(siris: SirisAI, request: str) -> str:
     return cid
 
 
+def test_changing_your_mind_is_not_a_correction() -> None:
+    from app.learning import observe
+
+    siris = _siris()
+    requests = {tool: f"{tool} {uuid.uuid4().hex[:6]}" for tool in ("change_reminder", "home_assistant_call_service")}
+    for tool, request in requests.items():
+        cid = siris.conversation.create_conversation()
+        for role, content, name in (("user", request, None), ("tool", "{}", "set_reminder"), ("assistant", "Okay.", None), ("user", "No, make it 8", None), ("tool", "{}", tool), ("assistant", "Okay.", None)):
+            siris.conversation.add_message(cid, role, content, tool_name=name, tool_arguments={} if name else None)
+    found = [c["request"] for c in observe.corrections(siris)]
+    assert requests["home_assistant_call_service"] in found and requests["change_reminder"] not in found
+
+
 def test_a_corrected_chat_turn_becomes_an_eval_case() -> None:
     siris = _siris()
     request = f"the big light please {uuid.uuid4().hex[:6]}"
