@@ -513,7 +513,7 @@ def test_verify_uses_the_resolved_entity_id_after_a_fuzzy_substitution() -> None
     )
 
     assert verification.verified is True
-    assert "light.lounge_lamp" in verification.detail
+    assert verification.detail == "The lounge lamp is off."
     client.close()
 
 
@@ -575,8 +575,7 @@ def test_verify_reports_failure_when_entity_never_reached_the_expected_state(
         {"domain": "light", "service": "turn_on", "entity_id": "light.kitchen"}, result
     )
     assert verification.verified is False
-    assert "unavailable" in verification.detail
-    assert "on" in verification.detail
+    assert verification.detail == "The kitchen isn't responding." and verification.missed == ("light.kitchen",)
 
 
 def test_verify_waits_for_a_slow_device_to_report_its_new_state(
@@ -601,7 +600,7 @@ def test_verify_waits_for_a_slow_device_to_report_its_new_state(
     )
 
     assert verification.verified is True
-    assert "'on'" in verification.detail
+    assert verification.detail == "The kitchen is on."
     client.close()
 
 
@@ -652,18 +651,17 @@ def test_verify_raises_not_implemented_without_an_entity_id() -> None:
 def test_verify_raises_not_implemented_for_a_service_with_no_single_expected_state() -> (
     None
 ):
-    """Honest about what it can't check -- e.g. set_temperature's "correct"
-    end state depends on the requested temperature, and a scene activation
-    has no single entity/state to check at all."""
+    """Honest about what it can't check: a scene activation has no single
+    entity/state to check at all."""
     tool = HomeAssistantCallServiceTool(
         _mock_client(lambda r: httpx.Response(200, json=[])), _events()
     )
     with pytest.raises(NotImplementedError):
         tool.verify(
             {
-                "domain": "climate",
-                "service": "set_temperature",
-                "entity_id": "climate.office",
+                "domain": "scene",
+                "service": "turn_on",
+                "entity_id": "scene.evening",
             },
             {},
         )

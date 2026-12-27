@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from app.core import clock
+from app.core import clock, passing, plain_errors
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -35,6 +35,9 @@ KEY = "later:actions"
 MOST = 30
 FURTHEST = timedelta(days=7)
 TOO_LATE = timedelta(minutes=10)
+KEEP_TRYING = timedelta(minutes=10)   # NEXT_VERSION: while Home Assistant is restarting or out of reach
+OFF_LATE = timedelta(hours=2)   # turning something off is worth doing late: the heater that was to go off at 11
+SAY_LATE = timedelta(minutes=3)
 PARTS = 6
 SWITCHING = {"home_assistant_call_service", "home_assistant_media_control", "run_scene", "music_play", "music_move", "music_pause_all", "announce"}
 _lock = threading.RLock()
@@ -367,14 +370,25 @@ def _meant(entry: dict[str, Any], which: int | str) -> bool:
 
 def cancel(siris: "SirisAI", which: int | str) -> list[dict[str, Any]]:
     """By number, or by words in what it does ("heater"); what's waiting for something to happen too (4.94.0)."""
-    from app.cortex import whenever
+    from app.cortex import away, whenever
 
     with _lock:
         items = waiting(siris)
         gone = [e for e in items if _meant(e, which)]
         if gone:
             siris.state.set(KEY, [e for e in items if e not in gone])
-    return gone + whenever.cancel(siris, which)
+    return gone + whenever.cancel(siris, which) + away.cancel(siris, lambda e: _meant(e, which))
+
+
+def _at_clock(at: datetime) -> str:
+    return f"{at:%-I:%M %p}".replace("AM", "am").replace("PM", "pm")
+
+
+def try_again(siris: "SirisAI", entry: dict[str, Any], now: datetime, why: str) -> None:
+    """Back on the list, so it can still be seen and cancelled: tried again in half a minute, then every minute or so."""
+    tries = int(entry.get("tries") or 0) + 1
+    with _lock:
+        siris.state.set(KEY, [*waiting(siris), {**entry, "tries": tries, "why": why, "next": (now + timedelta(seconds=30 if tries < 4 else 60)).isoformat()}])
 
 
 def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]:
@@ -382,22 +396,33 @@ def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]:
     now = now or datetime.now(UTC)
     with _lock:
         items = waiting(siris)
-        due = [e for e in items if datetime.fromisoformat(e["at"]) <= now]
+        due = [e for e in items if datetime.fromisoformat(e.get("next") or e["at"]) <= now]
         if not due:
             return []
         siris.state.set(KEY, [e for e in items if e not in due])
     out = []
     for e in due:
         why = None
-        if now - datetime.fromisoformat(e["at"]) > TOO_LATE:
-            why = "SirisAI wasn't running at the time, so it was left."
+        late, off = now - datetime.fromisoformat(e["at"]), passing.turns_off(e["tool"], e["arguments"])
+        if late > (OFF_LATE if off else TOO_LATE):
+            why = e.get("why") or "SirisAI wasn't running at the time, so it was left."
         else:
             try:
                 _checked(siris, e["tool"], e["arguments"])
                 siris.run_tool(e["tool"], e["arguments"], trigger=f"later: you asked me to {e['what']}")
             except Exception as exc:  # noqa: BLE001
+                said_why = plain_errors.say(exc, e["tool"])[:300] or type(exc).__name__
+                if late < (OFF_LATE if off else KEEP_TRYING) and passing.passes(siris, exc, e["tool"], e["arguments"]):
+                    logger.info("Something left for later will be tried again: %s", said_why)
+                    try_again(siris, e, now, said_why)
+                    continue
                 logger.warning("Something left for later failed", exc_info=True)
-                why = str(exc)[:300] or type(exc).__name__
+                why = said_why
+        if why is None and late > SAY_LATE:
+            zone = clock.get_zone(siris.settings.timezone)
+            because = f" {e['why']}" if e.get("why") else " SirisAI wasn't running at the time."
+            siris.attention.raise_item(f"later:{e['id']}", "info", f"Done late: {e['what']}"[:200], source="later", severity="info",
+                                       body=f"It was for {_at_clock(datetime.fromisoformat(e['at']).astimezone(zone))} and was done at {_at_clock(now.astimezone(zone))}.{because}")
         if why:
             said = f"I didn't {e['what']}"
             siris.attention.raise_item(f"later:{e['id']}", "alert", said[:200], source="later", severity="attention", body=why)

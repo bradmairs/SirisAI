@@ -20,7 +20,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from app.core import clock
+from app.core import clock, passing, plain_errors
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -178,8 +178,13 @@ def _happened(siris: "SirisAI", e: dict[str, Any], at: datetime, now: datetime) 
             later._checked(siris, s["tool"], s["arguments"])  # noqa: SLF001
             siris.run_tool(s["tool"], s["arguments"], trigger=f"later: you asked me to {e['what']}")
         except Exception as exc:  # noqa: BLE001
+            said_why = plain_errors.say(exc, s["tool"])[:300] or type(exc).__name__
+            if passing.passes(siris, exc, s["tool"], s["arguments"]):   # NEXT_VERSION: it goes on being tried, like something left for a time
+                later.try_again(siris, {"id": e["id"], "at": now.isoformat(), "tool": s["tool"], "arguments": s["arguments"], "what": e["what"], "user": e.get("user"),
+                                        "created": e.get("created")}, now, said_why)
+                continue
             logger.warning("Something to do when something else happened failed", exc_info=True)
-            why = str(exc)[:300] or type(exc).__name__
+            why = said_why
             break
     if why:
         _say(siris, key, f"I didn't {e['do']}", why)

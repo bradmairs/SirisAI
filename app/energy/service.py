@@ -20,6 +20,7 @@ cloudy week.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +33,7 @@ from app.db.models import DeferredJob
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
+logger = logging.getLogger(__name__)
 
 def parse_windows(spec: str) -> list[tuple[time, time]]:
     windows = []
@@ -178,6 +180,13 @@ def run_due(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any
             message = f"Ran {job['reason'] or job['tool_name']} while power was cheap ({why})."
             ran.append({"id": job["id"], "status": "done", "why": why})
         except Exception as exc:
+            from app.core import passing
+
+            last = datetime.fromisoformat(job["deadline"]) + timedelta(hours=1) if job["deadline"] else None
+            if (last is None or now < last) and passing.passes(siris, exc, job["tool_name"], job["arguments"]):
+                logger.info("Deferred job #%s waits for the next look: %s", job["id"], exc)   # NEXT_VERSION: it's still cheap in a minute
+                ran.append({"id": job["id"], "status": "waiting", "error": str(exc)[:200]})
+                continue
             siris.deferred_jobs.finish(job["id"], "failed", str(exc))
             message = f"Deferred job '{job['reason'] or job['tool_name']}' failed: {exc}"[:300]
             ran.append({"id": job["id"], "status": "failed", "error": str(exc)[:200]})

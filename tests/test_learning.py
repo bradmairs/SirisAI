@@ -270,11 +270,15 @@ def test_unparseable_model_output_proposes_nothing() -> None:
 
 
 def test_chat_says_so_when_a_change_did_not_check_out() -> None:
-    siris = _siris()
-    cid = siris.conversation.create_conversation()
-    siris.audit.record("home_assistant_call_service", {}, result={}, conversation_id=cid, verified=False, verification_detail="Light.porch is still 'off'")
-    assert Cortex._failed_checks(siris, cid, ["home_assistant_call_service"]) == ["light.porch is still 'off'"]
-    assert Cortex._failed_checks(siris, "other", ["home_assistant_call_service"]) == []
+    from app.core import outcome
+    from app.plugins.base import ToolVerification
+
+    outcome.begin()
+    outcome.note("home_assistant_call_service", {"entity_id": "light.porch"}, ToolVerification(False, "The Porch is still off."))
+    assert Cortex._failed_checks(["home_assistant_call_service"]) == ["the Porch is still off"]
+    assert Cortex._failed_checks(["notify"]) == []
+    outcome.note("home_assistant_call_service", {"entity_id": "light.porch"}, ToolVerification(True, "The Porch is on."))   # done again, and it worked
+    assert Cortex._failed_checks(["home_assistant_call_service"]) == []
 
 
 # -- the weekly goal review ----------------------------------------------------------

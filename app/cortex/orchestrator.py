@@ -69,13 +69,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from app.core import plain_errors, secrets_guard, taint
+from app.core import outcome, plain_errors, secrets_guard, taint
 from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, second_go, talk, taught, timings, trial, why, without_model
+from app.cortex import away, card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, second_go, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
+from app.home_assistant import came_true
 from app.learning import from_chat, stumbles
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
@@ -299,6 +300,8 @@ class Cortex:
         self.timer = timings.TurnTimer()
         self._offered = None
         self._doubted = None
+        self._not_so = ""
+        self._bad: list[str] = []
         second_go.begin()
         as_said = prompt
         if use_tools and not images and card is None:   # 4.98.0: "movie time" is what you taught it to mean
@@ -308,6 +311,7 @@ class Cortex:
                 logger.info("Looking for taught phrases failed", exc_info=True)
         set_turn_question("")
         card_reply.begin(siris, card)   # 4.70: typed on a card in SirisOS
+        outcome.begin()   # NEXT_VERSION: whether what it did really happened
         why.begin()   # 4.66: what this answer is based on, for "why did you say that?"
         result = await self._process_inner(
             siris,
@@ -344,7 +348,7 @@ class Cortex:
         self._learn_quick(siris, prompt, result)
         await self._note_stumble(siris, conversation_id, as_said, result)
         ran = set(self._tools_run(result)) & card_reply.SAVERS
-        if ran and not result.error and not self._failed_saves(result) and not self._failed_checks(siris, conversation_id, sorted(ran)):
+        if ran and not result.error and not self._failed_saves(result) and not self._failed_checks(sorted(ran)):
             await asyncio.to_thread(card_reply.saved, siris)   # 4.70: answered, and it's really in the notes: the card goes
         try:
             why.keep(siris, conversation_id, prompt, result, self.timer.path, rescued)
@@ -578,9 +582,17 @@ class Cortex:
         """A plain home command answered without the model (app/cortex/quick.py)."""
         try:
             planned = await asyncio.to_thread(quick.plan, siris, prompt, conversation_id)
-        except Exception:  # noqa: BLE001 - fall back to the model
-            logger.exception("Quick command check failed")
-            return None
+            if planned is None and (gone := await asyncio.to_thread(away.looks, siris, prompt)) is not None:
+                raise gone
+        except Exception as exc:  # noqa: BLE001 - fall back to the model
+            told = await asyncio.to_thread(away.answer, siris, conversation_id, prompt, exc)
+            if told is None:
+                logger.exception("Quick command check failed")
+                return None
+            self.timer.path = "quick"   # NEXT_VERSION: Home Assistant isn't there, and the model can't reach it either
+            siris.conversation.add_message(conversation_id, role="assistant", content=told)
+            await self._emit({"type": "content", "delta": told})
+            return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
         if planned is None:
             return None
         if isinstance(planned, clarify.Question):
@@ -598,11 +610,20 @@ class Cortex:
                 output = result.tool_call.result
                 reply = ((output or {}).get("message") or (output or {}).get("text")) if isinstance(output, dict) else None
                 reply = reply or "Done."
+            if (check := outcome.take(planned.tool)) is not None:   # NEXT_VERSION: not "Done" when it isn't
+                reply = f"{outcome.instead(reply, check)} {outcome.promise(self._again(siris, planned.tool, planned.arguments))}"
             result.response = reply
             hidden = planned.tool in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
             siris.conversation.add_message(conversation_id, role="assistant", content="[Logged in Health; kept local.]" if hidden else reply)
             await self._emit({"type": "content", "delta": reply})
         return result
+
+    @staticmethod
+    def _again(siris: "SirisAI", name: str, arguments: dict[str, Any]) -> bool:
+        """It's sent once more by itself if it doesn't take (app/core/followup.py)."""
+        if name == "home_assistant_media_control":
+            return arguments.get("action") in ("off", "volume")
+        return came_true.repeatable(str(arguments.get("domain") or ""), str(arguments.get("service") or ""), arguments.get("service_data"))
 
     async def _several(self, siris: "SirisAI", conversation_id: str, several: later.Several) -> CortexResult:
         """Quick commands said together, one after another (4.85.0, app/cortex/later.py)."""
@@ -610,6 +631,10 @@ class Cortex:
         if only is not None:
             return only
         text = several.reply if several.reply and not failed else later.together(said)
+        if self._not_so:
+            if several.reply and not failed:   # its own words cover all the steps, and the steps' aren't for saying
+                text = f"{'Sorry. ' if several.reply.startswith('Sorry') else ''}{' '.join(self._bad)}"
+            text = f"{text} {outcome.promise(self._not_so == 'again')}"
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
@@ -619,6 +644,7 @@ class Cortex:
         said: list[str] = []
         ran: list[ToolCallOutcome] = []
         failed = 0
+        self._not_so, self._bad = "", []
         for step in steps:
             result = await self._run_single_tool(
                 siris, conversation_id, step.tool, step.arguments, confirmed=False, trigger="chat: quick command (no model needed)")
@@ -631,6 +657,11 @@ class Cortex:
                 continue
             ran.append(result.tool_call)
             output = result.tool_call.result
+            if (check := outcome.take(step.tool)) is not None:
+                said.append(outcome.instead(step.reply or "", check))
+                self._bad.append(check.detail)
+                self._not_so = "again" if self._again(siris, step.tool, step.arguments) or self._not_so == "again" else "look"
+                continue
             said.append(step.reply or (str(output["message"]) if isinstance(output, dict) and output.get("message") else "Done."))
         return said, ran, failed, None
 
@@ -660,7 +691,7 @@ class Cortex:
                 siris.conversation.add_message(conversation_id, role="tool", content=json.dumps({"private": f"{name} result kept on this computer"} if mine else output),
                                                tool_name=name, tool_arguments=arguments)
                 ran.append(ToolCallOutcome(name=name, arguments=arguments, result=output))
-        done = later.together(said)
+        done = later.together(said) + (f" {outcome.promise(self._not_so == 'again')}" if self._not_so else "")
         text = " ".join([done, *answers])
         siris.conversation.add_message(conversation_id, role="assistant", content=f"{done} [The rest was answered from private data; kept local.]" if hidden else text)
         await self._emit({"type": "content", "delta": text})
@@ -777,6 +808,9 @@ class Cortex:
                 return result
             ran.append(result.tool_call)
             told = result.tool_call.result.get("message") if option.reply is None and isinstance(result.tool_call.result, dict) else None
+            if (check := outcome.take(option.tool)) is not None:   # NEXT_VERSION
+                said.append(f"{outcome.instead(option.reply or '', check)} {outcome.promise(self._again(siris, option.tool, option.arguments))}")
+                continue
             said.append(option.reply if option.reply and option.reply != "Done." else str(told) if told else f"Done, the {option.label}.")
         if len(options) == 1 and phrase:
             try:
@@ -1053,6 +1087,7 @@ class Cortex:
         this: the confirmed tool runs, gets one follow-up call for a final
         answer, and the turn ends there -- same as confirming a single
         non-planned tool call always has."""
+        outcome.begin()
         result = await self._confirm_inner(siris, conversation_id, name, arguments, use_planner=use_planner)
         self._finalize(siris, result)
         await self._emit({"type": "final", "result": result})
@@ -1470,23 +1505,17 @@ class Cortex:
         # Check after acting: a tool's own verify() said the change didn't
         # take (a device that's offline, a container that didn't come back).
         # Say so, rather than leaving "Done" standing.
-        failed = self._failed_checks(siris, result.conversation_id, ran)
+        failed = self._failed_checks(ran)
         if failed:
             result.response += "\n\nHeads up: I checked afterwards and " + "; ".join(failed) + "."
 
     @staticmethod
-    def _failed_checks(siris: "SirisAI", conversation_id: str, ran: list[str]) -> list[str]:
-        if not ran:
-            return []
-        try:
-            recent = siris.audit.list_recent(limit=max(10, 3 * len(ran)))
-        except Exception:
-            return []
+    def _failed_checks(ran: list[str]) -> list[str]:
+        """Only this turn's (NEXT_VERSION): one that failed earlier in the conversation used to be brought up again."""
         out = []
-        for entry in recent:
-            if entry["conversation_id"] == conversation_id and entry["tool_name"] in ran and entry.get("verified") is False:
-                detail = (entry.get("verification_detail") or f"{entry['tool_name']} didn't take effect").rstrip(".")
-                out.append(detail[0].lower() + detail[1:] if detail else detail)
+        for row in outcome.failed(set(ran)):
+            detail = row["check"].detail.rstrip(".")
+            out.append(detail[0].lower() + detail[1:] if detail else f"{row['tool']} didn't take effect")
         return out[:3]
 
     async def _maybe_extract_memory(

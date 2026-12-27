@@ -1228,6 +1228,10 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
         text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
+    from app.cortex import worked   # NEXT_VERSION
+
+    if found := worked.question(siris, conversation_id, text):
+        return found
     from app.cortex import that   # 4.101.0: "where's the second one?", "read me the first one"
 
     if found := that.question(siris, conversation_id, text) or _find(siris, text) or _both(siris, text):
@@ -1239,9 +1243,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, comforts, day, devices, everyday, facts, house_history, mine, not_here, outside, phones, premises, recap, screens, taught
+    from app.cortex import around, comforts, day, devices, everyday, facts, house_history, mine, not_here, outside, phones, premises, recap, screens, taught, worked
 
-    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
+    return [*taught.SHAPES, *worked.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

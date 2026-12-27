@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx
 
+from app.home_assistant import came_true
 from app.home_assistant.client import HomeAssistantClient
 from app.memory.events import EventMemoryStore
 from app.plugins.base import Tool, ToolPermission, ToolVerification
@@ -99,29 +100,6 @@ def find_by_name(client: "HomeAssistantClient", text: str, domain: str | None = 
             return found
     return ranked(client.list_states())
 
-
-# Result validation (a hardening pass, milestone 65): services with an
-# unambiguous expected end state, so HomeAssistantCallServiceTool.verify()
-# below can check "did this actually happen" rather than just "did the API
-# call return 200" -- the same gap DockerRestartContainerTool.verify()
-# (milestone 38) closed for container restarts, applied here to physical
-# devices, which can go unresponsive/offline in a way the API call alone
-# doesn't surface. Deliberately not exhaustive: a scene activation, a
-# non-boolean set_temperature, or a notify call has no single "correct"
-# resulting state to check against, so those are left to raise
-# NotImplementedError rather than this guessing at a shape that doesn't fit.
-_EXPECTED_STATE_BY_SERVICE: dict[str, str] = {
-    "turn_on": "on",
-    "turn_off": "off",
-    "lock": "locked",
-    "unlock": "unlocked",
-    "open_cover": "open",
-    "close_cover": "closed",
-    "arm_away": "armed_away",
-    "arm_home": "armed_home",
-    "arm_night": "armed_night",
-    "disarm": "disarmed",
-}
 
 # How long verify() waits for a device's reported state to catch up with
 # the call (found live, 2026-09-19: a real light accepted turn_on and was
@@ -475,57 +453,77 @@ class HomeAssistantCallServiceTool(Tool):
 
     def verify(self, arguments: dict[str, Any], result: Any) -> ToolVerification:
         """Independent check that the call actually took effect, not just
-        that Home Assistant's API accepted it -- an unreachable/offline
-        device is the common real failure mode this exists for: the
-        service call can return success while the entity's state never
-        actually changes. Only checked when both a concrete `entity_id`
-        and a service in `_EXPECTED_STATE_BY_SERVICE` are given; anything
-        else honestly raises `NotImplementedError` (this tool's base
-        class's own "doesn't support verify" convention) rather than
-        claiming to check something with no single correct end state.
+        that Home Assistant's API accepted it (milestone 65): a device
+        that's off the network is the common failure. What counts as done
+        for each kind of device is app/home_assistant/came_true.py; anything
+        with no one right answer (a scene, a slow fade) raises
+        `NotImplementedError`.
 
-        Checks the entity the call actually ran against, not necessarily
-        what was originally asked for: when run()'s fuzzy fallback
-        substituted a different entity_id, `result` carries
-        `resolved_entity_id` -- checking the original (nonexistent) one
-        would always "fail" even though the real target changed state
-        exactly as expected."""
-        entity_id = (
-            result.get("resolved_entity_id")
-            if isinstance(result, dict) and "resolved_entity_id" in result
-            else arguments.get("entity_id")
-        )
-        expected_state = _EXPECTED_STATE_BY_SERVICE.get(arguments.get("service", ""))
-        if {"transition", "flash"} & set(arguments.get("service_data") or {}):   # 4.105.0: it isn't there yet, and that's the idea
-            raise NotImplementedError(f"{self.name} can't check a slow change")
-        if entity_id is None or expected_state is None or (isinstance(entity_id, str) and entity_id.lower() in _TARGET_KEYWORDS):
-            raise NotImplementedError(
-                f"{self.name} does not support verify for this domain/service"
-            )
-        if isinstance(entity_id, list):
-            checks = [self.verify({**arguments, "entity_id": one}, None) for one in entity_id]
-            failed = [c.detail for c in checks if not c.verified]
-            return ToolVerification(
-                verified=not failed,
-                detail="; ".join(failed) if failed else f"All {len(checks)} entities are now '{expected_state}', as expected.",
-            )
+        Checks the entity the call actually ran against: when run()'s fuzzy
+        fallback substituted a different entity_id, `result` carries
+        `resolved_entity_id`."""
+        entity = result["resolved_entity_id"] if isinstance(result, dict) and "resolved_entity_id" in result else arguments.get("entity_id")
+        domain, service, data = str(arguments.get("domain") or ""), str(arguments.get("service") or ""), arguments.get("service_data") or {}
+        if not entity or not came_true.checkable(domain, service, data) or (isinstance(entity, str) and entity.lower() == "none"):
+            raise NotImplementedError(f"{self.name} does not support verify for this domain/service")
+        return _came_true(self._client, domain, service, data, entity)
 
-        actual_state = None
-        for attempt in range(_VERIFY_ATTEMPTS):
-            actual_state = self._client.get_state(entity_id).get("state")
-            if actual_state == expected_state:
-                break
-            if attempt < _VERIFY_ATTEMPTS - 1:
-                time.sleep(_VERIFY_POLL_SECONDS)
-        if actual_state == expected_state:
-            return ToolVerification(
-                verified=True,
-                detail=f"'{entity_id}' is now '{actual_state}', as expected.",
-            )
-        return ToolVerification(
-            verified=False,
-            detail=f"'{entity_id}' is '{actual_state}', not the expected '{expected_state}'.",
-        )
+    def again(self, arguments: dict[str, Any], missed: tuple[str, ...], since: datetime) -> tuple[str, dict[str, Any]]:
+        """Once more, to the ones that missed it (app/core/followup.py)."""
+        domain, service, data = str(arguments.get("domain") or ""), str(arguments.get("service") or ""), arguments.get("service_data") or {}
+        if not came_true.repeatable(domain, service, data):
+            return "no", {}
+        to = [e for e in missed if not _used_since(self._client, e, since)]
+        if not to:
+            return "left", {}
+        target = to[0] if len(to) == 1 else to
+        self._client.call_service(domain, service, entity_id=target, **data)  # type: ignore[arg-type]
+        return "sent", {**arguments, "entity_id": target}
+
+
+def _used_since(client: HomeAssistantClient, entity_id: str, since: datetime) -> bool:
+    """Someone has used it since: it answers, and it changed well after it was asked. One that's just come back to life
+    changed too, out of "unavailable", and that's when to ask it again."""
+    state = client.get_state_or_none(entity_id) or {}
+    try:
+        changed = datetime.fromisoformat(str(state["last_changed"]).replace("Z", "+00:00"))
+        if state.get("state") in came_true.GONE or changed <= since + timedelta(seconds=5):
+            return False
+        before = [s for at, s in client.get_history_many([entity_id], since, datetime.now(UTC)).get(entity_id, []) if at < changed]
+        return bool(before) and before[-1] not in came_true.GONE
+    except Exception:  # noqa: BLE001 - can't tell: once more does no harm
+        return False
+
+
+def _came_true(client: HomeAssistantClient, domain: str, service: str, data: dict[str, Any], entity: str | list[str]) -> ToolVerification:
+    """Looks until everything's as asked, or a few seconds have passed. All of them are looked at together, so ten lights
+    take no longer than one, and one that isn't responding isn't waited for."""
+    everything = isinstance(entity, str) and entity.lower() == "all"
+    found: dict[str, tuple[str, str]] = {}
+    for attempt in range(_VERIFY_ATTEMPTS):
+        states: dict[str, dict[str, Any] | None]
+        if everything:   # the ones that aren't responding were probably unplugged long ago, and aren't news
+            states = {s["entity_id"]: s for s in client.list_states(domain=domain) if s.get("state") not in came_true.GONE}
+        elif isinstance(entity, list):
+            every = {s["entity_id"]: s for s in client.list_states()}
+            states = {e: every.get(e) for e in entity}
+        else:
+            states = {str(entity): client.get_state(str(entity))}
+        found = {e: came_true.look(e, service, data, s) for e, s in states.items()}
+        if all(how in ("so", "gone") for how, _ in found.values()):
+            break
+        if attempt < _VERIFY_ATTEMPTS - 1:
+            time.sleep(_VERIFY_POLL_SECONDS)
+    bad = {e: words for e, (how, words) in found.items() if how in ("not", "gone")}
+    if bad:
+        said = came_true.together(list(bad.values()))
+        return ToolVerification(verified=False, detail=f"{said[:1].upper()}{said[1:]}.", missed=tuple(bad))
+    moving = {e: words for e, (how, words) in found.items() if how == "moving"}
+    if moving:
+        said = "; ".join(moving.values())
+        return ToolVerification(verified=False, detail=f"{said[:1].upper()}{said[1:]}.", missed=tuple(moving), pending=True)
+    said = next(iter(found.values()))[1] if len(found) == 1 else f"all {len(found)} are as asked"
+    return ToolVerification(verified=True, detail=f"{said[:1].upper()}{said[1:]}.")
 
 
 def _normalize_automation_actions(actions: list[Any]) -> list[Any]:
@@ -1217,3 +1215,19 @@ class HomeAssistantMediaControlTool(Tool):
             data["media_content_type"] = media_content_type
         self._client.call_service("media_player", service, entity_id=entity_id, **data)
         return {"player": entity_id, "action": action, **({"volume_percent": volume_percent} if action == "volume" else {})}
+
+    def verify(self, arguments: dict[str, Any], result: Any) -> ToolVerification:
+        """Off is off and the volume is the volume (NEXT_VERSION). Playing or pausing depends on what's there to play."""
+        action, entity = arguments.get("action"), result.get("player") if isinstance(result, dict) else None
+        if not entity or action not in ("on", "off", "volume"):
+            raise NotImplementedError(f"{self.name} can't check {action}")
+        data = {"volume_level": (arguments.get("volume_percent") or 0) / 100} if action == "volume" else {}
+        return _came_true(self._client, "media_player", {"on": "turn_on", "off": "turn_off", "volume": "volume_set"}[str(action)], data, entity)
+
+    def again(self, arguments: dict[str, Any], missed: tuple[str, ...], since: datetime) -> tuple[str, dict[str, Any]]:
+        if arguments.get("action") not in ("off", "volume") or not missed:
+            return "no", {}
+        if _used_since(self._client, missed[0], since):
+            return "left", {}
+        self.run(**{**arguments, "player": missed[0]})
+        return "sent", {**arguments, "player": missed[0]}

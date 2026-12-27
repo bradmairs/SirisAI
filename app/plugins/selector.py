@@ -115,7 +115,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     # as its answer (found by the nightly self-test).
     (frozenset("on off open closed shut locked unlocked state status reading temperature humidity currently right now".split()),
      ("home_assistant_get_state", "home_assistant_resolve_entity")),
-    (frozenset("test services everything check".split()), ("test_my_services",)),   # 4.66
+    (frozenset("test services everything check".split()), ("test_my_services",)),
+    (frozenset("reliable unreliable failing misses missing responding".split()), ("device_reliability",)),   # NEXT_VERSION   # 4.66
     (frozenset("model models compare llama qwen".split()), ("compare_models",)),
     (frozenset("integration integrations working broken health status".split()), ("integration_health",)),
     # Felt temperature: "it's freezing in here" is a heating request.

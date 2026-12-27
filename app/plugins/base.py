@@ -36,6 +36,8 @@ class ToolVerification:
 
     verified: bool
     detail: str
+    missed: tuple[str, ...] = ()   # NEXT_VERSION: which devices, for those that have several
+    pending: bool = False   # not there yet, but on its way: a blind, a lock, a TV starting
 
 
 class ToolPermission(str, Enum):

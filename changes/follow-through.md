@@ -1,0 +1,13 @@
+kind: feature
+
+- **"Done" means done.** SirisAI checks the device itself after every home command. If it didn't work, that's the answer: "The Hall Lamp isn't responding", not "Done" with a note under it. It now checks brightness, temperature, fan speed and volume too, not only on and off.
+- **It tries again.** A light, plug, fan, heater or TV that missed a command is sent it once more half a minute later. If that doesn't work either, you're told on your phone. Locks, garage doors and the alarm are never sent twice by themselves.
+- **Planned things keep trying.** "Turn the heater off at 11" had one go, so if Home Assistant was restarting at 11 the heater stayed on. It now keeps trying: up to 2 hours for turning something off, 10 minutes for anything else. The same goes for "when I get home, turn on the lights" and jobs waiting for cheap power.
+- **When Home Assistant is down,** it says so straight away and asks "Shall I do it when it's back?" Say yes and it does it, then tells you.
+- **"Did that work?"** looks at the device again and says.
+- **Unreliable devices.** "Which lights keep failing?" and "how reliable is the hall lamp?" are answered from a count of every command. One that keeps missing them gets a card on Saturday morning. Also "what isn't responding?" and "is the hall lamp responding?".
+- **Fixed:** turning on a heater, air conditioner or TV could be reported as a failure, because it says "heat" or "playing" rather than "on". A failure from earlier in a conversation was brought up again after the next command. Checking ten lights that didn't respond took ten times as long as one.
+
+## Milestone
+
+**Done** -- Done means done (NEXT_VERSION). What each command should lead to, for each kind of device, is in `app/home_assistant/came_true.py`; the check looks at all the devices together and doesn't wait for one that's offline. A turn's checks are kept for that turn (`app/core/outcome.py`), so a quick command's answer says what happened. `app/core/followup.py` sends a missed command once more, only to the devices that missed it, only when twice is harmless, and not if something newer was asked or someone used the switch. `app/core/passing.py` tells a failure that passes (Home Assistant restarting, no route, a lost answer) from one that won't, for things left for later, things waiting for something to happen and jobs waiting for cheap power. `app/cortex/away.py` keeps a request while Home Assistant is away; `app/household/missed.py` keeps four weeks of counts per device. Verified with 68 new tests against a stand-in Home Assistant that ignores commands, restarts and disappears, the full suite, the everyday phrase sets, a run just before midnight and the six fault modes. Not tried on the real house.
