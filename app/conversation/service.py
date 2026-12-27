@@ -64,7 +64,7 @@ class ConversationStore:
             return True
 
     def drop_answer(self, conversation_id: str, said: str) -> bool:
-        """An answer that was wrong and is about to be given again (NEXT_VERSION). Only when it's the last thing said."""
+        """An answer that was wrong and is about to be given again (4.97.0). Only when it's the last thing said."""
         with self._session_factory() as session:
             row = session.scalars(
                 select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id.desc()).limit(1)

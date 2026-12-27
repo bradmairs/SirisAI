@@ -73,7 +73,7 @@ def _parts(name: str) -> frozenset[str]:
 
 def real_name(siris: "SirisAI", name: str, tools: list[dict[str, Any]] | None) -> str:
     """The tool meant by a name that's nearly right ("calendar_get_calendar_events", "home_assistant_get_states"): one
-    that was offered with the same words in it, or for a tool that only reads, one spelt almost the same (NEXT_VERSION)."""
+    that was offered with the same words in it, or for a tool that only reads, one spelt almost the same (4.97.0)."""
     registry = getattr(siris, "tools", None)
     if registry is None or registry.get(name) is not None:
         return name
@@ -142,5 +142,5 @@ def for_model(output: Any, siris: "SirisAI | None" = None) -> str:
     if output == [] or output == {}:
         return json.dumps({"results": [], "meaning": "The lookup worked and found nothing: there are none to report."})
     if siris is not None:
-        output = reading.for_turn(siris, output)   # NEXT_VERSION: local times, and the rows that matter
+        output = reading.for_turn(siris, output)   # 4.97.0: local times, and the rows that matter
     return secrets_guard.redact(json.dumps(secrets_guard.redact_deep(output), default=str))   # 4.49: the model can't repeat a secret it never saw

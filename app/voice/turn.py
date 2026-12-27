@@ -160,7 +160,7 @@ class VoiceTurn:
                 tool_running = False
             if kind == "tool_start":
                 tool_running = True
-            if kind == "status" and event.get("again"):   # NEXT_VERSION: it's answering again, so what's left of the first goes unsaid
+            if kind == "status" and event.get("again"):   # 4.97.0: it's answering again, so what's left of the first goes unsaid
                 self._chunker = SentenceChunker()
             elif kind == "content":
                 async for spoken in self._speak_all(self._chunker.feed(event.get("delta", ""))):

@@ -129,7 +129,7 @@ def stuck(text: str | None, messages: list[dict[str, Any]] | None = None) -> boo
     return bool(_SAYS_IT_LOOKED.search(said)) and not looked_before
 
 
-# ---- saying it's done, or about to be, without doing it (NEXT_VERSION) ----
+# ---- saying it's done, or about to be, without doing it (4.97.0) ----
 #
 # "I've turned off the lounge lamp" with no tool run got a note under it, "Ask me to do it and I'll run the action", to
 # someone who just had; and "Let me check that for you." was the whole answer. Now the model is told, and asked to do it

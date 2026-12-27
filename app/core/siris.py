@@ -1443,7 +1443,7 @@ class SirisAI:
         return self.tool_selector.select(prompt, specs, recent_tool_names)
 
     def other_tool_specs(self, prompt: str, offered: Iterable[str]) -> list[dict[str, Any]]:
-        """The next best tools for `prompt`, past the ones that were offered and didn't help (NEXT_VERSION)."""
+        """The next best tools for `prompt`, past the ones that were offered and didn't help (4.97.0)."""
         seen = set(offered)
         hidden = self.hidden_tool_names()
         exclude = self.restricted_tool_names_to_exclude() | hidden | self._paused_tools() | self._guest_hidden_tools()

@@ -130,7 +130,7 @@ def _chat(client: TestClient, llm: object, **body: Any) -> dict[str, Any]:
 
 def test_a_removal_claim_after_only_reading_gets_a_correction(client: TestClient) -> None:
     body = _chat(client, _LookupOnlyLLM("Memory entry confirmed and removed."))
-    assert body["response"] == talk.NOT_DONE   # asked again since NEXT_VERSION, and it still did nothing
+    assert body["response"] == talk.NOT_DONE   # asked again since 4.97.0, and it still did nothing
 
 
 def test_a_truthful_read_answer_is_left_alone(client: TestClient) -> None:

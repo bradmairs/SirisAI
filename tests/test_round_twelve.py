@@ -1,4 +1,4 @@
-"""NEXT_VERSION: when the model is needed. What it reads, more than one call at once, and doing what it says it did."""
+"""4.97.0: when the model is needed. What it reads, more than one call at once, and doing what it says it did."""
 
 import asyncio
 import json

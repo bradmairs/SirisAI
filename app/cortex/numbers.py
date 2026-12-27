@@ -88,7 +88,7 @@ def unsupported(reply: str, results: list[Any], prompt: str = "") -> list[float]
     return out
 
 
-# ---- times (NEXT_VERSION) ----
+# ---- times (4.97.0) ----
 #
 # "The dryer finishes at 8 pm" for a time that was 7 in the morning passed, since clock times weren't looked at. A time in
 # the reply must be one in the data (in the house's own time), or one you said, or about now.

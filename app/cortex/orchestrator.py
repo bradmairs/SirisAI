@@ -318,7 +318,7 @@ class Cortex:
         by_code = result.model_role in ("instant", "clarify", "card", "dig")   # "dig" checks its own
         # 4.90.2: nor has a quick command's own reply. "45 minutes left" was right, and the model "corrected" it.
         worded = by_code or self.timer.path == "quick"
-        if not worded and await self._do_it_now(siris, conversation_id, prompt, result):   # NEXT_VERSION
+        if not worded and await self._do_it_now(siris, conversation_id, prompt, result):   # 4.97.0
             said = result.response
         rescued = False if worded else await self._rescue(siris, prompt, result)
         if not rescued and not worded:
@@ -368,7 +368,7 @@ class Cortex:
 
     async def _do_it_now(self, siris: "SirisAI", conversation_id: str, prompt: str, result: CortexResult) -> bool:
         """The model said it had done something, or was about to, and called nothing; or gave up on something the tools
-        it wasn't shown may do. It's told, and gets one more go with tools (app/cortex/talk.py). NEXT_VERSION."""
+        it wasn't shown may do. It's told, and gets one more go with tools (app/cortex/talk.py). 4.97.0."""
         asked = self._offered
         if asked is None or result.error or result.pending_confirmation or not result.response:
             return False
@@ -1350,7 +1350,7 @@ class Cortex:
                     )
             return
 
-        # NEXT_VERSION: only for a request. "When did the lamp go off?" "It was turned off at 10" isn't a claim.
+        # 4.97.0: only for a request. "When did the lamp go off?" "It was turned off at 10" isn't a claim.
         claimed = _ACTION_CLAIM_RE.search(result.response) and not is_question(get_turn_question())
         if claimed and not any(self._changes(siris, n) for n in ran):
             looked = f" (I only ran: {', '.join(ran)})" if ran else ""

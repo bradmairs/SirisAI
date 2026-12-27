@@ -1,4 +1,4 @@
-"""What a tool found, in a form a small model reads right (NEXT_VERSION).
+"""What a tool found, in a form a small model reads right (4.97.0).
 
 - **Times.** Home Assistant and the servers give times in UTC ("2026-12-27T20:00:00+00:00"). A model asked "when does it
   finish?" said "8 pm" for 7 in the morning, or got the day wrong. Every time with a zone is now in the house's own, with

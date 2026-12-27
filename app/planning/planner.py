@@ -107,7 +107,7 @@ def _asked_already(siris: "SirisAI", call: ToolCall, steps: list[PlanStep]) -> b
 
 
 def _worth_running(siris: "SirisAI", calls: list[ToolCall], chat: bool) -> list[ToolCall]:
-    """NEXT_VERSION: "what's the weather, and any parcels?" can come back as two calls at once. Only the first was run,
+    """4.97.0: "what's the weather, and any parcels?" can come back as two calls at once. Only the first was run,
     and the other was forgotten or asked for again. Now the first runs, and so do the others that only look something up
     or do a plain thing in the house; anything more waits until the model has seen what the first one did."""
     from app.cortex.quick import LEARNABLE
@@ -156,7 +156,7 @@ class Planner:
             for call in calls:
                 if trigger_template == _CHAT_TRIGGER:
                     call = replace(call, name=real_name(siris, call.name, tools))
-                    if _asked_already(siris, call, steps):   # NEXT_VERSION: it used to go round up to five times
+                    if _asked_already(siris, call, steps):   # 4.97.0: it used to go round up to five times
                         stuck = True
                         break
                 step_number = len(steps) + 1
