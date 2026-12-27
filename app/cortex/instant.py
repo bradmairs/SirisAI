@@ -742,6 +742,47 @@ _WEEK = _rx(r"(?:what(?:'s| is| does)|how(?:'s| is| does)|show me|tell me about|
 _FIT = _rx(rf"(?:when (?:can|could|do|would) i (?:have|fit in|fit|get|find|spare)|when (?:do i have|have i got)|find(?: me)?|when am i(?: next)? free for|do i have) (?P<len>{r'(?:[0-9]{1,3}|an?(?: free| spare)?|half an|one|two|three|four)(?: and a half)? ?-?(?:minutes?|mins?|hours?|hrs?)'})(?: (?:free|spare|gap|slot|window))?(?: (?P<when>today|tomorrow|this week|next week|on \w+day|this \w+day))?(?: in the (?P<part>morning|afternoon|evening))?")
 
 
+_FREE_WHEN = _rx(rf"(?:when|what time)(?:'s| is| am| are)? (?:i|we|am i|are we) free (?P<when>{_WHEN.replace('?P<when>', '?:')})|(?:when|what time) (?:am i|are we) (?:next )?free|how (?:busy|free) (?:am i|is my day|are we) (?P<when2>{_WHEN.replace('?P<when>', '?:')})")
+
+
+def _free_when(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"When am I free tomorrow?" (NEXT_VERSION): the gaps of half an hour or more, in waking hours."""
+    now = _now(siris)
+    first, last, said = _span(siris, m.group("when") or m.group("when2") or "today")
+    if first != last:
+        return None
+    start, end = (datetime(first.year, first.month, first.day, h, tzinfo=now.tzinfo) for h in ((17, 22) if said == "tonight" else (8, 21)))
+    if first == now.date():
+        start = max(start, now.replace(second=0, microsecond=0))
+    if end - start < timedelta(minutes=30):
+        return None
+
+    def say(found: Any) -> str:
+        busy, whole = [], []
+        for e in _rows(found):
+            at, until = (_at(siris, str(e[k]))[1] if e.get(k) else None for k in ("start", "end"))
+            if at is None:
+                whole.append(str(e.get("summary") or "something without a title").strip())
+            else:
+                busy.append((at, until or at + timedelta(hours=1)))
+        also = (f" All day: {_some(whole)}." if whole else "") + _unread(siris)
+        gaps, at = [], start
+        for a, b in sorted(busy):
+            if a - at >= timedelta(minutes=30):
+                gaps.append((at, a))
+            at = max(at, b)
+        if end - at >= timedelta(minutes=30):
+            gaps.append((at, end))
+        if not busy:
+            return f"Nothing in your calendar {said}, so whenever you like.{also}"
+        if not gaps:
+            return f"You're booked up {said}.{also}"
+        spans = [f"from {_clock(a)} on" if b == end else f"until {_clock(b)}" if a == start else f"{_clock(a)} to {_clock(b)}" for a, b in gaps]
+        return f"{said[0].upper()}{said[1:]} you're free {_join(spans)}.{also}"
+
+    return Instant([("calendar_check_conflicts", {"start": start.isoformat(), "end": end.isoformat()})], say)
+
+
 _LOOKING = _rx(r"(?:what are you|are you still|are you) (?:looking into|researching)(?: (?:anything|that|it))?(?: (?:right )?now)?|what did you find(?: out)?(?: (?:about|on) (?P<about>[\w .'&-]+?))?|(?:did you|have you) (?:find|found) (?:anything|out|anything out)(?: (?:about|on) (?P<about2>[\w .'&-]+?))?(?: yet)?")
 
 
@@ -1034,7 +1075,7 @@ def _able(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 
 _PLANNED = _rx(r"what(?:'s| is| have you got)(?: still)? (?:planned|scheduled|waiting|coming up later)(?: to happen| for later| next)?|what are you (?:going to do|waiting for|doing later)(?: later)?|"
-               r"what (?:have i|did i) (?:asked|ask|told|tell) you to do(?: later)?|(?:what|which) (?:automations?|timers?|plans?) (?:have you (?:got|made|set(?: up)?)|are (?:there|set|on|running)|did you make)|(?:list|show)(?: me)? (?:my |the |your )?(?:plans|automations|timers)")
+               r"what (?:have i|did i) (?:asked|ask|told|tell) you to do(?: later)?|(?:what|which) (?:automations?|timers?|plans?|schedules?) (?:have you (?:got|made|set(?: up)?)|are (?:there|set|on|running)|did you make|do (?:i|we|you) have|have (?:i|we) got)|what (?:happens|do you do|runs) (?:automatically|by itself|every ?day|every (?:night|morning|week)|on a schedule)|(?:list|show)(?: me)? (?:my |the |your )?(?:plans|automations|schedules|timers)")
 
 
 def _planned(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -1089,6 +1130,7 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("looking", _LOOKING, _looking),
     ("week", _WEEK, _week),
     ("fit", _FIT, _fit),
+    ("free when", _FREE_WHEN, _free_when),
     ("free", _FREE, _free),
     ("when is", _WHEN_IS, _when_is),
     ("state", _IS_IT, _is_it),   # last: "is the server up" isn't a light
@@ -1134,6 +1176,10 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
             return Instant([], lambda said=reply: said)
     from app.cortex import everyday, here, spoken, sums
 
+    from app.cortex import outside
+
+    if found := _find(siris, outside.same(spoken.tidy(text)), outside.SHAPES):   # NEXT_VERSION: "this afternoon", before it's put as "today"
+        return found
     text = everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text)))
     if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in
         return found
@@ -1156,16 +1202,16 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, everyday, house_history, mine, recap, taught
+    from app.cortex import around, everyday, house_history, mine, outside, recap, taught
 
-    return [*taught.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
+    return [*taught.SHAPES, *outside.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
 
 
-def _find(siris: "SirisAI", text: str) -> Instant | None:
+def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:
     hidden: set[str] | None = None
     plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
         ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s)), ("everything off", _ALL_OFF, lambda s, m: _everything_off(s))]
-    for _, shape, build in [*plain, *_all_shapes()]:
+    for _, shape, build in shapes if shapes is not None else [*plain, *_all_shapes()]:
         m = shape.match(text)
         if m is None:
             continue

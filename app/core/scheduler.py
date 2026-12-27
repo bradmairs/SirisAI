@@ -85,7 +85,13 @@ def deliver_due_reminders(siris: "SirisAI", now: datetime | None = None) -> int:
     sent = 0
     for reminder in siris.reminders.due(now):
         try:
-            _push(siris, reminder["message"], "Reminder", priority="high", category="reminder", actions=_snooze_button(siris, reminder["id"]))
+            from app.cortex import schedules
+
+            message = schedules.due(siris, reminder["message"])   # NEXT_VERSION: one that holds a question says its answer
+            if message is None:
+                siris.reminders.mark_sent(reminder["id"])
+                continue
+            _push(siris, message, "Reminder", priority="high", category="reminder", actions=_snooze_button(siris, reminder["id"]))
         except Exception:
             _failed("Delivering reminder %s failed", reminder["id"])
             status = siris.reminders.record_failure(reminder["id"])
@@ -584,6 +590,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("reminders", lambda s: tick(s, datetime.now(UTC)), every_tick),
         Job("later", lambda s: _quiet(s, "app.cortex.later", "run") if s.state.get("later:actions") else None, lambda _s: 15),  # 4.85.0
         Job("when", lambda s: _quiet(s, "app.cortex.whenever", "check") if s.state.get("later:when") else None, lambda _s: 15),  # 4.94.0
+        Job("skipped", lambda s: _quiet(s, "app.cortex.schedules", "check") if s.state.get("plans:skips") else None, lambda _s: 30),  # NEXT_VERSION
         Job("standing", lambda s: _quiet(s, "app.cortex.plans", "check") if s.state.get("plans:every") else None, lambda _s: 3600, at_boot=False),  # 4.95.0
         Job("errands", lambda s: _quiet(s, "app.cortex.errands", "run") if (s.state.get("errands") or {}).get("waiting") else None, lambda _s: 20),
         Job("tool_alerts", lambda s: alert_on_broken_tools(s, datetime.now(UTC)), lambda _s: _HEALTH_EVERY_SECONDS),

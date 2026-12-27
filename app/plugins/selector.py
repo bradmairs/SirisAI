@@ -161,6 +161,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
      ("meal_", "meal_context", "home_assistant_get_todo_items")),
     # 4.85.0: once, later (app/cortex/later.py)
     (frozenset("minutes hour hours later timer planned tonight".split()), ("do_later", "planned_actions", "cancel_planned_action", "when_happens")),
+    (frozenset("schedule schedules pause resume skip automation automations every weekday".split()), ("planned_actions", "schedule_change", "schedule_move")),
     (frozenset("price prices cheaper drops drop below sale http https www".split()), ("price_watch", "price_watches")),   # 4.85.0
     # 7.6: "tell me when..." (app/reminders/watches.py)
     (frozenset("happened happen left opened open long often cold hot warm overnight yesterday home".split()), ("home_history", "home_recap")),

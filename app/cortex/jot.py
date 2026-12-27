@@ -26,6 +26,7 @@ _TIMER = [re.compile(p, re.I) for p in (
     rf"^(?:(?:set|start|put on|give me|make)(?: me)? )?(?:an? |the |another )?(?P<len>{LENGTH})(?: long)? timer(?: for (?:the |my )?(?P<what>.+))?$",
     rf"^(?:(?:set|start|put on|give me|make)(?: me)? )?(?:an? |the |another )?(?:(?P<what>[\w']+(?: [\w']+)?) )?timer(?: for| of|:)? (?P<len>{LENGTH})(?: for (?:the |my )?(?P<what2>.+))?$",
     rf"^(?:(?:set|start|put on|give me|make)(?: me)? )?(?:an? |the |another )?(?P<len>{LENGTH}) (?P<what>[\w']+(?: [\w']+)?) timer$",   # "a 10 minute pasta timer"
+    rf"^(?:set|start|put on) (?:me )?(?:an? |another )?timer for (?:the |my )?(?P<what>[\w' ]+?) (?:for|of) (?P<len>{LENGTH})$",   # NEXT_VERSION
     rf"^time (?P<len>{LENGTH})$")]
 _LEFT = re.compile(r"^(?:how (?:long|much time)(?:'s| is| has| have)?(?: i)?(?: got)?(?: left| to go)(?: (?:on|for) (?:the |my )?(?P<what>.+?)(?: timers?)?)?|(?:check|how's) (?:the |my )?(?P<what2>.*?) ?timers?)$", re.I)
 _CANCEL = re.compile(r"^(?:cancel|stop|clear|delete|turn off) (?:the |my |that )?(?:(?P<what>.+?) )?(?P<kind>timer|reminder)(?: (?:to|about|for) (?P<what2>.+))?$", re.I)

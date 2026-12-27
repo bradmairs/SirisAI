@@ -2,6 +2,7 @@
 no API key or account required, just a latitude/longitude.
 """
 
+import math
 import threading
 import time
 from datetime import datetime
@@ -35,6 +36,7 @@ _WMO_WEATHER_CODES = {
 
 # The forecast is remade hourly at most: the same question within this is answered from the last one.
 _KEEP_SECONDS = 300.0
+GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"   # a town's name to where it is; free, no key
 
 
 class WeatherClient:
@@ -153,6 +155,32 @@ class WeatherClient:
         sun = [{"date": day, "sunrise": (d.get("sunrise") or [None] * (i + 1))[i], "sunset": (d.get("sunset") or [None] * (i + 1))[i]}
                for i, day in enumerate(d.get("time") or [])]
         return {"latitude": self._latitude, "longitude": self._longitude, "hours": hours, "sun": sun}
+
+    def elsewhere(self, place: str) -> dict:
+        """NEXT_VERSION: the weather in another town, found by its name. {} when there's no such place."""
+        name = " ".join(str(place).split())
+        if not name:
+            return {}
+        response = self._client.get(GEOCODING_URL, params={"name": name.split(",")[0].strip(), "count": 10, "language": "en"})
+        response.raise_for_status()
+        rows = [r for r in response.json().get("results") or [] if r.get("latitude") is not None and r.get("longitude") is not None]
+        if "," in name:   # "Perth, Scotland"
+            more = name.split(",", 1)[1].strip().lower()
+            rows = [r for r in rows if more in f"{r.get('admin1')} {r.get('country')}".lower()] or rows
+        if not rows:
+            return {}
+        # The Newcastle that's meant is the big one or the near one: people weighed against distance.
+        there = max(rows, key=lambda r: ((r.get("population") or 500) / (300 + self._km(r["latitude"], r["longitude"]))))
+        client = WeatherClient.__new__(WeatherClient)   # the same connection, asked about there
+        client.__dict__ = {**self.__dict__, "_latitude": there["latitude"], "_longitude": there["longitude"]}
+        days = client.forecast(days=3)
+        region = there.get("admin1") if there.get("admin1") != there["name"] else None
+        return {"place": there["name"], "region": region, "country": there.get("country"), "now": client.current(), "days": days}
+
+    def _km(self, latitude: float, longitude: float) -> float:
+        a, b = math.radians(self._latitude), math.radians(latitude)
+        gone = math.sin((b - a) / 2) ** 2 + math.cos(a) * math.cos(b) * math.sin(math.radians(longitude - self._longitude) / 2) ** 2
+        return 12742 * math.asin(min(1.0, math.sqrt(gone)))
 
     def close(self) -> None:
         self._client.close()

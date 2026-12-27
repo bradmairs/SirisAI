@@ -452,7 +452,7 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation",
+    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation", "schedule_move",
                           "docker_restart_container") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
@@ -477,7 +477,7 @@ def _am_or_pm(text: str, understood: Any) -> Question | None:
     from app.cortex import clarify
 
     m = _NO_HALF.search(text)
-    if m is None or not 1 <= int(m.group("h")) <= 11 or not re.search(r"\b(?:tomorrow|every)\b", text, re.I) \
+    if m is None or not 1 <= int(m.group("h")) <= 11 or not re.search(r"\b(?:tomorrow|every|always|daily|weekdays|weekends|\w+days)\b", text, re.I) \
             or re.search(r"\b(?:morning|afternoon|evening|night|nightly)\b", text, re.I):
         return None
     hour = int(m.group("h"))
@@ -504,7 +504,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import around, change, corrected, errands, everyday, followed, here, instant, jot, later, mine, plans, spoken, taught, that, whenever
+    from app.cortex import around, change, corrected, errands, everyday, followed, here, instant, jot, later, mine, plans, schedules, spoken, taught, that, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -529,7 +529,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             return None if needs & excluded else moved
         if (instead := corrected.plan(siris, tidy, conversation_id)) is not None:   # 4.99.0: "no, I meant the lounge lamp"
             return instead if all(_allowed(siris, s, excluded) for s in instead.steps) else None
-        off = None if _learned(siris, text) else plans.plan(siris, tidy)   # 4.95.0: "stop turning off the lounge lights every night"
+        off = None if _learned(siris, text) else schedules.stop_telling(siris, tidy) or plans.plan(siris, tidy) or schedules.plan(siris, tidy)   # 4.95.0: "stop turning off the lounge lights every night"
         if off is not None:
             needs = {o.tool for o in off.options} if isinstance(off, Question) else {off.tool}
             return None if needs & excluded or any(siris.tools.get(t) is None for t in needs) else off
@@ -551,9 +551,10 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         found = _learned(siris, text) or here.all_but(siris, tidy) or here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
+        found = found or schedules.tell(siris, tidy)   # NEXT_VERSION: "tell me the weather every weekday at 7"
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
         found = found or mine.command(siris, tidy, conversation_id) or jot.plan(siris, tidy) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
-        found = found or _am_or_pm(tidy, lambda words: whenever.plan(siris, words, commands) or commands(words))
+        found = found or _am_or_pm(tidy, lambda words: schedules.tell(siris, words) or whenever.plan(siris, words, commands) or commands(words))
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)
         if isinstance(found, Question):

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
@@ -57,20 +57,23 @@ def every(siris: "SirisAI") -> list[dict[str, Any]]:
     except Exception:  # noqa: BLE001
         logger.info("Couldn't read the automations", exc_info=True)
         return []
-    out = []
+    from app.cortex import schedules
+
+    out, skipped = [], schedules.skipping(siris)
     for e in made:
         state = there.get(e["id"])
         if state is None:
             continue
         attributes = state.get("attributes") or {}
         out.append({"id": e["id"], "entity_id": state["entity_id"], "what": str(attributes.get("friendly_name") or e["what"]), "on": state.get("state") == "on",
-                    "broken": state.get("state") in _GONE, "last_ran": attributes.get("last_triggered")})
+                    "broken": state.get("state") in _GONE, "last_ran": attributes.get("last_triggered"),
+                    "skip": (skipped.get(e["id"]) or {}).get("day")})
     return out
 
 
 def everything(siris: "SirisAI") -> list[dict[str, Any]]:
     """{id, kind: once | when | every, what, when, at, until, on, broken, last_ran}, in the order they come."""
-    from app.cortex import later, whenever
+    from app.cortex import later, schedules, whenever
 
     zone, now = clock.get_zone(siris.settings.timezone), datetime.now(UTC)
     blank = {"when": None, "at": None, "until": None, "on": True, "broken": False, "last_ran": None}
@@ -78,7 +81,8 @@ def everything(siris: "SirisAI") -> list[dict[str, Any]]:
         *({**blank, "id": f"once:{e['id']}", "kind": "once", "what": _capital(e["what"]), "at": e["at"], "when": later.said_when(datetime.fromisoformat(e["at"]), now, zone)} for e in later.waiting(siris)),
         *({**blank, "id": f"when:{e['id']}", "kind": "when", "what": _capital(e["do"]) if e["steps"] else f"Tell you: {e['tell'].removeprefix('Reminder: ')}", "when": f"when {e['when']}", "until": e["until"]}
           for e in whenever.waiting(siris)),
-        *({**blank, "id": f"every:{e['id']}", "kind": "every", "what": e["what"], "on": e["on"], "broken": e["broken"], "last_ran": e["last_ran"]} for e in every(siris)),
+        *({**blank, "id": f"every:{e['id']}", "kind": "every", "what": e["what"], "on": e["on"], "broken": e["broken"], "last_ran": e["last_ran"],
+            "when": f"skipping {schedules._said_day(date.fromisoformat(e['skip']), now.astimezone(zone).date())}" if e["skip"] else None} for e in every(siris)),  # noqa: SLF001
     ]
 
 
@@ -102,18 +106,21 @@ def said(rows: list[dict[str, Any]]) -> str:
     if when := [r for r in rows if r["kind"] == "when"]:
         out.append(f"{'Also, ' if once else ''}I'm waiting to {_join([_small(r['what']) + ' ' + r['when'] for r in when[:6]])}{f', and {len(when) - 6} more' if len(when) > 6 else ''}.")
     if standing := [r for r in rows if r["kind"] == "every"]:
-        names = [_small(r["what"]) + ("" if r["on"] else " (which isn't working)" if r["broken"] else " (turned off)") for r in standing[:6]]
+        names = [_small(r["what"]) + (f" ({r['when']})" if r["when"] else "" if r["on"] else " (which isn't working)" if r["broken"] else " (turned off)") for r in standing[:6]]
         out.append(f"Home Assistant is set to {_join(names)}{f', and {len(standing) - 6} more' if len(standing) > 6 else ''}.")
     return " ".join(out)
 
 
 def remove(siris: "SirisAI", which: str, trigger: str) -> dict[str, Any] | None:
     """Take one off by its id here, as tapped in SirisOS. None when it's gone already."""
+    from app.cortex import schedules
+
     row = next((r for r in everything(siris) if r["id"] == which), None)
     if row is None:
         return None
     kind, _, own = which.partition(":")
     if kind == "every":
+        schedules.forget_skip(siris, own)
         siris.run_tool("home_assistant_delete_automation", {"automation_id": own}, confirmed=True, trigger=trigger)
     else:
         siris.run_tool("cancel_planned_action", {"which": own}, trigger=trigger)
@@ -125,6 +132,9 @@ def switch(siris: "SirisAI", which: str, on: bool, trigger: str) -> dict[str, An
     entity = next((e["entity_id"] for e in every(siris) if f"every:{e['id']}" == which), None)
     if entity is None:
         return None
+    from app.cortex import schedules
+
+    schedules.forget_skip(siris, which.partition(":")[2])   # NEXT_VERSION: what's tapped stands
     siris.run_tool("home_assistant_call_service", {"domain": "automation", "service": "turn_on" if on else "turn_off", "entity_id": entity}, confirmed=True, trigger=trigger)
     row = next((r for r in everything(siris) if r["id"] == which), None)
     return {**row, "on": on} if row else None
@@ -132,9 +142,9 @@ def switch(siris: "SirisAI", which: str, on: bool, trigger: str) -> dict[str, An
 
 # ---- from the words ----
 
-_STOP = re.compile(r"^(?P<verb>stop|cancel|delete|remove|forget(?: about)?|don't|do not|never mind|get rid of)(?: (?:the|that|my))?(?P<named> (?:automation|rule|plan|timer)(?: (?:that|which|to|for|about))?)? (?P<rest>.+)$", re.I)
+_STOP = re.compile(r"^(?P<verb>stop|cancel|delete|remove|forget(?: about)?|don't|do not|never mind|get rid of)(?: (?:the|that|my))?(?P<named> (?:automation|rule|plan|timer|schedule)(?: (?:that|which|to|for|about))?)? (?P<rest>.+)$", re.I)
 _TIMES = re.compile(r"\b(?:every|each|any ?more|automation|automatically|always|whenever)\b", re.I)
-_SMALL_WORDS = frozenset("the a an my to that which it and of in for about automation rule plan timer time times every each day days night nights evening morning at when whenever any more anymore "
+_SMALL_WORDS = frozenset("the a an my to that which it and of in for about automation rule plan timer schedule schedules time times every each day days night nights evening morning at when whenever any more anymore "
                          "automatically always me us i please up".split())
 _STEMS = {"turning": "turn", "turns": "turn", "turned": "turn", "switching": "turn", "switch": "turn", "switches": "turn", "putting": "turn", "telling": "tell", "tells": "tell", "opening": "open", "closing": "close",
           "shutting": "close", "shut": "close", "dimming": "dim", "setting": "set", "playing": "play", "reminding": "tell", "remind": "tell", "gets": "get", "getting": "get", "finishes": "finish", "leaves": "leave",

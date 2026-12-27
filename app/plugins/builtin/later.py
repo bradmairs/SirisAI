@@ -170,4 +170,53 @@ class WhenHappensTool(Tool):
         return whenever.add(self._siris, test, str(when or "it happens"), steps, str(tell or ""), str(what or ""))
 
 
-LATER_TOOLS = (HomeRecapTool, WhenHappensTool, DoLaterTool, PlannedActionsTool, CancelPlannedActionTool)
+class ScheduleChangeTool(Tool):
+    """NEXT_VERSION: only the automations SirisAI made, and all of it can be put back."""
+
+    name = "schedule_change"
+    description = ("Pause, resume, or skip one day of something SirisAI set up to happen at set times ('pause the porch light schedule', "
+                   "'don't turn the heater on tomorrow'). Get automation_id from planned_actions (kind every).")
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["pause", "resume", "skip", "unskip"], "description": "skip leaves out one day; unskip takes that back."},
+            "automation_id": {"type": "string", "description": "Its id from planned_actions."},
+            "day": {"type": "string", "description": "For skip: the local date, YYYY-MM-DD. Leave it out for today."},
+        },
+        "required": ["action", "automation_id"],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, action: str = "", automation_id: str = "", day: str | None = None, **kwargs: Any) -> Any:
+        from app.cortex import schedules
+
+        return schedules.change(self._siris, action, str(automation_id), day)
+
+
+class ScheduleMoveTool(Tool):
+    name = "schedule_move"
+    description = "Change the time of day something SirisAI set up runs at ('change the heater schedule to 6:30'). Get automation_id from planned_actions (kind every)."
+    permission = ToolPermission.CONFIRM_REQUIRED   # like making one: it goes on by itself from then on
+    parameters = {
+        "type": "object",
+        "properties": {
+            "automation_id": {"type": "string", "description": "Its id from planned_actions."},
+            "at": {"type": "string", "description": "The new time, HH:MM in 24 hours."},
+            "name": {"type": "string", "description": "What it does, for the question asked first."},
+        },
+        "required": ["automation_id", "at"],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, automation_id: str = "", at: str = "", name: str = "", **kwargs: Any) -> Any:
+        from app.cortex import schedules
+
+        return schedules.move(self._siris, str(automation_id), at)
+
+
+LATER_TOOLS = (HomeRecapTool, WhenHappensTool, DoLaterTool, PlannedActionsTool, CancelPlannedActionTool, ScheduleChangeTool, ScheduleMoveTool)

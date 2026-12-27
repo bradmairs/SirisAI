@@ -481,9 +481,16 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
     (r"^(?:did|have) (?:i|we) (?:leave|left) (?:anything|something|any lights) on$", "what's still on"),
     (r"^(?:is )?(?:anything|something) (?:broken|down|wrong with the server|not working)$", "how's the server"),
+    (r"^(?:what(?:'s| is) the )?chance of rain(?: today)?$", "will it rain today"),
+    (r"^(?:will it be|is it going to be) (?:nice|good weather|fine)(?: this| on the| at the| over the)? weekend$", "what's the weather this weekend"),
+    (r"^did (?:i|we) (?:lock up|lock the (?:house|doors?))$", "is the house locked"),   # NEXT_VERSION
     (r"^what(?:'s| is) next(?: today)?$", "what's my next event"),
     (r"^(?:what(?:'s| is)|how(?:'s| is)) the weekend(?: weather)?(?: (?:look|looking|like))*$|^what(?:'s| is) the weather(?: like)? (?:on|at|over|for) the weekend$", "what's the weather this weekend"),
 )]
+
+
+_DID_I = re.compile(r"^(?:did|have) (?:i|we) (?:(?P<did>lock|close|shut)(?:ed)? (?:the |my )?(?P<name2>[\w' ]+?)|"
+                    r"(?:turn|switch)(?:ed)? (?:(?P<way>off|on) )?(?:the |my )?(?P<name3>[\w' ]+?)(?: (?P<way2>off|on))?)$", re.I)
 
 
 def same(text: str) -> str:
@@ -492,6 +499,10 @@ def same(text: str) -> str:
     for shape, plain in _SAME:   # 4.98.0
         if shape.match(text):
             return plain
+    if m := _DID_I.match(text):   # NEXT_VERSION: "did I lock the front door?"
+        name = m.group("name2") or m.group("name3")
+        state = ({"lock": "locked", "close": "closed", "shut": "closed"}.get((m.group("did") or "").lower()) or m.group("way") or m.group("way2") or "off").lower()
+        return f"is the {name} {state}"
     if re.match(r"^\W*(?:will it|is it going to|do i need|what(?:'s| is|'ll| will) the (?:weather|forecast)|how (?:hot|cold|warm))", text, re.I):
         text = re.sub(r"\b(?:later(?: today| on)?|this (?:morning|afternoon|evening))\b", "today", text, flags=re.I)
     return text

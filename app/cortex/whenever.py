@@ -514,10 +514,16 @@ _DAILY = [re.compile(rf"^every {_WHICH.format('')},? {_AT.format('')},? (?P<do>.
           re.compile(rf"^(?P<do>.+?),? {_AT.format('')},? (?:on )?every {_WHICH.format('')}$", re.I), re.compile(rf"^{_AT.format('')} every {_WHICH.format('')},? (?P<do>.+)$", re.I)]
 
 
+_MEDIA = {"off": "turn_off", "on": "turn_on", "pause": "media_pause", "stop": "media_stop"}
+
+
 def _actions(steps: list["QuickPlan"]) -> list[dict[str, Any]] | None:
     out = []
     for s in steps:
         a = s.arguments
+        if s.tool == "home_assistant_media_control" and str(a.get("player", "")).startswith("media_player.") and a.get("action") in _MEDIA:   # NEXT_VERSION
+            out.append({"service": f"media_player.{_MEDIA[a['action']]}", "target": {"entity_id": a["player"]}})
+            continue
         if s.tool != "home_assistant_call_service" or a.get("entity_id") in (None, "all") or not a.get("service"):
             return None
         out.append({"service": f"{a['domain']}.{a['service']}", "target": {"entity_id": a["entity_id"]}, **({"data": a["service_data"]} if a.get("service_data") else {})})
@@ -568,7 +574,9 @@ def _every_day(siris: "SirisAI", text: str, doing: Any) -> "QuickPlan | None":
     """"Turn off the lounge lights every night at 11"."""
     m = next((m for shape in _DAILY if (m := shape.match(text))), None)
     if m is None:
-        return None
+        from app.cortex import schedules
+
+        return schedules.daily(siris, text, doing)   # NEXT_VERSION: the other ways of saying it
     days, at = m.group("days").lower(), re.sub(r"\.(?=m)|(?<=m)\.| ?o'?clock", "", m.group("at").lower()).replace(".", ":").strip()
     trigger: dict[str, Any]
     if at in ("sunset", "sunrise"):
