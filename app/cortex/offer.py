@@ -58,7 +58,7 @@ def turn_off(siris: "SirisAI", *, heaters: bool, leave: set[str] | None = None) 
 
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     states = clarify.states(siris)
-    if leave:   # NEXT_VERSION: "everything except the heater"
+    if leave:   # 4.96.0: "everything except the heater"
         states = [s for s in states if s["entity_id"] not in leave and not clarify._members(s) & leave]  # noqa: SLF001
 
     def kind(domain: str, *are: str) -> list[dict[str, Any]]:

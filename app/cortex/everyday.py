@@ -1,4 +1,4 @@
-"""More of what gets said around the house, without the model (NEXT_VERSION).
+"""More of what gets said around the house, without the model (4.96.0).
 
 "Is milk on the shopping list?", "we're out of milk", "take 5 minutes off the timer", "is Plex running?", "is the washing
 done?", "where did I put the passport?", "I'm cold", "I'm home". Found by saying 160 everyday sentences to SirisAI and

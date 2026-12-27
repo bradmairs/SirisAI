@@ -312,7 +312,7 @@ def learn(siris: "SirisAI", text: str, tool: str, arguments: dict[str, Any]) -> 
     from app.cortex import here
 
     phrase = _norm(text)
-    if here.depends(text):   # NEXT_VERSION: "lights off" in the lounge isn't what it means in the kitchen
+    if here.depends(text):   # 4.96.0: "lights off" in the lounge isn't what it means in the kitchen
         return
     if tool not in LEARNABLE or not phrase or len(phrase) > 60 or _NOT_SIMPLE.search(phrase):
         return
@@ -376,7 +376,7 @@ def _brief(siris: "SirisAI", text: str) -> QuickPlan | None:
 
     if siris.tools.get("brief_me") is None:
         return None
-    if re.match(r"^(?:good )?morning$", text, re.I):   # NEXT_VERSION, unless you have a scene or protocol for it
+    if re.match(r"^(?:good )?morning$", text, re.I):   # 4.96.0, unless you have a scene or protocol for it
         early = 4 <= instant._now(siris).hour < 12 and not instant._own(siris, "morning", "good_morning")  # noqa: SLF001
         return QuickPlan("brief_me", {}, None) if early else None
     if not _BRIEF.match(text.rstrip("?")):
@@ -473,7 +473,7 @@ _NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?!
 
 
 def _am_or_pm(text: str, understood: Any) -> Question | None:
-    """"At 7 tomorrow, turn on the kitchen light" (NEXT_VERSION): morning or evening? It went to the model, which picked one."""
+    """"At 7 tomorrow, turn on the kitchen light" (4.96.0): morning or evening? It went to the model, which picked one."""
     from app.cortex import clarify
 
     m = _NO_HALF.search(text)
@@ -516,7 +516,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
-        tidy = here.fill(spoken.tidy(text))   # NEXT_VERSION: "in here" is the room you're in
+        tidy = here.fill(spoken.tidy(text))   # 4.96.0: "in here" is the room you're in
         if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):
             return None if "home_assistant_call_service" in excluded else lights
         moved = None if _learned(siris, text) else change.plan(siris, tidy, conversation_id) or _diary(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"

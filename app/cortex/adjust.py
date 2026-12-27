@@ -89,11 +89,11 @@ def _lights(siris: "SirisAI", name: str) -> list[dict[str, Any]]:
 
     room = re.sub(r" (?:lights|lighting)$", "", name)
     if room != name and rooms.inside(siris, room) is not None and not rooms.called(_here(siris), name) and 1 < len(all_there := rooms.lights(siris, room)) <= rooms.MOST_LIGHTS:
-        return all_there   # NEXT_VERSION: the kitchen's lights, whatever they're called
+        return all_there   # 4.96.0: the kitchen's lights, whatever they're called
     found = clarify.matching(_here(siris), name, ("light",))
     if len(found) == 1 or (clarify.plural_lights(name, found) and len(found) <= quick.MOST_TOGETHER):
         return found
-    in_there = rooms.lights(siris, re.sub(r" (?:lights?|lighting)$", "", name))   # NEXT_VERSION: "make the lounge brighter"
+    in_there = rooms.lights(siris, re.sub(r" (?:lights?|lighting)$", "", name))   # 4.96.0: "make the lounge brighter"
     return in_there if len(in_there) <= rooms.MOST_LIGHTS else []
 
 

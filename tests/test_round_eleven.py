@@ -1,4 +1,4 @@
-"""NEXT_VERSION: the room you're in, whole rooms of lights, "all but", and more everyday sentences without the model."""
+"""4.96.0: the room you're in, whole rooms of lights, "all but", and more everyday sentences without the model."""
 
 import asyncio
 import json

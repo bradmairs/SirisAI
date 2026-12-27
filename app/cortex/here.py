@@ -1,4 +1,4 @@
-"""Which room, and its lights (NEXT_VERSION).
+"""Which room, and its lights (4.96.0).
 
 "Lights off", "it's too dark in here", "turn off the kitchen lights" when they're called Downlight 1 to 4, "turn off the
 lights upstairs", "turn off all the lights except the lamp". Each went to the model, which guessed the room or gave up.

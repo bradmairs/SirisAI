@@ -240,7 +240,7 @@ def test_every_time_is_an_automation_and_is_asked_about(client: TestClient, said
 
 def test_every_day_at_seven_could_be_two_times(client: TestClient) -> None:
     siris, _ = _house()
-    found = quick.plan(siris, "turn on the kitchen light every day at 7")   # asked, since NEXT_VERSION
+    found = quick.plan(siris, "turn on the kitchen light every day at 7")   # asked, since 4.96.0
     assert isinstance(found, Question) and [o.arguments["trigger"][0]["at"] for o in found.options] == ["07:00:00", "19:00:00"]
     assert quick.plan(siris, "every night at 11 open the garage door") is None
 
