@@ -1,4 +1,4 @@
-"""\"No, I meant the lounge lamp" (NEXT_VERSION).
+"""\"No, I meant the lounge lamp" (4.99.0).
 
 Straight after a command was done, that puts back what it did and does it to the right thing. It used to go to the model,
 which mostly did the second half and left the first light off. "Sorry, I meant on", "no, oat milk" and "I said 20%"

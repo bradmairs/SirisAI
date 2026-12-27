@@ -1,4 +1,4 @@
-"""Speech-to-text that knows the names in your house (NEXT_VERSION).
+"""Speech-to-text that knows the names in your house (4.99.0).
 
 Whisper writes the word it finds likeliest, so "Lounge Lamp" became "launch lamp" and a surname became a verb. OpenAI's
 audio API takes a `prompt`, words to expect, and the local servers take it too. SirisAI gives it your rooms, devices,

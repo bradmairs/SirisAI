@@ -1,4 +1,4 @@
-"""NEXT_VERSION: hearing the names in your house, putting right what was misheard, and "no, I meant the lamp"."""
+"""4.99.0: hearing the names in your house, putting right what was misheard, and "no, I meant the lamp"."""
 
 import asyncio
 import time

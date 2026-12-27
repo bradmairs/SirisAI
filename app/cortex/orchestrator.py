@@ -659,7 +659,7 @@ class Cortex:
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
 
     async def _misheard(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
-        """"Turn of the launch lamp" (NEXT_VERSION, app/cortex/misheard.py)."""
+        """"Turn of the launch lamp" (4.99.0, app/cortex/misheard.py)."""
         try:
             meant = await asyncio.to_thread(misheard.mend, siris, prompt, conversation_id)
         except Exception:  # noqa: BLE001 - the model does it

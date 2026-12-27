@@ -1,4 +1,4 @@
-"""What was probably said, when what was heard isn't anything (NEXT_VERSION).
+"""What was probably said, when what was heard isn't anything (4.99.0).
 
 "Turn of the launch lamp", "set a time for ten minuets", "what's the whether tomorrow". Speech-to-text and quick thumbs
 both write a word that sounds the same, and each of those went to the model, which sometimes did something else. This is

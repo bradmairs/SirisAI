@@ -1135,7 +1135,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return found
     if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
         return Instant([], lambda: last)
-    if _WHAT_HEARD.match(text) and (before := _last_said(siris, conversation_id, "user")):   # NEXT_VERSION
+    if _WHAT_HEARD.match(text) and (before := _last_said(siris, conversation_id, "user")):   # 4.99.0
         return Instant([], lambda: f"I heard: \"{before}\".")
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)

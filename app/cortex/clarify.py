@@ -54,7 +54,7 @@ class Question:
 
     def __post_init__(self) -> None:
         names = [f"the {o.label}" for o in self.options]
-        if len(names) == 1:   # NEXT_VERSION: a word that might have been misheard
+        if len(names) == 1:   # 4.99.0: a word that might have been misheard
             self.text = self.text or f"Did you mean {names[0]}?"
         self.text = self.text or f"Did you mean {', '.join(names[:-1])} or {names[-1]}?"
 
