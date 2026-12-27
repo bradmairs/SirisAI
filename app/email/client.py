@@ -14,13 +14,18 @@ when it's addressed to you directly rather than CC'd.
 import email
 import email.utils
 import imaplib
+import logging
 import re
 import smtplib
 import time
+from collections.abc import Callable
 from email.header import decode_header, make_header
+from email.headerregistry import Address
 from email.message import EmailMessage, Message
 from html.parser import HTMLParser
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _NOREPLY_RE = re.compile(r"no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?@|mailer-daemon", re.IGNORECASE)
 
@@ -57,20 +62,42 @@ def _header(message: Message, name: str) -> str:
     if value is None:
         return ""
     try:
-        return str(make_header(decode_header(value)))
+        text = str(make_header(decode_header(value)))
     except (ValueError, LookupError):
-        return str(value)
+        text = str(value)
+    return re.sub(r"\s*[\r\n]+\s*", " ", text).strip()   # NEXT_VERSION: a long header comes folded over several lines
+
+
+def _attached(part: Message) -> bool:
+    # A header with raw 8-bit letters in it isn't a str (NEXT_VERSION).
+    return str(part.get("Content-Disposition") or "").strip().lower().startswith("attachment")
+
+
+def _decoded(payload: bytes, charset: str | None) -> str:
+    """Whatever character set it claims: one nobody has heard of must not stop every other email being read (NEXT_VERSION)."""
+    try:
+        return payload.decode(charset or "utf-8", errors="replace")
+    except LookupError:
+        return payload.decode("utf-8", errors="replace")
+
+
+def _searchable(phrase: str) -> str:
+    """What an IMAP search can carry: plain ASCII. "Café Luna" is looked up as "Luna" (NEXT_VERSION: it was an error)."""
+    clean = re.sub(r'["\\\r\n]', " ", phrase).strip()
+    if clean.isascii():
+        return clean
+    return max((run.strip() for run in re.split(r"\S*[^\x00-\x7f]\S*", clean)), key=len, default="")
 
 
 def body_text(message: Message) -> str:
     plain, html = None, None
     for part in message.walk() if message.is_multipart() else [message]:
-        if part.get_content_maintype() == "multipart" or part.get("Content-Disposition", "").startswith("attachment"):
+        if part.get_content_maintype() == "multipart" or _attached(part):
             continue
         payload = part.get_payload(decode=True)
         if payload is None:
             continue
-        text = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+        text = _decoded(payload, part.get_content_charset())
         if part.get_content_type() == "text/plain" and plain is None:
             plain = text
         elif part.get_content_type() == "text/html" and html is None:
@@ -95,10 +122,10 @@ def classify(message: Message, my_address: str) -> tuple[bool, list[str]]:
 
 def html_body(message: Message) -> str:
     for part in message.walk() if message.is_multipart() else [message]:
-        if part.get_content_type() == "text/html" and not part.get("Content-Disposition", "").startswith("attachment"):
+        if part.get_content_type() == "text/html" and not _attached(part):
             payload = part.get_payload(decode=True)
             if payload:
-                return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+                return _decoded(payload, part.get_content_charset())
     return ""
 
 
@@ -135,7 +162,7 @@ def attachments(message: Message) -> list[dict[str, Any]]:
             continue
         name = filename(part)
         kind = _kind(part, name)
-        if kind is None or (kind != "application/pdf" and part.get("Content-ID") and not part.get("Content-Disposition", "").startswith("attachment")):
+        if kind is None or (kind != "application/pdf" and part.get("Content-ID") and not _attached(part)):
             continue
         if kind != "application/pdf" and not (part.get("Content-Disposition") or name):
             continue
@@ -160,7 +187,7 @@ def inline_images(message: Message) -> list[dict[str, Any]]:
     """Pictures inside the email, by Content-ID: logos mostly, but some shops send the whole receipt as one."""
     out = []
     for part in message.walk():
-        cid = (part.get("Content-ID") or "").strip().strip("<>")
+        cid = str(part.get("Content-ID") or "").strip().strip("<>")
         name = filename(part)
         kind = _kind(part, name)
         if not cid or kind is None or kind == "application/pdf":
@@ -200,9 +227,22 @@ class EmailClient:
 
     def _fetch(self, conn: imaplib.IMAP4, uid: str, peek: bool = True) -> Message:
         status, data = conn.uid("fetch", uid, "(BODY.PEEK[])" if peek else "(RFC822)")
-        if status != "OK" or not data or not isinstance(data[0], tuple):
+        raw = next((d[1] for d in data or [] if isinstance(d, tuple)), None)
+        if status != "OK" or raw is None:
             raise ValueError(f"No message with uid {uid}")
-        return email.message_from_bytes(data[0][1])
+        return email.message_from_bytes(raw)
+
+    def _each(self, conn: imaplib.IMAP4, uids: list[str], read: Callable[[str, Message], dict[str, Any]]) -> list[dict[str, Any]]:
+        """`read` for each message; one that's gone or can't be read is left out, not the end of the rest (NEXT_VERSION)."""
+        out = []
+        for uid in uids:
+            try:
+                out.append(read(uid, self._fetch(conn, uid)))
+            except (imaplib.IMAP4.abort, OSError):   # the connection itself
+                raise
+            except Exception:  # noqa: BLE001
+                logger.warning("Email %s couldn't be read", uid, exc_info=True)
+        return out
 
     def list_unread(self, limit: int = 20, since_days: int = 3) -> list[dict[str, Any]]:
         """Unread messages from the last few days, newest first, without
@@ -213,23 +253,13 @@ class EmailClient:
             since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - since_days * 86400))
             status, data = conn.uid("search", None, "UNSEEN", "SINCE", since)
             uids = data[0].split()[-limit:] if status == "OK" and data and data[0] else []
-            out = []
-            for uid in reversed(uids):
-                message = self._fetch(conn, uid.decode())
+
+            def brief(uid: str, message: Message) -> dict[str, Any]:
                 important, reasons = classify(message, self.address)
-                text = body_text(message)
-                out.append(
-                    {
-                        "uid": uid.decode(),
-                        "from": _header(message, "From"),
-                        "subject": _header(message, "Subject"),
-                        "date": _header(message, "Date"),
-                        "snippet": re.sub(r"\s+", " ", text)[:200],
-                        "important": important,
-                        "why": reasons,
-                    }
-                )
-            return out
+                return {"uid": uid, "from": _header(message, "From"), "subject": _header(message, "Subject"), "date": _header(message, "Date"),
+                        "snippet": re.sub(r"\s+", " ", body_text(message))[:200], "important": important, "why": reasons}
+
+            return self._each(conn, [u.decode() for u in reversed(uids)], brief)
         finally:
             conn.logout()
 
@@ -242,25 +272,22 @@ class EmailClient:
             since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - since_days * 86400))
             status, data = conn.uid("search", None, "SINCE", since)
             uids = [u.decode() for u in data[0].split()] if status == "OK" and data and data[0] else []
-            out = []
-            for uid in [u for u in uids if u not in skip][:limit]:
-                message = self._fetch(conn, uid)
-                out.append({"uid": uid, "from": _header(message, "From"), "subject": _header(message, "Subject"), "date": _header(message, "Date"),
-                            "body": body_text(message), "invitations": invitations(message)})
-            return out
+            return self._each(conn, [u for u in uids if u not in skip][:limit], lambda uid, message: {
+                "uid": uid, "from": _header(message, "From"), "subject": _header(message, "Subject"), "date": _header(message, "Date"),
+                "body": body_text(message), "invitations": invitations(message)})
         finally:
             conn.logout()
 
     def recent_with(self, addresses: list[str], limit: int = 5, since_days: int = 60) -> list[dict[str, Any]]:
         """The latest messages from any of `addresses` (read or not), newest
         first, without marking anything read: meeting prep in SirisOS."""
-        good = [a for a in addresses[:8] if re.fullmatch(r"[^\s\"()]+@[^\s\"()]+", a)]
+        good = [a for a in addresses[:8] if a.isascii() and re.fullmatch(r"[^\s\"()]+@[^\s\"()]+", a)]
         return self._recent([("FROM", a) for a in good], limit, since_days)
 
     def recent_about(self, words: list[str], limit: int = 5, since_days: int = 90) -> list[dict[str, Any]]:
         """The latest messages whose subject has any of `words` (a project's
         name and aliases), newest first, without marking anything read."""
-        clean = [w for w in (re.sub(r'["\\\r\n]', " ", w).strip() for w in words[:6]) if len(w) >= 3]
+        clean = [w for w in (_searchable(w) for w in words[:6]) if len(w) >= 3]
         return self._recent([("SUBJECT", w) for w in clean], limit, since_days)
 
     def _recent(self, criteria: list[tuple[str, str]], limit: int, since_days: int) -> list[dict[str, Any]]:
@@ -276,16 +303,9 @@ class EmailClient:
                 for uid in (data[0].split()[-limit:] if status == "OK" and data and data[0] else []):
                     found.setdefault(uid.decode(), None)  # type: ignore[arg-type]
             newest = sorted(found, key=int)[-limit * 2:]
-            out = []
-            for uid in newest:
-                message = self._fetch(conn, uid)
-                out.append({
-                    "uid": uid,
-                    "from": _header(message, "From"),
-                    "subject": _header(message, "Subject"),
-                    "date": _header(message, "Date"),
-                    "snippet": re.sub(r"\s+", " ", body_text(message))[:240],
-                })
+            out = self._each(conn, newest, lambda uid, message: {
+                "uid": uid, "from": _header(message, "From"), "subject": _header(message, "Subject"), "date": _header(message, "Date"),
+                "snippet": re.sub(r"\s+", " ", body_text(message))[:240]})
         finally:
             conn.logout()
 
@@ -314,7 +334,9 @@ class EmailClient:
             since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - since_days * 86400))
             uids: set[int] = set()
             for phrase in phrases:
-                clean = re.sub(r'["\\\r\n]', " ", phrase).strip()
+                clean = _searchable(phrase)
+                if not clean:
+                    continue
                 status, data = conn.uid("search", None, "SUBJECT", f'"{clean}"', "SINCE", since)
                 if status == "OK" and data and data[0]:
                     uids.update(int(u) for u in data[0].split())
@@ -327,9 +349,10 @@ class EmailClient:
             out = []
             for uid in sorted(filed, reverse=True)[:limit] + sorted(uids - filed, reverse=True)[:limit]:
                 status, data = conn.uid("fetch", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
-                if status != "OK" or not data or not isinstance(data[0], tuple):
+                raw = next((d[1] for d in data or [] if isinstance(d, tuple)), None)
+                if status != "OK" or raw is None:
                     continue
-                message = email.message_from_bytes(data[0][1])
+                message = email.message_from_bytes(raw)
                 out.append({"uid": str(uid), "from": _header(message, "From"), "subject": _header(message, "Subject"), "date": _header(message, "Date"), "filed": uid in filed})
             return out
         finally:
@@ -372,12 +395,25 @@ class EmailClient:
         subject = _header(original, "Subject")
         reply["Subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}"
         reply["From"] = self.address
-        reply["To"] = _header(original, "Reply-To") or _header(original, "From")
+        # NEXT_VERSION: read before decoding, so "Smith, Jo" in the name isn't taken for two people.
+        raw = str(original.get("Reply-To") or original.get("From") or "")
+        people = []
+        for name, address in email.utils.getaddresses([re.sub(r"[\r\n]+", " ", raw)]):
+            if "@" in address:
+                try:
+                    shown = " ".join(str(make_header(decode_header(name))).split())
+                except (ValueError, LookupError):
+                    shown = ""
+                people.append(Address(shown, addr_spec=address))
+        if not people:
+            raise ValueError("That email has no address to reply to.")
+        reply["To"] = people
         reply["Date"] = email.utils.formatdate(localtime=True)
         message_id = original.get("Message-ID")
         if message_id:
-            reply["In-Reply-To"] = message_id
-            reply["References"] = f"{original.get('References', '')} {message_id}".strip()
+            # NEXT_VERSION: unfolded: in any longer thread References is several lines, and the reply was refused.
+            reply["In-Reply-To"] = " ".join(str(message_id).split())
+            reply["References"] = " ".join(f"{original.get('References') or ''} {message_id}".split())
         reply.set_content(body)
         return reply
 
