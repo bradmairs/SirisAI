@@ -999,7 +999,8 @@ def _night(siris: "SirisAI") -> Instant | None:
 
     def say(found: Any) -> str:
         parts = ["Good night."]
-        on = [*found.get("lights_on", []), *found.get("media_playing", [])]
+        lights = list(found.get("lights_on") or [])
+        on = [*lights, *(f"{n} (playing)" if n in lights else n for n in found.get("media_playing") or [])]   # NEXT_VERSION: the same room was listed twice
         if on:
             parts.append(f"Still on: {_some(on, 6)}.")
         left = {"Unlocked": list(found.get("unlocked") or []), "Open": list(found.get("covers_open") or [])}
@@ -1038,6 +1039,7 @@ def _everything_off(siris: "SirisAI") -> Instant | None:
     from app.cortex import clarify, offer
 
     steps, names = offer.turn_off(siris, heaters=True)
+    names = [f"{n} (playing)" if n in names[:i] else n for i, n in enumerate(names)]
     if not names:   # 4.105.2: the model, asked instead, turned off every light there is
         return Instant([], lambda: "Nothing I can see is on.") if getattr(siris, "_home_assistant_client", None) is not None and clarify.states(siris) else None
     return Instant([], lambda: f"Still on: {_some(names, 8)}.", offer=lambda: (steps, f"Shall I turn {'it' if len(names) == 1 else 'both' if len(names) == 2 else f'all {len(names)}'} off?"))

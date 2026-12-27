@@ -48,6 +48,7 @@ class _Health:
 @pytest.fixture
 def ask(home: Any, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
     monkeypatch.setattr(home.settings, "timezone", "Australia/Melbourne")
+    instant._all_shapes()   # noqa: SLF001 - loads the modules that copy `_now`, so they don't keep the one below
     for module in (instant, mine, trends, agenda, machines, rooms):
         monkeypatch.setattr(module, "_now", lambda s: NOW)
     monkeypatch.setattr(home, "health", _Health())
@@ -366,3 +367,8 @@ def test_the_best_day_out(ask: Any, monkeypatch: pytest.MonkeyPatch) -> None:
                                   {"date": "2026-12-11", "high_c": 23, "rain_chance_percent": 10, "conditions": "partly cloudy"}])
     assert ask("which day is best for a walk this week?") == "Friday: partly cloudy, high 23 °C, 10% chance of rain. Then today, at 36 °C."
     assert ask("will I need an umbrella tomorrow?") == "Yes, probably: 80% chance tomorrow."
+
+
+def test_good_night_doesnt_list_a_room_twice(ask: Any) -> None:
+    ask.give("bedtime_check", {"lights_on": ["Lounge", "Hall"], "media_playing": ["Lounge", "Study TV"], "tomorrow": {}})
+    assert ask("good night").startswith("Good night. Still on: Lounge, Hall, Lounge (playing) and Study TV.")
