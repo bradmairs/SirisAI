@@ -137,6 +137,15 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         ends = [{"tool": "cancel_reminder", "arguments": {"reminder_id": i}} for i in (result.get("id"), result.get("next_id")) if i and name == "change_reminder"]
         return (f"{'cancelled' if name == 'cancel_reminder' else 'changed'} a reminder: {was['message']}"[:120],
                 [{"tool": "set_reminder", "arguments": {"message": was["message"], "at": f"{was['due_at']}+00:00", **({"repeat": was["repeats"]} if was.get("repeats") else {})}}, *ends])
+    if name.startswith("calendar_") and isinstance(result, dict):   # NEXT_VERSION
+        title, was = result.get("summary") or arguments.get("summary"), result.get("was") or {}
+        if name == "calendar_create_event" and result.get("start"):
+            return f"added {title} to your calendar"[:120], [{"tool": "calendar_remove_event", "arguments": {"summary": title, "start": result["start"]}}]
+        if name == "calendar_move_event" and result.get("moved"):
+            return f"moved {title}"[:120], [{"tool": "calendar_move_event", "arguments": {"summary": title, "start": result["start"], "new_start": was["start"]}}]
+        if name == "calendar_remove_event" and result.get("removed") and was.get("end"):
+            return f"took {title} off your calendar"[:120], [{"tool": "calendar_create_event", "arguments": {k: v for k, v in was.items() if v}}]
+        return None
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):
         return (f"added the automation \"{arguments.get('alias', '')}\"",
                 [{"tool": "home_assistant_delete_automation", "arguments": {"automation_id": result["automation_id"]}}])
@@ -252,7 +261,11 @@ def undo_last(siris: "SirisAI", now: datetime | None = None, confirmed: bool = F
 
             done.append(settings_overrides.undo(siris, int(step["setting_change"])))
             continue
-        done.append(siris.run_tool(step["tool"], step["arguments"], confirmed=confirmed, trigger=f"undo: putting back \"{entry['label']}\""))
+        result = siris.run_tool(step["tool"], step["arguments"], confirmed=confirmed, trigger=f"undo: putting back \"{entry['label']}\"")
+        if isinstance(result, dict) and (result.get("moved") is False or result.get("removed") is False):   # the calendar wouldn't
+            refused.append(str(result.get("message")))
+            continue
+        done.append(result)
     message = f"Undone: {entry['label']}." if done else ""
     if refused:
         message = (message + " " + " ".join(refused)).strip()

@@ -38,8 +38,8 @@ _DROP = re.compile(r"^(?:cancel|delete|forget|scrap|remove) (?:it|that|that one|
 _NUMBER_WORD = re.compile(rf"^(at |for )?({'|'.join((*spoken._TEENS, *spoken._ONES))})\b", re.I)  # noqa: SLF001
 
 
-def _just_dealt_with(siris: "SirisAI", conversation_id: str | None, pending: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
-    """The reminder the last thing done here was about: in this turn, the one before or the one before that."""
+def last_result(siris: "SirisAI", conversation_id: str | None, names: tuple[str, ...], now: datetime) -> dict[str, Any] | None:
+    """What the last thing done here gave back, when it was one of `names`: in this turn, the one before or the one before that."""
     if not conversation_id:
         return None
     turns = 0
@@ -53,14 +53,19 @@ def _just_dealt_with(siris: "SirisAI", conversation_id: str | None, pending: lis
                 return None
         if m["role"] != "tool":
             continue
-        if m.get("tool_name") not in _OURS:
+        if m.get("tool_name") not in names:
             return None   # something else was done since
         try:
             result = json.loads(m.get("content") or "")
         except ValueError:
             return None
-        return next((r for r in pending if isinstance(result, dict) and r["id"] == result.get("id")), None)
+        return result if isinstance(result, dict) else None
     return None
+
+
+def _just_dealt_with(siris: "SirisAI", conversation_id: str | None, pending: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
+    result = last_result(siris, conversation_id, _OURS, now)
+    return next((r for r in pending if result and r["id"] == result.get("id")), None)
 
 
 def _which(siris: "SirisAI", m: re.Match[str], pending: list[dict[str, Any]], it: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -251,4 +256,4 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
     return None
 
 
-__all__ = ["plan"]
+__all__ = ["last_result", "plan"]

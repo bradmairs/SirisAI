@@ -103,6 +103,12 @@ def _span(siris: "SirisAI", when: str) -> tuple[date, date, str]:
 
 # ---- calendar ----
 
+def _unread(siris: "SirisAI") -> str:
+    """NEXT_VERSION: a calendar that didn't answer is said. "Nothing on" used to mean "nothing I could see"."""
+    missing = list(getattr(getattr(siris, "calendar", None), "unread", None) or [])
+    return f" I couldn't read {_some(missing)}, so there may be more." if missing else ""
+
+
 _CALENDAR = _rx(rf"what(?:'s| is| do i have| have i got| am i doing)(?: on| happening)?(?: (?:in |on )?my calendar| my calendar)?(?: for)? {_WHEN}"
                 rf"|(?:do i have|have i got|is there|am i doing) (?:anything|something)(?: on)?(?: (?:in|on) my calendar)?(?: for)? {_WHEN.replace('<when>', '<when2>')}"
                 rf"|what(?:'s| is)(?: (?:in|on))? my (?:calendar|schedule|day)(?: look(?:ing)? like)? {_WHEN.replace('<when>', '<when3>')}")
@@ -131,10 +137,10 @@ def _calendar(siris: "SirisAI", m: re.Match[str]) -> Instant:
             if first <= on <= last and not (said == "tonight" and at is not None and at.hour < 17):
                 days.setdefault(on, []).append(f"{title} at {_clock(at)}" if at else f"{title} (all day)")
         if not days:
-            return f"Nothing {'else ' if first == today == last else ''}in your calendar {said}."
+            return f"Nothing {'else ' if first == today == last else ''}in your calendar {said}.{_unread(siris)}"
         if first == last:
-            return f"{said[0].upper()}{said[1:]}: {_some(days[first], 8)}."
-        return " ".join(f"{_day(d, today).removeprefix('on ').capitalize()}: {_some(what, 6)}." for d, what in sorted(days.items()))
+            return f"{said[0].upper()}{said[1:]}: {_some(days[first], 8)}.{_unread(siris)}"
+        return " ".join(f"{_day(d, today).removeprefix('on ').capitalize()}: {_some(what, 6)}." for d, what in sorted(days.items())) + _unread(siris)
 
     return Instant([("calendar_upcoming_events", {"days_ahead": (last - today).days + 1})], say)
 
@@ -405,7 +411,7 @@ def _downloads(siris: "SirisAI", m: re.Match[str]) -> Instant:
 # ---- life admin ----
 
 _EMAIL = _rx(r"(?:do i have|have i got|are there|is there)?(?: )?any (?:new |unread |important )*(?:emails?|mail)|how many (?:unread |new )*emails (?:do i have|have i got)|check my emails?")
-_REMINDERS = _rx(r"(?:what|which) reminders (?:do i have|have i got|are set|are coming up)|(?:list|show me|what are) my reminders|(?:do i have|have i got) any reminders(?: set)?")
+_REMINDERS = _rx(r"(?:what|which) reminders (?:do i have|have i got|are set|are coming up)|(?:list|show me|what are) my reminders|(?:do i have|have i got) any reminders(?: set)?|(?:what|which) (?P<only>alarms|timers) (?:do i have|have i got|are (?:set|running|on|going))|(?:are there |do i have |have i got )?any (?P<only2>alarms|timers)(?: (?:set|running|on|going))?")
 _BILLS = _rx(r"(?:what|which) bills(?: are| do i have)?(?: due)?(?: (?:soon|coming up|this week|this month))?|(?:do i have |are there |have i got )?any bills(?: due| coming up)?(?: soon)?|what(?:'s| is) due(?: soon| this week| this month)?")
 _PARCELS = _rx(r"(?:(?:are|is)(?: there)? )?any (?:parcels?|packages?|deliver(?:y|ies))(?: (?:on the way|coming|due|arriving))?(?: today| soon)?|where(?:'s| is| are) my (?:parcels?|packages?|deliver(?:y|ies))|(?:do i have|have i got) any (?:parcels|packages|deliveries)(?: (?:coming|on the way))?|what (?:parcels|deliveries) are (?:coming|on the way)")
 
@@ -424,18 +430,27 @@ def _email(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 
 def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    from app.cortex import dated, jot
+
     today = _now(siris).date()
+    only = (m.group("only") or m.group("only2") or "").lower()   # NEXT_VERSION: "what alarms do I have"
 
     def say(found: Any) -> str:
         parts = []
+        if only == "timers":
+            return jot.timers_left(_rows(found))
         for r in _rows(found):
             text = r.get("message") or r.get("text")
+            if only and text not in dated.ALARMS:
+                continue
             if not text or not r.get("due_at"):
                 raise _Miss
             at = datetime.fromisoformat(str(r["due_at"]).replace("Z", "+00:00"))
             at = (at if at.tzinfo else at.replace(tzinfo=ZoneInfo("UTC"))).astimezone(clock.get_zone(siris.settings.timezone))
             again = f", {r['repeats']}" if r.get("repeats") else ""
             parts.append(f"{text}, {_day(at.date(), today)} at {_clock(at)}{again}")
+        if only:
+            return f"{_count(len(parts), 'alarm')}: {'; '.join(p.split(', ', 1)[1] for p in parts[:6])}." if parts else "No alarms set here. I can't see the ones in your phone's clock."
         return f"{_count(len(parts), 'reminder')}: {'; '.join(parts[:6])}{f'; and {len(parts) - 6} more' if len(parts) > 6 else ''}." if parts else "No reminders set."
 
     return Instant([("list_reminders", {})], say)
@@ -572,11 +587,86 @@ def _next(siris: "SirisAI", m: re.Match[str]) -> Instant:
                 if at is not None and at.tzinfo is not None and at > now:   # an all-day event isn't an appointment
                     ahead.append((at, on, str(e.get("summary") or "something without a title").strip()))
         if not ahead:
-            return "Nothing with a time in your calendar for the next two weeks."
+            return f"Nothing with a time in your calendar for the next two weeks.{_unread(siris)}"
         at, on, title = min(ahead)
-        return f"{title}, {_day(on, now.date())} at {_clock(at)}."
+        return f"{title}, {_day(on, now.date())} at {_clock(at)}.{_unread(siris)}"
 
     return Instant([("calendar_upcoming_events", {"days_ahead": 14})], say)
+
+
+_FREE = _rx(r"(?:am i|are we) (?P<how>free|available|busy)(?: for (?:lunch|dinner|a (?:call|meeting|coffee|drink)))? (?P<rest>[\w:. ']+?)")
+_WHEN_IS = _rx(r"(?:when|what (?:time|day))(?:'s| is|'re| are) (?:my |the |our )?(?P<name>[\w' &-]+?)(?: again)?")
+_PARTS = {"morning": (6, 12), "afternoon": (12, 17), "evening": (17, 23), "night": (17, 23)}
+
+
+def _free(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"Am I free on Thursday afternoon?" (NEXT_VERSION)."""
+    from app.cortex import dated
+
+    now, taken = _now(siris), dated.take(m.group("rest"))
+    if taken is None or taken.rest or set(taken.got) - {"day", "time", "part"} or not taken.got:
+        return None
+    got = taken.got
+    days = dated._dates(got.get("day"), now)  # noqa: SLF001
+    if days is None or len(days) > 1 and "next" in got["day"].split():
+        return None
+    day, zone, tonight = (days or [now.date()])[0], clock.get_zone(siris.settings.timezone), got.get("day") == "tonight"
+    part = "evening" if tonight else next((p for p in _PARTS if p in got.get("part", "")), None)
+    if "time" in got:
+        hours = dated._hours(got, False)  # noqa: SLF001
+        if hours is None:
+            return None
+        start = datetime(day.year, day.month, day.day, hours[0][-1], hours[1], tzinfo=zone)   # "at 6": the evening
+        end, when = start + timedelta(hours=1), f"{_day(day, now.date())} at {_clock(start)}"
+    else:
+        first, last = _PARTS[part] if part else (7, 23)
+        start, end = (datetime(day.year, day.month, day.day, h, tzinfo=zone) for h in (first, last))
+        when = "tonight" if tonight else _day(day, now.date()) if not part else f"this {part}" if day == now.date() else f"{_day(day, now.date())} {part}"
+    if end <= now:
+        return None
+    start = max(start, now.replace(second=0, microsecond=0))
+    busy = m.group("how").lower() == "busy"
+
+    def say(found: Any) -> str:
+        timed, whole = [], []
+        for e in _rows(found):
+            title = str(e.get("summary") or "something without a title").strip()
+            at = _at(siris, str(e["start"]))[1] if e.get("start") else None
+            until = _at(siris, str(e["end"]))[1] if e.get("end") else None
+            if at is None:
+                whole.append(title)
+            else:
+                timed.append(f"{title}, {_clock(at)}{f' to {_clock(until)}' if until and until != at else ''}")
+        also = f" All day: {_some(whole)}." if whole else ""
+        if not timed:
+            return f"{'No, nothing on' if busy else 'Yes, free'} {when}.{also}{_unread(siris)}"
+        return f"{'Yes' if busy else 'No' if 'time' in got else 'Not all of it'}. {when[0].upper()}{when[1:]}: {'; '.join(timed[:6])}.{also}{_unread(siris)}"
+
+    return Instant([("calendar_check_conflicts", {"start": start.isoformat(), "end": end.isoformat()})], say)
+
+
+def _when_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"When's my dentist appointment?" (NEXT_VERSION). With nothing of that name it's the model's: it may be in an email."""
+    from app.plugins.builtin.calendar import _GENERIC
+
+    if not set(re.findall(r"[\w']+", m.group("name").lower())) - _GENERIC:
+        return None
+
+    def say(found: Any) -> str:
+        today, parts, seen = _now(siris).date(), [], set()
+        for r in _rows(found):
+            title = str(r["summary"])
+            if title.lower() in seen:
+                continue
+            seen.add(title.lower())
+            on, at = _at(siris, str(r["start"]))
+            gap = (on - today).days
+            parts.append(f"{title} is {_day(on, today)}{f' at {_clock(at)}' if at else ''}{f', in {gap} days' if gap > 1 else ''}")
+        if not parts:
+            raise _Miss
+        return f"{'; '.join(parts[:3])}."
+
+    return Instant([("calendar_find_event", {"name": m.group("name")})], say)
 
 
 def _jacket(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -731,7 +821,7 @@ def _night(siris: "SirisAI") -> Instant | None:
             parts.append(f"Tomorrow: {'; '.join(soon)}.")
         if ahead.get("reminders"):
             parts.append(f"Reminder{'s' if len(ahead['reminders']) > 1 else ''}: {'; '.join(str(r).rstrip('. ') for r in ahead['reminders'][:3])}.")
-        return " ".join(parts)
+        return " ".join(parts) + _unread(siris)
 
     return Instant([("bedtime_check", {})], say, offer=lambda: _shall_i(siris, False))
 
@@ -794,6 +884,8 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("updates", _UPDATES, _updates),
     ("time", _TIME, _time),
     ("date", _DATE, _date),
+    ("free", _FREE, _free),
+    ("when is", _WHEN_IS, _when_is),
     ("state", _IS_IT, _is_it),   # last: "is the server up" isn't a light
 ]
 
@@ -804,6 +896,17 @@ def all_lights_off(text: str) -> bool:
 
 def _tidy(text: str) -> str:
     return " ".join((text or "").replace("\u2019", "'").split())
+
+
+_AGAIN = re.compile(r"^(?:say (?:that|it) again|repeat (?:that|it)|what did you (?:just )?say|(?:sorry,? )?i didn't (?:hear|catch) (?:that|you)|come again|pardon(?: me)?)$", re.I)
+
+
+def _last_said(siris: "SirisAI", conversation_id: str | None) -> str | None:
+    if not conversation_id:
+        return None
+    said = [m for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == "assistant" and (m.get("content") or "").strip()]
+    text = str(said[-1]["content"]) if said else ""
+    return None if not text or text.startswith("[") else text
 
 
 def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> Instant | None:
@@ -819,7 +922,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     from app.cortex import spoken, sums
 
     text = spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))
-    if (worked := sums.answer(text, _now(siris).date())) is not None:   # 4.87.0
+    if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # NEXT_VERSION
+        return Instant([], lambda: last)
+    if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     hidden: set[str] | None = None
     plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [

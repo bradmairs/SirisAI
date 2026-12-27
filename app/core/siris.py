@@ -68,6 +68,9 @@ from app.plugins.builtin.capability_gap import (
 from app.plugins.builtin.calendar import (
     CalendarCheckConflictsTool,
     CalendarCreateEventTool,
+    CalendarFindEventTool,
+    CalendarMoveEventTool,
+    CalendarRemoveEventTool,
     CalendarUpcomingEventsTool,
 )
 from app.plugins.builtin.bazarr import (
@@ -961,6 +964,9 @@ class SirisAI:
             self.tools.register(CalendarUpcomingEventsTool(calendar_client))
             self.tools.register(CalendarCheckConflictsTool(calendar_client))
             self.tools.register(CalendarCreateEventTool(calendar_client))
+            self.tools.register(CalendarFindEventTool(calendar_client))
+            self.tools.register(CalendarMoveEventTool(calendar_client))
+            self.tools.register(CalendarRemoveEventTool(calendar_client))
 
         self.email_client: EmailClient | None = None
         if self.settings.email_imap_host and self.settings.email_username and self.settings.email_password:

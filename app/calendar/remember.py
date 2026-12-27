@@ -13,7 +13,7 @@ fetched and every question inside it is answered from that.
   A calendar that stops answering is never hidden for longer than that.
 
 The scheduler's `calendar_warm` job keeps it warm, so the first look of the
-morning is quick too. Adding an event forgets the window. Checking for a clash
+morning is quick too. Adding, moving or removing an event forgets the window. Checking for a clash
 and checking an event was saved ask the calendar itself (`CalendarSet.events_now`).
 """
 
@@ -81,6 +81,18 @@ class RememberedCalendar:
     def create_event(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         try:
             return self.live.create_event(*args, **kwargs)
+        finally:
+            self.forget()
+
+    def move_event(self, *args: Any) -> dict[str, Any]:
+        try:
+            return self.live.move_event(*args)
+        finally:
+            self.forget()
+
+    def delete_event(self, *args: Any) -> dict[str, Any]:
+        try:
+            return self.live.delete_event(*args)
         finally:
             self.forget()
 
