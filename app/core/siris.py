@@ -231,7 +231,7 @@ from app.plugins.builtin.web import WebFetchTool, WebSearchTool
 from app.websearch.client import WebSearchClient
 from app.plugins.builtin.conversations import RecentConversationsTool, SearchConversationsTool
 from app.plugins.builtin.weather import WeatherCurrentTool, WeatherForecastTool
-from app.plugins.builtin.reminders import CancelReminderTool, ListRemindersTool, SetReminderTool, SnoozeReminderTool
+from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, SetReminderTool, SnoozeReminderTool
 from app.plugins.builtin.integration_health import IntegrationHealthTool
 from app.core.scheduler_state import SchedulerStateStore
 from app.reminders.service import ReminderStore
@@ -440,6 +440,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "list_reminders": "reminders",
     "cancel_reminder": "reminders",
     "snooze_reminder": "reminders",
+    "change_reminder": "reminders",
     "notify": "notify",
     "list_pending_notifications": "notify",
     "system_info": "system",
@@ -752,6 +753,7 @@ class SirisAI:
         self.tools.register(ListRemindersTool(self.reminders, self.settings.timezone))
         self.tools.register(CancelReminderTool(self.reminders))
         self.tools.register(SnoozeReminderTool(self.reminders, self.settings.timezone))
+        self.tools.register(ChangeReminderTool(self.reminders, self.settings.timezone))
         self.tools.register(IntegrationHealthTool(self))
         self.tools.register(SearchConversationsTool(self.conversation, self.settings.timezone, self))
         self.tools.register(RecentConversationsTool(self.conversation, self.settings.timezone))

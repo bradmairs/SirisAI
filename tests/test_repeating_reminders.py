@@ -35,7 +35,7 @@ def test_when_is_worked_out(client: TestClient, said: str, at: str, again: str |
 
 
 @pytest.mark.parametrize("said", ["remind me to pay rent by Friday", "remind me to call mum about sunday", "remind me on monday or tuesday to call", "remind me to buy a present for the 5th", "set the alarm",
-                                  "remind me every 3 days to water the plants", "wake me up", "wake me up when the washing's done", "set the alarm to away", "cancel the alarm", "snooze", "give me a list"])
+                                  "wake me up", "wake me up when the washing's done", "set the alarm to away", "cancel the alarm", "snooze", "give me a list"])
 def test_the_rest_is_the_models(client: TestClient, said: str) -> None:
     siris, _ = _home()
     with siris.reminders._session_factory() as session:  # noqa: SLF001
@@ -69,7 +69,7 @@ def test_the_next_one() -> None:
     monthly = repeat.rule("monthly", _at(2027, 1, 31, 9).astimezone(ZONE))
     assert repeat.following(monthly, _at(2027, 1, 31, 9), ZONE) == _at(2027, 2, 28, 9)
     assert repeat.following(monthly, _at(2027, 2, 28, 9), ZONE) == _at(2027, 3, 31, 9)
-    for odd in ("every 3 days", "sometimes", "every blue moon", ""):
+    for odd in ("every 3 hours", "sometimes", "every blue moon", ""):
         with pytest.raises(ValueError):
             repeat.rule(odd, first)
     for kept in (weekly, second, monthly, "daily@07:00", "weekly:0,1,2,3,4@07:00", "weekly:5,6@07:00", "weekly:0,3@07:00"):
@@ -137,7 +137,7 @@ def test_the_model_can_set_one_too(client: TestClient) -> None:
     made = siris.run_tool("set_reminder", {"message": "Bins", "at": "2027-03-01T19:00", "repeat": "every second tuesday"}, trigger="test")
     assert made["repeats"] == "every second Tuesday" and made["due_local"].startswith("Tue 2 Mar")   # 1 March is a Monday
     with pytest.raises(ValueError, match="I can't repeat"):
-        siris.run_tool("set_reminder", {"message": "Bins", "at": "2027-03-01T19:00", "repeat": "every 3 days"}, trigger="test")
+        siris.run_tool("set_reminder", {"message": "Bins", "at": "2027-03-01T19:00", "repeat": "every 3 hours"}, trigger="test")
 
 
 def test_an_older_database_gets_the_column() -> None:

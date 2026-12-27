@@ -27,8 +27,8 @@ _MONTH = rf"(?:{'|'.join(_MONTHS)}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec
 _NTH = r"\d{1,2}(?:st|nd|rd|th)"
 _LIST = rf"{repeat.DAY}(?:(?:,? and |, ?){repeat.DAY})*"
 _PIECES = [(kind, body) for kind, body in (
-    ("every", rf"(?:every|each) (?:(?:second|other|third|fourth|\d) )?(?:{_LIST}|weekdays?|weekends?|day|week(?: on {_LIST})?|fortnight(?: on {_LIST})?|weeks(?: on {_LIST})?|month(?: on the {_NTH})?)"),
-    ("every", rf"(?:on )?the {_NTH} of (?:every|each) month"), ("every", rf"fortnightly(?: on {_LIST})?|weekly(?: on {_LIST})?|daily|monthly"),
+    ("every", rf"(?:every|each) (?:(?:second|other|third|fourth|two|three|four|\d{{1,2}}) )?(?:{_LIST}|weekdays?|weekends?|days?|years?|months?|week(?: on {_LIST})?|fortnight(?: on {_LIST})?|weeks(?: on {_LIST})?|month(?: on the {_NTH})?)"),
+    ("every", rf"(?:on )?the {_NTH} of (?:every|each) month"), ("every", rf"fortnightly(?: on {_LIST})?|weekly(?: on {_LIST})?|daily|monthly|yearly|annually"),
     ("everypart", r"(?:every|each) (?P<everypart>morning|afternoon|evening|night)"),
     ("day", rf"(?:on |this |next |on next )?{repeat.DAY}"), ("day", rf"(?:on )?(?:the )?{_NTH}(?: of)?(?: {_MONTH})?"), ("day", rf"(?:on )?(?:\d{{1,2}} {_MONTH}|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?)"),
     ("day", r"tomorrow|today|tonight"),
@@ -146,18 +146,26 @@ def _build(siris: "SirisAI", got: dict[str, str], message: str, lead: str, tail:
 
     zone = clock.get_zone(siris.settings.timezone)
     hours = _hours(got, wake)
-    if hours is None or ("day" in got and ("every" in got or "everypart" in got)) or ("every" in got and "everypart" in got):
+    yearly = "day" in got and bool(re.fullmatch(r"(?:every|each) year|yearly|annually", got.get("every", ""))) and bool(re.search(_MONTH, got["day"]))
+    if hours is None or ("day" in got and not yearly and ("every" in got or "everypart" in got)) or ("every" in got and "everypart" in got):
         return None
     again = got.get("every") or ("daily" if "everypart" in got else None)
     plans: list[tuple[str, QuickPlan]] = []
     local = now.astimezone(zone)
     if again:
         for h in hours[0]:
+            on = (_dates(got["day"], local) or [local.date()])[0] if yearly else local.date()
             try:
-                rule = repeat.rule(again, local.replace(hour=h, minute=hours[1]))
+                rule = repeat.rule(again, datetime(on.year, on.month, on.day, h, hours[1], tzinfo=zone))
             except ValueError:
                 return None
-            at = repeat.following(rule, now, zone)
+            if yearly:
+                at = repeat.following(rule, _moment(on, h, hours[1], zone) - timedelta(seconds=61), zone)
+                at = at if at > now else repeat.following(rule, now, zone, at)
+            elif rule.startswith("monthly") and "/" in rule and " on the " not in again:   # "every 3 months": the first is 3 months away
+                at = repeat.following(rule, now + timedelta(days=1), zone, now)
+            else:
+                at = repeat.following(rule, now, zone)
             there = at.astimezone(zone)
             when = f"{repeat.words(rule)} {later.said_when(at, at, zone)}, starting {'today' if there.date() == local.date() else 'tomorrow' if (there.date() - local.date()).days == 1 else f'{there:%A} {there.day} {there:%B}'}"
             plans.append((there.strftime("%p"), QuickPlan("set_reminder", {"message": message, "at": there.strftime("%Y-%m-%dT%H:%M"), "repeat": repeat.words(rule)},

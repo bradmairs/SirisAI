@@ -80,6 +80,31 @@ class ReminderStore:
             session.commit()
             return True
 
+    def change(self, reminder_id: int, *, due_at_utc: datetime | None = None, message: str | None = None, rule: str | None = None,
+               once: bool = False) -> dict[str, Any] | None:
+        """NEXT_VERSION: the same reminder at another time. `rule`: what it repeats by from now on ("" for no more). `once`:
+        only this time, so the next one of a repeating reminder is made now, from when this one was due; its id is `next_id`."""
+        with self._session_factory() as session:
+            row = session.get(Reminder, reminder_id)
+            if row is None or row.status != "pending":
+                return None
+            coming = None
+            if once and row.repeat:
+                coming = self._next(session, row)
+                row.repeat = None
+            if rule is not None:
+                row.repeat = rule or None
+            if due_at_utc is not None:
+                row.due_at, row.attempts = due_at_utc.astimezone(UTC).replace(tzinfo=None), 0
+            row.message = message or row.message
+            session.commit()
+            return {**self._serialize(row), **({"next_id": coming.id} if coming is not None else {})}
+
+    def get(self, reminder_id: int) -> dict[str, Any] | None:
+        with self._session_factory() as session:
+            row = session.get(Reminder, reminder_id)
+            return self._serialize(row) if row is not None else None
+
     def _next(self, session: Any, row: Reminder) -> Reminder | None:
         """The one after a repeating reminder, made with whatever ends this one so there's always one waiting."""
         if not row.repeat:
