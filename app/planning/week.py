@@ -217,7 +217,7 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> str:
     """Sunday's card."""
     now = now or datetime.now(UTC)
     today = now.astimezone(clock.get_zone(siris.settings.timezone)).date()
-    monday = next_week(today)
+    monday = next_week(today) if today.weekday() > 2 else today - timedelta(days=today.weekday())   # Sunday's, done late, is about this week
     found = look(siris, monday, 7, now)
     body = lines(found, monday - timedelta(days=9))   # by their names: on a card, "tomorrow" is wrong the day after
     if found["clashes"]:

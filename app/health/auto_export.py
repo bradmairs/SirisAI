@@ -36,6 +36,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
+from math import log10
 from statistics import mean
 from typing import Any
 
@@ -86,6 +87,16 @@ COMBINE.update({"mood_valence": "mean", "mood_entries": "sum"})  # State of Mind
 LATE = {"dietary_caffeine": ("caffeine_late_mg", 14), "dietary_energy": ("dietary_kcal_late", 20)}
 COMBINE.update({"alcohol_after_midnight": "sum", "caffeine_late_mg": "sum", "dietary_kcal_late": "sum", "nap_hours": "sum"})
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
+
+
+# NEXT_VERSION: how loud the evening was, near bedtime: the loudest hour from 9pm to midnight, from the Watch's sound levels.
+NOISE = {"environmental_audio_exposure", "environmental_sound_levels"}
+NOISE_FROM = 21
+COMBINE["noise_evening_db"] = "max"
+# One figure for a whole night, whichever hours it's sent under: the part before midnight is the next morning's (NEXT_VERSION;
+# it used to be mixed into the night before's).
+BY_NIGHT = {"wrist_temperature", "breathing_disturbances"}
+NIGHT_FROM = 18
 
 
 # 4.79.0: toothbrushing (an electric toothbrush writes each brush to Apple Health). Only the evening's is kept, as
@@ -273,6 +284,7 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
     # 4.17: every summed metric hour by hour, so a sync split into several requests adds up instead of replacing the day.
     sums: dict[str, dict[str, dict[str, float]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
     hr_samples: list[list[Any]] = []
+    loud: dict[tuple[str, int], list[float]] = defaultdict(list)
     # 5.01: grouped by minute (or not at all), each minute is kept on its own ("HH:MM"), so a sync split mid-hour adds up
     # instead of the second part replacing the first. Grouped by hour, it's the hour ("HH"), as before.
     grouped = describe(data).get("aggregation")
@@ -287,6 +299,13 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
                 # Grouping is judged on the whole export: a lone brush just after midnight looks grouped by day.
                 if isinstance(r, dict) and (_num(r.get("qty")) or 0) > 0 and (night := brushed_night(r.get("date"), grouped == "day")):
                     readings[(night, "brushed_night")].append(1.0)
+            continue
+        if name in NOISE:
+            for r in m.get("data") or []:
+                if isinstance(r, dict) and grouped != "day" and (t := when(r.get("date"))) and t.hour >= NOISE_FROM:
+                    v = _num(r.get("qty") if r.get("qty") is not None else r.get("Avg"))
+                    if v is not None and 0 < v < 200:
+                        loud[(t.date().isoformat(), t.hour)].append(v)
             continue
         if name not in METRICS and name not in ("sleep_analysis", "heart_rate"):
             ignored.add(name)
@@ -306,7 +325,9 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
                 metric = METRICS[name][0]
                 v = _num(r.get("qty"))
                 if v is not None:
-                    readings[(day, metric)].append(convert(metric, units, v))
+                    t = when(r.get("date"))
+                    tonight = metric in BY_NIGHT and not by_day and t is not None and t.hour >= NIGHT_FROM
+                    readings[((t + timedelta(days=1)).date().isoformat() if t is not None and tonight else day, metric)].append(convert(metric, units, v))
             t = when(r.get("date"))
             if t is None or by_day:
                 continue  # aggregated by day: no time of day to go on
@@ -329,6 +350,8 @@ def parse(body: dict[str, Any]) -> dict[str, Any]:
             if name in ("heart_rate_variability", "heart_rate_variability_sdnn") and (v := _num(r.get("qty"))) is not None:
                 if (night := night_of(t, windows)):
                     readings[(night, "hrv_overnight")].append(v)
+    for (day, _), levels in loud.items():   # decibels average by their energy: a loud ten minutes counts for more than a quiet hour
+        readings[(day, "noise_evening_db")].append(10 * log10(mean(10 ** (v / 10) for v in levels)))
     # 4.44: the SirisOS iPhone app sends each night's HRV itself, from the readings taken asleep, which is exact where
     # the hourly averages above can only guess at the edges of the night. Where it sent one, it stands alone.
     for m in data.get("metrics") or []:

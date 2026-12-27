@@ -347,14 +347,25 @@ def last_runs(siris: "SirisAI") -> dict[str, str]:
     return dict(siris.state.get(STATE_KEY) or {})
 
 
+CATCH_UP_WEEKLY, CATCH_UP_MONTHLY = 2, 7   # days after its day that a missed one still runs
+
+
 def due(siris: "SirisAI", job: DailyJob, local_now: datetime, runs: dict[str, str]) -> bool:
+    """At or after its hour, on its day. NEXT_VERSION: a weekly or monthly one whose day went by with the server off runs on
+    one of the next few days instead of being skipped until the next week or month. Not one that has never run: that's
+    new, and waits for its day."""
     hour = job.hour(siris)
-    if hour is None or local_now.hour < hour or runs.get(job.name) == local_now.date().isoformat():
+    today, last = local_now.date(), runs.get(job.name)
+    if hour is None or local_now.hour < hour or last == today.isoformat():
         return False
     weekday = job.weekday(siris)
-    if weekday is not None and local_now.weekday() != weekday:
-        return False
-    return job.monthday is None or local_now.day == job.monthday
+    if weekday is None and job.monthday is None:
+        return True
+    behind = (today.weekday() - weekday) % 7 if weekday is not None else today.day - (job.monthday or 1)
+    if behind == 0:
+        return True
+    most = CATCH_UP_WEEKLY if weekday is not None else CATCH_UP_MONTHLY
+    return last is not None and 0 < behind <= most and last < (today - timedelta(days=behind)).isoformat()
 
 
 def run_now(siris: "SirisAI", job: DailyJob, now: datetime | None = None) -> Any:

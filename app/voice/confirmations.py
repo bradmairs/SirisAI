@@ -52,6 +52,9 @@ NEVER_BY_VOICE = frozenset({"ssh_power", "ssh_install_updates", "ssh_restart_ser
 
 def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
     """A short spoken description of a pending tool call."""
+    if tool_name == "home_assistant_clear_todo_list":
+        name = str(arguments.get("list_name") or "the list").removeprefix("todo.").replace("_", " ")
+        return f"tick off everything on the {name}{'' if name.endswith('list') else ' list'}"
     if tool_name == "ssh_power":
         action = str(arguments.get("action") or "reboot")
         delay = int(arguments.get("delay_minutes") or 0)

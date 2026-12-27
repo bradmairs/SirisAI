@@ -196,7 +196,7 @@ _LIGHTS = _rx(r"(?:what|which) lights are(?: still)? on(?: (?:right now|now|at t
 _SECURE = _rx(r"is (?:the house|everything|the place|home) (?:locked(?: up)?|secure|shut|closed)(?: up)?|is any(?:thing| doors?| windows?| doors? or windows?) (?:still |left )?(?:open|unlocked)|are (?:all )?the doors (?:locked|shut|closed)")
 _IS_IT = _rx(r"(?:is|are) (?:the |my )?(?P<name>.+?) (?P<state>on or off|locked or unlocked|open or closed|on|off|open|closed|shut|locked|unlocked)(?: (?:right now|now|at the moment|currently))?")
 _WHO = _rx(r"who(?:'s| is)(?: at)? home(?: (?:right now|now|at the moment))?|is any(?:one|body)(?: at)? home(?: (?:right now|now))?")
-_IS_HOME = _rx(r"is (?P<name>[a-z][a-z'\-]+) (?:at )?home(?: (?:yet|right now|now))?")
+_IS_HOME = _rx(r"is (?P<name>[a-z][a-z'\-]+) (?:at )?home(?: (?:yet|right now|now))?|where(?:'s| is) (?P<name2>[a-z][a-z'\-]+)(?: (?:right now|now|at|at the moment))?")
 _ALL_LIGHTS = _rx(r"(?:turn|switch) (?:off )?(?:all |all of )(?:the |my )?lights(?: off)?|(?:turn|switch) (?:the |my )?lights all off|all (?:the )?lights off")
 _KINDS = {"on": ("light", "switch", "fan", "media_player", "climate"), "locked": ("lock",), "open": ("cover", "binary_sensor")}
 _OPENINGS = {"door", "window", "garage_door", "opening"}
@@ -293,9 +293,28 @@ def _who(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("home_assistant_list_entities", {"domain": "person"})], say)
 
 
+_SUN = _rx(r"(?:when(?:'s| is| does)|what time(?:'s| is| does)|how long (?:until|till|to|before)) (?:the )?(?:sun ?(?P<way>set|rise|sets|rises|go(?:es)? down|come(?:s)? up)|(?P<dark>it (?:get|gets) dark|dark))(?: (?:today|tonight))?")
+
+
+def _sun(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"What time is sunset?" from Home Assistant's own sun (NEXT_VERSION)."""
+    rising = (m.group("way") or "").startswith(("ris", "come"))
+
+    def say(found: Any) -> str:
+        at = datetime.fromisoformat(str(found["attributes"]["next_rising" if rising else "next_setting"]).replace("Z", "+00:00"))
+        now = _now(siris)
+        local = at.astimezone(now.tzinfo)
+        minutes = round((at - now).total_seconds() / 60)
+        away = f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} minutes"
+        return f"Sun{'rise' if rising else 'set'} is at {_clock(local)}{'' if local.date() == now.date() else ' tomorrow'}, in {away}."
+
+    return Instant([("home_assistant_get_state", {"entity_id": "sun.sun"})], say)
+
+
 def _is_home(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    who = m.group("name").lower()
-    if who in ("anyone", "anybody", "everyone", "everybody", "he", "she", "it", "nobody", "someone", "the"):
+    who = (m.group("name") or m.group("name2")).lower()
+    where = m.group("name2") is not None   # NEXT_VERSION
+    if who in ("my", "this", "that", "anyone", "anybody", "everyone", "everybody", "he", "she", "it", "nobody", "someone", "the"):
         return None
 
     def say(found: Any) -> str:
@@ -305,6 +324,8 @@ def _is_home(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         name, state = next(iter(hits.items()))
         if state in ("unknown", "unavailable", ""):
             raise _Miss
+        if where:
+            return f"{name} is home." if state == "home" else f"{name} is out." if state == "not_home" else f"{name} is at {state}."
         return f"Yes, {name} is home." if state == "home" else f"No, {name} is out." if state == "not_home" else f"No, {name} is at {state}."
 
     return Instant([("home_assistant_list_entities", {"domain": "person"})], say)
@@ -975,6 +996,7 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("lights", _LIGHTS, _lights),
     ("secure", _SECURE, _secure),
     ("who", _WHO, _who),
+    ("sun", _SUN, _sun),
     ("home", _IS_HOME, _is_home),
     ("playing", _PLAYING, _playing),
     ("music", _MUSIC, _music),

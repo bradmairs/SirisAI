@@ -21,11 +21,17 @@ deep sleep. Apple Health ticks them from the night after the evening, and yours 
 day like the rest. How many wake-ups count as a lot is learned: the number from which you've felt clearly less rested
 (`often`), OFTEN until there are enough rated mornings. They join a list that already exists, unless you took them off.
 
+NEXT_VERSION: ten more that Brad asked for by name (ASKED). Apple Health ticks little REM, running warm, disturbed breathing,
+barely moved and a noisy evening; busy mind, sore or in pain, blocked nose, disturbed by someone and a sleep aid are his to
+tap. They join every list, one looked over this week too, and are in front for their first MORNINGS days; after that they
+stay or go like the rest. "Than usual" is against the middle of the USUAL_DAYS before, so a slow change isn't a tick.
+
 Kept per person in state, `health_tags_list:<user>`.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import mean, median
@@ -58,6 +64,12 @@ SLOW_TO_SLEEP_MIN = 30
 OFF_USUAL_MIN = 60       # to bed this much later, or awake this much earlier, than your usual
 LITTLE_DEEP = 0.10       # deep sleep as a share of the night
 USUAL_NIGHTS, USUAL_NEEDS = 14, 5
+LITTLE_REM = 0.15        # REM sleep as a share of the night
+USUAL_DAYS = 30          # what's usual for a figure: the middle of this many days before, given USUAL_NEEDS of them
+WARM_C = 0.5             # wrist temperature this far above usual (readiness flags the same)
+BREATHING_TIMES, BREATHING_MORE = 1.5, 1.0  # breathing disturbances: half as many again as usual, and at least this many more
+BARELY = 0.5             # steps under this share of a usual day
+LOUD_DB = 70             # the loudest hour from 9pm, on average: a loud restaurant. A quiet room is about 40, talk about 60
 STATE = "health_tags_list"
 
 
@@ -69,6 +81,7 @@ class Night:
     late_min: float | None = None
     early_min: float | None = None
     often: int = OFTEN
+    usual: dict[str, float] = field(default_factory=dict)  # USUAL's figures before then
 
 
 @dataclass(frozen=True)
@@ -115,6 +128,12 @@ TAGS: list[tuple[str, str, str, Auto | None]] = [
     ("wind_down", "Wound down first", "winding down before bed", None),
     ("warm_room", "Warm bedroom", "a night in a warm bedroom", None),
     ("worked_late", "Worked late", "working late", None),
+    # NEXT_VERSION
+    ("barely_moved", "Barely moved", "a day you barely moved",
+     lambda m, d: m["steps"] < d.night.usual["steps"] * BARELY if m.get("steps") is not None and "steps" in d.night.usual else None),
+    ("noisy_evening", "Noisy evening", "a noisy evening", _at_least("noise_evening_db", LOUD_DB)),
+    ("sore", "Sore or in pain", "a day you were sore or in pain", None),
+    ("sleep_aid", "Sleep aid", "a sleep aid", None),
 ]
 
 
@@ -134,6 +153,23 @@ def _little_deep(m: dict[str, float], d: Day) -> bool | None:
     return (n.get("sleep_deep_h") or 0) / n["sleep_hours"] < LITTLE_DEEP
 
 
+def _little_rem(m: dict[str, float], d: Day) -> bool | None:
+    n = d.night.m
+    if not n.get("sleep_hours") or n.get("sleep_core_h") is None:
+        return None
+    return (n.get("sleep_rem_h") or 0) / n["sleep_hours"] < LITTLE_REM
+
+
+def _warm(m: dict[str, float], d: Day) -> bool | None:
+    now, usual = d.night.m.get("wrist_temperature"), d.night.usual.get("wrist_temperature")
+    return now - usual >= WARM_C if now is not None and usual is not None else None
+
+
+def _breathing(m: dict[str, float], d: Day) -> bool | None:
+    now, usual = d.night.m.get("breathing_disturbances"), d.night.usual.get("breathing_disturbances")
+    return now >= usual * BREATHING_TIMES and now - usual >= BREATHING_MORE if now is not None and usual is not None else None
+
+
 # The night's own (their factor's words follow "On nights ..."). {n} is how many wake-ups are a lot.
 NIGHT: list[tuple[str, str, str, Auto | None]] = [
     ("awake_long", "Awake over an hour", "you were awake for over an hour", _awake_long),
@@ -145,10 +181,19 @@ NIGHT: list[tuple[str, str, str, Auto | None]] = [
     ("woke_early", "Awake early", "you woke an hour earlier than usual",
      lambda m, d: d.night.early_min >= OFF_USUAL_MIN if d.night.early_min is not None else None),
     ("little_deep", "Little deep sleep", "you had little deep sleep", _little_deep),
+    # NEXT_VERSION
+    ("little_rem", "Little REM sleep", "you had little REM sleep", _little_rem),
+    ("running_warm", "Running warm", "your wrist was warmer than usual", _warm),
+    ("disturbed_breathing", "Disturbed breathing", "your breathing was more disturbed than usual", _breathing),
+    ("busy_mind", "Busy mind", "you had a busy mind", None),
+    ("blocked_nose", "Blocked nose", "your nose was blocked", None),
+    ("disturbed", "Disturbed by someone", "someone or something woke you", None),
 ]
 NIGHT_KEYS = [t[0] for t in NIGHT]
 KEYS = [t[0] for t in TAGS] + NIGHT_KEYS
 NIGHT_START = ["awake_long", "woke_often"]  # on everyone's list; the other night tags join when Apple Health fills them in
+ASKED = ["little_rem", "running_warm", "disturbed_breathing", "barely_moved", "noisy_evening",
+         "busy_mind", "sore", "blocked_nose", "disturbed", "sleep_aid"]  # asked for by name: they join whether or not there's data yet
 START = KEYS[:10]  # on everyone's list to begin with
 START_IF_KNOWN = ["little_daylight", "hard_day", "mindful", "low_mood"]  # and these, when Apple Health fills them in
 _BY_KEY = {t[0]: t for t in [*TAGS, *NIGHT]}
@@ -199,6 +244,12 @@ def nights(data: dict[str, dict[str, float]], times: dict[str, dict[str, str]], 
     """The night after an evening (its date), from each morning's figures and when you fell asleep and woke."""
     slept = {d: (_clock_min(t.get("start")), _clock_min(t.get("end"))) for d, t in times.items()}
     order = sorted(slept)
+    kept: dict[str, Night] = {}
+
+    def middle(day: str, name: str) -> float | None:
+        on = date.fromisoformat(day)
+        before = [float(v) for i in range(1, USUAL_DAYS + 1) if (v := (data.get((on - timedelta(days=i)).isoformat()) or {}).get(name)) is not None]
+        return median(before) if len(before) >= USUAL_NEEDS else None
 
     def off(day: str, which: int) -> float | None:
         mine = slept[day][which] if day in slept else None
@@ -206,12 +257,18 @@ def nights(data: dict[str, dict[str, float]], times: dict[str, dict[str, str]], 
         return mine - median(before) if mine is not None and len(before) >= USUAL_NEEDS else None
 
     def night(evening: str) -> Night:
+        if evening not in kept:
+            kept[evening] = work_out(evening)
+        return kept[evening]
+
+    def work_out(evening: str) -> Night:
         day = (date.fromisoformat(evening) + timedelta(days=1)).isoformat()
         m = data.get(day) or {}
         # Up for hours in the middle: only the longer part's times are kept, so they don't say when you went to bed or got up.
         split = (m.get("sleep_awake_longest_h") or 0) >= 2
         late, woke = (None, None) if split else (off(day, 0), off(day, 1))
-        return Night(m, late, -woke if woke is not None else None, often_n)
+        usual = {"steps": middle(evening, "steps"), **{k: middle(day, k) for k in ("wrist_temperature", "breathing_disturbances")}}
+        return Night(m, late, -woke if woke is not None else None, often_n, {k: v for k, v in usual.items() if v is not None})
 
     return night
 
@@ -222,6 +279,40 @@ def value(key: str, m: dict[str, float], late: bool, hard: float | None = None, 
         return mine >= 0.5
     auto = _BY_KEY[key][3]
     return auto(m, Day(late, hard, night)) if auto else None
+
+
+# -- by saying it (NEXT_VERSION) ---------------------------------------------------------------------------------------
+
+# Other ways of naming a tag: the whole of what's named, with "the", "a" and the like left out.
+_CALLED: dict[str, str] = {
+    "busy_mind": r"(?:racing|busy) (?:mind|thoughts)|couldn'?t switch off|mind (?:was )?racing|overthinking",
+    "sore": r"sore|in pain|pain|aching|achy|sore (?:back|neck|legs|shoulders?|muscles)|(?:back|neck) (?:pain|ache)",
+    "blocked_nose": r"(?:blocked|stuffy|blocked up|runny) nose|hay ?fever|congested|congestion|nose blocked",
+    "disturbed": r"disturbed|disturbed by (?:someone|something|noise|the \w+)|woken up|woken by .{2,30}",
+    "sleep_aid": r"sleep(?:ing)? (?:aid|tablets?|pills?)|melatonin|magnesium|melatonin and magnesium|magnesium and melatonin",
+    "alcohol": r"alcohol|drinks?|drinking|wine|beers?",
+    "late_caffeine": r"late (?:caffeine|coffee)|coffee late",
+    "late_meal": r"late (?:meal|dinner)|ate late|eating late",
+    "late_screen": r"late screens?(?: time)?|screens? (?:late|in bed)|phone in bed",
+    "stressed": r"stressed?(?: out)?|stressful day",
+    "sick": r"(?:feeling |felt )?(?:sick|unwell|ill)",
+    "travel": r"travel(?:led|ling)?",
+    "warm_room": r"(?:warm|hot) (?:bed)?room|too hot|hot night",
+    "wind_down": r"w(?:ou|i)nd(?:ed|ing)? down(?: first)?|reading in bed",
+    "worked_late": r"work(?:ed|ing) late|late work",
+    "nap": r"nap(?:ped)?",
+    "noisy_evening": r"noisy(?: evening| night)?|loud (?:evening|night)",
+    "barely_moved": r"barely moved|lazy day",
+}
+
+
+def key_for(said: str) -> str | None:
+    """The tag someone means, or None."""
+    text = re.sub(r"^(?:(?:a|an|the|my|some|having|had|being|feeling)\s+)+", "", " ".join(said.lower().replace("\u2019", "'").split())).strip(" .")
+    for key, name, _, _ in [*TAGS, *NIGHT]:
+        if text in (key, key.replace("_", " "), name.format(n=OFTEN).lower()):
+            return key
+    return next((k for k, pattern in _CALLED.items() if re.fullmatch(pattern, text)), None)
 
 
 # -- the list ---------------------------------------------------------------------------------------------------------
@@ -254,7 +345,7 @@ def _review(kept: dict[str, Any], data: dict[str, dict[str, float]], late: set[s
         active = START + [k for k in START_IF_KNOWN if k in known]
         kept = {"active": active, "since": {k: today.isoformat() for k in active}, "removed": {}, "declined": [], "size": len(active)}
     # 4.82.0: last night's tags join the list, a kept one too, as Apple Health starts filling them in.
-    new = [k for k in NIGHT_KEYS if (k in NIGHT_START or k in known)
+    new = [k for k in KEYS if (k in ASKED or k in NIGHT_START or (k in NIGHT_KEYS and k in known))
            and k not in kept["active"] and k not in kept["removed"] and k not in kept["declined"]]
     kept = {**kept, "active": [*kept["active"], *new], "since": {**kept["since"], **{k: today.isoformat() for k in new}},
             "size": kept["size"] + len(new)}
@@ -275,7 +366,8 @@ def the_list(siris: "SirisAI", today: date | None = None) -> dict[str, Any]:
 
     today = today or overview.today(siris)
     kept = siris.state.get(_key()) or {}
-    if kept and "often" in kept and kept["reviewed"] > (today - timedelta(days=REVIEW_DAYS)).isoformat():
+    have = {*kept.get("active", []), *kept.get("removed", {}), *kept.get("declined", [])}
+    if kept and "often" in kept and have.issuperset(ASKED) and kept["reviewed"] > (today - timedelta(days=REVIEW_DAYS)).isoformat():
         return kept
     since = today - timedelta(days=LOOK_BACK)
     data = siris.health.days(since.isoformat(), today.isoformat())
@@ -321,13 +413,14 @@ def for_day(siris: "SirisAI", day: date, kept: dict[str, Any] | None = None) -> 
     on_day = Day(day.isoformat() in _late_workouts(siris, day), hard_day_kcal(data), night)
     out = []
     evening = [k for k in kept["active"] if k not in NIGHT_KEYS]
+    trying = (day - timedelta(days=MORNINGS)).isoformat()  # asked for, and still having their first mornings: in front, to be seen
     for key in kept["active"]:
         auto = _BY_KEY[key][3]
         mine = m.get(metric(key))
         guess = auto(m, on_day) if auto else None
         on = mine >= 0.5 if mine is not None else bool(guess)
         out.append({"key": key, "label": label(key, kept["often"]), "on": on, "source": "you" if mine is not None else "apple_health" if guess is not None else None,
-                    "front": key in NIGHT_KEYS or evening.index(key) < FRONT, "auto": auto is not None, "night": key in NIGHT_KEYS})
+                    "front": key in NIGHT_KEYS or evening.index(key) < FRONT or (key in ASKED and kept["since"].get(key, "") > trying), "auto": auto is not None, "night": key in NIGHT_KEYS})
     return out
 
 

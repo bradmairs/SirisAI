@@ -409,6 +409,9 @@ def _adjust(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
 _DISMISS = re.compile(r"^(?:dismiss|ignore|clear|acknowledge|got) (?:it|that|that one|(?:the |number )?(?P<which>first|second|third|fourth|fifth|sixth|seventh|eighth|last|[1-8])(?: one)?)$", re.I)
 
 
+_LOUDER = re.compile(r"^(?:turn|put) (?:it|that|this) (?P<way>up|down)(?P<bit> a (?:little )?(?:bit|little|touch|notch)| a lot)?$", re.I)
+
+
 def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> QuickPlan | None:
     """"Dismiss the second one", straight after the list was read out (4.88.0)."""
     from app.plugins.builtin import attention_voice
@@ -430,7 +433,7 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool == "home_assistant_call_service" and siris.tools.get(found.tool) is not None and found.tool not in excluded
+    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
@@ -475,7 +478,9 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             return None if needs & excluded else moved
         said = spoken.with_it(siris, conversation_id, tidy)
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
-            return None
+            louder = _LOUDER.match(said)   # NEXT_VERSION: "turn it up" is whatever's playing
+            sound = _adjust(siris, f"volume {louder.group('way')}{louder.group('bit') or ''}") if louder else None
+            return sound if isinstance(sound, QuickPlan) and _allowed(siris, sound, excluded) else None
         # What it has learned, then in plain order (app/cortex/spoken.py), then as it was said, then a time or several things.
         found = _learned(siris, text) or _attention(siris, conversation_id, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):

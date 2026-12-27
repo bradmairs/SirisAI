@@ -33,6 +33,31 @@ _SERVICES: list[tuple[str, str]] = [
     ("brain_", "Siris"),
 ]
 
+# Background jobs (NEXT_VERSION), as the start of "... keeps failing". Any other is its name with spaces.
+JOBS: dict[str, str] = {
+    "reminders": "Sending reminders", "later": "Doing things you asked for later", "errands": "Looking into things for you", "tool_alerts": "Watching for broken tools",
+    "spoken_brief": "The spoken brief", "brief_ready": "Getting the brief ready", "proactive": "Looking for things worth telling you", "presence": "The who's-home check",
+    "intruder": "The intruder watch", "self_healing": "Restarting things that stop", "security": "The security check", "image_scan": "The security scan of containers",
+    "habits": "Learning habits", "parcels": "Tracking parcels", "attention": "The inbox check", "servers": "The server check", "power_follow_up": "Checking a restart worked",
+    "cron_watch": "Watching scheduled jobs", "action_follow_up": "Checking fixes worked", "state_reminders": "Reminders about devices", "calendar_warm": "Reading the calendar",
+    "model_server": "Watching the model server", "door": "The door watch", "watches": "Checking what you asked to be told about", "meeting_prep": "Getting ready for meetings",
+    "today": "The Today card", "email_events": "Finding events in email", "leave_by": "Working out when to leave", "devices": "The device check", "camera_digest": "The camera summary",
+    "health_checks": "Checking services are up", "speed_test": "The internet speed test", "daily_jobs": "The daily jobs", "brain_watch": "Watching Siris", "house_watch": "The house watch",
+    "backup": "SirisAI's own backup", "restore_drill": "The monthly test of the backup", "housekeeping": "The nightly tidy", "morning_triage": "The morning triage",
+    "server_updates": "The server update check", "server_disks": "The disk check", "container_updates": "The container update check", "server_backups": "The backup check",
+    "server_backup_test": "The backup restore test", "internet_weekly": "The weekly internet report", "energy_weekly": "The weekly energy report", "things_warranties": "The warranty check",
+    "people": "The birthday check", "house_health": "The monthly house check", "watching": "Checking for new episodes", "memory_tidy": "Tidying memories", "house_batteries": "The battery check",
+    "reliability_weekly": "The weekly reliability report", "bills": "Finding bills in email", "week_ahead": "The week ahead", "email_waiting": "Finding unanswered email",
+    "things_from_email": "Finding receipts in email", "travel": "Finding trips in email", "price_watch": "The price watch", "health_check": "The morning health check",
+    "health_weekly": "The weekly health report", "health_monthly": "The monthly health report", "expiry_check": "The certificate and domain check", "self_test": "The nightly self-test",
+    "update_check": "The SirisAI update check",
+}
+
+
+def job(name: str) -> str:
+    return JOBS.get(name) or f"The {name.replace('_', ' ')} job"
+
+
 # (pattern, what happened) in order: the first match wins.
 _REASONS: list[tuple[str, str]] = [
     (r"413|too large", "a message was too long to send"),
