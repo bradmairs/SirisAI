@@ -169,6 +169,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("phrase phrases say mean means teach taught nickname call".split()), ("teach_phrase", "taught_phrases", "forget_phrase")),
     (frozenset("announce announcement tell everyone everybody broadcast say".split()), ("announce",)),
     (frozenset("disturb quiet quietly silence silent dnd hush".split()), ("be_quiet",)),
+    (frozenset("changed replaced cleaned mowed serviced descaled last often overdue chore chores".split()), ("did_it", "when_last")),
     (frozenset("lent lend borrow borrowed borrowing loan loaned returned back".split()), ("lend", "lent_and_borrowed", "returned")),
     (frozenset("stopwatch".split()), ("stopwatch",)),
     # 7.27: music by voice (app/plugins/builtin/music.py)

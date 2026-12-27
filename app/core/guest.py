@@ -42,6 +42,7 @@ _PERSONAL_TOOLS = {
     "home_recap",
     "home_history",  # when everyone came and went
     "errands",  # what you asked it to look into
+    "sirisos_facts",  # NEXT_VERSION: spending, goals, where you've been
 }
 
 
