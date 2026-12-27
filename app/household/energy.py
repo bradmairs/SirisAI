@@ -20,6 +20,7 @@
 """
 
 import logging
+import re
 import statistics
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
@@ -59,7 +60,25 @@ def sensors(siris: "SirisAI") -> dict[str, list[dict[str, Any]]]:
             if any(word in entity.lower() or word in name.lower() for word in NOT_USE):
                 continue
             found["power"].append({"entity_id": entity, "name": name, "scale": POWER_UNITS[unit]})
+    found["energy"] = _one_meter_each(found["energy"])
     return found
+
+
+_COUNTED = re.compile(r"\s*(?:(?P<how>today|this month|this year|total|lifetime)(?:'s|\u2019s)?\s+)(?:energy\s+)?(?:consumption|energy|usage)$", re.I)
+
+
+def _one_meter_each(meters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """4.105.2: a smart plug has today's, this month's and a total, all counting the same power. One is enough, by the plug's
+    own name: the one that starts again least often. Added up, they counted it two or three times."""
+    best = {"total": 0, "lifetime": 0, "this year": 1, "this month": 2, "today": 3}
+    out: dict[str, tuple[int, dict[str, Any]]] = {}
+    for meter in meters:
+        m = _COUNTED.search(meter["name"])
+        plug = meter["name"][:m.start()].strip() if m else ""
+        key, rank = (plug.lower(), best[m.group("how").lower()]) if m and plug else (meter["entity_id"], 0)
+        if key not in out or rank < out[key][0]:
+            out[key] = (rank, {**meter, "name": plug or meter["name"]})
+    return [meter for _, meter in out.values()]
 
 
 def _numbers(points: list[tuple[datetime, str]]) -> list[tuple[datetime, float]]:

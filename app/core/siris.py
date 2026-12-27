@@ -13,6 +13,7 @@ dependency, so routes never construct their own.
 import json
 import logging
 import os
+import re
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -533,6 +534,16 @@ def _categorize_tool(tool: Tool) -> str:
         if tool.name.startswith(prefix):
             return category
     return _CATEGORY_NAMES.get(tool.name, "misc")
+
+
+def _all_at_once(name: str, arguments: dict[str, Any]) -> bool:
+    """A Home Assistant call for every light, switch or heater there is."""
+    if name != "home_assistant_call_service" or arguments.get("domain") not in ("light", "switch", "climate", "media_player", "fan", "input_boolean", "homeassistant"):
+        return False
+    more = arguments.get("service_data") if isinstance(arguments.get("service_data"), dict) else {}
+    entity = arguments.get("entity_id") or more.get("entity_id")
+    many = entity if isinstance(entity, list) else re.split(r"\s*,\s*", str(entity or "").strip())
+    return any(str(e).lower() == "all" for e in many) or not entity and not any(more.get(k) for k in ("area_id", "device_id", "floor_id", "label_id"))
 
 
 def _describe_policy(tool: Tool, confirmed: bool, call_needs_confirmation: bool) -> str:
@@ -1658,6 +1669,10 @@ class SirisAI:
             tool.permission is ToolPermission.CONFIRM_REQUIRED
             and tool.needs_confirmation(arguments)
         )
+        # 4.105.2: everything of a kind at once ("all", or no device named) is never the model's own idea to act on. Asked to
+        # leave the heater on, it turned off every light. What you say plainly ("turn off all the lights") doesn't come this way.
+        at_once = not confirmed and not call_needs_confirmation and _all_at_once(name, arguments) and (trigger or "").startswith(("chat: model chose", "planner:"))
+        call_needs_confirmation = call_needs_confirmation or at_once
         role = get_turn_role()
         if role in ("child", "guest") and (
             call_needs_confirmation or guest.is_personal_tool(name, _categorize_tool(tool))
@@ -1672,6 +1687,8 @@ class SirisAI:
                               conversation_id=conversation_id, trigger=trigger, evidence=evidence)
             raise PermissionError("The nightly self-test only asks questions; it doesn't change anything.")
         policy = _describe_policy(tool, confirmed, call_needs_confirmation)
+        if at_once:
+            policy = "CONFIRM_REQUIRED: held for confirmation -- the model chose everything of a kind at once"
         if not confirmed and not call_needs_confirmation and tool.permission is ToolPermission.SAFE_ACTION:
             copied = taint.copied_from_context(name, arguments)
             if copied is not None:

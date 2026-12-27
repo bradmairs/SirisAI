@@ -313,9 +313,11 @@ def _have(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     title, word = m.group("t").strip(), (m.group("k") or "").lower()
     if not word and (_norm(title) in _THINGS or re.match(r"^(?:any|some|enough|a|an|the time|to|more|many|much)\b", title, re.I)):
         return None
-    owned = _owned(siris, title, None if not word else "film" if word in ("film", "movie") else "show")
-    if not owned:
-        return None
+    kind = None if not word else "film" if word in ("film", "movie") else "show"
+    owned = _owned(siris, title, kind)
+    if not owned:   # one plain word could be anything ("do we have candles?"), unless it's a show or it's plain what's meant
+        plain = kind is None and " " not in title and not re.search(r"\b(?:downloaded|server)\W*$", m.group(0), re.I)
+        return _not_here(siris, title, "show" if plain else kind)
 
     def say() -> str:
         said = [_so_far(siris, r) if r["kind"] == "show" else f"Yes, {_called(r)}." if r.get("has_file") else f"{_called(r)} is on your list, but isn't here yet." for r in owned[:2]]
@@ -324,11 +326,23 @@ def _have(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([], say)
 
 
+def _not_here(siris: "SirisAI", title: str, kind: str | None) -> Instant | None:
+    """4.105.2: a real film or show that isn't followed. The model answered with articles about it."""
+    try:
+        found = _offered(siris, title, kind, False)
+    except Exception:  # noqa: BLE001 - Radarr or Sonarr not answering: the model's, as before
+        return None
+    if not found or any(_client(siris, k) is None for k in ("film", "show") if kind in (None, k)):
+        return None
+    row = found[-1]   # a show before a film of the same name
+    return Instant([], lambda: f"No, {_called(row)} isn't on the server. Say \"download {row['title']}\" and I'll find it.")
+
+
 def _next(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     title = next(v for k in ("t", "t2", "t3", "t4") if (v := m.group(k))).strip()
     owned = _owned(siris, title)
     if not owned:
-        return None
+        return _not_here(siris, title, "show") if re.search(r"\bepisodes?\b|\bseason\b", m.group(0), re.I) else None
     row, today = owned[0], _now(siris).date()
     if row["kind"] == "film":
         def film(found: Any) -> str:

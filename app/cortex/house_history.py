@@ -80,6 +80,7 @@ _LAST = _rx(r"when (?:did (?:the |my )?(?P<name>.+?) last (?P<did>open|close|shu
 _CAME = _rx(r"(?:when|what time) did (?P<who>i|[a-z][a-z'\-]+) (?:last )?(?P<how>(?:get|come|arrive|got) (?:back )?(?:home|in|back)|arrive|leave(?: home| the house)?|go out)(?: (?:today|last night|yesterday|this morning))?")
 _LONG = _rx(rf"how long (?:has|have) (?:the |my )?(?P<name>.+?) been (?P<state>{_ON}|home|at home|out|gone|away)")
 _TOTAL = _rx(rf"how (?P<much>long|many times|often) (?:was|were|has|have|did) (?:the |my )?(?P<name>.+?)(?: been)? (?P<state>on|open|opened|running|playing|open(?:ed)?|turn(?:ed)? on|come on|run) {_PERIOD}")
+_DID_IT = _rx(rf"(?P<much>did) (?:the |my )?(?P<name>.+?) (?P<state>open|turn on|come on) {_PERIOD}")   # 4.105.2
 _EXTREME = _rx(rf"how (?P<how>hot|warm|cold|cool|high|low|humid) did (?:it get in )?(?:the |my )?(?P<room>.+?)(?: get| go)? {_PERIOD}"
                rf"|what(?:'s| was| is) the (?P<how2>hottest|warmest|highest|coldest|coolest|lowest|maximum|minimum|max|min)(?: temperature)?(?: (?:it got )?in)? (?:the |my )?(?P<room2>.+?) {_PERIOD.replace('<period>', '<period2>')}")
 
@@ -132,6 +133,9 @@ def _which(siris: "SirisAI", name: str, word: str) -> dict[str, Any] | None:
         people = [s for s in everyone if name.lower() in (clarify.label(s).lower(), clarify.label(s).lower().split()[0])]
         return people[0] if len(people) == 1 else None
     kind = "on" if word in ("on", "off") else "open" if word in ("open", "closed") else "locked"
+    if kind == "on" and re.fullmatch(r"(?:tv|telly|television)", name.strip(), re.I):   # 4.105.2: not the lights behind it
+        sets = [s for s in clarify.matching(states, "tv", ("media_player",)) if s["entity_id"].startswith("media_player.")]
+        return sets[0] if len(sets) == 1 else None
     found = (clarify.aircon(states, name) if kind == "on" else []) or clarify.matching(states, name, _KINDS[kind])
     if kind == "open":
         found = [s for s in found if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in instant._OPENINGS]  # noqa: SLF001
@@ -421,7 +425,7 @@ def room_off(siris: "SirisAI", text: str) -> "Any | None":
     return later.Several(steps, f"Done, {_join(names)} {'are' if len(names) > 1 else clarify.is_are(names[0])} off.")
 
 
-SHAPES = [("left on", _LEFT, _left), ("came home", _CAME, _came), ("last", _LAST, _last), ("how long", _LONG, _long), ("total", _TOTAL, _total), ("extreme", _EXTREME, _extreme),
+SHAPES = [("left on", _LEFT, _left), ("came home", _CAME, _came), ("last", _LAST, _last), ("how long", _LONG, _long), ("total", _TOTAL, _total), ("total", _DID_IT, _total), ("extreme", _EXTREME, _extreme),
           ("room", _IN_ROOM, _what_is_on)]
 
 __all__ = ["SHAPES", "in_room", "look", "room_off", "rooms"]

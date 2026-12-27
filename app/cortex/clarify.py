@@ -123,6 +123,9 @@ def aircon(found: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
     return units if len(units) == 1 else []
 
 
+_LAMP = {"lamp": "light", "light": "lamp", "lamps": "lights", "lights": "lamps"}
+
+
 def matching(found: list[dict[str, Any]], name: str, domains: tuple[str, ...], exact: bool = False) -> list[dict[str, Any]]:
     """The entities in `domains` a loose name fits: only the exact ones when a name is exact (`exact`: no others). A light
     and a switch of the same name are one thing (a switch shown as a light), and the light is the one kept."""
@@ -136,6 +139,9 @@ def matching(found: list[dict[str, Any]], name: str, domains: tuple[str, ...], e
     if exact:
         return hits
     hits = hits or one_each([s for s in inside if _entity_name_matches(words, _XMAS.sub("xmas", f"{s['entity_id']} {label(s)}".lower()))], whole=True)
+    if not hits and len(words) > 1 and words[-1] in _LAMP and "light" in domains:   # 4.105.2: "the desk lamp" is the Office Desk Light
+        other = [*words[:-1], _LAMP[words[-1]]]
+        hits = one_each([s for s in inside if s["entity_id"].startswith("light.") and _entity_name_matches(other, f"{s['entity_id']} {label(s)}".lower())], whole=True)
     once: dict[str, dict[str, Any]] = {}
     for s in sorted(hits, key=lambda s: (domains.index(s["entity_id"].split(".", 1)[0]), s["entity_id"])):
         once.setdefault(label(s).lower(), s)

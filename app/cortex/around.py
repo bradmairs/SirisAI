@@ -479,8 +479,8 @@ def _bins(siris: "SirisAI", m: re.Match[str]) -> Instant:
         for r in _rows(found):
             if re.search(r"\b(?:bins?|recycling|rubbish|green waste|garbage)\b", str(r.get("summary") or ""), re.I):
                 out.append((_at(siris, str(r["start"]))[0], str(r["summary"])))
-        if not out:
-            raise _Miss
+        if not out:   # 4.105.2: the model made something up
+            return "Bin night isn't in your calendar. Put it there, as something that repeats, and I'll know."
         first = min(d for d, _ in out)
         names = list(dict.fromkeys(n for d, n in out if d == first))
         lead = "" if first <= today + timedelta(days=1) or not re.search(r"\btonight|is it|today|tomorrow\b|^do ", m.group(0), re.I) else "Not yet. "
@@ -567,6 +567,10 @@ def _low(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 def _charge(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import clarify
 
+    from app.cortex import phones
+
+    if (phone := phones._BATTERY.match(m.string.strip(" ?.!"))) and (theirs := phones._battery(siris, phone)) is not None:  # noqa: SLF001
+        return theirs   # 4.105.2: "your phone", not "the Sam's iPhone"
     name = (m.group("name") or m.group("name2")).strip()
     every = _sensors(siris, "battery")
     found = clarify.matching(every, f"{name} battery", ("sensor",)) or clarify.matching(every, name, ("sensor",))

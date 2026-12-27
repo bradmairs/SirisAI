@@ -127,7 +127,7 @@ def look(siris: "SirisAI", first: date | None = None, days: int = 7, now: dateti
         for r in siris.reminders.list_pending():
             at = datetime.fromisoformat(str(r["due_at"]))
             local = (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(zone)
-            also(local.date().isoformat(), f"reminder at {_said(local)}: {str(r['message'])[:100]}")
+            also(local.date().isoformat(), f"reminder at {_said(local)}: {str(r['message'])[:100].rstrip('.')}")
 
     def weather() -> None:
         tool = siris.tools.get("weather_forecast")
@@ -149,6 +149,10 @@ def look(siris: "SirisAI", first: date | None = None, days: int = 7, now: dateti
             "busiest": f"{busiest:%A}" if timed[busiest] >= 3 else None, "could_not_read": list(dict.fromkeys(missing))}
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower().replace("\u2019", "").replace("'", "")).strip()
+
+
 def lines(found: dict[str, Any], today: date) -> list[str]:
     """A line for each day that has something on it."""
     out = []
@@ -156,6 +160,8 @@ def lines(found: dict[str, Any], today: date) -> list[str]:
         on = date.fromisoformat(d["date"])
         name = {0: "Today", 1: "Tomorrow"}.get((on - today).days, d["weekday"])
         items = [f"{e['summary']} at {e['at']}" if "at" in e else f"{e['summary']} (all day)" for e in d["events"]]
+        whole = {_plain(str(e["summary"])) for e in d["events"]}
+        d = {**d, "also": [a for a in d["also"] if _plain(a) not in whole]}   # 4.105.2: a birthday that's in the calendar as well, once
         items = [*items[:6], *([f"{len(items) - 6} more"] if len(items) > 6 else []), *d["also"][:5]]
         if items:
             out.append(f"{name}: {'; '.join(items)}.")

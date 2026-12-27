@@ -292,7 +292,10 @@ def words_of(body: str) -> str:
                 break
             continue
         kept.append(line)
-    text = re.sub(r"<?https?://\S+>?", "(link)", "\n".join(kept))
+    text = re.sub(r"!?\[([^\[\]]*)\]\(\s*https?://[^\s)]*\s*\)", lambda m: m.group(1).strip(), "\n".join(kept))   # 4.105.2: "[Shop the sale](https://...)"
+    lines = text.split("\n")
+    text = "\n".join(line for i, line in enumerate(lines) if not line.strip() or line.strip() not in [x.strip() for x in lines[max(0, i - 2):i]])   # a button and its picture say the same
+    text = re.sub(r"<?https?://\S+>?", "(link)", text)
     return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t\u200b\u00a0\u034f\u200c]+", " ", re.sub(r"(?:\(link\)\s*){2,}", "(link) ", text))).strip()
 
 
@@ -329,8 +332,13 @@ def _email(siris: "SirisAI", conversation_id: str | None, text: str) -> Instant 
         return Instant([("email_read", {"uid": who})], lambda found: _read_out(siris, found))
     if _LATEST.match(text):
         client = getattr(siris.tools.get("email_list_unread"), "_client", None)
-        rows = client.list_unread(since_days=14, limit=1) if client is not None else []
-        return Instant([("email_read", {"uid": rows[0]["uid"]})], lambda found: _read_out(siris, found)) if rows else None
+        if client is None:
+            return None
+        rows = client.list_unread(since_days=14, limit=1)
+        if not rows and re.search(r"\b(?:new|unread) ", text, re.I):
+            return Instant([], lambda: "No unread emails.")
+        uid = rows[0]["uid"] if rows and re.search(r"\b(?:new|unread) ", text, re.I) else client.newest() if hasattr(client, "newest") else rows[0]["uid"] if rows else None
+        return Instant([("email_read", {"uid": uid})], lambda found: _read_out(siris, found)) if uid else Instant([], lambda: "There's nothing in your inbox from the last two months.")
     every = all_told(siris, conversation_id)
     if m := _READ.match(text):
         every = _kind_first(every, "email", next((g for g in m.groups() if g), "it"))

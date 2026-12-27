@@ -54,7 +54,7 @@ def look_back(siris: "SirisAI", start: datetime, end: datetime) -> dict[str, Any
     order = {"person": 0, "alarm": 1, "door": 2, "bell": 3, "lock": 4}
     kinds = sorted(kinds, key=lambda p: order[p[1]])[:MOST]
     history = ha.get_history_many([s["entity_id"] for s, _ in kinds], start, end)
-    out: dict[str, Any] = {"from": start.isoformat(), "to": end.isoformat(), "people": [], "doors": [], "bell": [], "alarms": [], "locks": [], "did": [], "inbox": [], "open_now": []}
+    out: dict[str, Any] = {"from": start.isoformat(), "to": end.isoformat(), "people": [], "doors": [], "bell": [], "alarms": [], "locks": [], "did": [], "inbox": [], "open_now": [], "watches_doors": any(k == "door" for _, k in kinds)}
     for state, kind in kinds:
         entity, name = state["entity_id"], clarify.label(state)
         changes: list[tuple[datetime, str]] = []
@@ -164,7 +164,7 @@ def _recap(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             bits.append(f"the {d['name']} opened {often} {at(d['last'])}" + (f" (open for {_length(d['minutes_open'])})" if d["minutes_open"] >= 15 else ""))
         for k in found["locks"][:3]:
             bits.append(f"the {k['name']} was unlocked at {at(k['last'])}")
-        text = f"{lead}: {'; '.join(bits)}." if bits else f"{lead}: nothing much. Nobody came or went, and no doors opened."
+        text = f"{lead}: {'; '.join(bits)}." if bits else f"{lead}: nothing much. Nobody came or went{", and no doors opened" if found.get("watches_doors", True) else ""}."
         if found["did"]:
             text += f" I did {'one thing' if len(found['did']) == 1 else f'{len(found['did'])} things'}: {_some([d[:1].lower() + d[1:] for d in found['did']], 3)}."
         if found["inbox"]:

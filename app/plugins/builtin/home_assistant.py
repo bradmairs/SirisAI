@@ -778,7 +778,7 @@ class HomeHistoryTool(Tool):
             at = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
             return (at if at.tzinfo else at.replace(tzinfo=zone)).astimezone(UTC)
 
-        until = min(moment(end), now) if end else now
+        until = min(moment(end), now) if end and str(end).strip().lower() not in ("now", "none", "null") else now   # 4.105.2: the model does say "now"
         since = moment(start) if start else now - timedelta(hours=float(hours or 24))
         since = max(since, now - timedelta(days=house_history.FURTHEST_DAYS))
         if since >= until:

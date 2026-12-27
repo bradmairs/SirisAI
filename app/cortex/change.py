@@ -222,7 +222,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
     from app.cortex import that
 
     chosen = None   # 4.101.0: "cancel the second one", straight after your reminders were read out
-    if (r := re.search(that.WHICH, text, re.I)) is not None:
+    # 4.105.2: "cancel that reminder" names it already: with "it" in place of "that", nothing understood it.
+    if (r := re.search(that.WHICH, text, re.I)) is not None and not re.search(r"\bthat (?:reminder|timer|alarm)$", text, re.I):
         chosen = that.one(siris, conversation_id, r.group(0), "reminder", now=now)
         text = f"{text[:r.start()]}it{text[r.end():]}" if chosen else text
     shapes = [(kind, m) for kind, shape in (("drop", _DROP), ("add", _ADD), ("by", _BY), ("to", _TO), ("to", _TO_ABOUT), ("to", _BARE)) if (m := shape.match(text))]

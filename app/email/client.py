@@ -459,6 +459,48 @@ class EmailClient:
             "body": body_text(message)[:8000],
         }
 
+    def read_many(self, uids: list[str]) -> dict[str, str]:
+        """4.105.2: what many emails say, on one connection. Signing in for each took minutes. One that can't be read is left out."""
+        out: dict[str, str] = {}
+        conn = self._imap()
+        try:
+            for place in dict.fromkeys(u.rpartition("-")[0] for u in uids):   # a folder at a time, ten emails at a time
+                here = [u for u in uids if u.rpartition("-")[0] == place]
+                self._open(conn, here[0])
+                for i in range(0, len(here), 10):
+                    numbers = {u.rpartition("-")[2]: u for u in here[i:i + 10]}
+                    status, data = conn.uid("fetch", ",".join(numbers), "(UID BODY.PEEK[])")
+                    rows = list(data or []) if status == "OK" else []
+                    for n, row in enumerate(rows):
+                        if not isinstance(row, tuple):
+                            continue
+                        after = rows[n + 1] if n + 1 < len(rows) and isinstance(rows[n + 1], bytes) else b""
+                        found = re.search(rb"UID (\d+)", row[0]) or re.search(rb"UID (\d+)", after)   # some servers put it last
+                        if found is None or found.group(1).decode() not in numbers:
+                            continue
+                        try:
+                            out[numbers[found.group(1).decode()]] = body_text(email.message_from_bytes(row[1]))[:8000]
+                        except Exception:  # noqa: BLE001
+                            logger.info("Email %s couldn't be read", numbers[found.group(1).decode()], exc_info=True)
+        finally:
+            try:
+                conn.logout()
+            except (imaplib.IMAP4.error, OSError):   # it had gone already
+                pass
+        return out
+
+    def newest(self) -> str | None:
+        """4.105.2: the id of the last email to arrive in the inbox, read or not."""
+        conn = self._imap()
+        try:
+            conn.select("INBOX", readonly=True)
+            since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - 60 * 86400))
+            status, data = conn.uid("search", None, "SINCE", since)
+            uids = data[0].split() if status == "OK" and data and data[0] else []
+            return uids[-1].decode() if uids else None
+        finally:
+            conn.logout()
+
     def _reply(self, uid: str, body: str) -> EmailMessage:
         conn = self._imap()
         try:

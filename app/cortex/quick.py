@@ -532,7 +532,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             return None if needs & excluded else moved
         if (instead := corrected.plan(siris, tidy, conversation_id)) is not None:   # 4.99.0: "no, I meant the lounge lamp"
             return instead if all(_allowed(siris, s, excluded) for s in instead.steps) else None
-        off = None if _learned(siris, text) else schedules.stop_telling(siris, tidy) or plans.plan(siris, tidy) or schedules.plan(siris, tidy)   # 4.95.0: "stop turning off the lounge lights every night"
+        off = None if _learned(siris, text) else schedules.stop_telling(siris, tidy) or plans.plan(siris, tidy, conversation_id) or schedules.plan(siris, tidy)   # 4.95.0: "stop turning off the lounge lights every night"
         if off is not None:
             needs = {o.tool for o in off.options} if isinstance(off, Question) else {off.tool}
             return None if needs & excluded or any(siris.tools.get(t) is None for t in needs) else off
