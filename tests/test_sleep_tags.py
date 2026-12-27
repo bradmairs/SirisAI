@@ -283,8 +283,8 @@ def test_the_ten_asked_for_show_at_once_and_get_their_mornings(siris) -> None:
             "size": 10, "often": 3, "reviewed": today.isoformat()}   # looked over today: they don't wait a week
     siris.state.set(sleep_tags._key(), kept)
     shown = {t["key"]: t for t in sleep_tags.page(siris, today - timedelta(days=1))["tags"]}
-    assert len(sleep_tags.ASKED) == 10 and all(shown[k]["front"] for k in sleep_tags.ASKED)
-    assert {k for k in sleep_tags.ASKED if shown[k]["night"]} == {"little_rem", "running_warm", "disturbed_breathing", "busy_mind", "blocked_nose", "disturbed"}
+    assert len(sleep_tags.ASKED) == 12 and all(shown[k]["front"] for k in sleep_tags.ASKED)
+    assert {k for k in sleep_tags.ASKED if shown[k]["night"]} == {"little_rem", "running_warm", "disturbed_breathing", "busy_mind", "blocked_nose", "disturbed", "woke_headache"}
 
     def later(days: int) -> set[str]:   # each morning rated, and only busy mind ever tapped
         on = today + timedelta(days=days)
@@ -326,3 +326,39 @@ def test_the_evenings_noise_and_which_night_a_reading_is_for() -> None:
     assert "environmental_audio_exposure" not in got["ignored"]
     by_day = auto_export.parse({"data": {"metrics": [{"name": n, "units": "", "data": at(("01 00:00", 60), ("02 00:00", 62))} for n in ("environmental_audio_exposure", "apple_sleeping_wrist_temperature")]}})
     assert "noise_evening_db" not in by_day["metrics"]["2026-12-01"] and by_day["metrics"]["2026-12-01"]["wrist_temperature"] == 60
+
+
+# -- 4.105.1: Sleepbuds, and waking with a headache --------------------------------------------------------------------
+
+def test_the_two_new_tags_join_a_list_looked_over_this_week(siris) -> None:
+    from app.health import overview
+
+    kept = sleep_tags.the_list(siris)
+    new = {"sleepbuds", "woke_headache"}
+    siris.state.set(sleep_tags._key(), {**kept, "active": [k for k in kept["active"] if k not in new]})  # noqa: SLF001 - a list from 4.105.0
+    shown = {t["key"]: t for t in sleep_tags.for_day(siris, overview.today(siris) - timedelta(days=1))}
+    assert [(shown[k]["label"], shown[k]["front"], shown[k]["night"], shown[k]["on"]) for k in ("sleepbuds", "woke_headache")] == [
+        ("Sleepbuds", True, False, False), ("Woke with headache", True, True, False)]
+
+
+@pytest.mark.parametrize(("said", "key"), [
+    ("I wore my sleepbuds last night", "sleepbuds"), ("I used sleep buds last night", "sleepbuds"), ("I slept with my Sleepbuds in last night", "sleepbuds"), ("tag last night with sleepbuds", "sleepbuds"),
+    ("I woke up with a headache", "woke_headache"), ("I woke with a headache this morning", "woke_headache"), ("tag last night as woke with headache", "woke_headache"),
+    ("I had a headache yesterday", None), ("I woke up with a great idea", None)])
+def test_they_can_be_said(siris, said: str, key: str | None) -> None:
+    from app.cortex import quick
+
+    plan = quick.plan(siris, said)
+    assert (plan.arguments["tag"] if plan is not None and plan.tool == "health_sleep_tag" else None) == key
+
+
+def test_what_sleepbuds_do_is_weighed_by_the_nights_hours(siris) -> None:
+    from app.health import overview, sleep_factors
+
+    today = overview.today(siris)
+    for i in range(1, 25):
+        wore = i % 2 == 0
+        siris.health.record({"tag_sleepbuds": float(wore)}, (today - timedelta(days=i)).isoformat())
+        siris.health.record({"sleep_hours": 8.0 if wore else 7.0}, (today - timedelta(days=i - 1)).isoformat())
+    found = next(f for f in sleep_factors.find(siris)["factors"] if f["factor"] == "going to bed with Sleepbuds in")
+    assert found["sleep_diff_h"] == 1.0 and not found["night"] and found["text"].startswith("After going to bed with Sleepbuds in")
