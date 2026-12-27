@@ -1152,7 +1152,7 @@ class Cortex:
                                        messages=messages, llm_client=llm_client, tools=tools, hops=hops)
         if name in PRIVATE_TOOLS and siris.settings.health_private and not _is_local(siris, llm_client):
             return await self._private_answer(siris, conversation_id, name, arguments, output, messages, model_role)
-        # What you log about your health is kept out of a talk a hosted model may read later (NEXT_VERSION).
+        # What you log about your health is kept out of a talk a hosted model may read later (4.100.0).
         hidden = llm_client is None and name in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
         siris.conversation.add_message(
             conversation_id, role="tool", content=json.dumps({"private": f"{name} result kept on this computer"} if hidden else output),

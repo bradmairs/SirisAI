@@ -103,7 +103,7 @@ NOTE_KINDS = ("symptom", "supplement", "medication", "feeling", "note")
 
 
 def _said_back(kind: str, amount: float, total: float) -> str:
-    """What was logged, with the day's total (NEXT_VERSION)."""
+    """What was logged, with the day's total (4.100.0)."""
     def ml(n: float) -> str:
         return f"{n / 1000:.2f}".rstrip("0").rstrip(".") + " L" if n >= 1000 else f"{n:g} ml"
 

@@ -158,7 +158,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "forget_phrase" and isinstance(result, dict) and result.get("was"):
         was = result["was"]
         return f"forgot \"{was['phrase']}\""[:120], [{"tool": "teach_phrase", "arguments": {"phrase": was["phrase"], "means": was["means"], "is_name": was["name"]}}]
-    if name == "did_it" and isinstance(result, dict) and result.get("id"):   # NEXT_VERSION
+    if name == "did_it" and isinstance(result, dict) and result.get("id"):   # 4.100.0
         return f"noted you {result['what']}"[:120], [{"tool": "did_it", "arguments": {"remove": result["id"]}}]
     if name == "health_log" and isinstance(result, dict) and result.get("logged") in ("water", "caffeine", "alcohol") and (result.get("amount") or 0) > 0:
         return f"logged {result['logged']}", [{"tool": "health_log", "arguments": {"kind": result["logged"], "amount": -float(result["amount"])}}]

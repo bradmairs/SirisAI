@@ -1,4 +1,4 @@
-"""NEXT_VERSION: your own numbers without the model, logging by voice, and when you last did something."""
+"""4.100.0: your own numbers without the model, logging by voice, and when you last did something."""
 
 import json
 from datetime import date, timedelta

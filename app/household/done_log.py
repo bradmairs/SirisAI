@@ -1,4 +1,4 @@
-"""When you last did something (NEXT_VERSION): "I changed the water filter", then "when did I last change it?".
+"""When you last did something (4.100.0): "I changed the water filter", then "when did I last change it?".
 
 Each time is kept with its day. Asked, SirisAI says when, how long ago, and how often you usually do it once it has been
 done three times. Something SirisAI wasn't told is looked for in SirisOS (a shop, a walk, a workout, a dinner). It never

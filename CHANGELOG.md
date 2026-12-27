@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.100.0 — 2026-12-27
+
+- **Your own numbers, straight from the source.** "What did I spend on fuel last month?", "what's left in groceries?", "what subscriptions do I have?", "how are my goals going?", "what's my plan today?", "what did I do last Saturday?" and "how far have I walked this month?" are answered from SirisOS without the model, so the figure said is the figure kept. If your bank file is out of date it says so.
+- **Log your health by voice.** "I had a coffee", "log 500 ml of water", "I weigh 82.5", "mood 4", "I took my vitamins", "log a headache". The day's total is read back, and "how much water have I had?" answers. "Undo that" takes water, caffeine or drinks back.
+- **When did I last…?** Say "I changed the water filter" (or "…on Saturday", "…3 weeks ago") and SirisAI keeps the day. "When did I last change the water filter?" answers, with how often you usually do it after three times. "What jobs are overdue?" lists what has gone longer than usual. It never nags. Shops, walks and dinners are found in SirisOS, and people in your calendar.
+- **Also without the model now:** the headlines, "is Dune on Plex?", "is the dishwasher under warranty?", "when did we buy the TV?", "my running shoes arrived", "track parcel …", "what's my weight?", "how's my resting heart rate?", "what did you do today?".
+- **Fixed:** guests and children could ask about your spending and goals. Those are now hidden from them, as your health and calendar already were.
+- Money answers and what you log about your health stay out of any conversation a hosted model could read later.
+
 ## 4.99.0 — 2026-12-27
 
 - **"No, I meant the lounge lamp."** Straight after a command, SirisAI now puts back what it did and does the right thing. So do "sorry, I meant on", "no, 50" after dimming, "no, oat milk" after the shopping list, "not the kitchen, the lounge" and "no, the kitchen" after music. "Wrong one" puts it back and asks which. "No, don't" just puts it back. You can change your mind halfway too: "turn off the kitchen light, no wait, the lounge lamp".

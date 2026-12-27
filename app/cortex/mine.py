@@ -1,4 +1,4 @@
-"""Your own numbers, without the model (NEXT_VERSION).
+"""Your own numbers, without the model (4.100.0).
 
 "What did I spend on fuel last month?", "what's left in groceries?", "how are my goals going?", "what did I do last
 Saturday?", "when did I last go to Bunnings?" come from SirisOS; water, coffee and weight from Health; jobs around the
