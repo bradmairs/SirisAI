@@ -28,7 +28,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# NEXT_VERSION: a header longer than a line is folded at a space, and a message id has none: over 78 characters (Outlook's
+# 4.90.1: a header longer than a line is folded at a space, and a message id has none: over 78 characters (Outlook's
 # are) it was written in code, so the reply no longer belonged to its thread. Email allows 998.
 _REPLY_POLICY = email.policy.default.clone(max_line_length=900)
 _NOT_A_NAME = {"a", "an", "the", "to", "from", "by", "about", "re", "my", "unread", "new", "latest", "last", "email", "emails", "mail", "message", "reply", "uid", "s"}

@@ -8,7 +8,7 @@ from typing import Any
 from app.email.client import EmailClient
 from app.plugins.base import Tool, ToolPermission
 
-# NEXT_VERSION: "draft a reply to Sam" came with "from Sam" as the uid, and failed.
+# 4.90.1: "draft a reply to Sam" came with "from Sam" as the uid, and failed.
 _WHICH = {"type": "string", "description": "The email's uid from email_list_unread, or the sender's name. Never make up a number."}
 
 

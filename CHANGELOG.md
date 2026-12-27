@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.90.1 — 2026-12-27
+
+- **A draft reply shows up in Gmail's Drafts.** It was saved under a separate label called "Drafts" instead. Any mailbox's own drafts folder is used now, unless you chose another one in settings.
+- **It stays in its conversation.** Replies to emails with long message ids, as Outlook's are, lost their link to the thread.
+- **"Draft a reply to Sam"** finds Sam's newest email. It failed when the unread emails hadn't been listed first. If several people match, it asks which one.
+
 ## 4.90.0 — 2026-12-27
 
 - **Change a reminder by saying so.** "Make that 8 instead", "move the bins reminder to Wednesday", "push it back an hour" and "bring the dentist reminder forward by 2 hours" work straight away, without the model. It says the new day and time back.
