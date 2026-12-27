@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from app.cortex import devices, house_history, phones, premises
+from app.cortex import comforts, devices, house_history, phones, premises
 from app.cortex.instant import Instant, _rx
 
 if TYPE_CHECKING:
@@ -102,6 +102,17 @@ def _message(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return _says(f"I can't reach {name}'s phone, so I haven't sent anything. It needs the Home Assistant app, with {name} set up as a person there.")
 
 
+def _containers(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """4.106.2: with no Docker connected, the model named a container that doesn't exist."""
+    return _says("I can't see the containers: Docker isn't connected to SirisAI.") if siris.tools.get("docker_usage") is None else None
+
+
+def _one_room(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if not re.search(r"\b(?:vacuum|vac|hoover|robot)\b", m.group(0), re.I):   # "clean the kitchen" could be anybody's job
+        return None
+    return _none_of("vacuum", "vac", "There's no robot vacuum in Home Assistant, so I can't.")(siris, m)
+
+
 def _known(siris: "SirisAI", who: str) -> bool:
     """Somebody, not a room or a speaker: a name SirisAI has been told of."""
     from app.people import service
@@ -116,6 +127,7 @@ SHAPES = [("no door camera", premises._CAME, _visitors), ("no door camera", prem
           ("no cameras", premises._SAW, _outside), ("no cameras", premises._CAR, _outside), ("no cameras", premises._IS_THERE, _outside),  # noqa: SLF001
           ("no sensor", house_history._LEFT, _opened), ("no sensor", house_history._LAST, _opened), ("no sensor", house_history._LONG, _opened), ("no sensor", house_history._TOTAL, _opened), ("no sensor", house_history._DID_IT, _opened),  # noqa: SLF001
           ("no vacuum", _START_VACUUM, _none_of("vacuum", "vac", "There's no robot vacuum in Home Assistant, so I can't.")), ("no vacuum", devices._VACUUM_IS, _none_of("vacuum", "vac", "There's no robot vacuum in Home Assistant, so I can't tell.")),  # noqa: SLF001
+          ("no vacuum", comforts._CLEAN, _one_room), ("no containers", comforts._USAGE, _containers),  # noqa: SLF001
           ("no fan", devices._FAN, _none_of("fan", "fan", "There's no fan in Home Assistant, so I can't.")),  # noqa: SLF001
           ("no alarm", devices._ARM, _none_of("alarm_control_panel", "alarm (?:panel|system)", "There's no house alarm in Home Assistant, so I can't arm it.")),  # noqa: SLF001
           ("no alarm", devices._ARMED, _none_of("alarm_control_panel", "alarm (?:panel|system)", "There's no house alarm in Home Assistant, so I can't tell.")),  # noqa: SLF001
