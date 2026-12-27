@@ -51,7 +51,7 @@ def test_chat_can_write_memory_via_remember_tool(client: TestClient) -> None:
     app.dependency_overrides[get_siris] = lambda: fake_siris
     try:
         chat_response = client.post(
-            "/siris/chat", json={"prompt": "remember that I'm building a k3s cluster"}
+            "/siris/chat", json={"prompt": "I'm building a k3s cluster, keep that in mind"}
         )
         assert chat_response.status_code == 200
         assert chat_response.json()["tool_call"]["name"] == "remember"

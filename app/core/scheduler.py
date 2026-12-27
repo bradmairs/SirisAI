@@ -616,6 +616,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("drift", lambda s: _quiet(s, "app.upkeep.drift", "check") if getattr(s, "_docker_client", None) is not None else None, lambda _s: 3600),
         Job("door", lambda s: _quiet(s, "app.household.door", "check") if getattr(s, "_frigate_client", None) is not None and s.settings.door_announce else None, lambda _s: 30),
         Job("watches", lambda s: _quiet(s, "app.reminders.watches", "check") if s.state.get("reminders:watches") else None, lambda _s: 60),
+        Job("quiet_over", lambda s: _quiet(s, "app.notify.quiet", "check") if s.state.get("quiet:until") else None, lambda _s: 60),  # NEXT_VERSION
         Job("music_follow", lambda s: _quiet(s, "app.plugins.builtin.music", "follow") if s.settings.music_follow_me else None, lambda _s: 20),
         Job("meeting_prep", lambda s: _quiet(s, "app.meetings.prep", "check") if s.settings.meeting_prep_minutes > 0 else None, lambda _s: 300),  # 4.66
         Job("today", lambda s: _quiet(s, "app.triage.today", "check"), lambda _s: 600),  # 4.85.0

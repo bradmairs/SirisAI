@@ -484,6 +484,14 @@ _CATEGORY_NAMES: dict[str, str] = {
     "list_routines": "routines",
     "set_routine_enabled": "routines",
     "speak_in_current_room": "satellites",
+    "announce": "satellites",
+    "be_quiet": "notify",
+    "lend": "things",
+    "lent_and_borrowed": "things",
+    "returned": "things",
+    "teach_phrase": "memory",
+    "taught_phrases": "memory",
+    "forget_phrase": "memory",
     "list_voiceprints": "voice",
     "remediation_status": "docker",
     "health_summary": "health",
@@ -1240,6 +1248,12 @@ class SirisAI:
                 continue
             self.tools.register(everyday_tool(self))
         self.tools.register(UndoHistoryTool(self))
+        from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
+
+        for around_tool in AROUND_TOOLS:   # NEXT_VERSION: phrases you teach it, quiet, who has what
+            self.tools.register(around_tool(self))
+        if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:
+            self.tools.register(AnnounceTool(self))
 
         self.tools.register(AttentionSummaryTool(self))
         self.tools.register(AttentionActTool(self))

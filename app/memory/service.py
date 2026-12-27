@@ -205,6 +205,14 @@ def _search_terms(query: str) -> list[str]:
     return [w for w in words if len(w) >= _MIN_TERM_LENGTH and w not in _STOPWORDS]
 
 
+_FILLER_WORDS = frozenset("a an the is are was were be been to of in on at for and or that this it its his her their my your our i user users s has have had with by as from".split())
+
+
+def _content_words(text: str) -> set[str]:
+    """The words that make it this fact and not another one."""
+    return {w if w.isdigit() else w.rstrip("s") for w in re.findall(r"\w+", text.lower()) if w not in _FILLER_WORDS}
+
+
 class MemoryStore:
     def __init__(
         self,
@@ -220,7 +228,7 @@ class MemoryStore:
 
         if embedding is not None:
             duplicate = self._most_similar(
-                user_id, embedding, min_similarity=_DEDUP_SIMILARITY
+                user_id, embedding, min_similarity=_DEDUP_SIMILARITY, says_all=content
             )
             if duplicate is not None:
                 return duplicate
@@ -436,8 +444,10 @@ class MemoryStore:
         ]
 
     def _most_similar(
-        self, user_id: str, embedding: list[float], *, min_similarity: float
+        self, user_id: str, embedding: list[float], *, min_similarity: float, says_all: str = ""
     ) -> dict[str, Any] | None:
+        """`says_all`: only one that already has every word of it that matters. "My passport is in the car" is very like
+        "My passport is in the top drawer", and was dropped as a duplicate of it (NEXT_VERSION)."""
         with self._session_factory() as session:
             stmt = select(MemoryEntry).where(MemoryEntry.user_id == user_id)
             best: tuple[float, MemoryEntry] | None = None
@@ -446,6 +456,8 @@ class MemoryStore:
                 if existing is None:
                     continue
                 score = cosine_similarity(embedding, existing)
+                if says_all and not _content_words(says_all) <= _content_words(entry.content):
+                    continue
                 if best is None or score > best[0]:
                     best = (score, entry)
             if best is not None and best[0] >= min_similarity:

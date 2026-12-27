@@ -151,6 +151,22 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
                 [{"tool": "home_assistant_delete_automation", "arguments": {"automation_id": result["automation_id"]}}])
     if name in ("do_later", "when_happens") and isinstance(result, dict) and result.get("id") is not None:   # 4.85.0
         return (f"planned to {result.get('what', '')}"[:120], [{"tool": "cancel_planned_action", "arguments": {"which": str(result["id"])}}])
+    if name == "teach_phrase" and isinstance(result, dict) and result.get("phrase"):   # NEXT_VERSION
+        was = result.get("was")
+        return (f"learned \"{result['phrase']}\""[:120], [{"tool": "teach_phrase", "arguments": {"phrase": was["phrase"], "means": was["means"], "is_name": was["name"]}}
+                                                         if was else {"tool": "forget_phrase", "arguments": {"phrase": result["phrase"]}}])
+    if name == "forget_phrase" and isinstance(result, dict) and result.get("was"):
+        was = result["was"]
+        return f"forgot \"{was['phrase']}\""[:120], [{"tool": "teach_phrase", "arguments": {"phrase": was["phrase"], "means": was["means"], "is_name": was["name"]}}]
+    if name == "lend" and isinstance(result, dict) and result.get("what"):
+        return f"noted who has the {result['what']}"[:120], [{"tool": "returned", "arguments": {"what": result["what"], "who": result["who"]}}]
+    if name == "returned" and isinstance(result, dict) and result.get("returned"):
+        r = result["returned"]
+        return f"noted the {r['what']} was returned"[:120], [{"tool": "lend", "arguments": {"what": r["what"], "who": r["who"], "borrowed": r["borrowed"]}}]
+    if name == "be_quiet" and isinstance(result, dict) and result.get("until"):
+        return "went quiet for a while", [{"tool": "be_quiet", "arguments": {"minutes": 0}}]
+    if name == "remember" and isinstance(result, dict) and result.get("id") and result.get("content") == arguments.get("content"):
+        return f"remembered: {result['content']}"[:120], [{"tool": "delete_memory", "arguments": {"memory_id": result["id"]}}]
     if name in ("run_protocol", "run_scene"):
         return (f"ran {arguments.get('name') or arguments.get('scene_id') or 'a scene'}", [{"protocol_undo": True}])
     return None
