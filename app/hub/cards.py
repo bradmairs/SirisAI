@@ -39,7 +39,7 @@ _ALWAYS_LIKE = re.compile(r"remind|timer|security|intruder|leak|smoke|flood|plan
 NAMES = {
     "health": "Health", "updater": "SirisAI updates", "updates": "Container updates", "sirisos": "SirisOS", "away": "Away mode", "audit": "What SirisAI did",
     "actions": "Things it did for you", "upkeep": "Upkeep", "things": "Receipts and warranties", "speed": "Speed", "reliability": "Weekly summary",
-    "notify": "Notifications", "models": "Models", "internet": "Internet", "house": "House alarms", "home_assistant": "Home Assistant", "habits": "Habit suggestions",
+    "notify": "Notifications", "models": "Models", "internet": "Internet", "house": "House alarms", "house-health": "Monthly house list", "home_assistant": "Home Assistant", "habits": "Habit suggestions",
     "followup": "Follow-ups", "door": "Front door", "documents": "Letters and documents", "devices": "New devices", "cameras": "Cameras", "briefing": "Briefings",
     "watching": "What to watch", "triage": "Morning email", "tool_trim": "Unused tools", "tool_fixes": "Tool fixes", "rediscover": "From your notes",
     "note_disagreement": "Notes that disagree", "brain_question": "One question a day", "brain_which_note": "Which note has the answer", "brain_person": "Adding to a person's note", "brain_project": "Is a project finished or on hold", "model_server": "The model server", "memory_tidy": "Memory tidying", "learning": "What it learned",

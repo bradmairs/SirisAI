@@ -210,9 +210,12 @@ def _secure(siris: "SirisAI", m: re.Match[str]) -> Instant:
             raise _Miss
         names = [str(x.get("name") or x.get("entity_id")) if isinstance(x, dict) else str(x) for x in found.get("open_openings") or []]
         unlocked = [str(x.get("name") or x.get("entity_id")) if isinstance(x, dict) else str(x) for x in found.get("unlocked_locks") or []]
-        if not names and not unlocked:
+        silent = [str(x) for x in found.get("cant_tell") or []]
+        if not names and not unlocked and not silent:
             return "Everything's shut and locked."
-        return " ".join(p for p in (f"Open: {_some(names)}." if names else "", f"Unlocked: {_some(unlocked)}." if unlocked else "") if p)
+        return " ".join(p for p in (f"Open: {_some(names)}." if names else "", f"Unlocked: {_some(unlocked)}." if unlocked else "",
+                                    f"I can't tell about {_some(silent)}: {'it isn' if len(silent) == 1 else 'they aren'}'t answering." if silent else "",
+                                    "The rest is shut and locked." if silent and not names and not unlocked else "") if p)
 
     return Instant([("house_status_check", {})], say)
 
@@ -700,6 +703,8 @@ def _night(siris: "SirisAI") -> Instant | None:
                 left[word] += [n for n in names.split(", ") if n not in left[word]]
             else:
                 other.append(str(warning).rstrip("."))
+        if found.get("couldnt_check"):
+            other.insert(0, f"Home Assistant didn't answer about {_some(list(found['couldnt_check']), 6)}, so check yourself")
         parts += [f"{word}: {_some(names, 6)}." for word, names in left.items() if names] + [f"{w}." for w in other[:3]]
         if found.get("all_clear"):
             parts.append("Everything's off and locked up.")

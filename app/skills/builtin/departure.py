@@ -41,6 +41,9 @@ def _left_open(siris: "SirisAI") -> list[str]:
     locks = [name(s) for s in states if s["entity_id"].startswith("lock.") and s.get("state") == "unlocked"]
     if locks:
         found.append(f"{', '.join(locks)} {'is' if len(locks) == 1 else 'are'} unlocked")
+    silent = [name(s) for s in states if s["entity_id"].startswith("lock.") and s.get("state") in ("unavailable", "unknown", "jammed")]
+    if silent:   # NEXT_VERSION
+        found.append(f"{', '.join(silent)} {'isn' if len(silent) == 1 else 'aren'}'t answering, so check {'it' if len(silent) == 1 else 'them'}")
     lights = [name(s) for s in states if s["entity_id"].startswith("light.") and s.get("state") == "on"]
     if lights:
         found.append(f"{len(lights)} light{'s' if len(lights) != 1 else ''} on ({', '.join(lights[:4])})")
@@ -124,7 +127,8 @@ class DepartureCheckSkill(Skill):
             parts.append(rain[0].upper() + rain[1:] + ".")
         if car_line:
             parts.append(car_line + ".")
-        summary = " ".join(parts) or "All good -- everything's closed up and nothing's coming up soon."
+        summary = " ".join(parts) or ("All good -- everything's closed up and nothing's coming up soon." if siris._home_assistant_client is not None
+                                      else "Nothing's coming up soon. I can't see the house: Home Assistant isn't set up.")
         result = {"summary": summary, "left_open": left_open, "next_event": event, "rain": rain, "car": car_line, "notified": False}
 
         if notify and siris.tools.get("notify") is not None:

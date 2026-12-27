@@ -219,6 +219,8 @@ class HomeAssistantListEntitiesTool(Tool):
                 "entity_id": s["entity_id"],
                 "name": s.get("attributes", {}).get("friendly_name"),
                 "state": s["state"],
+                # NEXT_VERSION: a door, a doorbell's motion and a door sensor's battery are all "binary_sensor.door..."
+                **({"type": s["attributes"]["device_class"]} if domain == "binary_sensor" and (s.get("attributes") or {}).get("device_class") else {}),
             }
             for s in self._client.list_states(domain=domain)
         ]
