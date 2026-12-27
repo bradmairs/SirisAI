@@ -37,7 +37,7 @@ class Instant:
     say: Callable[..., str | None]
     optional: bool = False   # several calls: answer from whichever are set up
     skipped: list[int] = field(default_factory=list)
-    offer: Callable[[], tuple[list[Any], str]] | None = None   # NEXT_VERSION: what a "yes" would do, and the question (app/cortex/offer.py)
+    offer: Callable[[], tuple[list[Any], str]] | None = None   # 4.88.0: what a "yes" would do, and the question (app/cortex/offer.py)
 
 
 class _Miss(Exception):

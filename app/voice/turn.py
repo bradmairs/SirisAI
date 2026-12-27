@@ -187,7 +187,7 @@ class VoiceTurn:
         confirmation = None
         if result.error:
             text = "I'm not allowed to do that." if result.permission_denied else "Sorry, I couldn't do that."
-            if result.model_down:   # NEXT_VERSION: out loud, what's wrong and what works, not a note read out
+            if result.model_down:   # 4.88.0: out loud, what's wrong and what works, not a note read out
                 text = without_model.SAYS + await asyncio.to_thread(without_model.still_works, self.siris)
             async for event in self._speak_all([text]):
                 yield event

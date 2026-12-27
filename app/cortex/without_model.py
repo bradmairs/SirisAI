@@ -1,4 +1,4 @@
-"""What's said when the model isn't answering (NEXT_VERSION).
+"""What's said when the model isn't answering (4.88.0).
 
 It was "LLM backend call failed." on the page and "Sorry, I couldn't do that" out loud: neither says what's wrong, or
 that a good part of SirisAI doesn't need the model. For a question, the note that fits best is quoted as it is.

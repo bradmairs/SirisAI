@@ -220,7 +220,7 @@ class CortexResult:
     # the model-choosing-a-tool case.
     error: str | None = None
     permission_denied: bool = False
-    # NEXT_VERSION: the model didn't answer; `error` says so in words for the person who asked (app/cortex/without_model.py).
+    # 4.88.0: the model didn't answer; `error` says so in words for the person who asked (app/cortex/without_model.py).
     model_down: bool = False
     # Whether this turn ran through the planner (multi-step). The web UI
     # needs it to send `use_planner` back on /chat/confirm.
@@ -546,7 +546,7 @@ class Cortex:
         return CortexResult(conversation_id=conversation_id, response=text, model_role="clarify")
 
     async def _offered_yes(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
-        """The answer to "Shall I turn them off?" (NEXT_VERSION, app/cortex/offer.py)."""
+        """The answer to "Shall I turn them off?" (4.88.0, app/cortex/offer.py)."""
         steps = await asyncio.to_thread(offer.answered, siris, conversation_id, prompt)
         if steps is None:
             return None

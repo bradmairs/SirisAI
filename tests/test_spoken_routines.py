@@ -1,4 +1,4 @@
-"""NEXT_VERSION: "good night", "I'm heading out", "anything I need to know?", and what's said without the model."""
+"""4.88.0: "good night", "I'm heading out", "anything I need to know?", and what's said without the model."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta

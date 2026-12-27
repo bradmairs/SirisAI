@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.88.0 — 2026-12-27
+
+- **"Good night"** answers straight away: what's still on, what's unlocked or open, the first thing tomorrow, the weather and reminders, then "Shall I turn them off?" Say yes and it does exactly that. If you have your own Good Night scene or protocol, that's used as before.
+- **"I'm heading out"** does the same for leaving, heaters included. It doesn't offer to turn things off while someone else is home.
+- **"Anything I need to know?"**, "what did I miss?" and "is everything okay?" read out what needs you, and "dismiss the second one" works straight after.
+- **When the model isn't answering, it says so,** and says what still works, instead of "LLM backend call failed." or "Sorry, I couldn't do that." For a question it quotes the closest of your notes.
+- A yes only counts when it's plainly a yes. "Yes, but leave the kitchen on" goes to the model. An offer lasts five minutes, and only things that need no OK are offered.
+
 ## 4.87.0 — 2026-12-27
 
 - **It understands the way you talk.** "Can you turn the kitchen light off for me", "kitchen light off", "turn the lights off in the lounge", "lounge lights to fifty percent" and the like now work straight away, without the model. Of 120 everyday requests tried, 85 used to need it.

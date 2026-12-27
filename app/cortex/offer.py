@@ -1,4 +1,4 @@
-"""An offer you can answer with "yes" (NEXT_VERSION).
+"""An offer you can answer with "yes" (4.88.0).
 
 "Good night" says what's still on and asks "Shall I turn them off?". What a yes would do is worked out by code when the
 question is asked and kept for five minutes, so a yes does exactly that: no model reads the "yes" and decides again.

@@ -386,7 +386,7 @@ _DISMISS = re.compile(r"^(?:dismiss|ignore|clear|acknowledge|got) (?:it|that|tha
 
 
 def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> QuickPlan | None:
-    """"Dismiss the second one", straight after the list was read out (NEXT_VERSION)."""
+    """"Dismiss the second one", straight after the list was read out (4.88.0)."""
     from app.plugins.builtin import attention_voice
 
     m = _DISMISS.match(text)
