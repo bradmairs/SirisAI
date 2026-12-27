@@ -6,14 +6,17 @@ triage of email and calendar, and the evening CPD/evidence capture.
 
 Each job runs on the first scheduler tick at or after its hour, on a day it
 hasn't already run, with the last run date kept in app_state so a restart
-neither skips nor repeats it. One job failing never stops the others; the
+neither skips nor repeats it. One job failing never stops the others, and
+since NEXT_VERSION it's tried again half an hour later, up to three times
+that day (a service that was restarting at 8 am used to mean no check until
+the next day). The breakage watch hears about it (app/upkeep/breakage.py); the
 outcome of each is kept for `GET /siris/learning/jobs`.
 """
 
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
@@ -25,6 +28,9 @@ logger = logging.getLogger(__name__)
 
 STATE_KEY = "daily_jobs_last_run"
 RESULTS_KEY = "daily_jobs_results"
+RETRY_KEY = "daily_jobs_retry"   # {job: {"day", "tries", "next"}}
+RETRY_AFTER = timedelta(minutes=30)
+TRIES = 4
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,7 @@ class DailyJob:
     run: Callable[["SirisAI", datetime], Any]
     weekday: Callable[["SirisAI"], int | None] = lambda s: None  # 0 = Monday; None = every day
     monthday: int | None = None  # e.g. 1 = the first of the month
+    again: bool = True   # tried again later the same day when it fails (NEXT_VERSION)
 
 
 def _things(siris: "SirisAI", now: datetime) -> Any:
@@ -277,6 +284,18 @@ def _server_disks(siris: "SirisAI", now: datetime) -> Any:
     return watch.check_disks(siris, now) if siris.ssh_client is not None else {"skipped": "no SSH servers"}
 
 
+def _week_ahead(siris: "SirisAI", now: datetime) -> Any:
+    from app.planning import week
+
+    return week.weekly(siris, now)
+
+
+def _email_waiting(siris: "SirisAI", now: datetime) -> Any:
+    from app.email import waiting
+
+    return waiting.check(siris, now)
+
+
 JOBS: list[DailyJob] = [
     DailyJob("reflection", lambda s: s.settings.reflection_hour_local, _reflect),
     DailyJob("goal_review", lambda s: s.settings.goal_review_hour_local, _goal_review, weekday=lambda s: s.settings.goal_review_day),
@@ -289,7 +308,7 @@ JOBS: list[DailyJob] = [
     DailyJob("server_disks", lambda s: s.settings.server_disks_hour_local if s.ssh_client is not None else None, _server_disks),
     DailyJob("container_updates", lambda s: s.settings.container_updates_hour_local if getattr(s, "_docker_client", None) is not None else None, _container_updates),
     DailyJob("server_backups", lambda s: s.settings.server_backups_hour_local if s.settings.server_backups and s.ssh_client is not None else None, _server_backups),
-    DailyJob("server_backup_test", lambda s: s.settings.server_backups_hour_local if s.settings.server_backups and s.ssh_client is not None else None, _server_backup_test, monthday=1),
+    DailyJob("server_backup_test", lambda s: s.settings.server_backups_hour_local if s.settings.server_backups and s.ssh_client is not None else None, _server_backup_test, monthday=1, again=False),
     DailyJob("internet_weekly", lambda s: s.settings.internet_report_hour_local if s.settings.internet_probe_seconds > 0 else None, _internet_weekly, weekday=lambda s: 0),
     DailyJob("energy_weekly", lambda s: s.settings.energy_report_hour_local if getattr(s, "_home_assistant_client", None) is not None else None, _energy_weekly, weekday=lambda s: 0),
     # 4.66: its lines are in the weekly summary (reliability_weekly); its own card only when that's off.
@@ -305,6 +324,8 @@ JOBS: list[DailyJob] = [
     DailyJob("house_batteries", lambda s: 10 if getattr(s, "_home_assistant_client", None) is not None else None, _house_batteries, weekday=lambda s: 5),
     DailyJob("reliability_weekly", lambda s: s.settings.reliability_hour_local, _reliability, weekday=lambda s: 6),
     DailyJob("bills", lambda s: s.settings.bills_hour_local if getattr(s, "email_client", None) is not None else None, _bills),
+    DailyJob("week_ahead", lambda s: s.settings.week_ahead_hour_local if getattr(s, "calendar", None) is not None else None, _week_ahead, weekday=lambda s: 6),
+    DailyJob("email_waiting", lambda s: 9 if getattr(s, "email_client", None) is not None and s.settings.email_waiting_days > 0 else None, _email_waiting),
     DailyJob("things_from_email", lambda s: s.settings.things_email_hour_local if getattr(s, "email_client", None) is not None else None, _things_email),
     DailyJob("travel", lambda s: s.settings.travel_hour_local if getattr(s, "calendar", None) is not None else None, _travel),
     DailyJob("price_watch", lambda s: s.settings.price_watch_hour_local if s.state.get("prices:watches") else None, _price_watch),
@@ -318,7 +339,7 @@ JOBS: list[DailyJob] = [
     DailyJob("replay", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _replay),
     DailyJob("model_trial", lambda s: s.settings.model_trial_hour_local if s.settings.candidate_models else None, _model_trial, weekday=lambda s: s.settings.model_trial_day),
     # Last, so the self-tests at the same hour are done before the restart.
-    DailyJob("update_check", lambda s: s.settings.update_check_hour_local if s.settings.update_mode != "off" else None, _update_check),
+    DailyJob("update_check", lambda s: s.settings.update_check_hour_local if s.settings.update_mode != "off" else None, _update_check, again=False),
 ]
 
 
@@ -341,10 +362,21 @@ def run_now(siris: "SirisAI", job: DailyJob, now: datetime | None = None) -> Any
     as its scheduled run, but its result is kept like one."""
     now = now or datetime.now(UTC)
     result = job.run(siris, now)
+    _tell(siris, job.name, None)
     kept = dict(siris.state.get(RESULTS_KEY) or {})
     kept[job.name] = {"at": now.isoformat(), "result": result}
     siris.state.set(RESULTS_KEY, kept)
     return result
+
+
+def _tell(siris: "SirisAI", name: str, error: str | None) -> None:
+    """The scheduler's own list of jobs, which the breakage watch and the weekly report read."""
+    from app.core import scheduler
+
+    status = scheduler.JOB_STATUS.setdefault(name, {"runs": 0})
+    status.update(runs=int(status.get("runs") or 0) + 1, last_start=datetime.now(UTC).isoformat(), running=False, slow=False, last_error=error)  # type: ignore[call-overload]
+    if error:
+        scheduler._note_failure(siris, name, error)  # noqa: SLF001
 
 
 def run_due(siris: "SirisAI", now: datetime | None = None, jobs: list[DailyJob] | None = None) -> dict[str, Any]:
@@ -352,15 +384,31 @@ def run_due(siris: "SirisAI", now: datetime | None = None, jobs: list[DailyJob] 
     local_now = now.astimezone(clock.get_zone(siris.settings.timezone))
     runs = last_runs(siris)
     results: dict[str, Any] = {}
+    today = local_now.date().isoformat()
+    retry = {n: r for n, r in (siris.state.get(RETRY_KEY) or {}).items() if r["day"] == today}
     for job in jobs if jobs is not None else JOBS:
         if not due(siris, job, local_now, runs):
+            continue
+        waiting = retry.get(job.name)
+        if waiting is not None and datetime.fromisoformat(waiting["next"]) > now:
             continue
         try:
             results[job.name] = job.run(siris, now)
         except Exception as exc:  # noqa: BLE001 - one job failing never stops the others
             logger.exception("Daily job %s failed", job.name)
-            results[job.name] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
-        runs[job.name] = local_now.date().isoformat()
+            error = f"{type(exc).__name__}: {exc}"[:300]
+            results[job.name] = {"error": error}
+            _tell(siris, job.name, error)
+            tries = (waiting["tries"] if waiting else 0) + 1
+            if job.again and tries < TRIES:
+                retry[job.name] = {"day": today, "tries": tries, "next": (now + RETRY_AFTER).isoformat()}
+                siris.state.set(RETRY_KEY, retry)
+                continue
+        else:
+            _tell(siris, job.name, None)
+        if retry.pop(job.name, None) is not None:
+            siris.state.set(RETRY_KEY, retry)
+        runs[job.name] = today
         siris.state.set(STATE_KEY, runs)
     if results:
         kept = dict(siris.state.get(RESULTS_KEY) or {})

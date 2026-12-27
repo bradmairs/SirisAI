@@ -46,6 +46,9 @@ FREE_TEXT_WRITERS = frozenset(
         "home_assistant_add_todo_item",
         "email_draft_reply",
         "email_send_reply",
+        "email_write_draft",
+        "email_send",
+        "look_into",   # it goes to a search engine
     }
 )
 
@@ -69,6 +72,8 @@ EXTERNAL_CONTENT_TOOLS = frozenset(
         "web_fetch",
         "email_list_unread",
         "email_read",
+        "email_search",
+        "email_waiting",
         "frigate_look_at_camera",
         "frigate_describe_event",
         "obsidian_search",
@@ -77,6 +82,8 @@ EXTERNAL_CONTENT_TOOLS = frozenset(
         "home_assistant_get_calendar_events",
         "calendar_upcoming_events",
         "calendar_find_event",
+        "week_ahead",
+        "errands",
         "home_assistant_get_todo_items",
         "plex_search",
         "plex_now_playing",

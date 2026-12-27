@@ -37,6 +37,8 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "meeting_prep_minutes": ("Life admin", "Meeting prep card (minutes before)", "Notes, open tasks and people, from Siris. 0: off", False),
     "today_card": ("Life admin", "One Today card", "Bills, email replies and birthdays together instead of a card each", False),
     "email_events_minutes": ("Life admin", "Look for events in email (minutes)", "Offers to add bookings and invitations to your calendar. 0: off", False),
+    "email_waiting_days": ("Life admin", "Say when an email goes unanswered (working days)", "Theirs or yours, when it asked something. 0: off", False),
+    "week_ahead_hour_local": ("Life admin", "The week ahead (hour, Sundays)", "A card with next week's calendar, bills, birthdays and weather. Blank: off", False),
     "leave_by": ("Life admin", "When to leave (off or waze)", "waze: through Home Assistant's Waze Travel Time. Waze sees where you start and where you're going", False),
     "leave_by_notice_minutes": ("Life admin", "Tell me this long before I have to leave (minutes)", "", False),
     "leave_by_extra_minutes": ("Life admin", "Extra time for parking (minutes)", "", False),

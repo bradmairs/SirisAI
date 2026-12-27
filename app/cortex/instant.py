@@ -429,6 +429,77 @@ def _email(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("email_list_unread", {})], say)
 
 
+_WAITING = _rx(r"who (?:hasn't|has not|still hasn't|didn't|is yet to) (?:replied|reply|answered|answer|got(?:ten)? back|get back|responded|respond)(?: to)?(?: me| my emails?)?(?: yet)?|"
+               r"(?:who|what)(?: else)? am i (?:still )?waiting (?:on|for)(?: (?:a reply|an answer|to hear back)(?: from)?)?|(?:am i|are we) waiting on any(?:one|body|thing)")
+_OWED = _rx(r"who (?:do i|have i|should i)(?: still)? (?:need to|have to|got to|to|yet to)?(?: )?(?:reply|answer|get back|write back|respond|email back)(?: to)?|(?:what|which) emails? (?:do i (?:still )?(?:need|have) to|should i|haven't i|have i not)(?: yet)? (?:reply|replied|answer|answered|respond|responded)(?: to)?(?: yet)?|"
+            r"(?:who|what|which emails?) (?:haven't i|have i not|have i forgotten to|did i forget to) (?:replied|reply|answered|answer|got(?:ten)? back|get back)(?: to)?(?: yet)?|(?:do i|have i got) (?:need to reply to |any emails to (?:answer|reply to))(?:anyone|anybody)?")
+_HEARD = _rx(r"(?:have i heard(?: back)? from|did i (?:hear(?: back)?|get (?:anything|an email|a reply|any emails?)) from) (?P<from>[\w .'-]+?)(?: yet)?|(?:did|has) (?P<who>[\w .'-]+?)(?P<did> (?:reply|replied|email(?:ed)?|answer(?:ed)?|respond(?:ed)?|write back|written back|get back|got(?:ten)? back)(?: (?:to )?me| to my email)?(?: back)?)(?: yet)?")
+_FIND_MAIL = _rx(r"(?:find|show me|look for|search(?: my emails?)? for|(?:do i have|is there|have i got))(?: me)? (?:the |an? |any |my |that )?(?:last |latest )?(?:emails?|mail)(?: (?:from|with) (?P<who>[\w .'-]+?))?(?: (?:about|with|mentioning|that (?:says|mentions)|on) (?P<words>[\w .'&-]+?))?")
+
+
+def _person(row: dict[str, Any], key: str = "from") -> str:
+    from email.utils import parseaddr
+
+    name, address = parseaddr(str(row.get(key) or ""))
+    return name.strip(" '\"") or address or "someone"
+
+
+def _sent_when(siris: "SirisAI", text: str) -> str:
+    from app.email.client import when_sent
+
+    at = when_sent(text)
+    if not at:
+        return ""
+    local = datetime.fromtimestamp(at, clock.get_zone(siris.settings.timezone))
+    today = _now(siris).date()
+    return f" {_day(local.date(), today)}" + (f" at {_clock(local)}" if (today - local.date()).days < 2 else "")
+
+
+def _waiting(siris: "SirisAI", m: re.Match[str], key: str) -> Instant:
+    def say(found: Any) -> str:
+        rows = found[key]
+        if not rows:
+            return "Nobody: every email you asked something in has had a reply." if key == "waiting_on" else "Nobody: there's no email with a question for you that's still waiting."
+        said = [f"{r['who']} about {r['subject']}, {_count(r['days'], 'day')}" for r in rows]
+        lead = "hasn't replied" if len(rows) == 1 else "haven't replied"
+        return (f"{_count(len(rows), 'person', 'people')} {lead}: " if key == "waiting_on" else f"{_count(len(rows), 'email')} to answer: ") + "; ".join(said[:5]) + (f"; and {len(said) - 5} more" if len(said) > 5 else "") + "."
+
+    return Instant([("email_waiting", {})], say)
+
+
+def _heard(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"Has Sam replied?", "have I heard from Sam?"."""
+    who = (m.group("who") or m.group("from")).strip()
+    if re.match(r"(?:any(?:one|body)|everyone|he|she|they|it|you|i|we|the|my|a)\b", who, re.I) or len(who.split()) > 3:   # "the builder" is no name to look for
+        return None
+
+    def say(found: Any) -> str:
+        rows = [r for r in _rows(found) if not r.get("sent_by_you")]
+        if not rows:
+            return f"No, nothing from {who.title() if who.islower() else who} in the last month."
+        names = {_person(r) for r in rows}
+        if len(names) > 1:
+            return f"Yes: {_some([f'{_person(r)}{_sent_when(siris, r["date"])} about {r["subject"] or "nothing in particular"}' for r in rows], 3)}."
+        return f"Yes, {_person(rows[0])} emailed{_sent_when(siris, rows[0]['date'])}: {rows[0]['subject'] or 'no subject'}."
+
+    return Instant([("email_search", {"who": who, "sent": False, "since_days": 30})], say)
+
+
+def _find_mail(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    arguments = {k: v.strip() for k in ("who", "words") if (v := m.group(k))}
+    if not arguments:
+        return None
+
+    def say(found: Any) -> str:
+        rows = _rows(found)
+        if not rows:
+            return "I can't find one" + (f" with {arguments['who']}" if "who" in arguments else "") + (f" about {arguments['words']}" if "words" in arguments else "") + "."
+        said = [f"{'you to ' + _person(r, 'to') if r.get('sent_by_you') else _person(r)}{_sent_when(siris, r['date'])}: {r['subject'] or 'no subject'}" for r in rows]
+        return f"{'The latest is ' if len(rows) > 1 else 'Found it: '}{said[0]}." + (f" Also {'; '.join(said[1:3])}." if len(rows) > 1 else "")
+
+    return Instant([("email_search", arguments)], say)
+
+
 def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
     from app.cortex import dated, jot
 
@@ -643,6 +714,52 @@ def _free(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         return f"{'Yes' if busy else 'No' if 'time' in got else 'Not all of it'}. {when[0].upper()}{when[1:]}: {'; '.join(timed[:6])}.{also}{_unread(siris)}"
 
     return Instant([("calendar_check_conflicts", {"start": start.isoformat(), "end": end.isoformat()})], say)
+
+
+_WEEK = _rx(r"(?:what(?:'s| is| does)|how(?:'s| is| does)|show me|tell me about|help me plan|plan|run me through|give me) (?:my |the |our )?(?P<next>next )?week(?: ahead)?(?: (?:look(?:ing|s)?|shaping up)(?: like)?| like)?(?: for)?(?: me)?|"
+            r"what(?:'s| is| do i have| have i got)(?: on| happening)?(?: in my calendar)?(?: for)? (?P<next2>next) week|what(?:'s| is) (?:my|the) week ahead")
+_FIT = _rx(rf"(?:when (?:can|could|do|would) i (?:have|fit in|fit|get|find|spare)|when (?:do i have|have i got)|find(?: me)?|when am i(?: next)? free for|do i have) (?P<len>{r'(?:[0-9]{1,3}|an?(?: free| spare)?|half an|one|two|three|four)(?: and a half)? ?-?(?:minutes?|mins?|hours?|hrs?)'})(?: (?:free|spare|gap|slot|window))?(?: (?P<when>today|tomorrow|this week|next week|on \w+day|this \w+day))?(?: in the (?P<part>morning|afternoon|evening))?")
+
+
+_LOOKING = _rx(r"(?:what are you|are you still|are you) (?:looking into|researching)(?: (?:anything|that|it))?(?: (?:right )?now)?|what did you find(?: out)?(?: (?:about|on) (?P<about>[\w .'&-]+?))?|(?:did you|have you) (?:find|found) (?:anything|out|anything out)(?: (?:about|on) (?P<about2>[\w .'&-]+?))?(?: yet)?")
+
+
+def _looking(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    about = set(re.findall(r"\w+", (m.group("about") or m.group("about2") or "").lower())) - {"the", "a", "an", "my"}
+
+    def say(found: Any) -> str:
+        def fits(e: dict[str, Any]) -> bool:
+            return about <= set(re.findall(r"\w+", e["what"].lower()))
+        waiting, done = [e for e in found["looking_into"] if fits(e)], [e for e in found["found_out"] if fits(e)]
+        if waiting:
+            return f"I'm still looking into {_some([e['what'] for e in waiting])}. I'll tell you when I have an answer."
+        if done and " find" in f" {m.group(0).lower()}".replace("found", "find"):
+            return f"On {done[0]['what']}: {done[0]['answer']}"
+        if about:
+            raise _Miss
+        return "I'm not looking into anything at the moment."
+
+    return Instant([("errands", {})], say)
+
+
+def _week(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    return Instant([("week_ahead", {"next_week": True} if m.group("next") or m.group("next2") else {})], lambda found: str(found["text"]))
+
+
+def _fit(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import diary
+
+    asked = diary.gap(siris, m.group("len"), m.group("when"), m.group("part"), _now(siris))
+    if asked is None:
+        return None
+
+    def say(found: Any) -> str:
+        rows = _rows(found)
+        if not rows:
+            return f"I can't find a gap that long.{_unread(siris)}"
+        return f"You're free {_join([r['said'] for r in rows], 'or')}.{_unread(siris)}"
+
+    return Instant([("calendar_find_free_time", asked)], say)
 
 
 def _when_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -866,6 +983,10 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("episodes", _EPISODES, _episodes),
     ("downloads", _DOWNLOADS, _downloads),
     ("email", _EMAIL, _email),
+    ("waiting", _WAITING, lambda s, m: _waiting(s, m, "waiting_on")),
+    ("owed", _OWED, lambda s, m: _waiting(s, m, "to_answer")),
+    ("find email", _FIND_MAIL, _find_mail),
+    ("heard", _HEARD, _heard),
     ("reminders", _REMINDERS, _reminders),
     ("bills", _BILLS, _bills),
     ("parcels", _PARCELS, _parcels),
@@ -884,6 +1005,9 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("updates", _UPDATES, _updates),
     ("time", _TIME, _time),
     ("date", _DATE, _date),
+    ("looking", _LOOKING, _looking),
+    ("week", _WEEK, _week),
+    ("fit", _FIT, _fit),
     ("free", _FREE, _free),
     ("when is", _WHEN_IS, _when_is),
     ("state", _IS_IT, _is_it),   # last: "is the server up" isn't a light
