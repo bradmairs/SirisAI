@@ -235,7 +235,7 @@ from app.plugins.builtin.unifi import (
 from app.plugins.builtin.web import WebFetchTool, WebSearchTool
 from app.websearch.client import WebSearchClient
 from app.plugins.builtin.conversations import RecentConversationsTool, SearchConversationsTool
-from app.plugins.builtin.weather import WeatherCurrentTool, WeatherForecastTool
+from app.plugins.builtin.weather import WeatherCurrentTool, WeatherElsewhereTool, WeatherForecastTool, WeatherHoursTool
 from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, SetReminderTool, SnoozeReminderTool
 from app.plugins.builtin.integration_health import IntegrationHealthTool
 from app.core.scheduler_state import SchedulerStateStore
@@ -976,6 +976,8 @@ class SirisAI:
             )
             self.tools.register(WeatherCurrentTool(self._weather_client))
             self.tools.register(WeatherForecastTool(self._weather_client, timezone=self.settings.timezone))
+            self.tools.register(WeatherHoursTool(self._weather_client, timezone=self.settings.timezone))   # NEXT_VERSION
+            self.tools.register(WeatherElsewhereTool(self._weather_client))
 
         feeds = parse_feeds(self.settings.calendar_ics_urls, timezone=self.settings.timezone)
         if self.settings.caldav_url or feeds:
@@ -1248,7 +1250,7 @@ class SirisAI:
         for meal_tool in MEAL_TOOLS:   # 7.6: shopping and meals
             self.tools.register(meal_tool(self))
         for everyday_tool in EVERYDAY_TOOLS:
-            if everyday_tool.name in ("create_state_reminder", "state_reminders", "when_happens", "home_recap") and getattr(self, "_home_assistant_client", None) is None:
+            if everyday_tool.name in ("create_state_reminder", "state_reminders", "when_happens", "home_recap", "schedule_change", "schedule_move") and getattr(self, "_home_assistant_client", None) is None:
                 continue
             self.tools.register(everyday_tool(self))
         self.tools.register(UndoHistoryTool(self))

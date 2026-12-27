@@ -56,3 +56,41 @@ class WeatherCurrentTool(Tool):
 
     def run(self, **kwargs: Any) -> Any:
         return self._client.current()
+
+
+class WeatherHoursTool(Tool):
+    name = "weather_hours"
+    description = (
+        "The weather at home hour by hour: temperature, chance of rain, UV and wind, with sunrise and sunset. Use for 'what time will it rain', "
+        "'will it be cold tonight', 'should I hang the washing out', 'is it warmer than yesterday' (past_days=1)."
+    )
+    permission = ToolPermission.READ
+    parameters = {
+        "type": "object",
+        "properties": {
+            "days": {"type": "integer", "description": "How many days ahead, 1-7, today first. Defaults to 2."},
+            "past_days": {"type": "integer", "description": "How many days back as well, 0-2."},
+        },
+        "required": [],
+    }
+
+    def __init__(self, client: WeatherClient, timezone: str = "auto") -> None:
+        self._client = client
+        self._timezone = timezone
+
+    def run(self, days: int = 2, past_days: int = 0, **kwargs: Any) -> Any:
+        found = self._client.hourly(days=int(days or 2), past_days=max(0, min(int(past_days or 0), 2)), timezone=self._timezone or "auto")
+        return {"hours": found["hours"], "sun": found["sun"]}   # not where home is
+
+
+class WeatherElsewhereTool(Tool):
+    name = "weather_elsewhere"
+    description = "The weather somewhere else, by the name of the town or city ('what's the weather in Sydney?'): now and the next few days. Not for home."
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {"place": {"type": "string", "description": "The town or city, with the country if it matters."}}, "required": ["place"]}
+
+    def __init__(self, client: WeatherClient) -> None:
+        self._client = client
+
+    def run(self, place: str = "", **kwargs: Any) -> Any:
+        return self._client.elsewhere(place)

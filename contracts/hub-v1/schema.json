@@ -4124,7 +4124,7 @@
             }
           ],
           "default": null,
-          "description": "In words: 'at 11 pm', 'when Sam gets home'. Null for every, whose name says it.",
+          "description": "In words: 'at 11 pm', 'when Sam gets home'. For every, null unless a day is being skipped: 'skipping tomorrow' (NEXT_VERSION).",
           "title": "When"
         },
         "at": {

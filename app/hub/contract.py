@@ -324,7 +324,7 @@ class Planned(_Model):
     id: str = Field(description="once:3, when:4 or every:1766800000000. Send it back to remove or pause it.")
     kind: Literal["once", "when", "every"] = Field(description="once: at a time. when: once, when something happens. every: a Home Assistant automation it made.")
     what: str
-    when: str | None = Field(None, description="In words: 'at 11 pm', 'when Sam gets home'. Null for every, whose name says it.")
+    when: str | None = Field(None, description="In words: 'at 11 pm', 'when Sam gets home'. For every, null unless a day is being skipped: 'skipping tomorrow' (NEXT_VERSION).")
     at: str | None = Field(None, description="ISO date-time, UTC, for once.")
     until: str | None = Field(None, description="ISO date-time, UTC: when it stops waiting, for when.")
     on: bool = Field(True, description="False when an every is paused.")

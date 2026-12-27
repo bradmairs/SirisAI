@@ -228,6 +228,19 @@ class HomeAssistantClient:
         response.raise_for_status()
         return response.text
 
+    def get_automation(self, automation_id: str) -> dict[str, Any]:
+        """NEXT_VERSION: one automation as Home Assistant keeps it, to change part of it."""
+        response = self._client.get(f"/api/config/automation/config/{automation_id}")
+        response.raise_for_status()
+        return response.json()
+
+    def save_automation(self, automation_id: str, config: dict[str, Any]) -> dict[str, Any]:
+        """The whole of one, over what's there under the same id."""
+        response = self._client.post(f"/api/config/automation/config/{automation_id}", json=config)
+        if response.status_code >= 400:
+            raise RuntimeError(f"Home Assistant rejected this automation ({response.status_code}): {response.text.strip()[:400]}")
+        return response.json()
+
     def delete_automation(self, automation_id: str) -> dict[str, Any]:
         response = self._client.delete(f"/api/config/automation/config/{automation_id}")
         response.raise_for_status()

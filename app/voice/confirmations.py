@@ -72,6 +72,10 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
         from app.automations import guard
 
         return f"add the automation \"{arguments.get('alias') or 'new automation'}\": {guard.summarize(arguments)}"
+    if tool_name == "schedule_move" and arguments.get("name"):   # NEXT_VERSION
+        from app.cortex.schedules import moving
+
+        return moving(str(arguments["name"]), str(arguments.get("at")))
     if tool_name == "home_assistant_delete_automation" and arguments.get("name"):
         return f"stop this for good: {arguments['name']}"
     if tool_name in ("calendar_move_event", "calendar_remove_event"):   # 4.91.0

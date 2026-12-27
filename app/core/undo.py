@@ -149,6 +149,12 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):
         return (f"added the automation \"{arguments.get('alias', '')}\"",
                 [{"tool": "home_assistant_delete_automation", "arguments": {"automation_id": result["automation_id"]}}])
+    if name == "schedule_change" and isinstance(result, dict) and (result.get("skipped") or result.get("changed")):   # NEXT_VERSION
+        back = {"skip": "unskip", "pause": "resume", "resume": "pause"}[arguments["action"]]
+        return (f"{'skipped' if back == 'unskip' else 'paused' if back == 'resume' else 'started'}: {result.get('what', '')}"[:120],
+                [{"tool": name, "arguments": {"action": back, "automation_id": arguments["automation_id"]}}])
+    if name == "schedule_move" and isinstance(result, dict) and result.get("was"):
+        return (f"moved: {result.get('what', '')}"[:120], [{"tool": name, "arguments": {"automation_id": arguments["automation_id"], "at": result["was"]}}])
     if name in ("do_later", "when_happens") and isinstance(result, dict) and result.get("id") is not None:   # 4.85.0
         return (f"planned to {result.get('what', '')}"[:120], [{"tool": "cancel_planned_action", "arguments": {"which": str(result["id"])}}])
     if name == "teach_phrase" and isinstance(result, dict) and result.get("phrase"):   # 4.98.0

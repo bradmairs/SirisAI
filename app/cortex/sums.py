@@ -159,6 +159,8 @@ def _dates(text: str, today: date) -> str | None:
     m = _WHAT_DAY.match(text)
     said = next((g for g in m.groups() if g), "") if m else ""
     day = _the_day(said, today) if said else None
+    if day and said.lower().removeprefix("next ").removeprefix("this ") == f"{day:%A}".lower():
+        return f"{_said(day, today)}."   # not "Friday is Friday 1 January"
     return f"{said[0].upper()}{said[1:]} is {_said(day, today)}." if day else None
 
 
