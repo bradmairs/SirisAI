@@ -177,6 +177,17 @@ def dedupe(siris: "SirisAI", shops: set[str] | None = None) -> dict[str, Any]:
     return {"purchases": len(done), "set_aside": sum(len(p["drop"]) for p in done), "at": datetime.now().isoformat(timespec="seconds"), "plan": done}
 
 
+def set_aside(siris: "SirisAI", doc_id: int, keep_id: int) -> None:
+    """NEXT_VERSION: one receipt known to be another's duplicate (a photo of a purchase that has one already)."""
+    with siris.conversation._session_factory() as session:
+        row = session.get(Document, doc_id)
+        if row is None or row.kind != "receipt" or doc_id == keep_id:
+            return
+        row.kind = DUPLICATE
+        session.commit()
+    siris.state.set(STATE_KEY, {**(siris.state.get(STATE_KEY) or {}), str(doc_id): keep_id})
+
+
 def restore(siris: "SirisAI", doc_id: int | None = None) -> int:
     """Put set-aside receipts back (one, or all)."""
     mapping = dict(siris.state.get(STATE_KEY) or {})
