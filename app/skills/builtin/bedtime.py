@@ -9,6 +9,7 @@ Composes existing tools only, best-effort per source: a failing calendar or
 forecast doesn't stop the rest.
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
 _MAX_LISTED = 6
+_KINDS = {"light": "the lights", "switch": "the lights", "media_player": "what's playing", "lock": "the locks", "cover": "the garage and blinds"}
+logger = logging.getLogger(__name__)
 
 
 def _label(entity: dict[str, Any]) -> str:
@@ -42,11 +45,14 @@ class BedtimeCheckSkill(Skill):
         suggestions: list[str] = []
 
         if siris.tools.get("home_assistant_list_entities") is not None:
-            result["checked"] = True
-            lights_on = clarify.lit([*self._states(siris, "light", "on"), *self._states(siris, "switch", "on")])
-            media_on = self._states(siris, "media_player", "playing")
-            unlocked = self._states(siris, "lock", "unlocked")
-            covers_open = self._states(siris, "cover", "open")
+            # 4.89.1: what couldn't be asked is said. It used to count as nothing on and nothing unlocked.
+            missed: list[str] = []
+            plugs: list[str] = []   # lights on a switch: "the lights" is said once when neither could be read
+            lights_on = clarify.lit([*self._states(siris, "light", "on", missed), *self._states(siris, "switch", "on", plugs)])
+            missed += [k for k in plugs if k not in missed]
+            media_on = self._states(siris, "media_player", "playing", missed)
+            unlocked = self._states(siris, "lock", "unlocked", missed)
+            covers_open = self._states(siris, "cover", "open", missed)
             result["lights_on"] = [_label(e) for e in lights_on]
             result["media_playing"] = [_label(e) for e in media_on]
             result["unlocked"] = [_label(e) for e in unlocked]
@@ -55,8 +61,13 @@ class BedtimeCheckSkill(Skill):
                 try:
                     house = siris.run_tool("house_status_check", {})
                     result["house_warnings"] = house.get("warnings", [])
-                except Exception:
-                    pass
+                except Exception:  # noqa: BLE001
+                    logger.info("The bedtime check couldn't read the doors and windows", exc_info=True)
+                    missed.append("the doors and windows")
+            result["checked"] = len(missed) < 4
+            if missed:
+                result["couldnt_check"] = missed
+                suggestions.append(f"Home Assistant didn't answer about {', '.join(missed)}: check those yourself.")
             if lights_on:
                 names = ", ".join(_label(e) for e in lights_on[:_MAX_LISTED])
                 suggestions.append(f"Turn off {len(lights_on)} light(s): {names}.")
@@ -79,16 +90,18 @@ class BedtimeCheckSkill(Skill):
             suggestions.append(f"Reminder tomorrow: {reminder}.")
 
         result["suggestions"] = suggestions
-        result["all_clear"] = result["checked"] and not any(
+        result["all_clear"] = result["checked"] and not result.get("couldnt_check") and not any(
             result.get(k) for k in ("lights_on", "media_playing", "unlocked", "covers_open", "house_warnings")
         )
         return result
 
     @staticmethod
-    def _states(siris: "SirisAI", domain: str, wanted: str) -> list[dict[str, Any]]:
+    def _states(siris: "SirisAI", domain: str, wanted: str, missed: list[str]) -> list[dict[str, Any]]:
         try:
             entities = siris.run_tool("home_assistant_list_entities", {"domain": domain})
-        except Exception:
+        except Exception:  # noqa: BLE001
+            logger.info("The bedtime check couldn't read %s", domain, exc_info=True)
+            missed.append(_KINDS[domain])
             return []
         return [e for e in entities if e.get("state") == wanted]
 
@@ -116,8 +129,8 @@ class BedtimeCheckSkill(Skill):
                 if first:
                     when = "all day" if first.get("all_day") else str(first["start"])[11:16]
                     out["first_event"] = f"{first['summary']} ({when})"
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001
+                logger.info("The bedtime check couldn't read the calendar", exc_info=True)
 
         if siris.tools.get("weather_forecast") is not None:
             try:
@@ -127,13 +140,13 @@ class BedtimeCheckSkill(Skill):
                     out["weather"] = (
                         f"{d['conditions']}, {d['low_c']}-{d['high_c']}°C, {d['rain_chance_percent']}% chance of rain"
                     )
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001
+                logger.info("The bedtime check couldn't read the forecast", exc_info=True)
 
         try:
             end = datetime.combine(tomorrow, datetime.min.time(), tzinfo=zone).replace(hour=10).astimezone(UTC)
             due = [r for r in siris.reminders.list_pending() if datetime.fromisoformat(r["due_at"]).replace(tzinfo=UTC) <= end]
             out["reminders"] = [r["message"] for r in due][:5]
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001
+            logger.info("The bedtime check couldn't read the reminders", exc_info=True)
         return out

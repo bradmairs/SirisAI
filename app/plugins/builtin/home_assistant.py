@@ -221,6 +221,8 @@ class HomeAssistantListEntitiesTool(Tool):
                 "state": s["state"],
                 # A room or a group is a light too: with what's in it, the same lamp isn't counted twice.
                 **({"members": inside} if isinstance(inside := s.get("attributes", {}).get("entity_id"), list) and inside else {}),
+                # 4.89.1: a door, a doorbell's motion and a door sensor's battery are all "binary_sensor.door..."
+                **({"type": s["attributes"]["device_class"]} if domain == "binary_sensor" and (s.get("attributes") or {}).get("device_class") else {}),
             }
             for s in self._client.list_states(domain=domain)
         ]

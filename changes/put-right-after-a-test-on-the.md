@@ -10,3 +10,4 @@ kind: fix
 - **Snoozing twice** moves the reminder instead of leaving two. "Undo that" brings the first one back.
 - **The Today card comes at 7am when morning triage is turned off.** It never came at all.
 - The weekly report was two cards. No more "today.." or "on hold?." in what's read out.
+- The weekly chartership drafts failed when another note had a name like theirs.

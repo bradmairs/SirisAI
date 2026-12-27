@@ -74,6 +74,9 @@ def problems(siris: "SirisAI", states: list[dict[str, Any]], now: datetime) -> l
         attrs = st.get("attributes") or {}
         kind = attrs.get("device_class")
         name = _name(st)
+        if st.get("state") in ("unavailable", "unknown") and entity in seen:
+            active[entity] = seen[entity]   # 4.89.1: a sensor that drops out hasn't said it's fine
+            continue
         if domain == "binary_sensor" and st.get("state") == "on" and (kind == "moisture" or (kind is None and _WET.search(name))):
             active[entity] = seen.get(entity) or now.isoformat()
             out.append({"key": f"house:leak:{entity}", "kind": "alert", "severity": "urgent", "push": True,
@@ -101,7 +104,9 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
     if client is None:
         return []
     now = now or datetime.now(UTC)
-    found = problems(siris, client.list_states(), now)
+    states = client.list_states()
+    found = problems(siris, states, now)
+    silent = {s["entity_id"] for s in states if s.get("state") in ("unavailable", "unknown")}
     already = {i["key"] for i in siris.attention.list(status=None, limit=300) if i["status"] in ("open", "dismissed")}
     wanted = []
     for item in found:
@@ -113,6 +118,8 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
                                trigger="house watch: a sensor says something's wrong")
             except Exception:  # noqa: BLE001
                 logger.exception("House watch push failed")
+    wanted += [{k: i[k] for k in ("key", "kind", "severity", "title", "body")} for i in siris.attention.list(limit=300)
+               if i["source"] == "house" and i["key"].rsplit(":", 1)[-1] in silent]
     siris.attention.sync("house", wanted, outcome="Back to normal")
     return found
 
@@ -138,9 +145,10 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     if batteries:
         items.append("Replace batteries: " + ", ".join(batteries))
     siris.attention.raise_item(
-        f"house:health:{now.strftime('%Y-%m')}", "suggestion", f"House health for {now.strftime('%B')}", source="house",
+        f"house:health:{now.strftime('%Y-%m')}", "suggestion", f"House health for {now.strftime('%B')}", source="house-health",
         severity="info", body="; ".join(items) + ". SirisOS → Maintenance has what's due by date.",
     )
+    siris.attention.supersede("house-health", f"house:health:{now.strftime('%Y-%m')}", "A new month's list")
     return {"items": items}
 
 
