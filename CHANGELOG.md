@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.104.0 — 2026-12-27
+
+- **Films and shows by name.** "Download Dune", "add Severance to Sonarr" and "get season 2 of Andor" find the right one and ask first, by its name and year. When a name is both a film and a show, it asks which. One you already follow is looked for again; one you have, it says so.
+- **How they're going.** "Is Dune downloaded yet?", "how's the download going?", "when's the next episode of Andor?", "do we have Andor?", "what's new on Plex?", "what did Sam watch last night?".
+- **The cameras.** "Did anyone come to the door today?" is now answered from the door camera, with times (it used to say who got home). Also "did a car come into the driveway?", "did a parcel come?", "is there a car in the driveway?" and "who's at the door?".
+- **The Wi-Fi and the internet.** "Who's on the Wi-Fi?", "any strange devices on the Wi-Fi?", "block the TV from the Wi-Fi" (asks first), "was the internet down last night?", "why is the internet slow?" (offers a speed test) and "run a speed test".
+- **Power.** "How much power did we use yesterday?", this week, or last month, by the calendar; "what's costing the most to run?"; "is electricity cheap right now?". The times it's cheap are now in Settings.
+- **Updates and the NAS.** "Are there any updates?", "is Plex up to date?", "update Plex" (asks first). "How much space is left on the NAS?" gave the server's own disk; it now gives the NAS's.
+- **Small facts.** The week number, the moon, money in other currencies (the European Central Bank's daily rates; only the currency codes are sent), and who people are: "Sam is my brother", "how old is Sam?".
+
 ## 4.103.0 — 2026-12-27
 
 - **Schedules by voice.** More ways to set one up: "turn the heater on at 6am on weekdays", "on Mondays and Thursdays at 7pm", "half an hour before sunset every day", "always turn off the TV at midnight". SirisAI still asks before making one.
