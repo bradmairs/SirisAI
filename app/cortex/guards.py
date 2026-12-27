@@ -67,6 +67,30 @@ def tool_names(tools: list[dict[str, Any]] | None) -> list[str]:
     return [str((t.get("function") or t).get("name")) for t in (tools or []) if (t.get("function") or t).get("name")]
 
 
+def _parts(name: str) -> frozenset[str]:
+    return frozenset(w[:-1] if w.endswith("s") and len(w) > 3 else w for w in name.lower().split("_") if w)
+
+
+def real_name(siris: "SirisAI", name: str, tools: list[dict[str, Any]] | None) -> str:
+    """The tool meant by a name that's nearly right ("calendar_get_calendar_events", "home_assistant_get_states"): one
+    that was offered with the same words in it, or for a tool that only reads, one spelt almost the same (NEXT_VERSION)."""
+    registry = getattr(siris, "tools", None)
+    if registry is None or registry.get(name) is not None:
+        return name
+    offered = [n for n in tool_names(tools) if registry.get(n) is not None]
+    same = [n for n in offered if _parts(n) == _parts(name)]
+    if len(same) == 1:
+        return same[0]
+    from difflib import SequenceMatcher
+
+    from app.plugins.base import ToolPermission
+
+    near = sorted(((SequenceMatcher(None, name.lower(), n).ratio(), n) for n in offered), reverse=True)[:2]
+    if near and near[0][0] >= 0.9 and (len(near) == 1 or near[1][0] < 0.9) and registry.get(near[0][1]).permission is ToolPermission.READ:
+        return near[0][1]
+    return name
+
+
 def refusal(siris: "SirisAI", name: str, messages: list[dict[str, Any]] | None, tools: list[dict[str, Any]] | None) -> dict[str, Any] | None:
     """Why this call shouldn't run at all, as a result the model can read and recover from; None if it can run."""
     registry = getattr(siris, "tools", None)
@@ -108,12 +132,15 @@ def fallback_answer(name: str, error: Any) -> str:
     return f"I couldn't get that: {detail}" if detail else f"I couldn't get that ({name.replace('_', ' ')} failed)."
 
 
-def for_model(output: Any) -> str:
+def for_model(output: Any, siris: "SirisAI | None" = None) -> str:
     """A tool's result as the model reads it. An empty one says plainly that the lookup worked and found none:
     given a bare [] for "what bills are due soon?", llama3.1 said it couldn't check and asked for the user's
     billing logins."""
     from app.core import secrets_guard
+    from app.cortex import reading
 
     if output == [] or output == {}:
         return json.dumps({"results": [], "meaning": "The lookup worked and found nothing: there are none to report."})
+    if siris is not None:
+        output = reading.for_turn(siris, output)   # NEXT_VERSION: local times, and the rows that matter
     return secrets_guard.redact(json.dumps(secrets_guard.redact_deep(output), default=str))   # 4.49: the model can't repeat a secret it never saw

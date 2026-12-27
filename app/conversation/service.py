@@ -63,6 +63,18 @@ class ConversationStore:
             session.commit()
             return True
 
+    def drop_answer(self, conversation_id: str, said: str) -> bool:
+        """An answer that was wrong and is about to be given again (NEXT_VERSION). Only when it's the last thing said."""
+        with self._session_factory() as session:
+            row = session.scalars(
+                select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id.desc()).limit(1)
+            ).first()
+            if row is None or row.role != "assistant" or (row.content or "") != (secrets_guard.redact(said) or ""):
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
     def search_messages(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """What the user and SirisAI actually said, newest first, for
         'what did we talk about' questions. Tool rows are skipped."""

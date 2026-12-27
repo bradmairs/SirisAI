@@ -101,7 +101,7 @@ def read(path: Path) -> tuple[str, str, str]:
     bullets, _, milestone = body.partition("\n## Milestone\n")
     if not re.search(r"^- \S", bullets, re.M):
         raise SystemExit(f"{path.name}: say what changed, as '- ' lines")
-    return KINDS[m.group(1)], bullets.strip(), " ".join(milestone.split())
+    return KINDS[m.group(1)], bullets.strip(), re.sub(r"^\*\*Done\*\* -- ", "", " ".join(milestone.split()))
 
 
 def waiting() -> list[Path]:

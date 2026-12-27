@@ -73,8 +73,8 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, mixed, numbers, offer, persona, quick, talk, timings, trial, why, without_model
-from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
+from app.cortex import card_reply, clarify, instant, later, mixed, numbers, offer, persona, quick, reading, talk, timings, trial, why, without_model
+from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
@@ -260,7 +260,7 @@ class Cortex:
         self._listener = on_event
         self.on_event: EventCallback | None = self._relay if on_event is not None else None
         # 4.69: what the model was asked this turn and by which client, when it was offered tools.
-        self._offered: tuple[list[dict[str, Any]], Any] | None = None
+        self._offered: tuple[list[dict[str, Any]], Any, list[dict[str, Any]]] | None = None
         # How long each part of the current turn took (app/cortex/timings.py).
         self.timer = timings.TurnTimer()
 
@@ -318,6 +318,8 @@ class Cortex:
         by_code = result.model_role in ("instant", "clarify", "card", "dig")   # "dig" checks its own
         # 4.90.2: nor has a quick command's own reply. "45 minutes left" was right, and the model "corrected" it.
         worded = by_code or self.timer.path == "quick"
+        if not worded and await self._do_it_now(siris, conversation_id, prompt, result):   # NEXT_VERSION
+            said = result.response
         rescued = False if worded else await self._rescue(siris, prompt, result)
         if not rescued and not worded:
             await self._say_it_plainly(siris, conversation_id, result)   # 4.69
@@ -364,13 +366,83 @@ class Cortex:
         result.response = better
         return True
 
+    async def _do_it_now(self, siris: "SirisAI", conversation_id: str, prompt: str, result: CortexResult) -> bool:
+        """The model said it had done something, or was about to, and called nothing; or gave up on something the tools
+        it wasn't shown may do. It's told, and gets one more go with tools (app/cortex/talk.py). NEXT_VERSION."""
+        asked = self._offered
+        if asked is None or result.error or result.pending_confirmation or not result.response:
+            return False
+        messages, llm_client, tools = asked
+        ran = self._tools_run(result)
+        about = get_turn_question() or prompt
+        wanted = talk.wants_done(prompt)
+        looked = [*result.plan, *([result.tool_call] if result.tool_call else [])]
+        if siris.settings.health_private and not _is_local(siris, llm_client) and any(o.name in PRIVATE_TOOLS for o in looked):
+            return False   # what was found mustn't be sent again to a model that isn't on this machine
+        lied = wanted and talk.claims(result.response) and not self._changed(siris, looked)
+        broke = next((str(o.result["error"]) for o in reversed(looked) if self._changes(siris, o.name) and _failed(o.result)), "")
+        if lied or (not ran and talk.promises(result.response)):
+            nudge = talk.FAILED if broke else talk.NOW
+        elif not ran and talk.gave_up(result.response) and talk.about_something(about):
+            offered = [str((t.get("function") or t).get("name")) for t in tools]
+            tools = await asyncio.to_thread(siris.other_tool_specs, about, offered)
+            nudge = talk.OTHERS
+            if not tools:
+                return False
+        else:
+            return False
+        first = result.response
+        again = [*messages]
+        for step in looked:
+            again += [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": step.name, "arguments": step.arguments}}]},
+                      {"role": "tool", "content": for_model(step.result, siris)}]
+        again += [{"role": "assistant", "content": first}, {"role": "system", "content": nudge}]
+        await self._emit({"type": "status", "message": "Doing it now" if lied else "Checking", "again": True})   # what was said so far doesn't stand
+        siris.conversation.drop_answer(conversation_id, first)
+        if result.model_role == "cloud":
+            cloud.count(siris)
+        live = self.on_event
+
+        async def quietly(event: dict[str, Any]) -> None:   # its words are shown (and spoken) once they've been checked
+            if live is not None and event.get("type") not in ("content", "thinking"):
+                await live(event)
+
+        self.on_event = quietly if live is not None else None
+        try:
+            with self.timer.stage("model"):
+                second = await self._run_planned(siris, conversation_id, again, tools, llm_client, result.model_role)
+        finally:
+            self.on_event = live
+        did = self._tools_run(second)
+        if second.pending_confirmation or second.response and (self._changed(siris, second.plan) if lied else did):
+            result.response, result.pending_confirmation = second.response, second.pending_confirmation
+            result.plan, result.tool_call, result.used_planner = [*looked, *second.plan], None, True
+            return True
+        if second.response:
+            siris.conversation.drop_answer(conversation_id, second.response)
+        if lied:   # what it says instead, as long as that isn't the same claim again
+            honest = second.response and not talk.claims(second.response) and not talk.promises(second.response)
+            result.response = str(second.response) if honest else _fallback_answer("", broke) if broke else talk.NOT_DONE
+            result.plan, result.tool_call = [*looked, *second.plan], None
+        siris.conversation.add_message(conversation_id, role="assistant", content=result.response)
+        return lied
+
+    def _changed(self, siris: "SirisAI", outcomes: list[ToolCallOutcome]) -> bool:
+        """Something that changes things ran, and didn't come back with an error."""
+        return any(self._changes(siris, o.name) and not _failed(o.result) for o in outcomes)
+
+    @staticmethod
+    def _changes(siris: "SirisAI", name: str) -> bool:
+        tool = siris.tools.get(name)
+        return tool is not None and tool.permission is not ToolPermission.READ
+
     async def _say_it_plainly(self, siris: "SirisAI", conversation_id: str, result: CortexResult) -> None:
         """4.69: offered tools, a small model sometimes says "none of these functions can answer that", or that it
         searched when it didn't. When nothing ran, it's asked once more without any (app/cortex/talk.py)."""
         asked = self._offered
         if asked is None or result.error or result.pending_confirmation or self._tools_run(result):
             return
-        messages, llm_client = asked
+        messages, llm_client, _ = asked
         if not talk.stuck(result.response, messages):
             return
         try:
@@ -802,7 +874,7 @@ class Cortex:
             cloud.count(siris)
 
         if tools:
-            self._offered = (messages, llm_client)
+            self._offered = (messages, llm_client, tools)
 
         if use_planner:
             self.timer.path = "planner"
@@ -978,7 +1050,7 @@ class Cortex:
                         "tool_calls": [{"function": {"name": m["tool_name"], "arguments": m["tool_arguments"] or {}}}],
                     }
                 )
-                messages.append({"role": "tool", "content": m["content"]})
+                messages.append({"role": "tool", "content": reading.again(siris, m["content"] or "")})
             elif m["role"] in ("user", "assistant"):
                 messages.append({"role": m["role"], "content": m["content"]})
         return conversation_history.compact(siris, conversation_id, messages)   # 7.6: within what the model can read
@@ -1006,6 +1078,7 @@ class Cortex:
         produces no text; a raw tool result is already an acceptable
         answer, the follow-up is a best-effort upgrade."""
         if messages is not None and not confirmed:   # 4.67: the model chose the device; is it the one that was named?
+            name = real_name(siris, name, tools)
             settled = await asyncio.to_thread(settle_device, siris, messages, name, arguments)
             if settled.question is not None:
                 return await self._ask_which(siris, conversation_id, settled.question)
@@ -1061,7 +1134,7 @@ class Cortex:
                     "content": "",
                     "tool_calls": [{"function": {"name": name, "arguments": arguments}}],
                 },
-                {"role": "tool", "content": for_model(output)},
+                {"role": "tool", "content": for_model(output, siris)},
                 {"role": "system", "content": _SYNTHESIS_HONESTY_NUDGE},
             ]
             await self._emit({"type": "status", "message": "Writing answer"})
@@ -1159,7 +1232,7 @@ class Cortex:
             follow_up_messages = [
                 *messages,
                 {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]},
-                {"role": "tool", "content": for_model(output)},
+                {"role": "tool", "content": for_model(output, siris)},
                 {"role": "system", "content": _SYNTHESIS_HONESTY_NUDGE},
             ]
             await self._emit({"type": "status", "message": "Writing answer (on this computer)"})
@@ -1266,13 +1339,9 @@ class Cortex:
             return
         ran = self._tools_run(result)
 
-        def changes_state(tool_name: str) -> bool:
-            tool = siris.tools.get(tool_name)
-            return tool is not None and tool.permission is not ToolPermission.READ
-
         if not result.response:
             if ran:
-                if any(changes_state(n) for n in ran):
+                if any(self._changes(siris, n) for n in ran):
                     result.response = f"I ran {', '.join(ran)} but didn't get a written answer back, so I can't confirm the outcome."
                 else:
                     result.response = (
@@ -1281,7 +1350,9 @@ class Cortex:
                     )
             return
 
-        if _ACTION_CLAIM_RE.search(result.response) and not any(changes_state(n) for n in ran):
+        # NEXT_VERSION: only for a request. "When did the lamp go off?" "It was turned off at 10" isn't a claim.
+        claimed = _ACTION_CLAIM_RE.search(result.response) and not is_question(get_turn_question())
+        if claimed and not any(self._changes(siris, n) for n in ran):
             looked = f" (I only ran: {', '.join(ran)})" if ran else ""
             result.response += f"\n\nNote: I haven't actually changed anything{looked}. Ask me to do it and I'll run the action."
             return
