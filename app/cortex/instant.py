@@ -37,6 +37,7 @@ class Instant:
     say: Callable[..., str | None]
     optional: bool = False   # several calls: answer from whichever are set up
     skipped: list[int] = field(default_factory=list)
+    offer: Callable[[], tuple[list[Any], str]] | None = None   # NEXT_VERSION: what a "yes" would do, and the question (app/cortex/offer.py)
 
 
 class _Miss(Exception):
@@ -655,6 +656,73 @@ def _steps(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("health_overview", {})], lambda found: f"{round(_degrees(found['steps_today'])):,} steps so far today.")
 
 
+_NIGHT = re.compile(r"^(?:good ?night|night night|nighty night|sleep well|i'm (?:going|off|heading) to (?:bed|sleep)|i'm (?:turning in|hitting the (?:hay|sack))|(?:it's )?(?:bed ?time|time for bed)|heading to bed)(?:,? (?:siris|mate|all))?$", re.I)
+_OUT = re.compile(r"^(?:i'm |we're )?(?:(?:heading|going|popping|off) out|leaving(?: (?:home|the house))?(?: now)?|off to (?:work|the shops?|the gym)|heading (?:off|to (?:work|the shops?|the gym)))(?: now)?$", re.I)
+_ANYTHING = _rx(r"(?:is there )?any(?:thing| news)(?: else)? (?:i (?:need to|should) know(?: about)?|(?:that )?needs? (?:me|my attention|doing|attention))|what(?:'s| is) (?:going on|happening)(?: at home)?|what did i miss|"
+                r"is everything (?:ok(?:ay)?|all right|alright|fine|good)|(?:are there )?any (?:alerts|problems|issues|warnings)|what needs (?:my attention|doing|me)")
+
+
+def _own(siris: "SirisAI", *names: str) -> bool:
+    """You have a scene or protocol for this yourself."""
+    from app.protocols import service as protocols
+
+    if siris.tools.get("run_protocol") is not None and any(p["name"] in names and protocols.is_active(siris, p["name"]) for p in siris.protocols.list()):
+        return True
+    return any(re.sub(r"\W", "", str(s["name"]).lower()) in {n.replace("_", "") for n in names} for s in siris.scenes.list_scenes())
+
+
+def _shall_i(siris: "SirisAI", heaters: bool) -> tuple[list[Any], str]:
+    from app.cortex import offer
+
+    if heaters and offer.others_home(siris):
+        return [], ""
+    steps, names = offer.turn_off(siris, heaters=heaters)
+    what = f"the {names[0]}" if len(names) == 1 else "them" if len(names) <= 6 else f"all {len(names)} of them"
+    return steps, f"Shall I turn {what} off?"
+
+
+def _night(siris: "SirisAI") -> Instant | None:
+    if _own(siris, "goodnight", "good_night", "bedtime", "night"):
+        return None
+
+    def say(found: Any) -> str:
+        parts = ["Good night."]
+        on = [*found.get("lights_on", []), *found.get("media_playing", [])]
+        if on:
+            parts.append(f"Still on: {_some(on, 6)}.")
+        left = {"Unlocked": list(found.get("unlocked") or []), "Open": list(found.get("covers_open") or [])}
+        other = []
+        for warning in found.get("house_warnings") or []:   # "Open: Back Door, Laundry Window"
+            word, _, names = str(warning).partition(": ")
+            if word in left and names:
+                left[word] += [n for n in names.split(", ") if n not in left[word]]
+            else:
+                other.append(str(warning).rstrip("."))
+        parts += [f"{word}: {_some(names, 6)}." for word, names in left.items() if names] + [f"{w}." for w in other[:3]]
+        if found.get("all_clear"):
+            parts.append("Everything's off and locked up.")
+        ahead = found.get("tomorrow") or {}
+        soon = [str(ahead["first_event"])] if ahead.get("first_event") else []
+        soon += [str(ahead["weather"])] if ahead.get("weather") else []
+        if soon:
+            parts.append(f"Tomorrow: {'; '.join(soon)}.")
+        if ahead.get("reminders"):
+            parts.append(f"Reminder{'s' if len(ahead['reminders']) > 1 else ''}: {'; '.join(ahead['reminders'][:3])}.")
+        return " ".join(parts)
+
+    return Instant([("bedtime_check", {})], say, offer=lambda: _shall_i(siris, False))
+
+
+def _heading_out(siris: "SirisAI") -> Instant | None:
+    if _own(siris, "away", "leaving", "leaving_home", "leave"):
+        return None
+    return Instant([("departure_check", {})], lambda found: str(found["summary"]).replace(" -- ", ": "), offer=lambda: _shall_i(siris, True))
+
+
+def _anything(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    return Instant([("attention_summary", {})], lambda found: str(found["text"]))
+
+
 _SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|heaps|siris|mate|very much))*$", re.I), "You're welcome."),
               (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
 
@@ -686,6 +754,7 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("set to", _SET_TO, _set_to),
     ("inside", _INSIDE, _inside),
     ("steps", _STEPS, _steps),
+    ("anything", _ANYTHING, _anything),
     ("sleep", _SLEEP, lambda s, m: _health(s, m, True)),
     ("readiness", _READY, lambda s, m: _health(s, m, False)),
     ("server", _SERVER, _server),
@@ -720,7 +789,9 @@ def match(siris: "SirisAI", text: str) -> Instant | None:
     if (worked := sums.answer(text, _now(siris).date())) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     hidden: set[str] | None = None
-    for _, shape, build in _SHAPES:
+    plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
+        ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s))]
+    for _, shape, build in [*plain, *_SHAPES]:
         m = shape.match(text)
         if m is None:
             continue

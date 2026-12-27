@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 from app.automations import trial
-from app.cortex import persona
+from app.cortex import persona, without_model
 from app.cortex.orchestrator import Cortex, CortexResult
 from app.protocols.service import voice_confirmable as protocol_voice_confirmable
 from app.voice.base import NullTextToSpeechClient
@@ -186,7 +186,9 @@ class VoiceTurn:
         expects_reply = False
         confirmation = None
         if result.error:
-            text = "Sorry, I couldn't do that." if not result.permission_denied else "I'm not allowed to do that."
+            text = "I'm not allowed to do that." if result.permission_denied else "Sorry, I couldn't do that."
+            if result.model_down:   # NEXT_VERSION: out loud, what's wrong and what works, not a note read out
+                text = without_model.SAYS + await asyncio.to_thread(without_model.still_works, self.siris)
             async for event in self._speak_all([text]):
                 yield event
             yield {"type": "final", "conversation_id": self.conversation_id, "response": None, "error": result.error, "expects_reply": False,

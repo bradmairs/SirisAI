@@ -382,6 +382,27 @@ def _adjust(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     return adjust.plan(siris, text)
 
 
+_DISMISS = re.compile(r"^(?:dismiss|ignore|clear|acknowledge|got) (?:it|that|that one|(?:the |number )?(?P<which>first|second|third|fourth|fifth|sixth|seventh|eighth|last|[1-8])(?: one)?)$", re.I)
+
+
+def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> QuickPlan | None:
+    """"Dismiss the second one", straight after the list was read out (NEXT_VERSION)."""
+    from app.plugins.builtin import attention_voice
+
+    m = _DISMISS.match(text)
+    if m is None or not conversation_id or siris.tools.get("attention_act") is None:
+        return None
+    last = next((t["tool_name"] for t in reversed(siris.conversation.get_messages(conversation_id)[-8:]) if t["role"] == "tool"), None)
+    shown = siris.state.get(attention_voice.LAST_KEY) or []
+    which = (m.group("which") or "").lower()
+    if last not in ("attention_summary", "attention_act") or not shown or (not which and len(shown) != 1):
+        return None
+    number = int(which) if which.isdigit() else len(shown) if which == "last" else attention_voice._ORDINALS.index(which) + 1 if which else 1  # noqa: SLF001
+    if number > len(shown):
+        return None
+    return QuickPlan("attention_act", {"number": number, "action": "acknowledge" if text.lower().startswith(("ack", "got")) else "dismiss"}, "Okay, that's gone.")
+
+
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
@@ -418,7 +439,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
             return None
         # What it has learned, then in plain order (app/cortex/spoken.py), then as it was said, then a time or several things.
-        found = _learned(siris, text)
+        found = _learned(siris, text) or _attention(siris, conversation_id, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
         found = found or jot.plan(siris, tidy) or later.plan(siris, said, lambda part: _single(siris, spoken.command(part)))

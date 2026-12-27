@@ -294,7 +294,7 @@ def test_stream_endpoint_matches_non_streaming_response_shape(client: TestClient
 def test_stream_endpoint_emits_error_event_when_llm_fails(client: TestClient) -> None:
     events = _events(_post_stream(client, _FailingLLM(), "/siris/chat/stream", {"prompt": "hi"}))
 
-    assert events[-1] == {"type": "error", "status": 502, "detail": "LLM backend call failed."}
+    assert events[-1]["type"] == "error" and events[-1]["status"] == 502 and events[-1]["detail"].startswith("My model isn't answering right now")
     assert not any(e["type"] == "final" for e in events)
 
 

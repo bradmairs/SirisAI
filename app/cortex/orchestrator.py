@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, numbers, persona, quick, talk, timings, trial, why
+from app.cortex import card_reply, clarify, instant, later, numbers, offer, persona, quick, talk, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -220,6 +220,8 @@ class CortexResult:
     # the model-choosing-a-tool case.
     error: str | None = None
     permission_denied: bool = False
+    # NEXT_VERSION: the model didn't answer; `error` says so in words for the person who asked (app/cortex/without_model.py).
+    model_down: bool = False
     # Whether this turn ran through the planner (multi-step). The web UI
     # needs it to send `use_planner` back on /chat/confirm.
     used_planner: bool = False
@@ -543,6 +545,19 @@ class Cortex:
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="clarify")
 
+    async def _offered_yes(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """The answer to "Shall I turn them off?" (NEXT_VERSION, app/cortex/offer.py)."""
+        steps = await asyncio.to_thread(offer.answered, siris, conversation_id, prompt)
+        if steps is None:
+            return None
+        self.timer.path = "quick"
+        if steps:
+            return await self._several(siris, conversation_id, later.Several(steps))
+        text = "Okay, I'll leave them."
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="instant")
+
     async def _which_one(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """The answer to "Did you mean...?": do that one, or both, or neither."""
         chosen = clarify.answered(siris, conversation_id, prompt)
@@ -591,6 +606,14 @@ class Cortex:
                 await self._emit({"type": "tool_end", "name": name, "status": "ok" if any(r[0] == name for r in ran) else "error"})
         if text is None:
             return None
+        if found.offer is not None:
+            try:
+                steps, asks = await asyncio.to_thread(found.offer)
+                if steps:
+                    text = f"{text} {asks}"
+                    await asyncio.to_thread(offer.make, siris, conversation_id, steps)
+            except Exception:  # noqa: BLE001 - the answer stands without the offer
+                logger.info("Offering to turn things off failed", exc_info=True)
         self.timer.path = "quick"
         # Health and money aren't kept in the conversation when a later question could send it to a hosted model
         # (as _private_answer does for the model's own answers).
@@ -652,6 +675,9 @@ class Cortex:
             dug = await self._dig(siris, conversation_id, prompt)
             if dug is not None:
                 return dug
+            agreed = await self._offered_yes(siris, conversation_id, prompt)
+            if agreed is not None:
+                return agreed
             settled = await self._which_one(siris, conversation_id, prompt)
             if settled is not None:
                 return settled
@@ -747,7 +773,7 @@ class Cortex:
             logger.exception("LLM generate() failed")
             hosted = cloud.fallback(siris, prompt) if resolved_role != "cloud" else None
             if hosted is None:
-                return CortexResult(conversation_id=conversation_id, model_role=resolved_role, error="LLM backend call failed.")
+                return CortexResult(conversation_id=conversation_id, model_role=resolved_role, model_down=True, error=await asyncio.to_thread(without_model.say, siris, prompt))
             try:   # 7.27: the local model is down; the hosted one answers (SIRISAI_CLOUD_LLM_WHEN)
                 cloud.count(siris)
                 with self.timer.stage("model"):
@@ -755,7 +781,7 @@ class Cortex:
                 resolved_role, llm_client = "cloud", hosted
             except Exception:
                 logger.exception("Hosted model fallback failed too")
-                return CortexResult(conversation_id=conversation_id, model_role=resolved_role, error="LLM backend call failed.")
+                return CortexResult(conversation_id=conversation_id, model_role=resolved_role, model_down=True, error=await asyncio.to_thread(without_model.say, siris, prompt))
 
         if result.tool_calls:
             call = result.tool_calls[0]
@@ -1123,7 +1149,7 @@ class Cortex:
             )
         except Exception:
             logger.exception("Planner's LLM generate() failed")
-            return CortexResult(conversation_id=conversation_id, model_role=model_role, error="LLM backend call failed.")
+            return CortexResult(conversation_id=conversation_id, model_role=model_role, model_down=True, error=await asyncio.to_thread(without_model.say, siris, get_turn_question()))
 
         for step in plan_result.steps:
             siris.conversation.add_message(
