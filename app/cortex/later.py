@@ -238,6 +238,31 @@ def _back(step: "QuickPlan", siris: "SirisAI | None" = None) -> "QuickPlan | Non
     return QuickPlan(step.tool, {k: v for k, v in {**step.arguments, "service": other}.items() if k != "service_data"}, reply)
 
 
+def _ends(text: str, now: datetime, zone: Any) -> tuple[str, datetime | None, datetime] | None:
+    """(the command, when it starts or None for now, when it stops): "... until 10", "... at 6 am tomorrow for an hour" (NEXT_VERSION)."""
+    if m := re.match(r"^(?P<rest>.+?),? (?:until|till) (?P<at>[\w:. ']+)$", text, re.I):
+        stop = split_time(f"{m.group('rest')} at {m.group('at')}", now, zone)
+        if stop is None or stop.kind != "at" or _CONDITION.search(stop.rest):
+            return None
+        start = split_time(stop.rest, now, zone)
+        if start is not None and (start.kind == "for" or start.at >= stop.at):
+            return None
+        return (start.rest, start.at, stop.at) if start else (stop.rest, None, stop.at)
+    long = split_time(text, now, zone)
+    if long is None or long.kind != "for" or _CONDITION.search(long.rest):
+        return None
+    start = split_time(long.rest, now, zone)
+    return (start.rest, start.at, start.at + (long.at - now)) if start is not None and start.kind != "for" else None
+
+
+def _from_to(siris: "SirisAI", rest: str, start: datetime | None, stop: datetime, single: Any, now: datetime) -> "Several | None":
+    step = single(rest)
+    back = _back(step, siris) if getattr(step, "tool", None) in SWITCHING else None
+    if back is None or siris.tools.get("do_later") is None:
+        return None
+    return Several([step if start is None else _wait(siris, step, start, rest, now), _wait(siris, back, stop, rest, now, "I'll")])
+
+
 def plan(siris: "SirisAI", text: str, single: Any, now: datetime | None = None) -> "Several | QuickPlan | Question | None":
     """`single(text)` plans one plain command (app/cortex/quick.py)."""
     from app.cortex.clarify import Option, Question
@@ -247,8 +272,13 @@ def plan(siris: "SirisAI", text: str, single: Any, now: datetime | None = None) 
     before = None
     while before != text:
         before, text = text, _TIDY.sub("", text).strip()
-    if m := re.match(r"^(?:leave|keep) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<way>on|running) (?P<long>for .+)$", text, re.I):   # 4.106.0
+    if m := re.match(r"^(?:leave|keep) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<way>on|running) (?P<long>(?:for|until|till) .+)$", text, re.I):   # 4.106.0
         text = f"turn on {m.group('what')} {m.group('long')}"
+    text = re.sub(r"^only (?=turn|switch|put|leave|keep|run)", "", re.sub(r"\bonly (?=(?:for|until|till)\b)", "", text, flags=re.I), flags=re.I)
+    if m := re.match(r"^(?:run|leave on|keep on) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<long>(?:for|until|till) .+)$", text, re.I):   # NEXT_VERSION
+        text = f"turn on {m.group('what')} {m.group('long')}"
+    if (ends := _ends(text, now, clock.get_zone(siris.settings.timezone))) is not None:
+        return _from_to(siris, *ends, single, now)
     if _CONDITION.search(re.sub(r"\bin the (?:morning|evening)\b|\b(?:tell|let|to) everyone\b", "", text, flags=re.I)):
         return None
     when = split_time(text, now, clock.get_zone(siris.settings.timezone))

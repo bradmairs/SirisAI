@@ -462,7 +462,7 @@ _WAITING = _rx(r"who (?:hasn't|has not|still hasn't|didn't|is yet to) (?:replied
                r"(?:who|what)(?: else)? am i (?:still )?waiting (?:on|for)(?: (?:a reply|an answer|to hear back)(?: from)?)?|(?:am i|are we) waiting on any(?:one|body|thing)")
 _OWED = _rx(r"who (?:do i|have i|should i)(?: still)? (?:need to|have to|got to|to|yet to)?(?: )?(?:reply|answer|get back|write back|respond|email back)(?: to)?|(?:what|which) emails? (?:do i (?:still )?(?:need|have) to|should i|haven't i|have i not)(?: yet)? (?:reply|replied|answer|answered|respond|responded)(?: to)?(?: yet)?|"
             r"(?:who|what|which emails?) (?:haven't i|have i not|have i forgotten to|did i forget to) (?:replied|reply|answered|answer|got(?:ten)? back|get back)(?: to)?(?: yet)?|(?:do i|have i got) (?:need to reply to |any emails to (?:answer|reply to))(?:anyone|anybody)?")
-_HEARD = _rx(r"(?:have i heard(?: back)? from|did i (?:hear(?: back)?|get (?:anything|an email|a reply|any emails?)) from) (?P<from>[\w .'-]+?)(?: yet)?|(?:did|has) (?P<who>[\w .'-]+?)(?P<did> (?:reply|replied|email(?:ed)?|answer(?:ed)?|respond(?:ed)?|write back|written back|get back|got(?:ten)? back)(?: (?:to )?me| to my email)?(?: back)?)(?: yet)?")
+_HEARD = _rx(r"(?:have i heard(?: back)? from|did i (?:hear(?: back)?|get (?:anything|an email|a reply|any emails?)) from) (?P<from>[\w .'-]+?)(?: yet)?|(?:(?:are there |have i (?:got|had) |do i have )?any (?:new )?emails? from) (?P<from2>[\w .'-]+?)|(?:did|has) (?P<who>[\w .'-]+?)(?P<did> (?:reply|replied|email(?:ed)?|answer(?:ed)?|respond(?:ed)?|write back|written back|get back|got(?:ten)? back)(?: (?:to )?me| to my email)?(?: back)?)(?: yet)?")
 _FIND_MAIL = _rx(r"(?:find|show me|look for|search(?: my emails?)? for|(?:do i have|is there|have i got))(?: me)? (?:the |an? |any |my |that )?(?:last |latest )?(?:emails?|mail)(?: (?:from|with) (?P<who>[\w .'-]+?))?(?: (?:about|with|mentioning|that (?:says|mentions)|on) (?P<words>[\w .'&-]+?))?")
 
 
@@ -498,7 +498,7 @@ def _waiting(siris: "SirisAI", m: re.Match[str], key: str) -> Instant:
 
 def _heard(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     """"Has Sam replied?", "have I heard from Sam?"."""
-    who = (m.group("who") or m.group("from")).strip()
+    who = re.sub(r"^(?:the|my) (?=bank$|council$|school$|insurance$|landlord$|agent$|accountant$)", "", (m.group("who") or m.group("from") or m.group("from2")).strip(), flags=re.I)   # NEXT_VERSION
     if re.match(r"(?:any(?:one|body)|everyone|he|she|they|it|you|i|we|the|my|a)\b", who, re.I) or len(who.split()) > 3:   # "the builder" is no name to look for
         return None
 
@@ -1096,7 +1096,7 @@ _ABILITIES = [
     (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights", "what couldn't you do this week?"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
     (("docker_list_containers", "ssh_server_health"), "Your servers", ["is everything ok with the server?", "which containers are down?", "why is the server slow?", "did the backups run?"]),
-    (("brain_ask", "brain_search", "remember"), "What you've told me", ["remember my passport is in the top drawer", "where's my passport?"]),
+    (("brain_ask", "brain_search", "remember"), "What you've told me", ["remember my passport is in the top drawer", "where's my passport?", "what do you remember about me?", "forget where I parked"]),
 ]
 
 
@@ -1247,9 +1247,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import agenda, around, comforts, day, devices, everyday, facts, house_history, machines, mine, not_here, outside, phones, premises, recap, rooms, screens, taught, trends, worked
+    from app.cortex import agenda, around, comforts, day, devices, everyday, facts, house_history, kept, lately, machine_runs, machines, mine, not_here, outside, owing, phones, premises, recap, rooms, screens, taught, trends, worked
 
-    return [*taught.SHAPES, *worked.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
+    return [*taught.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

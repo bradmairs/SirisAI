@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from app.cortex.quick import QuickPlan
 
 _ASKS = (r"(?:what|what's|who|who's|when|when's|where|where's|how|how's|is|are|was|were|did|does|do i|do we|have i|has|will|any|tell me (?:what|who|when|where|how|if|the)|can you tell me)")
-_TELLS = r"(?:turn|switch|dim|brighten|set|make|open|close|shut|lock|play|pause|resume|stop|mute|unmute|skip|add|remind|run|activate|cancel|put|start)"
+_TELLS = r"(?:turn|switch|dim|brighten|set|make|open|close|shut|lock|play|pause|resume|stop|mute|unmute|skip|add|remind|run|activate|cancel|put|start|wake|restart|vacuum|dismiss)"
 _CUT = re.compile(rf"(?:,? (?:and then|and also|and|then|also),? |[,.;?!] +(?:(?:and|then|also) )?)(?=(?:{_ASKS}|{_TELLS})\b)", re.I)
 
 
@@ -51,7 +51,13 @@ def plan(siris: "SirisAI", text: str) -> Mixed | None:
             return None
         asked.offer = None   # one answer to "shall I?" wouldn't say which it's for
         out.questions.append(asked)
-    return out if out.steps and out.questions else None
+    if out.questions:
+        return out if out.steps else None
+    # NEXT_VERSION: "turn on the kitchen light and set a timer for 10 minutes": two commands of different kinds.
+    if re.search(r"\b(?:when|whenever|if|unless|every|each|after|before)\b", text, re.I) or re.match(r"(?:in|at|tomorrow|tonight|remind|tell|say|announce|note|remember|message|text)\b", parts[0], re.I):
+        return None   # what comes first may be about both: "at 7, turn on the lamp and play some music"
+    waits = [s.tool == "do_later" for s in out.steps]
+    return out if len(out.steps) > 1 and not (waits[-1] and not waits[0]) else None
 
 
 __all__ = ["Mixed", "plan"]

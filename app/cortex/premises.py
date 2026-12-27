@@ -424,7 +424,7 @@ def _was_down(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 _POWER = r"(?:power|electricity|energy)"
 _PERIOD = r"(?P<period>today|yesterday|this week|last week|this month|last month|so far (?:today|this week|this month))"
-_USED = _rx(rf"how much {_POWER} (?:did|have|has) (?:we|i|the house) (?:used?|been using|gone through)(?: so far)? {_PERIOD}|how much (?:did|has) (?:our |the |my )?{_POWER} costs?(?: (?:us|me))? {_PERIOD.replace('<period>', '<period2>')}|what(?:'s| is| was) (?:our|the|my) {_POWER} (?:use|usage|cost|bill) (?:for |like )?{_PERIOD.replace('<period>', '<period3>')}")
+_USED = _rx(rf"how much {_POWER} (?:did|have|has) (?:we|i|the house) (?:used?|been using|gone through)(?: so far)? {_PERIOD}|how much (?:did|has) (?:our |the |my )?{_POWER} costs?(?: (?:us|me))? {_PERIOD.replace('<period>', '<period2>')}|what did (?:our |the |my )?{_POWER} cost(?: us| me)? {_PERIOD.replace('<period>', '<period4>')}|what(?:'s| is| was) (?:our|the|my) {_POWER} (?:use|usage|cost|bill) (?:for |like )?{_PERIOD.replace('<period>', '<period3>')}")
 _MOST = _rx(rf"what(?:'s| is|'s been| has been)? ?(?:used|uses|costing|costs|cost|using (?=.*\b(?:today|yesterday|week|month)\b)) ?(?:me |us )?(?:the )?most(?: {_POWER}| to run| money)*(?: {_PERIOD})?|(?:which|what) (?:device|appliance|thing)s? (?:uses?|costs?) (?:the )?most(?: {_POWER}| to run)*")
 _COST = _rx(r"(?:how much (?:does|is) (?:the |my |our )?(?P<n>[\w '\-]{2,40}?) (?:cost(?:ing)?)(?: (?:me|us))? to run|what does (?:the |my |our )?(?P<n2>[\w '\-]{2,40}?) cost(?: (?:me|us))? to run)(?: (?:a|per|each) month)?")
 _CHEAP = _rx(rf"is {_POWER} (?:cheap|off[- ]peak|expensive)(?: (?:right now|now|at the moment))?|when(?:'s| is| does) {_POWER} (?:be |get )?(?:next )?(?:the )?(?:cheap(?:est|er)?|off[- ]peak)(?: next)?|when(?:'s| is) (?:the )?(?:next )?(?:cheap|off[- ]peak) {_POWER}")
@@ -444,7 +444,7 @@ def _dollars(siris: "SirisAI", value: float) -> str:
 
 
 def _used(siris: "SirisAI", m: re.Match[str]) -> Instant:
-    period = next(v for k in ("period", "period2", "period3") if (v := m.group(k))).lower().removeprefix("so far ")
+    period = next(v for k in ("period", "period2", "period3", "period4") if (v := m.group(k))).lower().removeprefix("so far ")
 
     def say(found: Any) -> str:
         if not found["kwh"]:
