@@ -1234,7 +1234,9 @@ async def cpeng_drafts(siris: "SirisAI") -> dict[str, Any]:
         reply = await _generate(siris, "second brain cpeng draft", CPENG_DRAFT_PROMPT.format(element=element), material)
         if not (reply or "").strip():
             continue
-        if await asyncio.to_thread(brain.get_note, CPENG_DRAFTS_NOTE) is None:
+        # A close title is an answer too: a claim draft in the inbox was taken for this note, so it was never made.
+        there = await asyncio.to_thread(brain.get_note, CPENG_DRAFTS_NOTE)
+        if there is None or there.get("title", CPENG_DRAFTS_NOTE) != CPENG_DRAFTS_NOTE:
             await asyncio.to_thread(brain.learn, [{
                 "title": CPENG_DRAFTS_NOTE, "type": "note", "folder": "Work", "tags": ["cpeng", "career"],
                 "content": f"First drafts for each element of the chartered competency standard, written by Siris from "

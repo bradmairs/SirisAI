@@ -24,6 +24,11 @@ FALLBACKS: deque[dict[str, str]] = deque(maxlen=200)
 logger = logging.getLogger(__name__)
 
 
+# A machine that's off or cut off doesn't refuse, it says nothing: "my model isn't answering" took 90 seconds to
+# say. Loading a model is slow too, but that's after it has picked up.
+CONNECT_SECONDS = 5.0
+
+
 def _retryable(exc: Exception) -> bool:
     """Worth trying the next Ollama machine: it's unreachable, timed out, or
     broke (5xx). A 4xx (an unknown model, a bad request) would fail there too."""
@@ -119,7 +124,7 @@ class OllamaClient(LLMClient):
         # broken (5.8: a second AI machine, either way round).
         urls = [base_url, *(fallback_base_urls or [])]
         self._clients = [
-            httpx.AsyncClient(base_url=u.rstrip("/"), timeout=timeout, transport=transport)
+            httpx.AsyncClient(base_url=u.rstrip("/"), timeout=httpx.Timeout(timeout, connect=min(timeout, CONNECT_SECONDS)), transport=transport)
             for u in dict.fromkeys(u for u in urls if u)
         ]
         self._client = self._clients[0]

@@ -47,7 +47,7 @@ class OllamaEmbeddingClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.model = model
-        self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
+        self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=httpx.Timeout(timeout, connect=min(timeout, 5.0)), transport=transport)
         self._cache: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 

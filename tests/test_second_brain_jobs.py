@@ -917,6 +917,13 @@ def test_cpeng_elements_with_two_pieces_of_evidence_get_a_draft_once() -> None:
     assert (note, name) == (jobs.CPENG_DRAFTS_NOTE, "cpeng-04")
     assert "*Draft from [[Dellows Outlet]], [[Site Visit]]: check every fact.*" in text
     assert asyncio.run(jobs.cpeng_drafts(siris)) == {"drafted": []}   # nothing new: not redrafted
+    # Another draft with a name like it isn't the note.
+    siris.state.delete(jobs.CPENG_DRAFTS_KEY)
+    brain = siris.second_brain = PagesBrain()
+    found = brain.get_note
+    brain.get_note = lambda title: {"title": "CPEng claim draft", "body": ""} if title == jobs.CPENG_DRAFTS_NOTE else found(title)  # type: ignore[method-assign]
+    asyncio.run(jobs.cpeng_drafts(siris))
+    assert brain.learned[0]["title"] == jobs.CPENG_DRAFTS_NOTE
 
 
 def test_a_memory_never_lands_on_a_note_it_only_shares_a_date_with() -> None:

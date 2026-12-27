@@ -87,9 +87,12 @@ def candidates(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
     """Every light, switch or fan the name fits (4.67); an exact name is the only one."""
     from app.cortex import clarify
 
+    states, domains = clarify.states(siris), ("light",) if "brightness_pct" in command.data else DOMAINS
     if all(w in clarify._GENERIC for w in command.name.split()):  # noqa: SLF001 - "the lights": which room is the model's to work out
-        return []
-    return clarify.matching(clarify.states(siris), command.name, ("light",) if "brightness_pct" in command.data else DOMAINS)
+        return clarify.matching(states, command.name, domains, exact=True) if " " in command.name else []   # unless they're called "TV Lights"
+    if "brightness_pct" not in command.data and (unit := clarify.aircon(states, command.name)):
+        return unit
+    return clarify.matching(states, command.name, domains)
 
 
 def resolve(siris: "SirisAI", command: QuickCommand) -> tuple[str, str, str] | None:
@@ -174,13 +177,16 @@ def _device(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         found = _others(siris, command)
     player = siris.tools.get("home_assistant_media_control") is not None   # it never needs an OK
     plans = [QuickPlan("home_assistant_media_control", {"player": s["entity_id"], "action": command.service.removeprefix("turn_")},
-                       f"Done, the {clarify.label(s)} is {command.service.removeprefix('turn_')}.")
+                       f"Done, the {clarify.label(s)} {clarify.is_are(clarify.label(s))} {command.service.removeprefix('turn_')}.")
              if player and s["entity_id"].startswith("media_player.") else _switch(command, s["entity_id"], clarify.label(s)) for s in found]
     if len(plans) == 1:
         return plans[0]
     if 2 <= len(plans) <= clarify.MOST:   # 4.67: it went to the model, which picked one
         return Question([clarify.Option(clarify.label(s), p.tool, p.arguments, p.reply) for s, p in zip(found, plans, strict=True)], phrase=text)
     return None
+
+
+_A_TV = re.compile(r"\b(?:tv|television|oled|qled)\b", re.I)
 
 
 def _others(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
@@ -192,18 +198,33 @@ def _others(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
     if all(w in clarify._GENERIC for w in words):  # noqa: SLF001
         if any(w.endswith("s") for w in words):
             return []
+        if words[-1] in ("tv", "tvs"):   # the lights behind it are called TV too
+            return [s for s in here if s["entity_id"].startswith("media_player.") and _A_TV.search(clarify.label(s))]
         found = clarify.matching(here, command.name, (*DOMAINS, "media_player", "climate"))
         return found if len(found) == 1 else []
     return clarify.matching(here, command.name, ("media_player", "climate"))
 
 
 def _switch(command: QuickCommand, entity_id: str, label: str) -> QuickPlan:
+    from app.cortex import clarify
+
     arguments: dict[str, Any] = {"domain": entity_id.split(".", 1)[0], "service": command.service, "entity_id": entity_id}
     if command.data:
         arguments["service_data"] = command.data
+    are = clarify.is_are(label)
     if "brightness_pct" in command.data:
-        return QuickPlan("home_assistant_call_service", arguments, f"Done, the {label} is at {command.data['brightness_pct']}%.")
-    return QuickPlan("home_assistant_call_service", arguments, f"Done, the {label} is {command.service.removeprefix('turn_')}.")
+        return QuickPlan("home_assistant_call_service", arguments, f"Done, the {label} {are} at {command.data['brightness_pct']}%.")
+    return QuickPlan("home_assistant_call_service", arguments, f"Done, the {label} {are} {command.service.removeprefix('turn_')}.")
+
+
+def _switched_too(siris: "SirisAI", found: QuickPlan) -> "later.Several | QuickPlan":
+    """"All the lights" to Home Assistant leaves on the ones that are on a switch."""
+    from app.cortex import clarify, later
+
+    if (found.arguments.get("domain"), found.arguments.get("service"), found.arguments.get("entity_id")) != ("light", "turn_off", "all"):
+        return found
+    more = [s["entity_id"] for s in clarify.lit(clarify.states(siris)) if s["entity_id"].startswith("switch.")]
+    return later.Several([found, *(QuickPlan("home_assistant_call_service", {"domain": "switch", "service": "turn_off", "entity_id": e}, None) for e in more)], found.reply or "Done.") if more else found
 
 
 def _all_lights(siris: "SirisAI", text: str) -> QuickPlan | None:
@@ -443,6 +464,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
         found = found or jot.plan(siris, tidy) or later.plan(siris, said, lambda part: _single(siris, spoken.command(part)))
+        if isinstance(found, QuickPlan):
+            found = _switched_too(siris, found)
         if isinstance(found, Question):
             return found if all(_allowed(siris, QuickPlan(o.tool, o.arguments, o.reply), excluded) or o.tool not in excluded and siris.tools.get(o.tool) is not None
                                 and o.tool != "do_later" for o in found.options) else None

@@ -255,7 +255,7 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     )
     if not report["ok"] and siris.tools.get("notify") is not None:
         try:
-            siris.run_tool("notify", {"title": title, "message": text(report)[:900]}, trigger="the weekly reliability report")
+            siris.run_tool("notify", {"title": title, "message": text(report)[:900]}, trigger="reliability: the weekly report")
         except Exception:  # noqa: BLE001
             pass
     return report

@@ -1,6 +1,6 @@
 """One "Today" card (4.85.0): the day in one place instead of a card each.
 
-From SIRISAI_TRIAGE_HOUR_LOCAL (6am) there's one card with, in this order: what's wrong, events that clash, today's
+From SIRISAI_TRIAGE_HOUR_LOCAL (6am; 7am with the triage turned off) there's one card with, in this order: what's wrong, events that clash, today's
 events, bills, parcels arriving, emails that need a reply, birthdays and reminders. While it stands for the day, the
 cards it covers (bills, email replies, birthdays) are kept aside instead of shown one by one; "Show each one" brings
 them back with their own buttons. Urgent cards and anything waiting for your OK are never folded in.
@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "today"
 KEY = "today:card"   # {"day", "each", "said": [keys]}
+NO_TRIAGE_HOUR = 6   # morning triage turned off: the card never came at all, though it has a setting of its own
 FOLDED = ("bills", "people", "triage")
 FRESH = timedelta(hours=20)   # an email reply from yesterday's look isn't today's: it may have been answered since
 BILL_DAYS = 3
@@ -143,9 +144,10 @@ def check(siris: "SirisAI", now: datetime | None = None, start: bool = False) ->
     local = now.astimezone(clock.get_zone(siris.settings.timezone))
     day, key = local.date().isoformat(), f"today:{local.date().isoformat()}"
     hour = siris.settings.triage_hour_local
+    hour = NO_TRIAGE_HOUR if hour is None else hour
     if state.get("day") != day:
         # The triage starts it, so its emails are in; without one (a restart, say) it starts an hour later.
-        if hour is None or not (start or local.hour > hour):
+        if not (start or local.hour > hour):
             return None
         state = {"day": day, "each": False, "said": []}
         siris.state.set(KEY, state)

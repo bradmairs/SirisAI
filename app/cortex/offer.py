@@ -64,13 +64,17 @@ def turn_off(siris: "SirisAI", *, heaters: bool) -> tuple[list["QuickPlan"], lis
 
     steps: list[QuickPlan] = []
     names: list[str] = []
-    lights = kind("light", "on")
+    lit = clarify.lit(states)
+    lights = [s for s in lit if s["entity_id"].startswith("light.")]
     found: list[tuple[QuickPlan, list[str]]] = []
     if lights:
         said = [clarify.label(s) for s in lights]
         who = f"the {said[0]} is" if len(said) == 1 else f"{len(said)} lights are"
         ids = [s["entity_id"] for s in lights]
         found.append((QuickPlan("home_assistant_call_service", {"domain": "light", "service": "turn_off", "entity_id": ids[0] if len(ids) == 1 else ids}, f"Done, {who} off."), said))
+    for s in lit[len(lights):]:   # on a switch
+        found.append((QuickPlan("home_assistant_call_service", {"domain": "switch", "service": "turn_off", "entity_id": s["entity_id"]},
+                                f"Done, the {clarify.label(s)} {clarify.is_are(clarify.label(s))} off."), [clarify.label(s)]))
     for s in kind("media_player", "playing"):
         found.append((QuickPlan("home_assistant_media_control", {"player": s["entity_id"], "action": "off"}, f"Done, the {clarify.label(s)} is off."), [clarify.label(s)]))
     if heaters:

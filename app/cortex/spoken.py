@@ -127,10 +127,33 @@ def last_things(siris: "SirisAI", conversation_id: str | None, now: datetime | N
     return found
 
 
+_MORE = re.compile(r"^(?:make (?:it|that|this) )?(?P<bit>(?:a (?:little )?bit|a little|slightly|much|a lot) )?(?P<way>brighter|dimmer|darker|warmer|cooler)$", re.I)
+_IS_IT = re.compile(r"^(?:is|are) (?:it|that|they) (?:still )?(?P<state>on|off|open|closed|shut|locked|unlocked)$", re.I)
+
+
+def _just_one(siris: "SirisAI", conversation_id: str | None) -> dict[str, Any] | None:
+    from app.cortex import clarify
+
+    ids = last_things(siris, conversation_id)
+    return next((s for s in clarify.states(siris) if s["entity_id"] == ids[0]), None) if len(ids) == 1 else None
+
+
+def asked_of_it(siris: "SirisAI", conversation_id: str | None, text: str) -> str:
+    """"Is it on?" -> "is the Kitchen Light on", as `with_it` does for a command."""
+    from app.cortex import clarify
+
+    m = _IS_IT.match(text)
+    one = _just_one(siris, conversation_id) if m else None
+    return f"is the {clarify.label(one)} {m.group('state')}" if m and one else text
+
+
 def with_it(siris: "SirisAI", conversation_id: str | None, text: str) -> str:
     """"turn it back on" -> "turn the Kitchen Light on", when it's plain what "it" is; else `text` untouched."""
     from app.cortex import clarify
 
+    if more := _MORE.match(text):   # "a bit brighter", and "warmer" about a light just talked about, not the heating
+        one = _just_one(siris, conversation_id)
+        return f"make the {clarify.label(one)} {more.group('bit') or ''}{more.group('way')}" if one and one["entity_id"].startswith("light.") else text
     m = _IT.match(text)
     if m is None:
         return text
@@ -158,4 +181,4 @@ def unclear(text: str) -> bool:
     return bool(_IT.match(text)) and not re.match(r"^(?:pause|play|resume|mute|unmute)\b", text, re.I)
 
 
-__all__ = ["command", "last_things", "number", "tidy", "unclear", "with_it"]
+__all__ = ["asked_of_it", "command", "last_things", "number", "tidy", "unclear", "with_it"]

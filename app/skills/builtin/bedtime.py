@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
 _MAX_LISTED = 6
-_KINDS = {"light": "the lights", "media_player": "what's playing", "lock": "the locks", "cover": "the garage and blinds"}
+_KINDS = {"light": "the lights", "switch": "the lights", "media_player": "what's playing", "lock": "the locks", "cover": "the garage and blinds"}
 logger = logging.getLogger(__name__)
 
 
@@ -39,13 +39,17 @@ class BedtimeCheckSkill(Skill):
     parameters = {"type": "object", "properties": {}, "required": []}
 
     def run(self, siris: "SirisAI", **kwargs: Any) -> Any:
+        from app.cortex import clarify
+
         result: dict[str, Any] = {"checked": False}
         suggestions: list[str] = []
 
         if siris.tools.get("home_assistant_list_entities") is not None:
             # 4.89.1: what couldn't be asked is said. It used to count as nothing on and nothing unlocked.
             missed: list[str] = []
-            lights_on = self._states(siris, "light", "on", missed)
+            plugs: list[str] = []   # lights on a switch: "the lights" is said once when neither could be read
+            lights_on = clarify.lit([*self._states(siris, "light", "on", missed), *self._states(siris, "switch", "on", plugs)])
+            missed += [k for k in plugs if k not in missed]
             media_on = self._states(siris, "media_player", "playing", missed)
             unlocked = self._states(siris, "lock", "unlocked", missed)
             covers_open = self._states(siris, "cover", "open", missed)
