@@ -49,7 +49,7 @@ def answered(siris: "SirisAI", conversation_id: str, text: str, now: datetime | 
 
 
 def teaching(siris: "SirisAI", conversation_id: str) -> bool:
-    """What's on offer is learning a phrase (NEXT_VERSION, app/learning/stumbles.py)."""
+    """What's on offer is learning a phrase (4.102.0, app/learning/stumbles.py)."""
     return any(s["tool"] == "teach_phrase" for s in ((siris.state.get(KEY) or {}).get(conversation_id) or {}).get("steps") or [])
 
 

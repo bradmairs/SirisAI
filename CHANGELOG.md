@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.102.0 — 2026-12-27
+
+- **"Try again", "check again", "are you sure?"** SirisAI now looks the answer up again and says whether it's the same or different. Before, it went back over the conversation, repeated itself or changed a right answer because you doubted it.
+- **"That's wrong", "that's not what I asked".** It goes back to your question and has to look somewhere else: the exact lookup that gave the wrong answer is blocked. After two more goes it stops guessing and says so.
+- **"No, I asked about the bathroom"**, "no, I meant today" and, for a reminder or event it just made, "that's not right, I said 6pm".
+- **When something went wrong**, "try again" does what you asked the first time, without you repeating it.
+- **It learns your words.** If it couldn't do something and you say it another way that works, it asks "Next time you say that, shall I do that?" Say yes and it's remembered.
+- **What it couldn't do:** ask "what couldn't you do this week?", or see the list on the Checks page, where you can write what each one should do. It's in the weekly report too. The list stays on your server for five weeks, and nothing is kept for guests or children.
+- Your own phrases can now be up to 12 words long.
+
 ## 4.101.0 — 2026-12-27
 
 - **Talk about what it just told you.** After "what's on tomorrow?", say "where's the first one?", "how long is it?", "who's in the design review?", "tell me about the second one", "move the last one to Friday at 10" or "cancel it". Moving and cancelling still wait for your OK. "It" is only used when it's plain which one you mean.

@@ -72,7 +72,7 @@ def lines(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> list[
     wrong = [i["text"] for i in events if i["kind"] == "wrong"]  # 4.30.0: here, not a card each morning
     if wrong:
         out.append("Answered wrong: " + "; ".join(wrong[:6]) + ("." if len(wrong) <= 6 else f"; and {len(wrong) - 6} more."))
-    try:   # NEXT_VERSION
+    try:   # 4.102.0
         from app.learning import stumbles
 
         out += stumbles.lines(siris, now, days)

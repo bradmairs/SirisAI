@@ -53,7 +53,7 @@ def wrong(phrase: str, means: str) -> str | None:
     words = _plain(phrase).split()
     if not words or not _plain(means):
         return "Tell me what you'll say and what it means."
-    if len(words) > 12 or len(phrase) > 90:   # NEXT_VERSION: a whole request it got wrong, too
+    if len(words) > 12 or len(phrase) > 90:   # 4.102.0: a whole request it got wrong, too
         return "That's a lot to say each time. Give me something shorter."
     if set(words) <= _TAKEN:
         return f"I can't use \"{phrase}\": it's part of ordinary sentences. Try something with another word in it."

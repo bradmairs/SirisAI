@@ -99,7 +99,7 @@ def refusal(siris: "SirisAI", name: str, messages: list[dict[str, Any]] | None, 
         return {"error": f"There's no tool called '{name}'.", "tools_you_can_use": tool_names(tools)}
     from app.cortex import second_go
 
-    if arguments is not None and second_go.tried(name, arguments):   # NEXT_VERSION: "that's wrong"
+    if arguments is not None and second_go.tried(name, arguments):   # 4.102.0: "that's wrong"
         return {"error": second_go.SAME}
     if name in RECORDING_TOOLS and is_question(last_user_text(messages)):
         return {"error": "Nothing was recorded: the user asked a question, they didn't ask for anything to be written "

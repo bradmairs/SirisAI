@@ -223,7 +223,7 @@ def replays(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
 
 @router.get("/stumbles")
 def stumbles_list(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
-    """What SirisAI couldn't do or got wrong lately (NEXT_VERSION, app/learning/stumbles.py)."""
+    """What SirisAI couldn't do or got wrong lately (4.102.0, app/learning/stumbles.py)."""
     from app.learning import stumbles
 
     return {"items": [{**r, "what": stumbles.WHY.get(r["why"], "")} for r in stumbles.every(siris)]}

@@ -1,4 +1,4 @@
-"""NEXT_VERSION: another go at an answer, and what it couldn't do."""
+"""4.102.0: another go at an answer, and what it couldn't do."""
 
 import json
 from typing import Any

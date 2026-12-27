@@ -262,7 +262,7 @@ class Cortex:
         self.on_event: EventCallback | None = self._relay if on_event is not None else None
         # 4.69: what the model was asked this turn and by which client, when it was offered tools.
         self._offered: tuple[list[dict[str, Any]], Any, list[dict[str, Any]]] | None = None
-        # NEXT_VERSION: "that's wrong", and the answer it's about (app/cortex/second_go.py).
+        # 4.102.0: "that's wrong", and the answer it's about (app/cortex/second_go.py).
         self._doubted: tuple[second_go.Before, second_go.Asked] | None = None
         self._reworded: Callable[[str], str] | None = None
         # How long each part of the current turn took (app/cortex/timings.py).
@@ -667,7 +667,7 @@ class Cortex:
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
 
     async def _second_go(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
-        """"Try again", "that's wrong" (NEXT_VERSION, app/cortex/second_go.py). None with `_doubted` set: the model's, with
+        """"Try again", "that's wrong" (4.102.0, app/cortex/second_go.py). None with `_doubted` set: the model's, with
         the question put back; None without it: not that, or nothing to try again."""
         said = second_go.asked(prompt)
         was = await asyncio.to_thread(second_go.before, siris, conversation_id) if said is not None else None

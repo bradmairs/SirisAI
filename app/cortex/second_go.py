@@ -1,4 +1,4 @@
-""""Try again", "that's wrong", "are you sure?" (NEXT_VERSION).
+""""Try again", "that's wrong", "are you sure?" (4.102.0).
 
 By themselves those say nothing about what to look up, so the model answered them from the conversation: it said sorry
 and gave the same answer, or changed a right one because it was doubted. Now the question before is worked out again:

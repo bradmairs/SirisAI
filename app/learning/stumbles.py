@@ -1,4 +1,4 @@
-"""What SirisAI couldn't do, or got wrong (NEXT_VERSION).
+"""What SirisAI couldn't do, or got wrong (4.102.0).
 
 "I haven't done that: I couldn't work out how" was said and forgotten, so the same words failed the same way next week.
 Each one is kept here (what you said, what went wrong, how often), for the checks page, "what couldn't you do this
