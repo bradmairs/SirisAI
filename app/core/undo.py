@@ -129,7 +129,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     """(what was done, the steps that undo it) or None when it can't be undone."""
     if name == "home_assistant_call_service":
         return _reverse_several(arguments, result, prior) if isinstance(prior, list) else _reverse_service_call(arguments, result, prior)
-    if name == "set_reminder" and isinstance(result, dict) and result.get("id") is not None:
+    if name in ("set_reminder", "snooze_reminder") and isinstance(result, dict) and result.get("id") is not None:
         return (f"set a reminder: {result.get('message', '')}"[:120], [{"tool": "cancel_reminder", "arguments": {"reminder_id": result["id"]}}])
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):
         return (f"added the automation \"{arguments.get('alias', '')}\"",

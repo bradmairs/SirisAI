@@ -12,7 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.core import clock
 from app.core.health import broken_tools
@@ -33,11 +33,26 @@ _ALERT_COOLDOWN_SECONDS = 24 * 3600
 _HEALTH_EVERY_SECONDS = 300
 
 
-def _push(siris: "SirisAI", message: str, title: str, priority: str = "default", category: str = "notify") -> None:
+def _push(siris: "SirisAI", message: str, title: str, priority: str = "default", category: str = "notify", actions: list[dict[str, Any]] | None = None) -> None:
     if siris._notify_client is not None:
-        siris._notify_client.send(message, title=title, priority=priority)
+        siris._notify_client.send(message, title=title, priority=priority, **({"actions": actions} if actions else {}))
     else:
         siris.pending_notifications.queue(message, "notify", category)
+
+
+def _snooze_button(siris: "SirisAI", reminder_id: int) -> list[dict[str, Any]] | None:
+    """NEXT_VERSION: "Snooze 10 min" on the notification, when the phone can reach SirisAI."""
+    try:
+        if not siris.settings.public_base_url or siris.tools.get("snooze_reminder") is None:
+            return None
+        from app.notify.confirmation import push_headers
+
+        path, body = "/siris/tools/snooze_reminder/run", json.dumps({"arguments": {"reminder_id": reminder_id, "in_minutes": 10}})
+        return [{"action": "http", "label": "Snooze 10 min", "url": f"{siris.settings.public_base_url.rstrip('/')}{path}", "method": "POST",
+                 "headers": push_headers(siris, path, body), "body": body, "clear": True}]
+    except Exception:  # noqa: BLE001 - the reminder matters more than its button
+        logger.info("No snooze button for reminder %s", reminder_id, exc_info=True)
+        return None
 
 
 def deliver_due_reminders(siris: "SirisAI", now: datetime | None = None) -> int:
@@ -45,7 +60,7 @@ def deliver_due_reminders(siris: "SirisAI", now: datetime | None = None) -> int:
     sent = 0
     for reminder in siris.reminders.due(now):
         try:
-            _push(siris, reminder["message"], "Reminder", priority="high", category="reminder")
+            _push(siris, reminder["message"], "Reminder", priority="high", category="reminder", actions=_snooze_button(siris, reminder["id"]))
         except Exception:
             logger.exception("Delivering reminder %s failed", reminder["id"])
             status = siris.reminders.record_failure(reminder["id"])

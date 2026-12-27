@@ -114,7 +114,7 @@ def gather(siris: "SirisAI", now: datetime) -> list[tuple[str, str]]:
         end = (start + timedelta(days=1)).astimezone(UTC)
         lines = []
         for r in siris.reminders.list_pending():
-            when = datetime.fromisoformat(str(r["remind_at"]))
+            when = datetime.fromisoformat(str(r["due_at"]))
             when = when if when.tzinfo else when.replace(tzinfo=UTC)
             if now <= when < end:
                 lines.append((f"reminder:{r['id']}", f"{_clock(when.isoformat(), zone)}: {r['message'][:120]} (reminder)"))

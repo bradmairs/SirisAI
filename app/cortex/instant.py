@@ -415,7 +415,8 @@ def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
                 raise _Miss
             at = datetime.fromisoformat(str(r["due_at"]).replace("Z", "+00:00"))
             at = (at if at.tzinfo else at.replace(tzinfo=ZoneInfo("UTC"))).astimezone(clock.get_zone(siris.settings.timezone))
-            parts.append(f"{text}, {_day(at.date(), today)} at {_clock(at)}")
+            again = f", {r['repeats']}" if r.get("repeats") else ""
+            parts.append(f"{text}, {_day(at.date(), today)} at {_clock(at)}{again}")
         return f"{_count(len(parts), 'reminder')}: {'; '.join(parts[:6])}{f'; and {len(parts) - 6} more' if len(parts) > 6 else ''}." if parts else "No reminders set."
 
     return Instant([("list_reminders", {})], say)
@@ -658,6 +659,7 @@ def _steps(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 _NIGHT = re.compile(r"^(?:good ?night|night night|nighty night|sleep well|i'm (?:going|off|heading) to (?:bed|sleep)|i'm (?:turning in|hitting the (?:hay|sack))|(?:it's )?(?:bed ?time|time for bed)|heading to bed)(?:,? (?:siris|mate|all))?$", re.I)
 _OUT = re.compile(r"^(?:i'm |we're )?(?:(?:heading|going|popping|off) out|leaving(?: (?:home|the house))?(?: now)?|off to (?:work|the shops?|the gym)|heading (?:off|to (?:work|the shops?|the gym)))(?: now)?$", re.I)
+_ALL_OFF = re.compile(r"^(?:(?:turn|switch|shut) (?:everything|it all) off|(?:turn|switch|shut) off everything|everything off)$", re.I)
 _ANYTHING = _rx(r"(?:is there )?any(?:thing| news)(?: else)? (?:i (?:need to|should) know(?: about)?|(?:that )?needs? (?:me|my attention|doing|attention))|what(?:'s| is) (?:going on|happening)(?: at home)?|what did i miss|"
                 r"is everything (?:ok(?:ay)?|all right|alright|fine|good)|(?:are there )?any (?:alerts|problems|issues|warnings)|what needs (?:my attention|doing|me)")
 
@@ -717,6 +719,16 @@ def _heading_out(siris: "SirisAI") -> Instant | None:
     if _own(siris, "away", "leaving", "leaving_home", "leave"):
         return None
     return Instant([("departure_check", {})], lambda found: str(found["summary"]).replace(" -- ", ": "), offer=lambda: _shall_i(siris, True))
+
+
+def _everything_off(siris: "SirisAI") -> Instant | None:
+    """"Turn everything off" (NEXT_VERSION): what that would be is said first, then it's asked."""
+    from app.cortex import offer
+
+    steps, names = offer.turn_off(siris, heaters=True)
+    if not names:
+        return None
+    return Instant([], lambda: f"Still on: {_some(names, 8)}.", offer=lambda: (steps, f"Shall I turn {'it' if len(names) == 1 else f'all {len(names)}'} off?"))
 
 
 def _anything(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -790,7 +802,7 @@ def match(siris: "SirisAI", text: str) -> Instant | None:
         return Instant([], lambda: worked)
     hidden: set[str] | None = None
     plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
-        ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s))]
+        ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s)), ("everything off", _ALL_OFF, lambda s, m: _everything_off(s))]
     for _, shape, build in [*plain, *_SHAPES]:
         m = shape.match(text)
         if m is None:

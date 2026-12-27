@@ -2,8 +2,8 @@
 
 "Set a ten minute timer for the pasta", "how long left?", "remind me to call mum at 5pm", "add milk and eggs to the
 shopping list". They're the same tools the model uses (`set_reminder`, `home_assistant_add_todo_item`), with the time and
-the item read from the words. A time that could be two ("tomorrow at 7", "at 3" said in the evening), a day of the week,
-a repeat or a condition goes to the model, which can ask.
+the item read from the words. Another day, a repeat, an alarm and a snooze are app/cortex/dated.py's; a condition goes to
+the model.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
-from app.cortex import later
+from app.cortex import dated, later
 from app.cortex.clarify import Option, Question
 
 if TYPE_CHECKING:
@@ -223,6 +223,8 @@ def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan
     """`text` as app/cortex/spoken.py's `tidy` leaves it."""
     now = now or datetime.now(UTC)
     if siris.tools.get("set_reminder") is not None and (found := _timer(siris, text, now) or _remind(siris, text, now)):
+        return found
+    if found := dated.plan(siris, text, now):   # NEXT_VERSION: another day, every week, an alarm, a snooze
         return found
     return _cancel(siris, text) or _add(siris, text) or _tick(siris, text)
 

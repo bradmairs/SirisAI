@@ -5,6 +5,7 @@ tool; "19:00", "7:30pm", or a full ISO date-time here) into a UTC moment,
 in SirisAI's configured timezone.
 """
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,6 +15,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.clock import get_zone
 from app.db.models import Reminder
+from app.reminders import repeat
+
+logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 _CLOCK_RE = re.compile(r"^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\s*$", re.IGNORECASE)
@@ -50,12 +54,14 @@ def parse_when(text: str, tz_name: str, now: datetime | None = None) -> datetime
 
 
 class ReminderStore:
-    def __init__(self, session_factory: sessionmaker) -> None:
+    def __init__(self, session_factory: sessionmaker, timezone: str = "UTC") -> None:
         self._session_factory = session_factory
+        self.timezone = timezone
 
-    def create(self, message: str, due_at_utc: datetime) -> dict[str, Any]:
+    def create(self, message: str, due_at_utc: datetime, repeat: str | None = None) -> dict[str, Any]:
+        """`repeat`: a rule from app/reminders/repeat.py."""
         with self._session_factory() as session:
-            row = Reminder(message=message, due_at=due_at_utc.astimezone(UTC).replace(tzinfo=None))
+            row = Reminder(message=message, due_at=due_at_utc.astimezone(UTC).replace(tzinfo=None), repeat=repeat)
             session.add(row)
             session.commit()
             return self._serialize(row)
@@ -74,6 +80,41 @@ class ReminderStore:
             session.commit()
             return True
 
+    def _next(self, session: Any, row: Reminder) -> Reminder | None:
+        """The one after a repeating reminder, made with whatever ends this one so there's always one waiting."""
+        if not row.repeat:
+            return None
+        was = row.due_at.replace(tzinfo=UTC)
+        try:
+            at = repeat.following(row.repeat, max(was, datetime.now(UTC)), get_zone(self.timezone), was)
+        except ValueError:
+            logger.exception("Reminder %s can't repeat", row.id)
+            return None
+        coming = Reminder(message=row.message, due_at=at.replace(tzinfo=None), repeat=row.repeat)
+        session.add(coming)
+        return coming
+
+    def done(self, reminder_id: int) -> bool:
+        """Ticked off before it was due: a repeating one still comes round next time."""
+        with self._session_factory() as session:
+            row = session.get(Reminder, reminder_id)
+            if row is None or row.status != "pending":
+                return False
+            row.status = "cancelled"
+            self._next(session, row)
+            session.commit()
+            return True
+
+    def last_sent(self, since_utc: datetime, reminder_id: int | None = None) -> dict[str, Any] | None:
+        """The newest reminder that has gone off since then, or that one."""
+        cutoff = since_utc.astimezone(UTC).replace(tzinfo=None)
+        with self._session_factory() as session:
+            asked = select(Reminder).where(Reminder.status == "sent", Reminder.delivered_at >= cutoff)
+            if reminder_id is not None:
+                asked = asked.where(Reminder.id == reminder_id)
+            row = session.scalars(asked.order_by(Reminder.delivered_at.desc(), Reminder.id.desc()).limit(1)).first()
+            return self._serialize(row) if row is not None else None
+
     def due(self, now_utc: datetime | None = None) -> list[dict[str, Any]]:
         cutoff = (now_utc or datetime.now(UTC)).astimezone(UTC).replace(tzinfo=None)
         with self._session_factory() as session:
@@ -88,6 +129,7 @@ class ReminderStore:
             if row is not None:
                 row.status = "sent"
                 row.delivered_at = datetime.now(UTC).replace(tzinfo=None)
+                self._next(session, row)
                 session.commit()
 
     def record_failure(self, reminder_id: int) -> str:
@@ -100,6 +142,7 @@ class ReminderStore:
             row.attempts += 1
             if row.attempts >= MAX_ATTEMPTS:
                 row.status = "failed"
+                self._next(session, row)   # one that couldn't be sent doesn't end the rest
             session.commit()
             return row.status
 
@@ -112,4 +155,5 @@ class ReminderStore:
             "status": row.status,
             "attempts": row.attempts,
             "created_at": row.created_at.isoformat(),
+            **({"repeat": row.repeat, "repeats": repeat.words(row.repeat)} if row.repeat else {}),
         }
