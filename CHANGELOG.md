@@ -8,6 +8,11 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.105.1 — 2026-12-27
+
+- Two more sleep tags: **Sleepbuds** and **Woke with headache**. They show straight away on the sleep page in SirisOS, and SirisAI learns whether each goes with better or worse sleep, like the rest.
+- You can say them too: "I wore my Sleepbuds last night", "I woke up with a headache".
+
 ## 4.105.0 — 2026-12-27
 
 - **Phones.** "Find my phone" rings it, even on silent. "Tell Sam I'm running late" shows a message on Sam's phone: it's read back and waits for your OK first. "What's the battery on my phone?" and "is my phone charging?" work too. It needs the Home Assistant app on the phone, and only reaches people set up in Home Assistant.
