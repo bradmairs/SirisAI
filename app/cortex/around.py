@@ -503,7 +503,22 @@ def _nothing_set(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _HUMID = _rx(r"(?:how humid is it|what(?:'s| is) the humidity)(?: (?:inside|indoors|in the house|in (?:the |my )?(?P<room>[\w' ]+?)))?(?: (?:right now|now))?")
 _LOW = _rx(r"(?:which|what|(?:are there |do i have |have i got )?any) batteries (?:are |need |that are )?(?:low|flat|dying|running (?:low|out)|need(?:ing)? (?:changing|replacing|charging)|(?:to be )?(?:changing|replacing|charging|changed|replaced|charged))|(?:do|does) any(?:thing| batteries) need (?:new batteries|a new battery|changing|charging)|(?:any|which) (?:low|flat) batteries")
 _CHARGE = _rx(r"(?:what(?:'s| is) the battery(?: level)?(?: (?:on|of|in|at on))?|how (?:much (?:battery|charge) (?:does|is left (?:on|in))|charged is)) (?:the |my )?(?P<name>[\w' ]+?)(?: have| got)?(?: left)?|what(?:'s| is) (?:the |my )?(?P<name2>[\w' ]+?) battery(?: (?:at|level|like))?")
+_STUMBLES = _rx(r"what (?:couldn't|can't|didn't) you (?:do|understand|manage|work out|get right)(?: (?P<w>today|this week|this month|lately|recently))?|what (?:do|did) you (?:get|keep getting) wrong(?: (?P<w2>today|this week|this month|lately|recently))?|what have you (?:got|gotten|been getting) wrong(?: (?P<w3>today|this week|this month|lately|recently))?|what(?:'s| have you| do you) (?:struggled?|struggling)(?: with)?(?: (?P<w4>today|this week|this month|lately|recently))?")
 FLAT = 20   # percent
+
+
+def _stumbles(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.core import guest
+    from app.core.user_context import get_turn_role
+    from app.learning import stumbles
+
+    if get_turn_role() != "adult" or guest.is_on(siris):
+        return None
+    when = next((g.lower() for g in m.groups() if g), "this week")
+    now = _now(siris)
+    days = {"today": 1, "this month": 31}.get(when, 7)
+    rows = [r for r in stumbles.every(siris, days=days) if when != "today" or datetime.fromisoformat(r["at"]).astimezone(now.tzinfo).date() == now.date()]
+    return Instant([], lambda: stumbles.told(rows, "in the last week" if days == 7 else when))
 
 
 def _sensors(siris: "SirisAI", kind: str) -> list[dict[str, Any]]:
@@ -565,7 +580,7 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     return _quiet(siris, text) or _announce(siris, text) or _music(siris, text) or _watching(siris, text) or _loan(siris, text) or _remember(siris, text) or _stopwatch(siris, text)
 
 
-SHAPES = [("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
+SHAPES = [("stumbles", _STUMBLES, _stumbles), ("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
           ("about", _ABOUT, _about), ("since", _SINCE, _how_long_since), ("bins", _BINS, _bins), ("nothing set", _NONE_SET, _nothing_set), ("still on", _STILL_ON, _still_on), ("dinner", _DINNER, _dinner)]
 
 __all__ = ["SHAPES", "command", "forget_it"]

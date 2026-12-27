@@ -1013,7 +1013,7 @@ _ABILITIES = [
     (("health_log",), "Logging", ["I had a coffee", "log 500 ml of water", "I weigh 82.5"]),
     (("did_it",), "When you last did it", ["I changed the water filter", "when did I last change the water filter?"]),
     (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
-    (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights"]),
+    (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights", "what couldn't you do this week?"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
     (("docker_list_containers", "ssh_server_health"), "Your servers", ["is the server healthy?", "is Plex running?", "did the backups run?"]),
     (("brain_ask", "brain_search", "remember"), "What you've told me", ["remember my passport is in the top drawer", "where's my passport?"]),

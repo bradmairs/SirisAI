@@ -41,6 +41,7 @@ _OPPOSITE = {
 # "no, the other one", "I meant the kitchen", "that's wrong", "not that".
 CORRECTION_RE = re.compile(
     r"^\s*(no\b|nope\b|not that\b|not what i\b|wrong\b|that'?s (not|wrong)\b|that was(n'?t| not| wrong)\b|"
+    r"(that|this|it) (still )?(isn'?t|can'?t be) (right|correct|true|what i)\b|you('ve)? (got|have) (that|it) wrong\b|incorrect\b|"
     r"i (meant|said|asked)\b|undo\b|actually,? (i|the|turn|can)\b)",
     re.IGNORECASE,
 )
@@ -159,7 +160,7 @@ def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedel
         for n, start in enumerate(user_turns[:-1]):
             correction_at = user_turns[n + 1]
             msg_id, _, text, _ = messages[correction_at]
-            if not CORRECTION_RE.match(text):
+            if not CORRECTION_RE.match(text) or CORRECTION_RE.match(messages[start][2]):   # a second "that's wrong" isn't about the words "that's wrong"
                 continue
             wrong = [m[3] for m in messages[start + 1 : correction_at] if m[1] == "tool" and m[3]]
             if not wrong:

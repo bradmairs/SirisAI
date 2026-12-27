@@ -49,11 +49,11 @@ def find(siris: "SirisAI", phrase: str) -> dict[str, Any] | None:
     return next((p for p in every(siris) if _plain(p["phrase"]) == _plain(phrase)), None)
 
 
-def _wrong(phrase: str, means: str) -> str | None:
+def wrong(phrase: str, means: str) -> str | None:
     words = _plain(phrase).split()
     if not words or not _plain(means):
         return "Tell me what you'll say and what it means."
-    if len(words) > 8 or len(phrase) > 60:
+    if len(words) > 12 or len(phrase) > 90:   # NEXT_VERSION: a whole request it got wrong, too
         return "That's a lot to say each time. Give me something shorter."
     if set(words) <= _TAKEN:
         return f"I can't use \"{phrase}\": it's part of ordinary sentences. Try something with another word in it."
@@ -66,8 +66,8 @@ def _wrong(phrase: str, means: str) -> str | None:
 
 def teach(siris: "SirisAI", phrase: str, means: str, name: bool = False) -> dict[str, Any]:
     phrase, means = " ".join(phrase.split()).strip(" \"“”.,!?"), " ".join(means.split()).strip(" \"“”.")
-    if wrong := _wrong(phrase, means):
-        raise ValueError(wrong)
+    if problem := wrong(phrase, means):
+        raise ValueError(problem)
     was = find(siris, phrase)
     kept = [p for p in every(siris) if was is None or p != was]
     if len(kept) >= MOST:

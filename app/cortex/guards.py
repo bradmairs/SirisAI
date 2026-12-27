@@ -91,11 +91,16 @@ def real_name(siris: "SirisAI", name: str, tools: list[dict[str, Any]] | None) -
     return name
 
 
-def refusal(siris: "SirisAI", name: str, messages: list[dict[str, Any]] | None, tools: list[dict[str, Any]] | None) -> dict[str, Any] | None:
+def refusal(siris: "SirisAI", name: str, messages: list[dict[str, Any]] | None, tools: list[dict[str, Any]] | None,
+            arguments: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Why this call shouldn't run at all, as a result the model can read and recover from; None if it can run."""
     registry = getattr(siris, "tools", None)
     if registry is not None and registry.get(name) is None:
         return {"error": f"There's no tool called '{name}'.", "tools_you_can_use": tool_names(tools)}
+    from app.cortex import second_go
+
+    if arguments is not None and second_go.tried(name, arguments):   # NEXT_VERSION: "that's wrong"
+        return {"error": second_go.SAME}
     if name in RECORDING_TOOLS and is_question(last_user_text(messages)):
         return {"error": "Nothing was recorded: the user asked a question, they didn't ask for anything to be written "
                          "down. Look the answer up instead (e.g. brain_search) and answer it."}
