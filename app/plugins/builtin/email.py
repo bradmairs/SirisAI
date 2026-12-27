@@ -8,6 +8,9 @@ from typing import Any
 from app.email.client import EmailClient
 from app.plugins.base import Tool, ToolPermission
 
+# NEXT_VERSION: "draft a reply to Sam" came with "from Sam" as the uid, and failed.
+_WHICH = {"type": "string", "description": "The email's uid from email_list_unread, or the sender's name. Never make up a number."}
+
 
 class EmailListUnreadTool(Tool):
     name = "email_list_unread"
@@ -35,15 +38,15 @@ class EmailListUnreadTool(Tool):
 
 class EmailReadTool(Tool):
     name = "email_read"
-    description = "Read one email as plain text (uid from email_list_unread)."
+    description = "Read one email as plain text (uid from email_list_unread, or who it's from)."
     permission = ToolPermission.READ
-    parameters = {"type": "object", "properties": {"uid": {"type": "string"}}, "required": ["uid"]}
+    parameters = {"type": "object", "properties": {"uid": _WHICH}, "required": ["uid"]}
 
     def __init__(self, client: EmailClient) -> None:
         self._client = client
 
     def run(self, uid: str = "", **kwargs: Any) -> Any:
-        return self._client.read(str(uid))
+        return self._client.read(self._client.find(uid))
 
 
 class EmailDraftReplyTool(Tool):
@@ -52,7 +55,7 @@ class EmailDraftReplyTool(Tool):
     permission = ToolPermission.SAFE_ACTION
     parameters = {
         "type": "object",
-        "properties": {"uid": {"type": "string"}, "body": {"type": "string", "description": "The reply text."}},
+        "properties": {"uid": _WHICH, "body": {"type": "string", "description": "The reply text."}},
         "required": ["uid", "body"],
     }
 
@@ -60,17 +63,23 @@ class EmailDraftReplyTool(Tool):
         self._client = client
 
     def run(self, uid: str = "", body: str = "", **kwargs: Any) -> Any:
-        return self._client.save_draft(str(uid), body)
+        return self._client.save_draft(self._client.find(uid), body)
 
 
 class EmailSendReplyTool(Tool):
     name = "email_send_reply"
     description = "Send a reply to an email right away. Prefer email_draft_reply unless the user clearly wants it sent."
     permission = ToolPermission.CONFIRM_REQUIRED
-    parameters = EmailDraftReplyTool.parameters
+    parameters = {
+        "type": "object",
+        "properties": {"uid": {"type": "string", "description": "The email's uid, from email_list_unread."}, "body": {"type": "string", "description": "The reply text."}},
+        "required": ["uid", "body"],
+    }
 
     def __init__(self, client: EmailClient) -> None:
         self._client = client
 
     def run(self, uid: str = "", body: str = "", **kwargs: Any) -> Any:
-        return self._client.send_reply(str(uid), body)
+        if not str(uid).strip().isdigit():   # what's sent goes to the one you approved, not to whoever a name finds
+            raise ValueError("Say which email first: look at the unread ones, then reply to one of them.")
+        return self._client.send_reply(str(uid).strip(), body)

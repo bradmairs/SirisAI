@@ -12,6 +12,7 @@ when it's addressed to you directly rather than CC'd.
 """
 
 import email
+import email.policy
 import email.utils
 import imaplib
 import logging
@@ -26,6 +27,12 @@ from html.parser import HTMLParser
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# NEXT_VERSION: a header longer than a line is folded at a space, and a message id has none: over 78 characters (Outlook's
+# are) it was written in code, so the reply no longer belonged to its thread. Email allows 998.
+_REPLY_POLICY = email.policy.default.clone(max_line_length=900)
+_NOT_A_NAME = {"a", "an", "the", "to", "from", "by", "about", "re", "my", "unread", "new", "latest", "last", "email", "emails", "mail", "message", "reply", "uid", "s"}
+_FIND_DAYS = 60
 
 _NOREPLY_RE = re.compile(r"no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?@|mailer-daemon", re.IGNORECASE)
 
@@ -391,7 +398,7 @@ class EmailClient:
             original = self._fetch(conn, uid)
         finally:
             conn.logout()
-        reply = EmailMessage()
+        reply = EmailMessage(policy=_REPLY_POLICY)
         subject = _header(original, "Subject")
         reply["Subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}"
         reply["From"] = self.address
@@ -417,16 +424,57 @@ class EmailClient:
         reply.set_content(body)
         return reply
 
+    def _drafts_in(self, conn: imaplib.IMAP4) -> str:
+        """The folder the mailbox itself marks as its drafts, unless another was chosen in settings. Gmail's is
+        "[Gmail]/Drafts": a plain "Drafts" there is a label, and a reply saved to it never showed among the drafts."""
+        if self._drafts != "Drafts":
+            return self._drafts
+        try:
+            status, found = conn.list()
+        except imaplib.IMAP4.error:
+            return self._drafts
+        for line in found or [] if status == "OK" else []:
+            row = re.match(r'\((?P<marks>[^)]*)\) (?:"[^"]*"|NIL) "?(?P<name>.+?)"?$', line.decode("ascii", "replace")) if isinstance(line, bytes) else None
+            if row and "\\drafts" in row["marks"].lower().split():
+                return row["name"]
+        return self._drafts
+
+    def find(self, said: str) -> str:
+        """The uid of the newest email in the inbox from (or about) what was said: "Sam Tester". A uid is itself.
+        Matching several people is an error, not a guess."""
+        said = str(said).strip()
+        if said.isascii() and said.isdigit():
+            return said
+        words = [w for w in re.findall(r"[A-Za-z0-9.@_-]+", said) if w.lower() not in _NOT_A_NAME and re.search(r"[A-Za-z0-9]", w)][:6]
+        if not words:
+            raise ValueError("Which email? Say who it's from.")
+        since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - _FIND_DAYS * 86400))
+        conn = self._imap()
+        try:
+            conn.select("INBOX", readonly=True)
+            for field in ("FROM", "SUBJECT"):
+                status, data = conn.uid("search", None, "SINCE", since, *[part for w in words for part in (field, f'"{w}"')])
+                uids = [u.decode() for u in data[0].split()[-10:]] if status == "OK" and data and data[0] else []
+                if uids:
+                    people = {email.utils.parseaddr(str(self._fetch(conn, u).get("From") or ""))[1].lower() for u in uids}
+                    if len(people) > 1:
+                        raise ValueError(f"Emails from {len(people)} people match that. Say which one, by their full name or address.")
+                    return uids[-1]
+        finally:
+            conn.logout()
+        raise ValueError("No email in the inbox matches that.")
+
     def save_draft(self, uid: str, body: str) -> dict[str, Any]:
         reply = self._reply(uid, body)
         conn = self._imap()
         try:
-            status, _ = conn.append(self._drafts, "(\\Draft)", imaplib.Time2Internaldate(time.time()), reply.as_bytes())
+            folder = self._drafts_in(conn)
+            status, _ = conn.append(f'"{folder}"', "(\\Draft)", imaplib.Time2Internaldate(time.time()), reply.as_bytes())
         finally:
             conn.logout()
         if status != "OK":
-            raise RuntimeError(f"Saving the draft to '{self._drafts}' failed")
-        return {"saved_to": self._drafts, "to": reply["To"], "subject": reply["Subject"]}
+            raise RuntimeError(f"Saving the draft to '{folder}' failed")
+        return {"saved_to": folder, "to": reply["To"], "subject": reply["Subject"]}
 
     def send_reply(self, uid: str, body: str) -> dict[str, Any]:
         if not self._smtp_host:
