@@ -483,7 +483,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^(?:is )?(?:anything|something) (?:broken|down|wrong with the server|not working)$", "how's the server"),
     (r"^(?:what(?:'s| is) the )?chance of rain(?: today)?$", "will it rain today"),
     (r"^(?:will it be|is it going to be) (?:nice|good weather|fine)(?: this| on the| at the| over the)? weekend$", "what's the weather this weekend"),
-    (r"^did (?:i|we) (?:lock up|lock the (?:house|doors?))$", "is the house locked"),   # NEXT_VERSION
+    (r"^did (?:i|we) (?:lock up|lock the (?:house|doors?))$", "is the house locked"),   # 4.103.0
     (r"^what(?:'s| is) next(?: today)?$", "what's my next event"),
     (r"^(?:what(?:'s| is)|how(?:'s| is)) the weekend(?: weather)?(?: (?:look|looking|like))*$|^what(?:'s| is) the weather(?: like)? (?:on|at|over|for) the weekend$", "what's the weather this weekend"),
 )]
@@ -499,7 +499,7 @@ def same(text: str) -> str:
     for shape, plain in _SAME:   # 4.98.0
         if shape.match(text):
             return plain
-    if m := _DID_I.match(text):   # NEXT_VERSION: "did I lock the front door?"
+    if m := _DID_I.match(text):   # 4.103.0: "did I lock the front door?"
         name = m.group("name2") or m.group("name3")
         state = ({"lock": "locked", "close": "closed", "shut": "closed"}.get((m.group("did") or "").lower()) or m.group("way") or m.group("way2") or "off").lower()
         return f"is the {name} {state}"

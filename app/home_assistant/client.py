@@ -229,7 +229,7 @@ class HomeAssistantClient:
         return response.text
 
     def get_automation(self, automation_id: str) -> dict[str, Any]:
-        """NEXT_VERSION: one automation as Home Assistant keeps it, to change part of it."""
+        """4.103.0: one automation as Home Assistant keeps it, to change part of it."""
         response = self._client.get(f"/api/config/automation/config/{automation_id}")
         response.raise_for_status()
         return response.json()

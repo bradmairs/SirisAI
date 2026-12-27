@@ -1,4 +1,4 @@
-"""NEXT_VERSION: weather by the hour, schedules you can pause, skip and move, and being told something every day."""
+"""4.103.0: weather by the hour, schedules you can pause, skip and move, and being told something every day."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any

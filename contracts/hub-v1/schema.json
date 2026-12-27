@@ -4124,7 +4124,7 @@
             }
           ],
           "default": null,
-          "description": "In words: 'at 11 pm', 'when Sam gets home'. For every, null unless a day is being skipped: 'skipping tomorrow' (NEXT_VERSION).",
+          "description": "In words: 'at 11 pm', 'when Sam gets home'. For every, null unless a day is being skipped: 'skipping tomorrow' (4.103.0).",
           "title": "When"
         },
         "at": {

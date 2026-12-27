@@ -976,7 +976,7 @@ class SirisAI:
             )
             self.tools.register(WeatherCurrentTool(self._weather_client))
             self.tools.register(WeatherForecastTool(self._weather_client, timezone=self.settings.timezone))
-            self.tools.register(WeatherHoursTool(self._weather_client, timezone=self.settings.timezone))   # NEXT_VERSION
+            self.tools.register(WeatherHoursTool(self._weather_client, timezone=self.settings.timezone))   # 4.103.0
             self.tools.register(WeatherElsewhereTool(self._weather_client))
 
         feeds = parse_feeds(self.settings.calendar_ics_urls, timezone=self.settings.timezone)

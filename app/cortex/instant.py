@@ -746,7 +746,7 @@ _FREE_WHEN = _rx(rf"(?:when|what time)(?:'s| is| am| are)? (?:i|we|am i|are we) 
 
 
 def _free_when(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"When am I free tomorrow?" (NEXT_VERSION): the gaps of half an hour or more, in waking hours."""
+    """"When am I free tomorrow?" (4.103.0): the gaps of half an hour or more, in waking hours."""
     now = _now(siris)
     first, last, said = _span(siris, m.group("when") or m.group("when2") or "today")
     if first != last:
@@ -1178,7 +1178,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
     from app.cortex import outside
 
-    if found := _find(siris, outside.same(spoken.tidy(text)), outside.SHAPES):   # NEXT_VERSION: "this afternoon", before it's put as "today"
+    if found := _find(siris, outside.same(spoken.tidy(text)), outside.SHAPES):   # 4.103.0: "this afternoon", before it's put as "today"
         return found
     text = everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text)))
     if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in

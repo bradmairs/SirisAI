@@ -521,7 +521,7 @@ def _actions(steps: list["QuickPlan"]) -> list[dict[str, Any]] | None:
     out = []
     for s in steps:
         a = s.arguments
-        if s.tool == "home_assistant_media_control" and str(a.get("player", "")).startswith("media_player.") and a.get("action") in _MEDIA:   # NEXT_VERSION
+        if s.tool == "home_assistant_media_control" and str(a.get("player", "")).startswith("media_player.") and a.get("action") in _MEDIA:   # 4.103.0
             out.append({"service": f"media_player.{_MEDIA[a['action']]}", "target": {"entity_id": a["player"]}})
             continue
         if s.tool != "home_assistant_call_service" or a.get("entity_id") in (None, "all") or not a.get("service"):
@@ -576,7 +576,7 @@ def _every_day(siris: "SirisAI", text: str, doing: Any) -> "QuickPlan | None":
     if m is None:
         from app.cortex import schedules
 
-        return schedules.daily(siris, text, doing)   # NEXT_VERSION: the other ways of saying it
+        return schedules.daily(siris, text, doing)   # 4.103.0: the other ways of saying it
     days, at = m.group("days").lower(), re.sub(r"\.(?=m)|(?<=m)\.| ?o'?clock", "", m.group("at").lower()).replace(".", ":").strip()
     trigger: dict[str, Any]
     if at in ("sunset", "sunrise"):

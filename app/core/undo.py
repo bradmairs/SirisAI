@@ -149,7 +149,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):
         return (f"added the automation \"{arguments.get('alias', '')}\"",
                 [{"tool": "home_assistant_delete_automation", "arguments": {"automation_id": result["automation_id"]}}])
-    if name == "schedule_change" and isinstance(result, dict) and (result.get("skipped") or result.get("changed")):   # NEXT_VERSION
+    if name == "schedule_change" and isinstance(result, dict) and (result.get("skipped") or result.get("changed")):   # 4.103.0
         back = {"skip": "unskip", "pause": "resume", "resume": "pause"}[arguments["action"]]
         return (f"{'skipped' if back == 'unskip' else 'paused' if back == 'resume' else 'started'}: {result.get('what', '')}"[:120],
                 [{"tool": name, "arguments": {"action": back, "automation_id": arguments["automation_id"]}}])

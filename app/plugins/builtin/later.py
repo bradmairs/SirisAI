@@ -171,7 +171,7 @@ class WhenHappensTool(Tool):
 
 
 class ScheduleChangeTool(Tool):
-    """NEXT_VERSION: only the automations SirisAI made, and all of it can be put back."""
+    """4.103.0: only the automations SirisAI made, and all of it can be put back."""
 
     name = "schedule_change"
     description = ("Pause, resume, or skip one day of something SirisAI set up to happen at set times ('pause the porch light schedule', "

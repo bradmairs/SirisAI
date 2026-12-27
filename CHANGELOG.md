@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.103.0 — 2026-12-27
+
+- **Schedules by voice.** More ways to set one up: "turn the heater on at 6am on weekdays", "on Mondays and Thursdays at 7pm", "half an hour before sunset every day", "always turn off the TV at midnight". SirisAI still asks before making one.
+- **Look after a schedule.** "Pause the porch light schedule", "resume the porch light schedule", "skip the heater tomorrow", "don't turn the porch light on tonight", "change the heater schedule to 6:30". Only the ones SirisAI made are touched, and "undo" puts any of it back.
+- A skipped day always ends: the schedule is switched back on afterwards, and SirisAI keeps trying until Home Assistant has done it, even if either was off at the time.
+- **Told something at a set time.** "Tell me the weather every weekday at 7am", "every night at 9 tell me what's on tomorrow", "let me know every day at 5pm if the garage door is open" (it only tells you if it is). "Stop telling me the weather" ends it. Weather, calendar and home only, because it arrives as a notification.
+- **Weather that answers the question**, from the hour-by-hour forecast and without the model: "what time will it rain?", "when will it stop?", "will it rain this afternoon?", "should I hang the washing out?", "should I bring the washing in?", "is it a good day to mow the lawn?", "will it be cold tonight?", "what's the hottest day this week?", "is it colder than yesterday?", "do I need sunscreen?", "what will the temperature be at 3pm?".
+- **The weather somewhere else.** "What's the weather in Sydney?" gave the weather at home. It now looks the town up (Open-Meteo, the same free service; it's sent the town's name).
+- "When am I free tomorrow?" reads out the gaps. "Did I lock the front door?" and "did I close the garage?" are answered straight away. "Set a timer for the pasta for 9 minutes" works in that order too.
+- In guest mode, what's planned at home is no longer read out or changed by voice, as the list in SirisOS already did.
+
 ## 4.102.0 — 2026-12-27
 
 - **"Try again", "check again", "are you sure?"** SirisAI now looks the answer up again and says whether it's the same or different. Before, it went back over the conversation, repeated itself or changed a right answer because you doubted it.

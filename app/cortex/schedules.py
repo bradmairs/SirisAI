@@ -1,4 +1,4 @@
-"""What happens at set times, by voice (NEXT_VERSION).
+"""What happens at set times, by voice (4.103.0).
 
 "Turn off the lounge lights every night at 11" already made a Home Assistant automation (app/cortex/whenever.py). This adds
 the other ways of saying it ("on weekdays at 6am", "half an hour before sunset every day"), and looking after one once it's

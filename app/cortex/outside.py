@@ -1,4 +1,4 @@
-"""Weather questions that need the hours, answered as asked (NEXT_VERSION).
+"""Weather questions that need the hours, answered as asked (4.103.0).
 
 "What time will it rain?", "should I hang the washing out?", "will it be cold tonight?", "is it warmer than yesterday?":
 the day's forecast can't say, so a model guessed. These read the hourly forecast and work it out here. "What's the weather

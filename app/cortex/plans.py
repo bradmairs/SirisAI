@@ -134,7 +134,7 @@ def switch(siris: "SirisAI", which: str, on: bool, trigger: str) -> dict[str, An
         return None
     from app.cortex import schedules
 
-    schedules.forget_skip(siris, which.partition(":")[2])   # NEXT_VERSION: what's tapped stands
+    schedules.forget_skip(siris, which.partition(":")[2])   # 4.103.0: what's tapped stands
     siris.run_tool("home_assistant_call_service", {"domain": "automation", "service": "turn_on" if on else "turn_off", "entity_id": entity}, confirmed=True, trigger=trigger)
     row = next((r for r in everything(siris) if r["id"] == which), None)
     return {**row, "on": on} if row else None

@@ -551,7 +551,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         found = _learned(siris, text) or here.all_but(siris, tidy) or here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
-        found = found or schedules.tell(siris, tidy)   # NEXT_VERSION: "tell me the weather every weekday at 7"
+        found = found or schedules.tell(siris, tidy)   # 4.103.0: "tell me the weather every weekday at 7"
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
         found = found or mine.command(siris, tidy, conversation_id) or jot.plan(siris, tidy) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
         found = found or _am_or_pm(tidy, lambda words: schedules.tell(siris, words) or whenever.plan(siris, words, commands) or commands(words))

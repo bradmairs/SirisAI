@@ -157,7 +157,7 @@ class WeatherClient:
         return {"latitude": self._latitude, "longitude": self._longitude, "hours": hours, "sun": sun}
 
     def elsewhere(self, place: str) -> dict:
-        """NEXT_VERSION: the weather in another town, found by its name. {} when there's no such place."""
+        """4.103.0: the weather in another town, found by its name. {} when there's no such place."""
         name = " ".join(str(place).split())
         if not name:
             return {}

@@ -87,7 +87,7 @@ def deliver_due_reminders(siris: "SirisAI", now: datetime | None = None) -> int:
         try:
             from app.cortex import schedules
 
-            message = schedules.due(siris, reminder["message"])   # NEXT_VERSION: one that holds a question says its answer
+            message = schedules.due(siris, reminder["message"])   # 4.103.0: one that holds a question says its answer
             if message is None:
                 siris.reminders.mark_sent(reminder["id"])
                 continue
@@ -590,7 +590,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("reminders", lambda s: tick(s, datetime.now(UTC)), every_tick),
         Job("later", lambda s: _quiet(s, "app.cortex.later", "run") if s.state.get("later:actions") else None, lambda _s: 15),  # 4.85.0
         Job("when", lambda s: _quiet(s, "app.cortex.whenever", "check") if s.state.get("later:when") else None, lambda _s: 15),  # 4.94.0
-        Job("skipped", lambda s: _quiet(s, "app.cortex.schedules", "check") if s.state.get("plans:skips") else None, lambda _s: 30),  # NEXT_VERSION
+        Job("skipped", lambda s: _quiet(s, "app.cortex.schedules", "check") if s.state.get("plans:skips") else None, lambda _s: 30),  # 4.103.0
         Job("standing", lambda s: _quiet(s, "app.cortex.plans", "check") if s.state.get("plans:every") else None, lambda _s: 3600, at_boot=False),  # 4.95.0
         Job("errands", lambda s: _quiet(s, "app.cortex.errands", "run") if (s.state.get("errands") or {}).get("waiting") else None, lambda _s: 20),
         Job("tool_alerts", lambda s: alert_on_broken_tools(s, datetime.now(UTC)), lambda _s: _HEALTH_EVERY_SECONDS),
