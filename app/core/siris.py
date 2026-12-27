@@ -488,6 +488,8 @@ _CATEGORY_NAMES: dict[str, str] = {
     "announce": "satellites",
     "be_quiet": "notify",
     "lend": "things",
+    "did_it": "things",
+    "when_last": "things",
     "lent_and_borrowed": "things",
     "returned": "things",
     "teach_phrase": "memory",
@@ -1251,8 +1253,9 @@ class SirisAI:
             self.tools.register(everyday_tool(self))
         self.tools.register(UndoHistoryTool(self))
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
+        from app.plugins.builtin.done_log import DidItTool, WhenLastTool
 
-        for around_tool in AROUND_TOOLS:   # 4.98.0: phrases you teach it, quiet, who has what
+        for around_tool in (*AROUND_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
             self.tools.register(around_tool(self))
         if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:
             self.tools.register(AnnounceTool(self))

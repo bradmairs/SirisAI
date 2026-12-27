@@ -431,7 +431,7 @@ def _downloads(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 # ---- life admin ----
 
-_EMAIL = _rx(r"(?:do i have|have i got|are there|is there)?(?: )?any (?:new |unread |important )*(?:emails?|mail)|how many (?:unread |new )*emails (?:do i have|have i got)|check my emails?")
+_EMAIL = _rx(r"(?:do i have|have i got|are there|is there)?(?: )?any (?:new |unread |important )*(?:emails?|mail)(?: today)?|what(?:'s| is) in my (?:inbox|emails?)|how many (?:unread |new )*emails (?:do i have|have i got)|check my emails?")
 _REMINDERS = _rx(r"(?:what|which) reminders (?:do i have|have i got|are set|are coming up)|(?:list|show me|what are) my reminders|(?:do i have|have i got) any reminders(?: set)?|(?:what|which) (?P<only>alarms|timers) (?:do i have|have i got|are (?:set|running|on|going))|(?:are there |do i have |have i got )?any (?P<only2>alarms|timers)(?: (?:set|running|on|going))?")
 _BILLS = _rx(r"(?:what|which) bills(?: are| do i have)?(?: due)?(?: (?:soon|coming up|this week|this month))?|(?:do i have |are there |have i got )?any bills(?: due| coming up)?(?: soon)?|what(?:'s| is) due(?: soon| this week| this month)?")
 _PARCELS = _rx(r"(?:(?:are|is)(?: there)? )?any (?:parcels?|packages?|deliver(?:y|ies))(?: (?:on the way|coming|due|arriving))?(?: today| soon)?|where(?:'s| is| are) my (?:parcels?|packages?|deliver(?:y|ies))|(?:do i have|have i got) any (?:parcels|packages|deliveries)(?: (?:coming|on the way))?|what (?:parcels|deliveries) are (?:coming|on the way)")
@@ -1008,6 +1008,9 @@ _ABILITIES = [
     (("health_overview",), "Health", ["how did I sleep?", "tag last night as busy mind"]),
     (("music_play",), "Music", ["play some jazz in the lounge", "who sings this?", "move the music to the kitchen"]),
     (("announce",), "Announcements", ["tell everyone dinner's ready"]),
+    (("sirisos_facts",), "Your money and your year", ["what did I spend on fuel last month?", "what's left in groceries?", "how are my goals going?", "what did I do last Saturday?"]),
+    (("health_log",), "Logging", ["I had a coffee", "log 500 ml of water", "I weigh 82.5"]),
+    (("did_it",), "When you last did it", ["I changed the water filter", "when did I last change the water filter?"]),
     (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
     (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
@@ -1150,9 +1153,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, everyday, house_history, recap, taught
+    from app.cortex import around, everyday, house_history, mine, recap, taught
 
-    return [*taught.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
+    return [*taught.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
 
 
 def _find(siris: "SirisAI", text: str) -> Instant | None:

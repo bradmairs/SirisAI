@@ -97,16 +97,33 @@ class HealthInsightsTool(_HealthTool):
 
 LOG_KINDS = {
     "water": ("water_ml", "ml"), "caffeine": ("caffeine_mg", "mg"), "alcohol": ("alcohol_drinks", "drinks"),
-    "mood": ("mood", "1-5"), "energy": ("energy_level", "1-5"),
+    "mood": ("mood", "1-5"), "energy": ("energy_level", "1-5"), "weight": ("weight_kg", "kg"),
 }
 NOTE_KINDS = ("symptom", "supplement", "medication", "feeling", "note")
+
+
+def _said_back(kind: str, amount: float, total: float) -> str:
+    """What was logged, with the day's total (NEXT_VERSION)."""
+    def ml(n: float) -> str:
+        return f"{n / 1000:.2f}".rstrip("0").rstrip(".") + " L" if n >= 1000 else f"{n:g} ml"
+
+    if amount < 0:
+        return "Okay, I've taken that back."
+    more = total > amount
+    if kind == "water":
+        return f"Logged {ml(amount)} of water" + (f", {ml(total)} today." if more else ".")
+    if kind == "caffeine":
+        return f"Logged {amount:g} mg of caffeine" + (f", {total:g} mg today." if more else ".")
+    if kind == "alcohol":
+        return f"Logged {amount:g} drink{'' if amount == 1 else 's'}" + (f", {total:g} today." if more else ".")
+    return f"Logged {amount:g} kg." if kind == "weight" else f"Logged your {kind} as {amount:g} out of 5."
 
 
 class HealthLogTool(_HealthTool):
     name = "health_log"
     description = (
         "Log something health-related the user just said: water ('500 ml of water'), caffeine ('a coffee' = 80 mg), "
-        "alcohol (drinks), mood or energy (1-5), or a note: a symptom ('headache since lunch'), a supplement or "
+        "alcohol (drinks), mood or energy (1-5), weight (kg), or a note: a symptom ('headache since lunch'), a supplement or "
         "medication taken ('took my vitamins'), or how they feel. Amounts add up over the day."
     )
     permission = ToolPermission.SAFE_ACTION
@@ -127,7 +144,9 @@ class HealthLogTool(_HealthTool):
                 raise ValueError(f"How much? ({LOG_KINDS[kind][1]})")
             metric, unit = LOG_KINDS[kind]
             current = dict(self._siris.health.series(metric, day)).get(day, 0.0)
-            value = float(amount) if kind in ("mood", "energy") else max(0.0, current + float(amount))
+            if kind == "weight" and not 30 <= float(amount) <= 300:
+                raise ValueError(f"{amount:g} kg doesn't look right. Tell me your weight in kilograms.")
+            value = float(amount) if kind in ("mood", "energy", "weight") else max(0.0, current + float(amount))
             record = {metric: value}
             if kind == "alcohol":  # 4.86.0: before 5am it's the evening before's (app/health/logged.py)
                 from app.core import clock
@@ -137,11 +156,11 @@ class HealthLogTool(_HealthTool):
                     late += float(amount)
                 record["alcohol_after_midnight"] = min(value, max(0.0, late))
             self._siris.health.record(record, day, source="manual")
-            return {"logged": kind, "amount": amount, "unit": unit, "today_total": value}
+            return {"logged": kind, "amount": amount, "unit": unit, "today_total": value, "message": _said_back(kind, float(amount), value)}
         if kind in NOTE_KINDS:
             if not text.strip():
                 raise ValueError("What should I note?")
-            return {"logged": kind, **self._siris.health.add_note(kind, text.strip(), day)}
+            return {"logged": kind, **self._siris.health.add_note(kind, text.strip(), day), "message": f"Okay, logged: {text.strip()}."}
         raise ValueError(f"kind must be one of {', '.join([*LOG_KINDS, *NOTE_KINDS])}")
 
 

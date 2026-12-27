@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, misheard, mixed, numbers, offer, persona, quick, reading, talk, taught, timings, trial, why, without_model
+from app.cortex import card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -592,7 +592,8 @@ class Cortex:
                 reply = ((output or {}).get("message") or (output or {}).get("text")) if isinstance(output, dict) else None
                 reply = reply or "Done."
             result.response = reply
-            siris.conversation.add_message(conversation_id, role="assistant", content=reply)
+            hidden = planned.tool in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
+            siris.conversation.add_message(conversation_id, role="assistant", content="[Logged in Health; kept local.]" if hidden else reply)
             await self._emit({"type": "content", "delta": reply})
         return result
 
@@ -647,7 +648,7 @@ class Cortex:
                 name, arguments, conversation_id=conversation_id, trigger="chat: everyday question (no model needed)"))
             answers.append(text or "I couldn't find out the other part. Ask me that by itself.")
             for name, arguments, output in looked:
-                mine = private and name in PRIVATE_TOOLS | {"bills_upcoming"}
+                mine = private and name in PRIVATE_TOOLS | mine.PRIVATE | {"bills_upcoming"}
                 hidden = hidden or mine
                 siris.conversation.add_message(conversation_id, role="tool", content=json.dumps({"private": f"{name} result kept on this computer"} if mine else output),
                                                tool_name=name, tool_arguments=arguments)
@@ -752,7 +753,7 @@ class Cortex:
         self.timer.path = "quick"
         # Health and money aren't kept in the conversation when a later question could send it to a hosted model
         # (as _private_answer does for the model's own answers).
-        private = [n for n, _, _ in ran if n in PRIVATE_TOOLS | {"bills_upcoming"}] if siris.settings.health_private and _may_leave(siris) else []
+        private = [n for n, _, _ in ran if n in PRIVATE_TOOLS | mine.PRIVATE | {"bills_upcoming"}] if siris.settings.health_private and _may_leave(siris) else []
         for name, arguments, output in ran:
             kept = {"private": f"{name} result kept on this computer"} if name in private else output
             siris.conversation.add_message(conversation_id, role="tool", content=json.dumps(kept), tool_name=name, tool_arguments=arguments)
@@ -1151,8 +1152,11 @@ class Cortex:
                                        messages=messages, llm_client=llm_client, tools=tools, hops=hops)
         if name in PRIVATE_TOOLS and siris.settings.health_private and not _is_local(siris, llm_client):
             return await self._private_answer(siris, conversation_id, name, arguments, output, messages, model_role)
+        # What you log about your health is kept out of a talk a hosted model may read later (NEXT_VERSION).
+        hidden = llm_client is None and name in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
         siris.conversation.add_message(
-            conversation_id, role="tool", content=json.dumps(output), tool_name=name, tool_arguments=arguments
+            conversation_id, role="tool", content=json.dumps({"private": f"{name} result kept on this computer"} if hidden else output),
+            tool_name=name, tool_arguments={} if hidden else arguments
         )
         tool_call = ToolCallOutcome(name=name, arguments=arguments, result=output)
 
