@@ -445,7 +445,7 @@ def _email(siris: "SirisAI", m: re.Match[str]) -> Instant:
             return "No unread emails from the last few days."
         named = [f"{re.sub(r' *<[^>]*>', '', str(r.get('from') or 'someone')).strip(' \"') or r.get('from')} about {str(r.get('subject') or 'nothing in particular').strip()}" for r in important]
         text = f"{_count(len(rows), 'unread email')}, " + (f"{len(important)} important" if important else "none of them important")
-        return f"{text}: {_some(named, 3)}." if named else f"{text}."
+        return f"{text}: {_some(named, 3)}.".replace("?.", "?") if named else f"{text}."
 
     return Instant([("email_list_unread", {})], say)
 
@@ -1005,6 +1005,7 @@ _ABILITIES = [
     (("home_assistant_add_todo_item",), "Lists", ["add milk to the shopping list", "we're out of milk"]),
     (("email_search", "email_list_unread"), "Email", ["any new emails?", "who hasn't replied to me?"]),
     (("look_into",), "Research", ["look into quiet pond pumps and get back to me"]),
+    (("email_read",), "About what it just said", ["read the first one", "reply saying Thursday suits", "where's the second one?", "remind me an hour before it"]),
     (("health_overview",), "Health", ["how did I sleep?", "tag last night as busy mind"]),
     (("music_play",), "Music", ["play some jazz in the lounge", "who sings this?", "move the music to the kitchen"]),
     (("announce",), "Announcements", ["tell everyone dinner's ready"]),
@@ -1144,7 +1145,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
         text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
-    if found := _find(siris, text) or _both(siris, text):
+    from app.cortex import that   # NEXT_VERSION: "where's the second one?", "read me the first one"
+
+    if found := that.question(siris, conversation_id, text) or _find(siris, text) or _both(siris, text):
         return found
     from app.cortex import followed   # 4.95.0: "and yesterday?"
 

@@ -504,7 +504,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import around, change, corrected, errands, everyday, followed, here, instant, jot, later, mine, plans, spoken, taught, whenever
+    from app.cortex import around, change, corrected, errands, everyday, followed, here, instant, jot, later, mine, plans, spoken, taught, that, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -519,10 +519,11 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
+        text = that.filled(siris, conversation_id, text)   # NEXT_VERSION: "remind me about the second one tomorrow"
         tidy = here.fill(spoken.tidy(text))   # 4.96.0: "in here" is the room you're in
         if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):
             return None if "home_assistant_call_service" in excluded else lights
-        moved = None if _learned(siris, text) else around.forget_it(siris, tidy, conversation_id) or change.plan(siris, tidy, conversation_id) or _diary(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"
+        moved = None if _learned(siris, text) else around.forget_it(siris, tidy, conversation_id) or that.command(siris, conversation_id, tidy, text) or change.plan(siris, tidy, conversation_id) or _diary(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"
         if moved is not None:
             needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
             return None if needs & excluded else moved

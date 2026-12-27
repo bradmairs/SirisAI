@@ -498,12 +498,74 @@ def _nothing_set(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([], lambda: "There's no timer running." if kind == "timer" else "There's no alarm set.")
 
 
+# ---- damp air and flat batteries (NEXT_VERSION) ----
+
+_HUMID = _rx(r"(?:how humid is it|what(?:'s| is) the humidity)(?: (?:inside|indoors|in the house|in (?:the |my )?(?P<room>[\w' ]+?)))?(?: (?:right now|now))?")
+_LOW = _rx(r"(?:which|what|(?:are there |do i have |have i got )?any) batteries (?:are |need |that are )?(?:low|flat|dying|running (?:low|out)|need(?:ing)? (?:changing|replacing|charging)|(?:to be )?(?:changing|replacing|charging|changed|replaced|charged))|(?:do|does) any(?:thing| batteries) need (?:new batteries|a new battery|changing|charging)|(?:any|which) (?:low|flat) batteries")
+_CHARGE = _rx(r"(?:what(?:'s| is) the battery(?: level)?(?: (?:on|of|in|at on))?|how (?:much (?:battery|charge) (?:does|is left (?:on|in))|charged is)) (?:the |my )?(?P<name>[\w' ]+?)(?: have| got)?(?: left)?|what(?:'s| is) (?:the |my )?(?P<name2>[\w' ]+?) battery(?: (?:at|level|like))?")
+FLAT = 20   # percent
+
+
+def _sensors(siris: "SirisAI", kind: str) -> list[dict[str, Any]]:
+    from app.cortex import clarify
+
+    def number(s: dict[str, Any]) -> bool:
+        return re.fullmatch(r"-?\d+(?:\.\d+)?", str(s.get("state"))) is not None
+
+    return [s for s in clarify.states(siris) if s["entity_id"].startswith("sensor.") and (s.get("attributes") or {}).get("device_class") == kind and number(s)]
+
+
+def _bare_name(s: dict[str, Any], kind: str) -> str:
+    from app.cortex import clarify
+
+    return re.sub(rf"\s*\b{kind}(?: level)?$", "", clarify.label(s), flags=re.I) or clarify.label(s)
+
+
+def _humid(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import clarify
+
+    found, room = _sensors(siris, "humidity"), (m.group("room") or "").lower()
+    if room:
+        found = clarify.matching(found, f"{room} humidity", ("sensor",)) or clarify.matching(found, room, ("sensor",))
+    found = [s for s in found if room or not re.search(r"\b(?:outside|outdoor|garden|weather|forecast)\b", clarify.label(s), re.I)]
+    if not 1 <= len(found) <= (1 if room else 6):
+        return None
+
+    def say(*now: Any) -> str:
+        parts = [f"{float(n['state']):.0f}%" + (f" in the {room}" if room else f" at the {_bare_name(s, 'humidity')}") for s, n in zip(found, now, strict=True)]
+        return f"{_join(parts)}." + (" That's damp." if any(float(n["state"]) >= 70 for n in now) else "")
+
+    return Instant([("home_assistant_get_state", {"entity_id": s["entity_id"]}) for s in found], say)
+
+
+def _low(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if siris.tools.get("home_assistant_get_state") is None or not (every := _sensors(siris, "battery")):
+        return None
+    flat = sorted((float(s["state"]), _bare_name(s, "battery")) for s in every if float(s["state"]) <= FLAT)
+    if not flat:
+        lowest, name = min((float(s["state"]), _bare_name(s, "battery")) for s in every)
+        return Instant([], lambda: f"None of the {len(every)} I can see is low. The lowest is the {name}, at {lowest:.0f}%." if len(every) > 1 else f"No, the {name} is at {lowest:.0f}%.")
+    return Instant([], lambda: f"{_join([f'{name} ({value:.0f}%)' for value, name in flat[:8]])}{f', and {len(flat) - 8} more' if len(flat) > 8 else ''}.")
+
+
+def _charge(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import clarify
+
+    name = (m.group("name") or m.group("name2")).strip()
+    every = _sensors(siris, "battery")
+    found = clarify.matching(every, f"{name} battery", ("sensor",)) or clarify.matching(every, name, ("sensor",))
+    if len(found) != 1:
+        return None
+    s = found[0]
+    return Instant([("home_assistant_get_state", {"entity_id": s["entity_id"]})], lambda now: f"The {_bare_name(s, 'battery')} is at {float(now['state']):.0f}%.")
+
+
 def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     """One plain thing to do, for app/cortex/quick.py."""
     return _quiet(siris, text) or _announce(siris, text) or _music(siris, text) or _watching(siris, text) or _loan(siris, text) or _remember(siris, text) or _stopwatch(siris, text)
 
 
-SHAPES = [("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
+SHAPES = [("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
           ("about", _ABOUT, _about), ("since", _SINCE, _how_long_since), ("bins", _BINS, _bins), ("nothing set", _NONE_SET, _nothing_set), ("still on", _STILL_ON, _still_on), ("dinner", _DINNER, _dinner)]
 
 __all__ = ["SHAPES", "command", "forget_it"]

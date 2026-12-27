@@ -219,13 +219,19 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
 
     if siris.tools.get("change_reminder") is None:
         return None
+    from app.cortex import that
+
+    chosen = None   # NEXT_VERSION: "cancel the second one", straight after your reminders were read out
+    if (r := re.search(that.WHICH, text, re.I)) is not None:
+        chosen = that.one(siris, conversation_id, r.group(0), "reminder", now=now)
+        text = f"{text[:r.start()]}it{text[r.end():]}" if chosen else text
     shapes = [(kind, m) for kind, shape in (("drop", _DROP), ("add", _ADD), ("by", _BY), ("to", _TO), ("to", _TO_ABOUT), ("to", _BARE)) if (m := shape.match(text))]
     if not shapes:
         return None
     now = now or datetime.now(UTC)
     zone = clock.get_zone(siris.settings.timezone)
     pending = [r for r in siris.reminders.list_pending() if jot._due(r) > now]  # noqa: SLF001
-    it = _just_dealt_with(siris, conversation_id, pending, now)
+    it = next((r for r in pending if chosen and r["id"] == chosen["id"]), None) or _just_dealt_with(siris, conversation_id, pending, now)
 
     def shifted(days: int, span: timedelta) -> Any:
         def work(r: dict[str, Any]) -> list[datetime]:

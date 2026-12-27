@@ -201,6 +201,10 @@ def _events(siris: "SirisAI", what: str, now: datetime, conversation_id: str | N
     """The coming events `what` names, on the day it says if it says one."""
     zone = clock.get_zone(siris.settings.timezone)
     ahead = [e for e in siris.calendar.events_between(now, now + SOON) if e.get("start")]  # type: ignore[union-attr]
+    from app.cortex import that   # NEXT_VERSION: "move the second one", straight after they were read out
+
+    if (e := that.one(siris, conversation_id, re.sub(r"^my ", "the ", what.strip(), flags=re.I), "event", now=now)) is not None:
+        return [x for x in ahead if x.get("summary") == e.get("summary") and _start(x, zone) == _start(e, zone)]
     if _IT.match(what.strip()):
         last = change.last_result(siris, conversation_id, ("calendar_create_event", "calendar_move_event"), now) or {}
         return [e for e in ahead if last.get("start") and e.get("summary") == last.get("summary") and _start(e, zone) == _start(last, zone)]
