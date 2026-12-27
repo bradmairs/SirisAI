@@ -201,6 +201,17 @@ def _to(siris: "SirisAI", rows: list[dict[str, Any]], work: Any, now: datetime) 
                     text=f"Just this time, or every time? It's {r['repeats']}.")
 
 
+def _timer_of(siris: "SirisAI", r: dict[str, Any], n: int, now: datetime) -> "QuickPlan | None":
+    """The timer `n` long instead, in whichever unit it was set, from when it was set."""
+    began = datetime.fromisoformat(str(r["created_at"]))
+    began = began if began.tzinfo else began.replace(tzinfo=UTC)
+    from app.cortex import jot
+
+    was = jot._due(r) - began  # noqa: SLF001
+    unit = timedelta(seconds=1) if was < timedelta(seconds=58) else timedelta(hours=1) if was >= timedelta(hours=1) and n <= 12 else timedelta(minutes=1)
+    return _step(siris, r, began + n * unit, now) if n and began + n * unit > now else None
+
+
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: datetime | None = None) -> "QuickPlan | Question | None":
     """`text` as app/cortex/spoken.py's `tidy` leaves it."""
     from app.cortex import jot
@@ -250,6 +261,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
                 continue   # forward: sooner or later?
             sign = -1 if ways & {"earlier", "forward"} else 1
             return _to(siris, rows, shifted(sign * span[0], sign * span[1]), now)
+        if (n := re.fullmatch(r"\d{1,3}", said.get("to") or said.get("to2") or "")) and len(rows) == 1 and jot._is_timer(rows[0]):  # noqa: SLF001
+            return _timer_of(siris, rows[0], int(n.group(0)), now)   # "no, 15" is minutes, not three o'clock
         found = _to(siris, rows, lambda r: _when(said.get("to") or said.get("to2") or "", jot._due(r), now, zone), now) if rows else None  # noqa: B023, SLF001
         if found is not None:
             return found

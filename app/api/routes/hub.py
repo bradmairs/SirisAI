@@ -964,7 +964,11 @@ async def hub_done_for_you(days: int = Query(7, ge=1, le=14), siris: SirisAI = D
 async def hub_done_undo(body: c.UndoRequest, siris: SirisAI = Depends(get_siris)) -> c.UndoResult:
     from app.core import undo
 
-    out = await asyncio.to_thread(undo.undo_last, siris, None, True, body.number)
+    try:
+        out = await asyncio.to_thread(undo.undo_last, siris, None, True, body.number)
+    except Exception:  # noqa: BLE001 - what it would put back isn't answering
+        logger.info("An undo from SirisOS failed", exc_info=True)
+        return c.UndoResult(undone=None, message="I couldn't undo that just now. What it changes isn't answering.")
     return c.UndoResult(undone=out.get("undone"), message=out.get("message") or "")
 
 

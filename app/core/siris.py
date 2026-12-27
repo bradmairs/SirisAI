@@ -312,6 +312,7 @@ from app.tautulli.client import TautulliClient
 from app.unifi.client import UniFiClient
 from app.voice.base import SpeechToTextClient, TextToSpeechClient
 from app.voice.factory import build_stt_client, build_tts_client
+from app.voice.hearing import expect_names
 from app.voice.speaker import SpeakerEncoder
 from app.core import guest
 from app.core.user_context import get_turn_role, set_current_conversation_id
@@ -685,6 +686,7 @@ class SirisAI:
             )
         if self.stt is None:
             self.stt = build_stt_client(self.settings)
+            expect_names(self, self.stt)
         if self.tts is None:
             self.tts = build_tts_client(self.settings)
         self._home_assistant_client: HomeAssistantClient | None = None

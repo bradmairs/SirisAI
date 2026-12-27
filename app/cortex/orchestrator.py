@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, mixed, numbers, offer, persona, quick, reading, talk, taught, timings, trial, why, without_model
+from app.cortex import card_reply, clarify, instant, later, misheard, mixed, numbers, offer, persona, quick, reading, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -658,6 +658,19 @@ class Cortex:
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
 
+    async def _misheard(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"Turn of the launch lamp" (NEXT_VERSION, app/cortex/misheard.py)."""
+        try:
+            meant = await asyncio.to_thread(misheard.mend, siris, prompt, conversation_id)
+        except Exception:  # noqa: BLE001 - the model does it
+            logger.info("Working out what was misheard failed", exc_info=True)
+            return None
+        if meant is None:
+            return None
+        if isinstance(meant, clarify.Question):
+            return await self._ask_which(siris, conversation_id, meant)
+        return await self._quick(siris, conversation_id, meant) or await self._instant(siris, conversation_id, meant)
+
     async def _ask_which(self, siris: "SirisAI", conversation_id: str, question: clarify.Question) -> CortexResult:
         """"Did you mean the Lounge Lamp or the Lounge Strip?" (4.67, app/cortex/clarify.py)."""
         self.timer.path = "quick"
@@ -814,6 +827,9 @@ class Cortex:
             two = await self._mixed(siris, conversation_id, prompt)
             if two is not None:
                 return two
+            put_right = await self._misheard(siris, conversation_id, prompt)
+            if put_right is not None:
+                return put_right
         messages = self._load_messages(siris, conversation_id)
         if as_said is not None and as_said != prompt:   # the conversation keeps "movie time"; the model gets what it means
             for m in reversed(messages):
