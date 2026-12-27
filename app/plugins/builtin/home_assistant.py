@@ -946,6 +946,28 @@ class HomeAssistantCompleteTodoItemTool(Tool):
         return {"completed": item, "list": entity_id}
 
 
+class HomeAssistantClearTodoListTool(Tool):
+    """NEXT_VERSION: "clear the shopping list". Everything on it is ticked off, so Home Assistant still has it as done."""
+
+    name = "home_assistant_clear_todo_list"
+    description = "Tick off everything on a Home Assistant to-do or shopping list, after the user OKs it. For one thing use home_assistant_complete_todo_item."
+    permission = ToolPermission.CONFIRM_REQUIRED
+    parameters = {"type": "object", "properties": {"list_name": {"type": "string", "description": "The list's entity_id or loose name."}}, "required": ["list_name"]}
+
+    def __init__(self, client: HomeAssistantClient) -> None:
+        self._client = client
+
+    def run(self, list_name: str | None = None, **kwargs: Any) -> Any:
+        entity_id = _resolve_entity_id(self._client, "todo", list_name, "to-do list")
+        done = []
+        for i in self._client.get_todo_items(entity_id, status="needs_action"):
+            item = str(i.get("uid") or i.get("summary") or "")   # by its id: two things can have one name
+            if item:
+                self._client.complete_todo_item(entity_id, item)
+                done.append(str(i.get("summary") or item))
+        return {"ticked_off": done, "list": entity_id}
+
+
 def _describe_event_start(start: dict[str, Any], zone: Any) -> str:
     """"Sun 27 Sep (all day)" / "Sat 26 Sep 09:30" -- with the weekday worked
     out here, because the model got weekdays for bare ISO dates wrong (found

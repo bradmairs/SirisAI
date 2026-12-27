@@ -86,7 +86,7 @@ def find(siris: "SirisAI", now: datetime | None = None) -> dict[str, dict[str, A
     """What's broken right now: {key: {title, body}}."""
     from app.core import scheduler
     from app.core.health import broken_tools
-    from app.upkeep import reliability
+    from app.upkeep import plain, reliability
 
     now = now or datetime.now(UTC)
     out: dict[str, dict[str, Any]] = {}
@@ -101,7 +101,7 @@ def find(siris: "SirisAI", now: datetime | None = None) -> dict[str, dict[str, A
         if status.get("running") and status.get("slow") and started and now - datetime.fromisoformat(str(started)) >= STUCK_AFTER:
             hours = (now - datetime.fromisoformat(str(started))).total_seconds() / 3600
             out[f"stuck:{name}"] = {
-                "title": f"The {name.replace('_', ' ')} job is stuck",
+                "title": f"{plain.job(name)} is stuck",
                 "body": f"It started {hours:.0f} hours ago and hasn't finished, so it isn't running again. Restarting SirisAI clears it.",
             }
         error = status.get("last_error")
@@ -110,7 +110,7 @@ def find(siris: "SirisAI", now: datetime | None = None) -> dict[str, dict[str, A
         count = sum(1 for f in failures if f["job"] == name)
         if count >= MIN_JOB_FAILURES:
             out[f"job:{name}"] = {
-                "title": f"The {name.replace('_', ' ')} job keeps failing",
+                "title": f"{plain.job(name)} keeps failing",
                 "body": f"Failed {count} times in the last 3 hours. Last error: {str(error)[:240]}\n\n{advice(name, str(error))}",
             }
 

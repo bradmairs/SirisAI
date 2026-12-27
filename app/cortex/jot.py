@@ -227,6 +227,39 @@ def _tick(siris: "SirisAI", text: str) -> "QuickPlan | None":
     return QuickPlan("home_assistant_complete_todo_item", {"item": hits[0], "list_name": where[0]}, f"Ticked {hits[0]} off {_on_list(where[1])}.")
 
 
+_TAG = re.compile(r"^(?:tag|mark) (?:last night|(?P<today>today|tonight)|yesterday|my sleep) (?:as|with|for) (?P<tag>.+)$|"
+                  r"^(?:add|log|tag|mark) (?P<tag2>.+?)(?: tag)? (?:to|for|as a tag for|on) (?:last night|(?P<today2>today|tonight)|yesterday|my sleep)(?:'s)?(?: sleep| tags)?$|"
+                  r"^(?:i (?:had|was|took|felt|got)|my) (?P<tag3>.+?)(?: before bed)? (?:last night|yesterday)$", re.I)
+
+
+def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
+    """"Tag last night as busy mind", "I had a blocked nose last night" (NEXT_VERSION, app/health/sleep_tags.py)."""
+    from app.cortex.quick import QuickPlan
+    from app.health import sleep_tags
+
+    m = _TAG.match(text)
+    said = next((v for k in ("tag", "tag2", "tag3") if m and (v := m.group(k))), "")
+    key = sleep_tags.key_for(said) if said else None
+    if key is None or siris.tools.get("health_sleep_tag") is None:
+        return None
+    today = bool(m and (m.group("today") or m.group("today2")))
+    return QuickPlan("health_sleep_tag", {"tag": key, **({"today": True} if today else {})}, f"Okay, {'today' if today else 'last night'} is tagged: {sleep_tags.label(key).lower()}.")
+
+
+_CLEAR = re.compile(r"^(?:clear(?: out)?|empty|wipe|tick (?:off )?everything (?:off|on)|clear everything (?:off|from)) (?:the |my |our )?(?:(?P<name>[\w' \-]+?) )?list$", re.I)
+
+
+def _clear(siris: "SirisAI", text: str) -> "QuickPlan | None":
+    """"Clear the shopping list" (NEXT_VERSION): asked about first, since it can't be put back in one go."""
+    from app.cortex.quick import QuickPlan
+
+    m = _CLEAR.match(text)
+    where = the_list(siris, m.group("name")) if m else None
+    if where is None or siris.tools.get("home_assistant_clear_todo_list") is None:
+        return None
+    return QuickPlan("home_assistant_clear_todo_list", {"list_name": where[0]}, f"Done, {_on_list(where[1])} is clear.")
+
+
 def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan | later.Several | Question | None":
     """`text` as app/cortex/spoken.py's `tidy` leaves it."""
     now = now or datetime.now(UTC)
@@ -234,7 +267,7 @@ def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan
         return found
     if found := dated.plan(siris, text, now):   # 4.89.0: another day, every week, an alarm, a snooze
         return found
-    return _cancel(siris, text) or _add(siris, text) or _tick(siris, text)
+    return _cancel(siris, text) or _add(siris, text) or _tick(siris, text) or _clear(siris, text) or _tag(siris, text)
 
 
 __all__ = ["items", "length", "plan", "the_list", "timers_left"]

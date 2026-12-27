@@ -120,6 +120,7 @@ from app.plugins.builtin.home_assistant import (
     HomeAssistantRenderTemplateTool,
     HomeAssistantResolveEntityTool,
     HomeAssistantAddTodoItemTool,
+    HomeAssistantClearTodoListTool,
     HomeAssistantCompleteTodoItemTool,
     HomeAssistantGetCalendarEventsTool,
     HomeAssistantGetTodoItemsTool,
@@ -851,6 +852,7 @@ class SirisAI:
             self.tools.register(HomeAssistantGetTodoItemsTool(self._home_assistant_client))
             self.tools.register(HomeAssistantAddTodoItemTool(self._home_assistant_client))
             self.tools.register(HomeAssistantCompleteTodoItemTool(self._home_assistant_client))
+            self.tools.register(HomeAssistantClearTodoListTool(self._home_assistant_client))
             self.tools.register(
                 HomeAssistantGetCalendarEventsTool(
                     self._home_assistant_client,

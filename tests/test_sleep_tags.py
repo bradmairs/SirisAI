@@ -84,9 +84,9 @@ def test_the_list_starts_with_what_apple_health_fills_in_and_shows_ten(siris) ->
     keys = [t["key"] for t in page["tags"]]
     assert set(sleep_tags.START) <= set(keys) and {"little_daylight", "hard_day"} <= set(keys)
     assert "mindful" not in keys and "low_mood" not in keys  # nothing sent for them, so they'd only be in the way
-    evening = [t for t in page["tags"] if not t["night"]]
+    evening = [t for t in page["tags"] if not t["night"] and t["key"] not in sleep_tags.ASKED]
     assert sum(t["front"] for t in evening) == 10 and len(evening) == 12
-    assert [t["key"] for t in page["tags"] if t["night"] and t["front"]] == sleep_tags.NIGHT_START  # last night's show as well
+    assert [t["key"] for t in page["tags"] if t["night"] and t["front"] and t["key"] not in sleep_tags.ASKED] == sleep_tags.NIGHT_START  # last night's show as well
     assert keys[0] in ("little_daylight", "hard_day")  # ticked most
     assert next(t for t in page["tags"] if t["key"] == "little_daylight") == {
         "key": "little_daylight", "label": "Little daylight", "on": True, "source": "apple_health", "front": True, "auto": True, "night": False}
@@ -201,17 +201,19 @@ def test_hours_up_in_the_middle_count_though_the_night_is_split_and_a_nap_does_n
 
 def _night(**kw) -> dict[str, object]:
     m, day = kw.pop("m", {}), sleep_tags.Night(**kw)
-    night = sleep_tags.Night(m, day.late_min, day.early_min, day.often)
-    return {k: sleep_tags.value(k, {}, False, None, night) for k in sleep_tags.NIGHT_KEYS}
+    night = sleep_tags.Night(m, day.late_min, day.early_min, day.often, day.usual)
+    return {k: sleep_tags.value(k, {}, False, None, night) for k in sleep_tags.NIGHT_KEYS if sleep_tags._BY_KEY[k][3]}  # noqa: SLF001
 
 
 def test_each_night_tag_says_yes_no_or_not_known() -> None:
     assert set(_night().values()) == {None}
     bad = _night(m={"sleep_awake_h": 1.1, "sleep_awake_longest_h": 0.4, "sleep_wakeups": 4.0, "sleep_latency_min": 30.0, "sleep_hours": 6.0,
-                    "sleep_core_h": 4.5, "sleep_deep_h": 0.5}, late_min=75.0, early_min=60.0)
+                    "sleep_core_h": 4.5, "sleep_deep_h": 0.5, "sleep_rem_h": 0.8, "wrist_temperature": 35.6, "breathing_disturbances": 4.0},
+                 late_min=75.0, early_min=60.0, usual={"wrist_temperature": 35.0, "breathing_disturbances": 2.0})
     assert set(bad.values()) == {True}
     good = _night(m={"sleep_awake_h": 0.3, "sleep_awake_longest_h": 0.2, "sleep_wakeups": 2.0, "sleep_latency_min": 10.0, "sleep_hours": 7.5,
-                     "sleep_core_h": 4.5, "sleep_deep_h": 1.2}, late_min=-20.0, early_min=10.0)
+                     "sleep_core_h": 4.5, "sleep_deep_h": 1.2, "sleep_rem_h": 1.6, "wrist_temperature": 35.1, "breathing_disturbances": 2.0},
+                  late_min=-20.0, early_min=10.0, usual={"wrist_temperature": 35.0, "breathing_disturbances": 2.0})
     assert set(good.values()) == {False}
     assert _night(m={"sleep_awake_h": 1.2})["awake_long"] is True  # older nights have only the total
     assert _night(m={"sleep_awake_h": 0.1, "sleep_awake_longest_h": 2.5})["awake_long"] is True
@@ -249,7 +251,7 @@ def test_a_list_you_already_have_gets_last_nights_tags_and_says_why(siris) -> No
                          "sleep_awake_longest_h": 0.75}, today.isoformat(), source="sirisos")
     page = sleep_tags.page(siris, yesterday)
     tags = {t["key"]: t for t in page["tags"]}
-    assert set(tags) == {"alcohol", "awake_long", "woke_often"}  # the one taken off stays off
+    assert set(tags) == {"alcohol", "awake_long", "woke_often", *sleep_tags.ASKED}  # the one taken off stays off
     assert tags["awake_long"]["on"] and tags["woke_often"]["on"] and tags["woke_often"]["label"] == "Woke 3+ times"
     assert page["night"] == "Woke 4 times for 5 minutes or more, the longest 45 min. Awake for 1 h 24 min in all."
     sleep_tags.save(siris, yesterday, {"awake_long": False})
@@ -271,3 +273,56 @@ def test_broken_nights_are_weighed_by_how_rested_you_felt(siris) -> None:
     assert long["text"].startswith("On nights you were awake for over an hour, you felt 40% less rested") and long["text"].endswith("over 10 nights")
     assert "slept" not in long["text"]  # the same hours either way
     assert sum(f["night"] for f in found["clearest"]) == 1
+
+
+# -- NEXT_VERSION: the ten asked for by name -----------------------------------------------------------------------------
+
+def test_the_ten_asked_for_show_at_once_and_get_their_mornings(siris) -> None:
+    today = overview.today(siris)
+    kept = {"active": sleep_tags.START, "since": {k: (today - timedelta(days=90)).isoformat() for k in sleep_tags.START}, "removed": {}, "declined": [], "known": [],
+            "size": 10, "often": 3, "reviewed": today.isoformat()}   # looked over today: they don't wait a week
+    siris.state.set(sleep_tags._key(), kept)
+    shown = {t["key"]: t for t in sleep_tags.page(siris, today - timedelta(days=1))["tags"]}
+    assert len(sleep_tags.ASKED) == 10 and all(shown[k]["front"] for k in sleep_tags.ASKED)
+    assert {k for k in sleep_tags.ASKED if shown[k]["night"]} == {"little_rem", "running_warm", "disturbed_breathing", "busy_mind", "blocked_nose", "disturbed"}
+
+    def later(days: int) -> set[str]:   # each morning rated, and only busy mind ever tapped
+        on = today + timedelta(days=days)
+        data = {(on - timedelta(days=i)).isoformat(): {"rested": 3.0, "tag_busy_mind": 1.0} for i in range(days + 1)}
+        return set(sleep_tags._review(sleep_tags.the_list(siris, today), data, set(), on)["active"]) & set(sleep_tags.ASKED)
+
+    assert later(20) == set(sleep_tags.ASKED) and later(22) == {"busy_mind"}
+    # One you take off, or that goes, doesn't come back by itself.
+    kept = sleep_tags.the_list(siris, today)
+    gone = sleep_tags._review({**kept, "active": ["busy_mind"], "removed": {k: today.isoformat() for k in sleep_tags.ASKED[:5]}, "declined": sleep_tags.ASKED[6:]}, {}, set(), today)
+    assert set(gone["active"]) & set(sleep_tags.ASKED) == {"busy_mind"}
+
+
+def test_than_usual_is_against_your_own_days(siris) -> None:
+    today = overview.today(siris)
+    yesterday = today - timedelta(days=1)
+    _days(siris, 20, {"steps": 8000.0, "wrist_temperature": 35.0, "breathing_disturbances": 2.0, "sleep_hours": 7.0, "sleep_core_h": 4.5, "sleep_rem_h": 1.5}, start=2)
+    siris.health.record({"steps": 3500.0, "noise_evening_db": 74.0}, yesterday.isoformat(), source="sirisos")
+    siris.health.record({"wrist_temperature": 35.5, "breathing_disturbances": 3.0, "sleep_hours": 7.0, "sleep_core_h": 5.8, "sleep_rem_h": 0.7}, today.isoformat(), source="sirisos")
+    ticked = lambda: {t["key"] for t in sleep_tags.for_day(siris, yesterday) if t["on"]} & set(sleep_tags.ASKED)  # noqa: E731
+    assert ticked() == {"barely_moved", "noisy_evening", "running_warm", "disturbed_breathing", "little_rem"}
+    siris.health.record({"steps": 4500.0, "noise_evening_db": 60.0}, yesterday.isoformat(), source="sirisos")
+    siris.health.record({"wrist_temperature": 35.3, "breathing_disturbances": 2.8, "sleep_rem_h": 1.4}, today.isoformat(), source="sirisos")
+    assert ticked() == set()
+
+
+def test_the_evenings_noise_and_which_night_a_reading_is_for() -> None:
+    def at(*rows: tuple[str, float]) -> list[dict[str, object]]:
+        return [{"date": f"2026-12-{when}:00 +1100", "qty": v} for when, v in rows]
+
+    got = auto_export.parse({"data": {"metrics": [
+        {"name": "environmental_audio_exposure", "units": "dBASPL", "data": at(("01 13:00", 95), ("01 21:10", 60), ("01 22:00", 70), ("01 22:30", 80), ("02 03:00", 35))},
+        # One night, sent under the hours it covers: it was mixed into the morning before's.
+        {"name": "apple_sleeping_wrist_temperature", "units": "degC", "data": at(("01 03:00", 34.0), ("01 22:00", 36.0), ("02 02:00", 36.0))},
+        {"name": "sleeping_breathing_disturbances", "units": "count", "data": at(("01 03:00", 1.0), ("01 23:00", 5.0), ("02 04:00", 5.0))}]}})
+    first, second = got["metrics"]["2026-12-01"], got["metrics"]["2026-12-02"]
+    assert first["noise_evening_db"] == 77.4 and "noise_evening_db" not in second   # by energy, not (70 + 80) / 2
+    assert (first["wrist_temperature"], second["wrist_temperature"]) == (34.0, 36.0) and (first["breathing_disturbances"], second["breathing_disturbances"]) == (1.0, 5.0)
+    assert "environmental_audio_exposure" not in got["ignored"]
+    by_day = auto_export.parse({"data": {"metrics": [{"name": n, "units": "", "data": at(("01 00:00", 60), ("02 00:00", 62))} for n in ("environmental_audio_exposure", "apple_sleeping_wrist_temperature")]}})
+    assert "noise_evening_db" not in by_day["metrics"]["2026-12-01"] and by_day["metrics"]["2026-12-01"]["wrist_temperature"] == 60

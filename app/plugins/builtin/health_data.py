@@ -517,4 +517,41 @@ class TrainingMonthTool(_HealthTool):
         return {**found, "text": f"{first:%B %Y}: " + "; ".join(line.lstrip("- ") for line in found["lines"]) + "."}
 
 
-HEALTH_TOOLS = (HealthOverviewTool, HealthMeasurementsTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthWeekTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
+class HealthSleepTagTool(Tool):
+    """NEXT_VERSION: last night's and yesterday's tags by saying so, as tapping them in SirisOS does."""
+
+    name = "health_sleep_tag"
+    description = (
+        "Tag last night's sleep or the evening before it, so SirisAI learns what goes with better or worse sleep: busy mind, blocked nose, sore or in pain, "
+        "disturbed by someone, sleep aid, late meal, alcohol, stressed, feeling sick and more. For 'tag last night as busy mind', 'I had a blocked nose last night'."
+    )
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {
+        "type": "object",
+        "properties": {
+            "tag": {"type": "string", "description": "The tag, in a few words."},
+            "on": {"type": "boolean", "description": "false to say it wasn't so. Defaults to true."},
+            "today": {"type": "boolean", "description": "true for tonight's sleep, not last night's."},
+        },
+        "required": ["tag"],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, tag: str = "", on: bool = True, today: bool = False, **kwargs: Any) -> Any:
+        from datetime import timedelta
+
+        from app.health import overview, sleep_tags
+
+        key = sleep_tags.key_for(tag)
+        if key is None:
+            raise ValueError(f"There's no tag called {tag}. There are: {', '.join(sleep_tags.label(k) for k in sleep_tags.KEYS)}.")
+        day = overview.today(self._siris) - timedelta(days=0 if today else 1)
+        if key not in sleep_tags.the_list(self._siris)["active"]:
+            sleep_tags.change_list(self._siris, key, "add")
+        sleep_tags.save(self._siris, day, {key: bool(on)})
+        return {"tag": sleep_tags.label(key), "on": bool(on), "evening": day.isoformat()}
+
+
+HEALTH_TOOLS = (HealthSleepTagTool, HealthOverviewTool, HealthMeasurementsTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthWeekTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)

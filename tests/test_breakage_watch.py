@@ -81,7 +81,7 @@ def test_a_failing_background_job_is_caught(siris: SirisAI) -> None:
     siris.state.set(reliability.FAILURES_KEY, [
         {"at": (NOW - timedelta(minutes=m)).isoformat(), "job": "house_watch", "error": "401", "slow": False} for m in (40, 10)])
     found = breakage.find(siris, NOW)
-    assert found["job:house_watch"]["title"] == "The house watch job keeps failing"
+    assert found["job:house_watch"]["title"] == "The house watch keeps failing"
     assert "Home Assistant is refusing" in found["job:house_watch"]["body"]
 
 
