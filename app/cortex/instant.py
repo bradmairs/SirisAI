@@ -1000,7 +1000,7 @@ def _night(siris: "SirisAI") -> Instant | None:
     def say(found: Any) -> str:
         parts = ["Good night."]
         lights = list(found.get("lights_on") or [])
-        on = [*lights, *(f"{n} (playing)" if n in lights else n for n in found.get("media_playing") or [])]   # NEXT_VERSION: the same room was listed twice
+        on = [*lights, *(f"{n} (playing)" if n in lights else n for n in found.get("media_playing") or [])]   # 4.108.0: the same room was listed twice
         if on:
             parts.append(f"Still on: {_some(on, 6)}.")
         left = {"Unlocked": list(found.get("unlocked") or []), "Open": list(found.get("covers_open") or [])}

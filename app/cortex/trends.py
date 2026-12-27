@@ -1,4 +1,4 @@
-"""Your health and training over time, without the model (NEXT_VERSION).
+"""Your health and training over time, without the model (4.108.0).
 
 "How did I sleep this week?", "is my resting heart rate going up?", "what was my best sleep this month?", "how many days
 did I walk 10,000 steps?", "how much have I lost since January?", "what's my bench max?", "how many workouts this week?".

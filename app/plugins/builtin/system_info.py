@@ -98,6 +98,6 @@ class SystemInfoTool(Tool):
                 "percent_used": memory.percent,
             },
             "disk": disk,
-            "booted_at": datetime.fromtimestamp(psutil.boot_time(), UTC).isoformat(timespec="seconds"),   # NEXT_VERSION: "how long has the server been up?"
+            "booted_at": datetime.fromtimestamp(psutil.boot_time(), UTC).isoformat(timespec="seconds"),   # 4.108.0: "how long has the server been up?"
             "temperatures_celsius": self._current_temperatures(),
         }

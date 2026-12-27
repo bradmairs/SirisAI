@@ -32,7 +32,7 @@ def _words(text: str) -> set[str]:
 
 
 def find(siris: "SirisAI", what: str, who: str = "") -> list[dict[str, Any]]:
-    wanted, first = _words(bare(what)), who.lower().split()[:1]   # NEXT_VERSION: a name of only spaces crashed
+    wanted, first = _words(bare(what)), who.lower().split()[:1]   # 4.108.0: a name of only spaces crashed
     return [r for r in every(siris) if wanted and wanted <= _words(r["what"]) and (not first or first == r["who"].lower().split()[:1])]
 
 

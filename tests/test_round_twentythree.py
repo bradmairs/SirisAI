@@ -1,4 +1,4 @@
-"""NEXT_VERSION: your health over time, the gym, tasks, meetings, the servers, SirisAI itself, the rooms and people, without the model."""
+"""4.108.0: your health over time, the gym, tasks, meetings, the servers, SirisAI itself, the rooms and people, without the model."""
 
 from datetime import date, datetime, timedelta
 from typing import Any

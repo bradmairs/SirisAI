@@ -390,7 +390,7 @@ def _weight(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         text = f"{kg:.1f}".removesuffix(".0") + f" kg, {_on(day, today)}."
         month = [r for r in rows if r[0] <= (date.fromisoformat(day) - timedelta(days=25)).isoformat()]
         asked = re.search(r"\b(?P<way>los|gain)(?:t|ing|ed) weight", m.group(0), re.I)
-        if asked:   # NEXT_VERSION: a yes or no, against the earliest reading in the month when there's no older one
+        if asked:   # 4.108.0: a yes or no, against the earliest reading in the month when there's no older one
             before = month[-1:] or [r for r in rows if r[0] <= (date.fromisoformat(day) - timedelta(days=5)).isoformat()][:1]
             if not before:
                 return f"I can't say yet: {text} I need an earlier weight to compare it with."

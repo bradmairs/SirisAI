@@ -469,7 +469,7 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             if value is None:
                 raise _Miss
             said = f"the wind is {value:.0f} km/h" if how == "windy" else f"{value:.0f}% humidity"
-            if m.group(0).lower().lstrip().startswith("how"):   # NEXT_VERSION: "how windy is it?" isn't a yes or no
+            if m.group(0).lower().lstrip().startswith("how"):   # 4.108.0: "how windy is it?" isn't a yes or no
                 return f"{said[0].upper()}{said[1:]}."
             return f"{'Yes' if value >= (30 if how == 'windy' else 70) else 'Not really'}: {said}."
         if temp is None:
@@ -484,7 +484,7 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
     (r"^(?:did|have) (?:i|we) (?:leave|left) (?:anything|something|any lights) on$", "what's still on"),
-    (r"^(?:is|are) (?:my|the|our) backups? (?:ok(?:ay)?|fine|good|all right|alright|working|running|healthy)$|^how are (?:my|the) backups(?: (?:going|looking))?$", "did the backup run"),   # NEXT_VERSION
+    (r"^(?:is|are) (?:my|the|our) backups? (?:ok(?:ay)?|fine|good|all right|alright|working|running|healthy)$|^how are (?:my|the) backups(?: (?:going|looking))?$", "did the backup run"),   # 4.108.0
     (r"^how much (?:money )?(?:do (?:i|we) have|have (?:i|we) got|is)(?: left)?(?: to spend)?(?: left)? (?:this month|in (?:the|my) budget)$|^how much (?:can|could) (?:i|we)(?: still)? spend this month$", "am i over budget"),
     (r"^what(?:'s| is) wrong$", "any problems"),
     (r"^(?:is )?(?:anything|something) (?:broken|down|wrong with the server|not working)$", "how's the server"),

@@ -1,4 +1,4 @@
-"""The air in the house, the plug a thing is on, and people, without the model (NEXT_VERSION).
+"""The air in the house, the plug a thing is on, and people, without the model (4.108.0).
 
 "Which room is the warmest?", "is it warmer inside or outside?", "should I open the windows?", "how much power is the
 dryer using?", "which automations ran today?", "what do you know about Jo?", "what is Jo allergic to?", "what notes did I

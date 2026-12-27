@@ -499,7 +499,7 @@ def same(text: str) -> str:
     return text
 
 
-# NEXT_VERSION: "which day is best for a walk this week?"
+# 4.108.0: "which day is best for a walk this week?"
 _BEST_DAY = _rx(rf"(?:which|what)(?:'s| is)?(?: the)? (?:best )?day(?: this week| of the week)? (?:is |would be |will be )?(?:the )?(?:best |nicest |good )?(?:for|to)(?: go(?: for)?)?(?: an?)? (?P<do>{_DO}|(?:do |hang )?(?:the |my )?washing)(?: outside)?(?: (?:this|in the next) (?:week|few days))?")
 
 

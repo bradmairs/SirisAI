@@ -1,4 +1,4 @@
-"""Your tasks, and the shape of your week, without the model (NEXT_VERSION).
+"""Your tasks, and the shape of your week, without the model (4.108.0).
 
 "What's overdue?", "what's my next task?", "how many tasks do I have?", "what's due this week?" from SirisOS's list, which
 is Apple Reminders; "what meetings do I have this week?", "who am I meeting?", "how much free time do I have today?" from

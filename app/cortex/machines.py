@@ -1,4 +1,4 @@
-"""The servers, the containers and SirisAI itself, without the model (NEXT_VERSION).
+"""The servers, the containers and SirisAI itself, without the model (4.108.0).
 
 "Which containers are down?", "how long has the server been up?", "how much memory is free?", "why is the server slow?",
 "is everything ok with the server?", "what version are you?", "which model are you using?", "what's new in you?".
