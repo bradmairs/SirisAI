@@ -1,4 +1,4 @@
-"""Quiet for a while (NEXT_VERSION): "don't disturb me for an hour".
+"""Quiet for a while (4.98.0): "don't disturb me for an hour".
 
 Until then notifications are held as they are overnight (app/notify/routing.py) and nobody's announced at the door or
 told things out loud. Reminders and anything urgent still come through. When it ends, what was held comes in one message.

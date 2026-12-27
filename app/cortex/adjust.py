@@ -160,7 +160,7 @@ def _player(siris: "SirisAI", name: str, states: tuple[str, ...] = ("playing",))
         players = clarify.matching(players, name, ("media_player",))
         return players[0] if len(players) == 1 else None
     active = [p for p in players if p["state"] in states]
-    if len(active) > 1 and rooms.room():   # NEXT_VERSION: "turn the music down", said in the kitchen
+    if len(active) > 1 and rooms.room():   # 4.98.0: "turn the music down", said in the kitchen
         from app.cortex import around
 
         near = around._speaker_in(siris, rooms.room() or "")  # noqa: SLF001

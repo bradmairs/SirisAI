@@ -84,7 +84,7 @@ class RoutedNotifyClient:
         level = _ntfy_priority(priority) or 3
         siris = self._siris
         if level < 4 and not actions:
-            if quiet.until(siris, now) is not None:   # NEXT_VERSION: "don't disturb me for an hour"
+            if quiet.until(siris, now) is not None:   # 4.98.0: "don't disturb me for an hour"
                 siris.pending_notifications.queue(f"{title}: {message}" if title else message, "notify", quiet.CATEGORY)
                 return "held"
             if in_quiet_hours(siris, now):

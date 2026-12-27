@@ -1,4 +1,4 @@
-"""Your own words for things (NEXT_VERSION).
+"""Your own words for things (4.98.0).
 
 - "When I say movie time, dim the lounge lights to 20% and turn off the kitchen." From then on "movie time" is that
   sentence, exactly as if you'd said it: the same shortcuts, the same questions, the same OK for anything that needs one.

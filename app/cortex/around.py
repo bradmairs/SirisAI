@@ -1,4 +1,4 @@
-"""Music and films, announcements, quiet for a while, and who has what, without the model (NEXT_VERSION).
+"""Music and films, announcements, quiet for a while, and who has what, without the model (4.98.0).
 
 "Play some jazz in the lounge", "who sings this?", "move the music to the kitchen", "add Dune to my watchlist", "tell
 everyone dinner's ready", "don't disturb me for an hour", "I lent the drill to Sam", "who has my drill?", "start a

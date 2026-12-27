@@ -186,7 +186,7 @@ def label(siris: "SirisAI", step: "QuickPlan", said: str) -> str:
     service = str(a.get("service") or (f"turn_{a['action']}" if a.get("action") in ("on", "off") else ""))
     if a.get("entity_id") == "all":
         return "turn all the lights off"
-    if step.tool == "music_play":   # NEXT_VERSION
+    if step.tool == "music_play":   # 4.98.0
         return f"play {a['query']}" + (f" in the {a['room']}" if a.get("room") else "")
     if step.tool == "music_pause_all":
         return "pause everything that's playing"

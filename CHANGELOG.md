@@ -8,6 +8,18 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.98.0 — 2026-12-27
+
+- **Your own phrases.** "When I say movie time, dim the lounge lights to 20% and turn off the kitchen." From then on "movie time" does it. You can also name things: "when I say the big light I mean the lounge lamp". "What phrases have I taught you?" lists them, and "forget movie time" removes one.
+- **Music without the model.** "Play some jazz in the lounge", "who sings this?", "what's playing in the kitchen?", "move the music to the kitchen", "pause everything". It plays in the room you're in, or asks which speaker. Playing by name still needs Music Assistant.
+- **Announcements.** "Tell everyone dinner's ready" or "tell the kitchen I'm on my way", on SirisAI's own satellites and Home Assistant's. A room that's off is named. "In 10 minutes tell everyone..." works too.
+- **Quiet for a while.** "Don't disturb me for an hour" or "until 3pm" holds notifications and spoken alerts, then sends what was held as one message. Reminders and anything urgent still come through.
+- **Who has what.** "I lent the drill to Sam", "who has my drill?", "what have I borrowed?", "Sam gave the drill back".
+- **Films.** "Add Dune to my watchlist", "what should I watch tonight?".
+- **Also without the model:** "when is bin night?" (from your calendar), "what's for dinner?" (from your meal plan), "did I leave anything on?", "how long since 3 May?", a stopwatch, "remember that..." and "forget that".
+- **Fixed: a new fact could be thrown away.** "My passport is in the car" is so like "my passport is in the top drawer" that it was dropped as a duplicate, while SirisAI said "Okay, I'll remember". Only one that says the same thing is skipped now.
+- Undo now covers something it was told to remember.
+
 ## 4.97.0 — 2026-12-27
 
 - **It does what it says it did.** When the model answers "I've turned it off" but nothing ran, it's told so and does it. If it still can't, you get "I haven't done that" instead of a false "Done". The same goes for an action that came back with an error.

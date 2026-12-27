@@ -116,7 +116,7 @@ def announce(siris: "SirisAI", event: dict[str, Any], camera: str) -> dict[str, 
             spoken.append("notified")
         except Exception:
             logger.info("Door notification failed", exc_info=True)
-    if siris.tools.get("speak_in_current_room") is not None and quiet.until(siris) is None:   # NEXT_VERSION
+    if siris.tools.get("speak_in_current_room") is not None and quiet.until(siris) is None:   # 4.98.0
         try:
             siris.run_tool("speak_in_current_room", {"message": message}, trigger=trigger, evidence=event)
             spoken.append("spoke")

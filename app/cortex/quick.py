@@ -466,7 +466,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         found = attempt(siris, text)
         if found is not None:
             return found
-    return around.command(siris, text)   # NEXT_VERSION: music, announcements, quiet, who has what
+    return around.command(siris, text)   # 4.98.0: music, announcements, quiet, who has what
 
 
 _NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?! ?(?:am|pm|a\.m|p\.m|%|percent|degrees)|[\d:.])", re.I)
@@ -511,7 +511,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     text = " ".join(text.strip().split())
     if text and len(text) <= 500 and (lesson := taught.command(siris, spoken.apostrophes(text), lambda words: plan(siris, words) is not None or instant.match(siris, words) is not None)) is not None:
         hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
-        return lesson if _allowed(siris, lesson, hidden) else None   # NEXT_VERSION: "when I say movie time, ..."
+        return lesson if _allowed(siris, lesson, hidden) else None   # 4.98.0: "when I say movie time, ..."
     if not text or len(text) > 160:
         return None
     if _UNDO.match(text):

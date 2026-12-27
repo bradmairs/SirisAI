@@ -295,7 +295,7 @@ class Cortex:
         self.timer = timings.TurnTimer()
         self._offered = None
         as_said = prompt
-        if use_tools and not images and card is None:   # NEXT_VERSION: "movie time" is what you taught it to mean
+        if use_tools and not images and card is None:   # 4.98.0: "movie time" is what you taught it to mean
             try:
                 prompt = await asyncio.to_thread(taught.meaning, siris, prompt) or prompt
             except Exception:  # noqa: BLE001 - as it was said, then

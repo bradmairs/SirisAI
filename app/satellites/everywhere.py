@@ -1,4 +1,4 @@
-"""An announcement in every room, or one (NEXT_VERSION).
+"""An announcement in every room, or one (4.98.0).
 
 SirisAI's own satellites (app/satellites/service.py) and Home Assistant's (`assist_satellite.announce`). A room whose
 satellite is off doesn't stop the others: it's named in the answer.

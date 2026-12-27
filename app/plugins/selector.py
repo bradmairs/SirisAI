@@ -165,7 +165,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     # 7.6: "tell me when..." (app/reminders/watches.py)
     (frozenset("happened happen left opened open long often cold hot warm overnight yesterday home".split()), ("home_history", "home_recap")),
     (frozenset("tell let know alert notify ping when once until".split()), ("watch_for", "watches", "create_state_reminder", "when_happens")),
-    # NEXT_VERSION: app/plugins/builtin/around.py
+    # 4.98.0: app/plugins/builtin/around.py
     (frozenset("phrase phrases say mean means teach taught nickname call".split()), ("teach_phrase", "taught_phrases", "forget_phrase")),
     (frozenset("announce announcement tell everyone everybody broadcast say".split()), ("announce",)),
     (frozenset("disturb quiet quietly silence silent dnd hush".split()), ("be_quiet",)),

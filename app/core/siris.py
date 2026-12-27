@@ -1250,7 +1250,7 @@ class SirisAI:
         self.tools.register(UndoHistoryTool(self))
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
 
-        for around_tool in AROUND_TOOLS:   # NEXT_VERSION: phrases you teach it, quiet, who has what
+        for around_tool in AROUND_TOOLS:   # 4.98.0: phrases you teach it, quiet, who has what
             self.tools.register(around_tool(self))
         if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:
             self.tools.register(AnnounceTool(self))

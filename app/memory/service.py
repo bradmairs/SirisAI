@@ -447,7 +447,7 @@ class MemoryStore:
         self, user_id: str, embedding: list[float], *, min_similarity: float, says_all: str = ""
     ) -> dict[str, Any] | None:
         """`says_all`: only one that already has every word of it that matters. "My passport is in the car" is very like
-        "My passport is in the top drawer", and was dropped as a duplicate of it (NEXT_VERSION)."""
+        "My passport is in the top drawer", and was dropped as a duplicate of it (4.98.0)."""
         with self._session_factory() as session:
             stmt = select(MemoryEntry).where(MemoryEntry.user_id == user_id)
             best: tuple[float, MemoryEntry] | None = None

@@ -160,7 +160,7 @@ def run_daily_briefing(siris: "SirisAI", trigger: str) -> BriefingResult:
         notified = True
 
     spoken = False
-    if siris.tools.get("speak_in_current_room") is not None and quiet.until(siris) is None:   # NEXT_VERSION
+    if siris.tools.get("speak_in_current_room") is not None and quiet.until(siris) is None:   # 4.98.0
         speak_result = siris.run_tool("speak_in_current_room", {"message": result["summary"]}, trigger=trigger, evidence=result)
         spoken = bool(speak_result.get("sent"))
 

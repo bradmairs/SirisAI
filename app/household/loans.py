@@ -1,4 +1,4 @@
-"""Who has what (NEXT_VERSION): "I lent the drill to Sam", "I borrowed Jo's ladder", "who has my drill?", "Sam gave it back"."""
+"""Who has what (4.98.0): "I lent the drill to Sam", "I borrowed Jo's ladder", "who has my drill?", "Sam gave it back"."""
 
 from __future__ import annotations
 

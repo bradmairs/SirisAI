@@ -49,7 +49,7 @@ FREE_TEXT_WRITERS = frozenset(
         "email_write_draft",
         "email_send",
         "when_happens",   # the message it sends
-        "teach_phrase", "announce",   # NEXT_VERSION: what a phrase does from now on, and what the house hears
+        "teach_phrase", "announce",   # 4.98.0: what a phrase does from now on, and what the house hears
         "look_into",   # it goes to a search engine
     }
 )

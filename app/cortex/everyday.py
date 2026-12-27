@@ -389,7 +389,7 @@ def _where(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         return out
 
     known = fits(siris.memory.list_all())   # newest first
-    from app.cortex import around   # NEXT_VERSION: "where's my drill?" "Sam has it."
+    from app.cortex import around   # 4.98.0: "where's my drill?" "Sam has it."
 
     if (out := around._who_has(siris, m_) if (m_ := around._WHO_HAS.match(f"who has my {m.group('name')}")) else None) is not None:  # noqa: SLF001
         return out
@@ -489,7 +489,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
 def same(text: str) -> str:
     """The same question in words the shapes know. The forecast is by the day, so "this afternoon" is today's."""
     text = re.sub(r"\b(?:on|at|over|for) the weekend\b", "this weekend", text, flags=re.I)
-    for shape, plain in _SAME:   # NEXT_VERSION
+    for shape, plain in _SAME:   # 4.98.0
         if shape.match(text):
             return plain
     if re.match(r"^\W*(?:will it|is it going to|do i need|what(?:'s| is|'ll| will) the (?:weather|forecast)|how (?:hot|cold|warm))", text, re.I):

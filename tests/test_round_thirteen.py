@@ -1,4 +1,4 @@
-"""NEXT_VERSION: your own phrases, music and films, announcements, quiet for a while, who has what, and memories that were dropped."""
+"""4.98.0: your own phrases, music and films, announcements, quiet for a while, who has what, and memories that were dropped."""
 
 import asyncio
 import json

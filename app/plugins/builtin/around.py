@@ -1,4 +1,4 @@
-"""Around the house by voice (NEXT_VERSION): phrases you teach it, announcements, quiet for a while, what's lent and borrowed, a stopwatch.
+"""Around the house by voice (4.98.0): phrases you teach it, announcements, quiet for a while, what's lent and borrowed, a stopwatch.
 
 - **teach_phrase / taught_phrases / forget_phrase**: "when I say movie time, dim the lounge lights" (app/cortex/taught.py).
 - **announce**: "tell everyone dinner's ready", on every voice satellite, or in one room.
