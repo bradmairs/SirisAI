@@ -83,6 +83,7 @@ def test_the_model_turning_off_every_light_is_a_question_in_a_chat(home: Any) ->
     ("arm the alarm", "There's no house alarm in Home Assistant, so I can't arm it."),
     ("is the alarm on?", "There's no house alarm in Home Assistant, so I can't tell."),
     ("start the vacuum", "There's no robot vacuum in Home Assistant, so I can't."),
+    ("vacuum the kitchen", "There's no robot vacuum in Home Assistant, so I can't."),
     ("set the fan to low", "There's no fan in Home Assistant, so I can't."),
 ])
 def test_what_the_house_does_not_have(home: Any, said: str, answer: str) -> None:
@@ -98,6 +99,14 @@ def test_a_house_that_has_them_never_hears_it(home: Any) -> None:
     assert _ask(home, "is there a book in the kitchen?") is None
     _only(home, _state("switch.fan", "off", "Bedroom Fan"))
     assert "There's no fan" not in (_ask(home, "set the fan to low") or "")
+
+
+def test_containers_with_no_docker(home: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(home.tools._tools, "docker_usage", raising=False)  # noqa: SLF001
+    assert _ask(home, "which container uses the most memory?") == "I can't see the containers: Docker isn't connected to SirisAI."
+    monkeypatch.setitem(home.tools._tools, "docker_usage", _tool("docker_usage", [{"name": "plex", "cpu_percent": 1.0, "memory_mb": 2048}]))  # noqa: SLF001
+    assert _ask(home, "which container uses the most memory?") == "plex (2.0 GB) is using the most."
+    assert _ask(home, "clean the kitchen") is None
 
 
 def test_someone_whose_phone_cannot_be_reached(home: Any, monkeypatch: pytest.MonkeyPatch) -> None:
