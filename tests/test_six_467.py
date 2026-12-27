@@ -238,7 +238,7 @@ def test_the_model_takes_over_when_it_cant_be_worded(client: TestClient) -> None
 
 @pytest.mark.parametrize("question", [
     "what's on the agenda for the project meeting tomorrow", "will it rain on Mars", "is the plan on track", "what did we decide about the lights",
-    "who's home on the lease", "what time is it when the kettle boils", "are any lights on and is the door locked", "how did I sleep last month",
+    "who's home on the lease", "what time is it when the kettle boils", "are any lights on and is the door locked", "how did I sleep in the hotel",
 ])
 def test_other_questions_go_to_the_model(client: TestClient, question: str) -> None:
     siris = _siris(_Ha(), *[_Fixed(t, []) for t in ("calendar_upcoming_events", "weather_forecast", "home_assistant_list_entities", "health_overview")])

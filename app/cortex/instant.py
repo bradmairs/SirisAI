@@ -154,7 +154,7 @@ def _calendar(siris: "SirisAI", m: re.Match[str]) -> Instant:
 _WEATHER_NOW = _rx(r"what(?:'s| is) the (?:weather|temperature)(?: like)?(?: (?:right now|now|outside|at the moment|out there))*"
                    r"|how(?:'s| is) the weather(?: (?:right now|now|outside))?|how (?:hot|cold|warm) is it(?: (?:outside|right now|now))*|what(?:'s| is) it like (?:outside|out)")
 _WEATHER = _rx(rf"what(?:'s| is|'ll| will) the (?:weather|forecast)(?: going to)?(?: be)?(?: like)?(?: for)? {_WHEN}|what(?:'s| is) {_WHEN.replace('<when>', '<when2>')}(?:'s)? weather")
-_RAIN = _rx(rf"(?:will it|is it going to|is there going to be|is it likely to) rain(?: {_WHEN})?|do i need (?:an |my )?umbrella(?: {_WHEN.replace('<when>', '<when2>')})?")
+_RAIN = _rx(rf"(?:will it|is it going to|is there going to be|is it likely to) rain(?: {_WHEN})?|(?:do|will|should) i (?:need|take|bring|pack) (?:an |my )?umbrella(?: {_WHEN.replace('<when>', '<when2>')})?")
 
 
 def _weather_now(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -1082,16 +1082,18 @@ _ABILITIES = [
     (("email_search", "email_list_unread"), "Email", ["any new emails?", "who hasn't replied to me?"]),
     (("look_into",), "Research", ["look into quiet pond pumps and get back to me"]),
     (("email_read",), "About what it just said", ["read the first one", "reply saying Thursday suits", "where's the second one?", "remind me an hour before it"]),
-    (("health_overview",), "Health", ["how did I sleep?", "tag last night as busy mind"]),
+    (("health_overview",), "Health", ["how did I sleep this week?", "is my resting heart rate going up?", "tag last night as busy mind"]),
     (("music_play",), "Music", ["play some jazz in the lounge", "who sings this?", "move the music to the kitchen"]),
     (("announce",), "Announcements", ["tell everyone dinner's ready"]),
+    (("sirisos_facts",), "Your tasks", ["what's overdue?", "what should I do first?", "what's due this week?"]),
+    (("gym_sessions",), "The gym", ["what did I do at the gym on Friday?", "what's my bench max?", "how many workouts this month?"]),
     (("sirisos_facts",), "Your money and your year", ["what did I spend on fuel last month?", "what's left in groceries?", "how are my goals going?", "what did I do last Saturday?"]),
     (("health_log",), "Logging", ["I had a coffee", "log 500 ml of water", "I weigh 82.5"]),
     (("did_it",), "When you last did it", ["I changed the water filter", "when did I last change the water filter?"]),
     (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
     (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights", "what couldn't you do this week?"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
-    (("docker_list_containers", "ssh_server_health"), "Your servers", ["is the server healthy?", "is Plex running?", "did the backups run?"]),
+    (("docker_list_containers", "ssh_server_health"), "Your servers", ["is everything ok with the server?", "which containers are down?", "why is the server slow?", "did the backups run?"]),
     (("brain_ask", "brain_search", "remember"), "What you've told me", ["remember my passport is in the top drawer", "where's my passport?"]),
 ]
 
@@ -1243,9 +1245,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, comforts, day, devices, everyday, facts, house_history, mine, not_here, outside, phones, premises, recap, screens, taught, worked
+    from app.cortex import agenda, around, comforts, day, devices, everyday, facts, house_history, machines, mine, not_here, outside, phones, premises, recap, rooms, screens, taught, trends, worked
 
-    return [*taught.SHAPES, *worked.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
+    return [*taught.SHAPES, *worked.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

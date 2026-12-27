@@ -102,7 +102,7 @@ def _ask(siris: "SirisAI", end: datetime, past: int = 0) -> list[tuple[str, dict
 
 _RAIN_AT = _rx(rf"(?:when|what time)(?:'s| is| will| does)? (?:it |the rain )?(?:going to |meant to |supposed to |due to )?(?:start(?:s|ing)? )?(?:to )?(?:rain(?:ing)?|arrive|start|come)(?: {_W})?|when(?:'s| is) (?:the )?(?:next )?rain(?: (?:coming|due))?|how long (?:until|till|before) it rains")
 _RAIN_STOP = _rx(r"when (?:will|does|is) (?:it|the rain) (?:going to )?(?:stop|clear(?: up)?|ease(?: off| up)?|end|finish)(?: raining)?|how long (?:will|is) (?:it|the rain) (?:going to )?(?:rain|last|keep raining)(?: for)?|will (?:it|the rain) (?:stop|clear up)(?: raining)?(?: soon)?")
-_RAIN_IN = _rx(rf"(?:will it|is it going to|is it likely to|is there going to be|is it meant to) rain {_W}|(?:do|will) i need (?:an |my )?umbrella {_W.replace('<when>', '<when2>')}")
+_RAIN_IN = _rx(rf"(?:will it|is it going to|is it likely to|is there going to be|is it meant to) rain {_W}|(?:do|will|should) i (?:need|take|bring|pack) (?:an |my )?umbrella {_W.replace('<when>', '<when2>')}")
 
 
 def _rain_at(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -499,7 +499,37 @@ def same(text: str) -> str:
     return text
 
 
-SHAPES = [("bring in", _BRING_IN, _bring_in), ("weather in", _IN_HOURS, _in_hours), ("rain at", _RAIN_AT, _rain_at), ("rain stops", _RAIN_STOP, _rain_stop), ("rain in", _RAIN_IN, _rain_in), ("washing", _HANG, _hang), ("good time", _GOOD, _good), ("weather at", _AT_TIME, _at_time),
+# NEXT_VERSION: "which day is best for a walk this week?"
+_BEST_DAY = _rx(rf"(?:which|what)(?:'s| is)?(?: the)? (?:best )?day(?: this week| of the week)? (?:is |would be |will be )?(?:the )?(?:best |nicest |good )?(?:for|to)(?: go(?: for)?)?(?: an?)? (?P<do>{_DO}|(?:do |hang )?(?:the |my )?washing)(?: outside)?(?: (?:this|in the next) (?:week|few days))?")
+
+
+def _best_day(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if siris.tools.get("weather_forecast") is None or not re.search(r"best|nicest|good", m.group(0), re.I):
+        return None
+
+    def say(found: Any) -> str:
+        today = _now(siris).date()
+        days = [d for d in (found if isinstance(found, list) else []) if isinstance(d, dict) and d.get("high_c") is not None and str(d.get("date") or "") >= today.isoformat()]
+        if len(days) < 2:
+            raise _Miss
+
+        def bad(d: dict[str, Any]) -> float:
+            """Rain counts most, then how far the day is from 22 degrees."""
+            return float(d.get("rain_chance_percent") or 0) + 3 * abs(float(d["high_c"]) - 22)
+
+        def name(d: dict[str, Any]) -> str:
+            gap = (date.fromisoformat(d["date"]) - today).days
+            return "Today" if gap == 0 else "Tomorrow" if gap == 1 else f"{date.fromisoformat(d['date']):%A}"
+
+        best, then = sorted(days, key=bad)[:2]
+        wet = best.get("rain_chance_percent")
+        text = f"{name(best)}: {best.get('conditions') or 'no description'}, high {round(best['high_c'])} °C{f', {wet}% chance of rain' if wet else ''}. Then {name(then) if name(then) not in ('Today', 'Tomorrow') else name(then).lower()}, at {round(then['high_c'])} °C."
+        return f"None of them look great. The best is {text[0].lower() if name(best) in ('Today', 'Tomorrow') else text[0]}{text[1:]}" if float(wet or 0) >= 60 else text
+
+    return Instant([("weather_forecast", {"days": 7})], say)
+
+
+SHAPES = [("best day", _BEST_DAY, _best_day), ("bring in", _BRING_IN, _bring_in), ("weather in", _IN_HOURS, _in_hours), ("rain at", _RAIN_AT, _rain_at), ("rain stops", _RAIN_STOP, _rain_stop), ("rain in", _RAIN_IN, _rain_in), ("washing", _HANG, _hang), ("good time", _GOOD, _good), ("weather at", _AT_TIME, _at_time),
           ("will it be", _WILL_BE, _will_be), ("most", _MOST, _most), ("than", _THAN, _than), ("uv", _UV, _uv), ("elsewhere", _ELSEWHERE, _elsewhere)]
 
 __all__ = ["SHAPES", "same"]

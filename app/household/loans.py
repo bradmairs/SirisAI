@@ -32,8 +32,8 @@ def _words(text: str) -> set[str]:
 
 
 def find(siris: "SirisAI", what: str, who: str = "") -> list[dict[str, Any]]:
-    wanted = _words(bare(what))
-    return [r for r in every(siris) if wanted and wanted <= _words(r["what"]) and (not who or who.lower().split()[0] == r["who"].lower().split()[0])]
+    wanted, first = _words(bare(what)), who.lower().split()[:1]   # NEXT_VERSION: a name of only spaces crashed
+    return [r for r in every(siris) if wanted and wanted <= _words(r["what"]) and (not first or first == r["who"].lower().split()[:1])]
 
 
 def add(siris: "SirisAI", what: str, who: str, borrowed: bool = False) -> dict[str, Any]:

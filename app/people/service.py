@@ -167,6 +167,8 @@ def import_calendar(siris: "SirisAI", now: datetime | None = None) -> int:
 def gift_ideas(siris: "SirisAI", name: str, limit: int = 4) -> list[str]:
     """Things your notes and memories say they like or want."""
     ideas: list[str] = []
+    if not name.strip():
+        return []
     first = name.split()[0]
     try:
         for m in siris.memory.recall(query=f"{first} likes wants gift", limit=10):
