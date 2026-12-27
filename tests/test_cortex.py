@@ -242,7 +242,7 @@ def test_process_returns_error_result_when_llm_call_fails() -> None:
 
     result = asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
 
-    assert result.error == "LLM backend call failed."
+    assert result.model_down and result.error.startswith("My model isn't answering right now")
     assert result.response is None
 
 
