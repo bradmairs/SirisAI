@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from app.memory.entities import EntityMemoryStore
 
 _CONTAINER_PATTERN = re.compile(r"Container '(.+?)' is")
-_STOPPED_PATTERN = re.compile(r"' is (?:exited|dead)\b")  # NEXT_VERSION: its state, not a name like "deadline-tracker"
+_STOPPED_PATTERN = re.compile(r"' is (?:exited|dead)\b")  # 4.95.0: its state, not a name like "deadline-tracker"
 _DISK_PATH_PATTERN = re.compile(r"Disk usage on (.+?) is high")
 _EVENT_ENTITY_PATTERN = re.compile(r"\(entity: (.+?)\)$")
 

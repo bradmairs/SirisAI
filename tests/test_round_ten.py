@@ -1,4 +1,4 @@
-"""NEXT_VERSION: everything planned in one list, what happened while you were out, "and yesterday?", a command and a question together."""
+"""4.95.0: everything planned in one list, what happened while you were out, "and yesterday?", a command and a question together."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta

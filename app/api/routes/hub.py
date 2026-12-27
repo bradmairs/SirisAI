@@ -30,7 +30,7 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/reminders                pending reminders ("remind me at 7")
     POST /siris/hub/v1/reminders/{id}/done      cancel one that's no longer needed
     POST /siris/hub/v1/reminders                {message, due_at}: set one (SirisOS's pay day, 6.71)
-    GET  /siris/hub/v1/planned                  what it's been asked to do: once, when something happens, every time (NEXT_VERSION)
+    GET  /siris/hub/v1/planned                  what it's been asked to do: once, when something happens, every time (4.95.0)
     PUT  /siris/hub/v1/planned/{id}             {on}: pause something that happens every time, or start it again
     DELETE /siris/hub/v1/planned/{id}           take one off
     GET  /siris/hub/v1/email/with?address=      latest emails from these people (meeting prep)
@@ -555,7 +555,7 @@ async def hub_reminder_done(reminder_id: int, siris: SirisAI = Depends(get_siris
     return c.ReminderDone(id=reminder_id, status="cancelled")
 
 
-# -- what it's been asked to do (NEXT_VERSION, app/cortex/plans.py) --------------------------------------
+# -- what it's been asked to do (4.95.0, app/cortex/plans.py) --------------------------------------
 
 
 def _planned(siris: SirisAI) -> c.PlannedList:

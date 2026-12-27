@@ -1,4 +1,4 @@
-"""Everything SirisAI has been asked to do that hasn't happened yet, in one list (NEXT_VERSION).
+"""Everything SirisAI has been asked to do that hasn't happened yet, in one list (4.95.0).
 
 There are three kinds, kept in three places: once at a time (app/cortex/later.py), once when something happens
 (app/cortex/whenever.py), and every time, which is a Home Assistant automation. "What's planned?" reads them all, "stop

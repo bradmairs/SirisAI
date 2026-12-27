@@ -1,4 +1,4 @@
-"""A command and a question in one breath (NEXT_VERSION).
+"""A command and a question in one breath (4.95.0).
 
 "Turn on the kitchen light and what's the weather?" is two things SirisAI knows, which together went to the model. The
 sentence is parted only where a new question or command begins, every part has to be known in full, and what would need

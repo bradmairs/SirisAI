@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.95.0 — 2026-12-27
+
+- **"What's planned?"** lists everything SirisAI has been asked to do: once at a time, once when something happens, and every time (the Home Assistant automations it made, including older ones).
+- **Stop one by asking:** "stop turning off the lounge lights every night" (it asks first), "cancel the heater timer", "don't turn the heater off". If two fit, it asks which.
+- SirisOS can list, pause and cancel them (`hub/v1/planned`), and you're told if one stops working because something in it was renamed or removed.
+- **"What happened while I was out?"** (or last night, or today): who came and went, doors opened, the doorbell, what SirisAI did, what's new in the inbox and what's still open.
+- **A command and a question together:** "turn off the kitchen light and what's the weather?".
+- **Follow-ups:** "is the kitchen light on?" then "and the lounge lamp?"; "how many times did the front door open today?" then "and yesterday?"; "turn off the kitchen light" then "and the lounge lamp".
+- Fixed: a container with "dead" or "exited" in its name (such as `deadline-tracker`) was treated as critical whenever it had any trouble. Only its state counts now.
+- Tests no longer fail when they run in the half hour before midnight.
+
 ## 4.94.0 — 2026-12-27
 
 - **"When this happens, do that":** "when Sam gets home, turn on the kitchen light", "turn off the heater when the hallway gets to 21", "tell me when the washing machine finishes", "if the garage door is open for 10 minutes, tell me". It happens once, waits up to a week, and is listed and cancelled with the things planned for later.

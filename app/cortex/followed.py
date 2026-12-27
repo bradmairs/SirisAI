@@ -1,4 +1,4 @@
-"""Short words that lean on what was just said (NEXT_VERSION).
+"""Short words that lean on what was just said (4.95.0).
 
 "How cold did the bedroom get last night?" "And the lounge?" "What's on tomorrow?" "What about Friday?" "Turn on the
 kitchen light." "And the lounge lamp." The sentence before is said again with the new part in it, and that has to be one

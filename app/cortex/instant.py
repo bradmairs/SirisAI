@@ -1030,7 +1030,7 @@ _PLANNED = _rx(r"what(?:'s| is| have you got)(?: still)? (?:planned|scheduled|wa
 
 
 def _planned(siris: "SirisAI", m: re.Match[str]) -> Instant:
-    """"What's planned?" (NEXT_VERSION): once, when something happens, and every time (app/cortex/plans.py)."""
+    """"What's planned?" (4.95.0): once, when something happens, and every time (app/cortex/plans.py)."""
     from app.cortex import plans
 
     return Instant([("planned_actions", {})], lambda _found: plans.said(plans.everything(siris)))
@@ -1128,7 +1128,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
     if found := _find(siris, text) or _both(siris, text):
         return found
-    from app.cortex import followed   # NEXT_VERSION: "and yesterday?"
+    from app.cortex import followed   # 4.95.0: "and yesterday?"
 
     whole = followed.question(siris, conversation_id, said_, lambda t: _find(siris, t), _all_shapes())
     return _find(siris, whole) if whole else None

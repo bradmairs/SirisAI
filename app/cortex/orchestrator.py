@@ -548,7 +548,7 @@ class Cortex:
         return said, ran, failed, None
 
     async def _mixed(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
-        """"Turn on the kitchen light and what's the weather?" (NEXT_VERSION, app/cortex/mixed.py)."""
+        """"Turn on the kitchen light and what's the weather?" (4.95.0, app/cortex/mixed.py)."""
         try:
             both = await asyncio.to_thread(mixed.plan, siris, prompt)
         except Exception:  # noqa: BLE001 - the model does it

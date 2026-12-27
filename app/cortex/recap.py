@@ -1,4 +1,4 @@
-"""What happened at home over a while (NEXT_VERSION).
+"""What happened at home over a while (4.95.0).
 
 "What happened while I was out?", "what happened last night?": who came and went, which doors opened and for how long,
 the doorbell, what SirisAI did by itself, what's new in the inbox, and what's still open. All of it from Home

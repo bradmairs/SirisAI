@@ -320,7 +320,7 @@ class ReminderList(_Model):
 
 
 class Planned(_Model):
-    """NEXT_VERSION: something SirisAI has been asked to do that hasn't happened yet, or happens every time."""
+    """4.95.0: something SirisAI has been asked to do that hasn't happened yet, or happens every time."""
     id: str = Field(description="once:3, when:4 or every:1766800000000. Send it back to remove or pause it.")
     kind: Literal["once", "when", "every"] = Field(description="once: at a time. when: once, when something happens. every: a Home Assistant automation it made.")
     what: str
