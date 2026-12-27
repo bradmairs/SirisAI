@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.89.0 — 2026-12-27
+
+- **Repeating reminders:** "remind me every second Tuesday at 7pm to put the bins out", "every weekday at 8:30", "on the 1st of every month". They keep their time when the clocks change, and "cancel the bins reminder" ends them. Marking one done in SirisOS only skips that one.
+- **Reminders for another day** no longer need the model: "remind me on Friday at 3 to ring the bank". It says the day and time it settled on. When it could be two ("tomorrow at 7", "next Tuesday"), it asks which. With no time given it's 9 am.
+- **Snooze:** say "snooze that", "snooze for 20 minutes" or "remind me again in an hour". If your phone can reach SirisAI (`SIRISAI_PUBLIC_BASE_URL`), the notification has a "Snooze 10 min" button too.
+- **"Wake me up at 7"** and "set an alarm for 6:30" send a notification at that time, and it says so: use the phone's own alarm for anything you can't miss.
+- **"Turn everything off"** lists the lights, speakers, TVs and heaters that are on, then asks.
+- **Fixed:** the Today card never showed reminders due that day.
+
 ## 4.88.0 — 2026-12-27
 
 - **"Good night"** answers straight away: what's still on, what's unlocked or open, the first thing tomorrow, the weather and reminders, then "Shall I turn them off?" Say yes and it does exactly that. If you have your own Good Night scene or protocol, that's used as before.

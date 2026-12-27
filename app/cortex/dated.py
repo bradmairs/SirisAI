@@ -1,4 +1,4 @@
-"""Reminders for another day, ones that repeat, alarms and snoozing, without the model (NEXT_VERSION).
+"""Reminders for another day, ones that repeat, alarms and snoozing, without the model (4.89.0).
 
 "Remind me on Friday at 3 to ring the bank", "remind me every second Tuesday at 7pm to put the bins out", "wake me up at
 6:30", "snooze that". The day, the repeat and the time are taken off either end of the sentence, and what's left is the

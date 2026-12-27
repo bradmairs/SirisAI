@@ -224,7 +224,7 @@ def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan
     now = now or datetime.now(UTC)
     if siris.tools.get("set_reminder") is not None and (found := _timer(siris, text, now) or _remind(siris, text, now)):
         return found
-    if found := dated.plan(siris, text, now):   # NEXT_VERSION: another day, every week, an alarm, a snooze
+    if found := dated.plan(siris, text, now):   # 4.89.0: another day, every week, an alarm, a snooze
         return found
     return _cancel(siris, text) or _add(siris, text) or _tick(siris, text)
 

@@ -722,7 +722,7 @@ def _heading_out(siris: "SirisAI") -> Instant | None:
 
 
 def _everything_off(siris: "SirisAI") -> Instant | None:
-    """"Turn everything off" (NEXT_VERSION): what that would be is said first, then it's asked."""
+    """"Turn everything off" (4.89.0): what that would be is said first, then it's asked."""
     from app.cortex import offer
 
     steps, names = offer.turn_off(siris, heaters=True)

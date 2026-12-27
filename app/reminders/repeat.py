@@ -1,4 +1,4 @@
-"""Reminders that come round again (NEXT_VERSION): "every Tuesday at 7 pm", "every second Friday", "on the 1st of every month".
+"""Reminders that come round again (4.89.0): "every Tuesday at 7 pm", "every second Friday", "on the 1st of every month".
 
 A rule is one short line kept on the reminder: `daily`, `weekly:0,3` (Monday is 0), `weekly:1/2` (every second Tuesday)
 or `monthly:31`, then `@19:00`, the time where you live, so 7 pm stays 7 pm when the clocks change. When one is sent, or

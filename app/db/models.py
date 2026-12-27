@@ -546,7 +546,7 @@ class Reminder(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    repeat: Mapped[str | None] = mapped_column(Text, nullable=True)   # NEXT_VERSION: app/reminders/repeat.py
+    repeat: Mapped[str | None] = mapped_column(Text, nullable=True)   # 4.89.0: app/reminders/repeat.py
 
 
 class Voiceprint(Base):

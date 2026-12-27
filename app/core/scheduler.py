@@ -41,7 +41,7 @@ def _push(siris: "SirisAI", message: str, title: str, priority: str = "default",
 
 
 def _snooze_button(siris: "SirisAI", reminder_id: int) -> list[dict[str, Any]] | None:
-    """NEXT_VERSION: "Snooze 10 min" on the notification, when the phone can reach SirisAI."""
+    """4.89.0: "Snooze 10 min" on the notification, when the phone can reach SirisAI."""
     try:
         if not siris.settings.public_base_url or siris.tools.get("snooze_reminder") is None:
             return None

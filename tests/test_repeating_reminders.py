@@ -1,4 +1,4 @@
-"""NEXT_VERSION: reminders for another day, ones that repeat, alarms, snoozing, and "turn everything off"."""
+"""4.89.0: reminders for another day, ones that repeat, alarms, snoozing, and "turn everything off"."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
