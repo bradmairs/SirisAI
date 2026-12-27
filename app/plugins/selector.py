@@ -78,6 +78,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
         frozenset("network wifi wi-fi unifi client clients device devices router gateway internet speed bandwidth ping latency online offline reachable endpoint".split()),
         ("unifi_", "run_speed_test", "check_service_endpoint", "new_device_alert"),
     ),
+    (frozenset("phone phones ring text tell message traffic commute drive far away".split()), ("phone_", "trip_time")),   # 4.105.0
     (frozenset("docker container containers image restart logs".split()), ("docker_",)),
     (
         frozenset("server cpu memory ram disk storage health uptime load resources hermes terminal command maintenance".split()),

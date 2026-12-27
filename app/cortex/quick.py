@@ -247,6 +247,8 @@ def _scene(siris: "SirisAI", text: str) -> QuickPlan | None:
         return None
     name = _norm(m.group("a") or m.group("b") or "")
     bare = re.sub(r" (?:scene|mode|time)$", "", name)
+    if bare in ("a", "an", "the", "my", "it", "that"):   # 4.105.0: "set a time for 10 minutes" put the movie scene on
+        return None
     for scene in siris.scenes.list_scenes():
         if _norm(scene["name"]) in (name, bare) and siris.tools.get("run_scene") is not None:
             return QuickPlan("run_scene", {"scene_id": scene["id"]}, f"Done, {scene['name']} is on.")
@@ -454,12 +456,12 @@ def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
     return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation", "schedule_move",
                           "docker_restart_container",
-                          "docker_update_containers", "radarr_add_movie", "sonarr_add_series", "unifi_block_client", "unifi_unblock_client") and siris.tools.get(found.tool) is not None and found.tool not in excluded
+                          "docker_update_containers", "radarr_add_movie", "sonarr_add_series", "unifi_block_client", "unifi_unblock_client", "phone_message") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    from app.cortex import around, facts, here, premises, screens
+    from app.cortex import around, devices, facts, here, phones, premises, screens
 
     for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, here.room_lights, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
@@ -467,7 +469,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         found = attempt(siris, text)
         if found is not None:
             return found
-    return facts.command(siris, text) or around.command(siris, text) or premises.command(siris, text) or screens.command(siris, text)   # 4.98.0, 4.104.0
+    return facts.command(siris, text) or around.command(siris, text) or premises.command(siris, text) or screens.command(siris, text) or phones.command(siris, text) or devices.command(siris, text)   # 4.98.0, 4.104.0, 4.105.0
 
 
 _NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?! ?(?:am|pm|a\.m|p\.m|%|percent|degrees)|[\d:.])", re.I)

@@ -83,6 +83,8 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
         return f"add the show {named}" + (" and download every season" if arguments.get("search_now", True) else "")
     if tool_name in ("unifi_block_client", "unifi_unblock_client") and arguments.get("name"):
         return f"block {arguments['name']} from the Wi-Fi" if tool_name == "unifi_block_client" else f"let {arguments['name']} back on the Wi-Fi"
+    if tool_name == "phone_message":   # 4.105.0
+        return f"send {arguments.get('who')} this: \"{arguments.get('message')}\""
     if tool_name == "docker_update_containers":
         which = str(arguments.get("containers") or "")
         return "update every container that has an update" if which.lower() == "all" else f"update {which.replace(',', ', ')}"

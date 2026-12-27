@@ -237,6 +237,7 @@ from app.plugins.builtin.web import WebFetchTool, WebSearchTool
 from app.websearch.client import WebSearchClient
 from app.plugins.builtin.conversations import RecentConversationsTool, SearchConversationsTool
 from app.plugins.builtin.currency import CurrencyConvertTool
+from app.plugins.builtin.phones import PhoneBatteryTool, PhoneMessageTool, PhoneRingTool, TripTimeTool
 from app.plugins.builtin.weather import WeatherCurrentTool, WeatherElsewhereTool, WeatherForecastTool, WeatherHoursTool
 from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, SetReminderTool, SnoozeReminderTool
 from app.plugins.builtin.integration_health import IntegrationHealthTool
@@ -455,6 +456,10 @@ _CATEGORY_NAMES: dict[str, str] = {
     "web_search": "web",
     "web_fetch": "web",
     "currency_convert": "web",
+    "phone_ring": "phones",
+    "phone_message": "phones",
+    "phone_battery": "phones",
+    "trip_time": "phones",
     "look_into": "web",
     "errands": "web",
     "cancel_errand": "web",
@@ -860,6 +865,8 @@ class SirisAI:
                 HomeAssistantGetHistoryTool(self._home_assistant_client)
             )
             self.tools.register(HomeHistoryTool(self._home_assistant_client, self.settings.timezone))
+            for phone_tool in (PhoneRingTool, PhoneMessageTool, PhoneBatteryTool, TripTimeTool):   # 4.105.0
+                self.tools.register(phone_tool(self))
             self.tools.register(
                 HomeAssistantRenderTemplateTool(self._home_assistant_client)
             )

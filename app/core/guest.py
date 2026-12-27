@@ -23,7 +23,8 @@ GUEST_NOTE = (
     "and general questions are fine."
 )
 
-_PERSONAL_CATEGORIES = {"memory", "calendar", "reminders", "goals", "email", "health", "voice", "parcels", "car", "documents", "bills", "travel", "things", "people"}
+_PERSONAL_CATEGORIES = {"memory", "calendar", "reminders", "goals", "email", "health", "voice", "parcels", "car", "documents", "bills", "travel", "things", "people",
+                        "phones"}   # 4.105.0: where everyone is, and their messages
 _PERSONAL_TOOLS = {
     "home_assistant_get_calendar_events",
     "home_assistant_get_todo_items",
