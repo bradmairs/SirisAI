@@ -129,7 +129,7 @@ def unverified(siris: "SirisAI", now: datetime | None = None, lookback: timedelt
     return recorded
 
 
-# "Actually, make that 8" (NEXT_VERSION): you changed your mind, it didn't pick the wrong tool.
+# "Actually, make that 8" (4.91.0): you changed your mind, it didn't pick the wrong tool.
 CHANGED_MIND = {**{t: ("change_reminder", "cancel_reminder") for t in ("set_reminder", "change_reminder", "snooze_reminder")},
                 **{t: ("calendar_move_event", "calendar_remove_event") for t in ("calendar_create_event", "calendar_move_event")}}
 
@@ -148,7 +148,7 @@ def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedel
             cid: session.scalars(select(Message).where(Message.conversation_id == cid).order_by(Message.created_at, Message.id)).all()
             for cid in ids
         }
-        # Oldest first, so the newest correction is the last one recorded: DISTINCT gives them in any order (NEXT_VERSION).
+        # Oldest first, so the newest correction is the last one recorded: DISTINCT gives them in any order (4.91.0).
         conversations = dict(sorted(conversations.items(), key=lambda c: c[1][-1].id if c[1] else 0))
         turns = {
             cid: [(m.id, m.role, m.content or "", m.tool_name) for m in messages] for cid, messages in conversations.items()

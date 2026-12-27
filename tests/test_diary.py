@@ -1,4 +1,4 @@
-"""NEXT_VERSION: the calendar by saying so, calendars that can't be read, and small everyday answers."""
+"""4.91.0: the calendar by saying so, calendars that can't be read, and small everyday answers."""
 
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace

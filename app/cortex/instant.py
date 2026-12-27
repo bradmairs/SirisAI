@@ -104,7 +104,7 @@ def _span(siris: "SirisAI", when: str) -> tuple[date, date, str]:
 # ---- calendar ----
 
 def _unread(siris: "SirisAI") -> str:
-    """NEXT_VERSION: a calendar that didn't answer is said. "Nothing on" used to mean "nothing I could see"."""
+    """4.91.0: a calendar that didn't answer is said. "Nothing on" used to mean "nothing I could see"."""
     missing = list(getattr(getattr(siris, "calendar", None), "unread", None) or [])
     return f" I couldn't read {_some(missing)}, so there may be more." if missing else ""
 
@@ -433,7 +433,7 @@ def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
     from app.cortex import dated, jot
 
     today = _now(siris).date()
-    only = (m.group("only") or m.group("only2") or "").lower()   # NEXT_VERSION: "what alarms do I have"
+    only = (m.group("only") or m.group("only2") or "").lower()   # 4.91.0: "what alarms do I have"
 
     def say(found: Any) -> str:
         parts = []
@@ -600,7 +600,7 @@ _PARTS = {"morning": (6, 12), "afternoon": (12, 17), "evening": (17, 23), "night
 
 
 def _free(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"Am I free on Thursday afternoon?" (NEXT_VERSION)."""
+    """"Am I free on Thursday afternoon?" (4.91.0)."""
     from app.cortex import dated
 
     now, taken = _now(siris), dated.take(m.group("rest"))
@@ -646,7 +646,7 @@ def _free(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _when_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"When's my dentist appointment?" (NEXT_VERSION). With nothing of that name it's the model's: it may be in an email."""
+    """"When's my dentist appointment?" (4.91.0). With nothing of that name it's the model's: it may be in an email."""
     from app.plugins.builtin.calendar import _GENERIC
 
     if not set(re.findall(r"[\w']+", m.group("name").lower())) - _GENERIC:
@@ -922,7 +922,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     from app.cortex import spoken, sums
 
     text = spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))
-    if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # NEXT_VERSION
+    if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
         return Instant([], lambda: last)
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)

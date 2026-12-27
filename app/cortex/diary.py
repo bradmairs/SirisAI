@@ -1,4 +1,4 @@
-"""Adding, moving and removing calendar events without the model (NEXT_VERSION).
+"""Adding, moving and removing calendar events without the model (4.91.0).
 
 "Add dentist to my calendar on Friday at 3pm", "move my dentist appointment to 4", "cancel my haircut on Saturday". The
 time is worked out as for reminders (app/cortex/dated.py, change.py) and always said back. Moving and removing name one

@@ -131,7 +131,7 @@ def _said(day: date, today: date) -> str:
 
 
 def _dates(text: str, today: date) -> str | None:
-    """"What day is Christmas?", "how many weeks until March?" (NEXT_VERSION)."""
+    """"What day is Christmas?", "how many weeks until March?" (4.91.0)."""
     if m := _LEAP.match(text):
         year = int(m.group("year") or today.year)
         leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
@@ -163,7 +163,7 @@ def _until(text: str, today: date) -> str | None:
 
 
 def chance(text: str) -> str | None:
-    """A coin, dice or a number (NEXT_VERSION): a model's "random" pick is nearly always the same one."""
+    """A coin, dice or a number (4.91.0): a model's "random" pick is nearly always the same one."""
     pick = random.SystemRandom()
     text = text.strip(" ?.!").lower()
     if re.fullmatch(r"(?:flip|toss) a coin|heads or tails", text):
@@ -179,7 +179,7 @@ def chance(text: str) -> str | None:
 
 
 def clock_left(text: str, now: datetime) -> str | None:
-    """"How long until 5pm?" (NEXT_VERSION): the next one."""
+    """"How long until 5pm?" (4.91.0): the next one."""
     m = re.fullmatch(r"how (?:long|many (?:hours|minutes))(?: is it)? (?:until|till|to|before) (?:(\d{1,2})(?:[:.](\d\d))? ?([ap])\.?m\.?|(midday|noon|midnight))", text.strip(" ?"), re.I)
     if m is None or m.group(1) and not 1 <= int(m.group(1)) <= 12:
         return None

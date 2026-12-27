@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.91.0 — 2026-12-27
+
+- **Change your calendar by saying so.** "Add dentist to my calendar on Friday at 3pm", "move my dentist appointment to 4" and "cancel my haircut on Saturday" are understood without the model. It says the day and time back, and tells you if something else is on then.
+- **Moving or removing an event asks for your OK first,** and "undo that" puts it back. An event keeps its length, place and alerts. Events that repeat or have other people invited are left to your calendar app.
+- **Ask about it:** "when's my dentist appointment?" and "am I free on Thursday afternoon?".
+- **A calendar that can't be read is mentioned.** "Nothing on tomorrow" used to be said even when one of your calendars wasn't answering. "Good night" and the daily briefing say so too.
+- **New events go in a real calendar.** iCloud lists its reminder lists as calendars as well, and the first in the list was used.
+- **Small answers without the model:** "what day is Christmas?", "how many weeks until March?", "how long until 5pm?", "split $86.40 between 3", "flip a coin", "what alarms do I have?" and "say that again".
+- **Changing your mind isn't taken as a mistake.** "Actually, make that 8" was filed as SirisAI having picked the wrong tool, and it learned from that.
+
 ## 4.90.2 — 2026-12-27
 
 - **A repeating reminder moved "just this time" can be moved again.** There were then two with one name, and the model guessed, on the wrong day. "The bins reminder" is now the one coming up, and "cancel the bins reminder" asks which by their days.

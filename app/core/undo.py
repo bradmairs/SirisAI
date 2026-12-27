@@ -137,7 +137,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         ends = [{"tool": "cancel_reminder", "arguments": {"reminder_id": i}} for i in (result.get("id"), result.get("next_id")) if i and name == "change_reminder"]
         return (f"{'cancelled' if name == 'cancel_reminder' else 'changed'} a reminder: {was['message']}"[:120],
                 [{"tool": "set_reminder", "arguments": {"message": was["message"], "at": f"{was['due_at']}+00:00", **({"repeat": was["repeats"]} if was.get("repeats") else {})}}, *ends])
-    if name.startswith("calendar_") and isinstance(result, dict):   # NEXT_VERSION
+    if name.startswith("calendar_") and isinstance(result, dict):   # 4.91.0
         title, was = result.get("summary") or arguments.get("summary"), result.get("was") or {}
         if name == "calendar_create_event" and result.get("start"):
             return f"added {title} to your calendar"[:120], [{"tool": "calendar_remove_event", "arguments": {"summary": title, "start": result["start"]}}]

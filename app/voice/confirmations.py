@@ -69,7 +69,7 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
         from app.automations import guard
 
         return f"add the automation \"{arguments.get('alias') or 'new automation'}\": {guard.summarize(arguments)}"
-    if tool_name in ("calendar_move_event", "calendar_remove_event"):   # NEXT_VERSION
+    if tool_name in ("calendar_move_event", "calendar_remove_event"):   # 4.91.0
         def when(key: str) -> str:
             from app.plugins.builtin.calendar import said
 

@@ -23,7 +23,7 @@ def _live(client: Any) -> Any:
 
 
 def _moment(client: Any, text: str) -> Any:
-    """A date-time, or a date for an event that lasts all day (NEXT_VERSION)."""
+    """A date-time, or a date for an event that lasts all day (4.91.0)."""
     return client.moment(text) if isinstance(client, CalendarSet) else date.fromisoformat(text) if len(text) == 10 else datetime.fromisoformat(text)
 
 

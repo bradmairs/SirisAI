@@ -111,7 +111,7 @@ class CalendarClient:
         if not calendars:
             raise ValueError("No calendars available to create an event in.")
 
-        # NEXT_VERSION: iCloud lists its reminder lists as calendars too, and an event can't go in one.
+        # 4.91.0: iCloud lists its reminder lists as calendars too, and an event can't go in one.
         calendar = next((cal for cal in calendars if self._takes_events(cal)), calendars[0]) if len(calendars) > 1 and calendar_name is None else calendars[0]
         if calendar_name is not None:
             matches = [cal for cal in calendars if cal.name == calendar_name]
@@ -163,7 +163,7 @@ class CalendarClient:
         raise CantChange(f"I couldn't find {summary} in a calendar I can change.")
 
     def move_event(self, summary: str, start: datetime | date, new_start: datetime | date) -> dict[str, Any]:
-        """The same event, as long as it was, with its place, notes and alerts kept (NEXT_VERSION)."""
+        """The same event, as long as it was, with its place, notes and alerts kept (4.91.0)."""
         event, component = self._the_event(summary, start)
         was, ends = component.get("dtstart").dt, component.get("dtend").dt if component.get("dtend") else None
         if isinstance(was, datetime) != isinstance(new_start, datetime):
@@ -187,7 +187,7 @@ class CalendarClient:
 
 
 class CantChange(ValueError):
-    """Said to the person as it is (NEXT_VERSION)."""
+    """Said to the person as it is (4.91.0)."""
 
 
 class _Source(Protocol):
@@ -217,7 +217,7 @@ class CalendarSet:
         self._sources: list[_Source] = ([caldav_client] if caldav_client else []) + list(feeds or [])
         self._exclude = {e.strip().lower() for e in exclude.split(",") if e.strip()}
         self._zone = ZoneInfo(timezone)
-        self.unread: list[str] = []   # NEXT_VERSION: the calendars the last look couldn't read, so "nothing on" isn't said as if it had
+        self.unread: list[str] = []   # 4.91.0: the calendars the last look couldn't read, so "nothing on" isn't said as if it had
 
     @property
     def writable(self) -> bool:
