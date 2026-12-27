@@ -4,9 +4,11 @@ app/travel."""
 
 import asyncio
 import mimetypes
+from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+import httpx
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -41,6 +43,26 @@ async def add_receipt(file: UploadFile = File(...), siris: SirisAI = Depends(get
         return await from_email.upload(siris, file.filename or "receipt", file.content_type or "", data)
     except service.DocumentError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/documents/receipts/photo")
+async def add_photo_receipt(file: UploadFile = File(...), taken: str = Form(""), siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """NEXT_VERSION: a photo that may be a receipt (SirisOS's nightly look through Apple Photos). Kept only if it surely is
+    one; otherwise `receipt` is false, with `why` and whether it's `unsure`. 503: the model is busy, try again later."""
+    from app.documents import service
+    from app.things import from_photo
+
+    data = await file.read(service.MAX_BYTES + 1)
+    try:
+        day = date.fromisoformat(taken[:10]) if taken else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="taken is a date, YYYY-MM-DD") from exc
+    try:
+        return await from_photo.file(siris, file.filename or "receipt.jpg", file.content_type or "", data, day)
+    except service.DocumentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (from_photo.Busy, httpx.HTTPError) as exc:
+        raise HTTPException(status_code=503, detail="The local model didn't answer. Try again later.") from exc
 
 
 @router.get("/documents")
