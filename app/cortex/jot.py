@@ -233,7 +233,7 @@ _TAG = re.compile(r"^(?:tag|mark) (?:last night|(?P<today>today|tonight)|yesterd
 
 
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
-    """"Tag last night as busy mind", "I had a blocked nose last night" (NEXT_VERSION, app/health/sleep_tags.py)."""
+    """"Tag last night as busy mind", "I had a blocked nose last night" (4.93.0, app/health/sleep_tags.py)."""
     from app.cortex.quick import QuickPlan
     from app.health import sleep_tags
 
@@ -250,7 +250,7 @@ _CLEAR = re.compile(r"^(?:clear(?: out)?|empty|wipe|tick (?:off )?everything (?:
 
 
 def _clear(siris: "SirisAI", text: str) -> "QuickPlan | None":
-    """"Clear the shopping list" (NEXT_VERSION): asked about first, since it can't be put back in one go."""
+    """"Clear the shopping list" (4.93.0): asked about first, since it can't be put back in one go."""
     from app.cortex.quick import QuickPlan
 
     m = _CLEAR.match(text)

@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.93.0 — 2026-12-27
+
+- Ten more sleep tags. Apple Health ticks little REM sleep, running warm, disturbed breathing, barely moved and a noisy evening; you tap busy mind, sore or in pain, blocked nose, disturbed by someone and sleep aid. They're all on the list from the start, and in front for their first 21 days.
+- Tag a night by saying so: "tag last night as busy mind", "I had a blocked nose last night", "I took melatonin last night".
+- Wrist temperature and breathing readings from before midnight now count towards the night they belong to. They were mixed into the night before.
+- More done without the model: "clear the shopping list" (it asks first), "turn it up" for whatever's playing, "where's Sam" and "what time is sunset".
+- A weekly or monthly job whose day went by while the server was off runs in the next few days instead of being skipped.
+- Alerts name background jobs in plain words: "Finding trips in email keeps failing", not "The travel job keeps failing".
+
 ## 4.92.0 — 2026-12-27
 
 - "Look into heat pump dryers and get back to me": SirisAI searches the web, reads several pages in the background, and answers with a notification, a card and a message in the conversation. The answer comes only from what it read and says which sites. It tries three times when the search or the model is down, then says so. Ask "what did you find out about ..." later.

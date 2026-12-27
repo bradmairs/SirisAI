@@ -33,7 +33,7 @@ _SERVICES: list[tuple[str, str]] = [
     ("brain_", "Siris"),
 ]
 
-# Background jobs (NEXT_VERSION), as the start of "... keeps failing". Any other is its name with spaces.
+# Background jobs (4.93.0), as the start of "... keeps failing". Any other is its name with spaces.
 JOBS: dict[str, str] = {
     "reminders": "Sending reminders", "later": "Doing things you asked for later", "errands": "Looking into things for you", "tool_alerts": "Watching for broken tools",
     "spoken_brief": "The spoken brief", "brief_ready": "Getting the brief ready", "proactive": "Looking for things worth telling you", "presence": "The who's-home check",

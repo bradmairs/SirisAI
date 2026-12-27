@@ -21,7 +21,7 @@ deep sleep. Apple Health ticks them from the night after the evening, and yours 
 day like the rest. How many wake-ups count as a lot is learned: the number from which you've felt clearly less rested
 (`often`), OFTEN until there are enough rated mornings. They join a list that already exists, unless you took them off.
 
-NEXT_VERSION: ten more that Brad asked for by name (ASKED). Apple Health ticks little REM, running warm, disturbed breathing,
+4.93.0: ten more that Brad asked for by name (ASKED). Apple Health ticks little REM, running warm, disturbed breathing,
 barely moved and a noisy evening; busy mind, sore or in pain, blocked nose, disturbed by someone and a sleep aid are his to
 tap. They join every list, one looked over this week too, and are in front for their first MORNINGS days; after that they
 stay or go like the rest. "Than usual" is against the middle of the USUAL_DAYS before, so a slow change isn't a tick.
@@ -128,7 +128,7 @@ TAGS: list[tuple[str, str, str, Auto | None]] = [
     ("wind_down", "Wound down first", "winding down before bed", None),
     ("warm_room", "Warm bedroom", "a night in a warm bedroom", None),
     ("worked_late", "Worked late", "working late", None),
-    # NEXT_VERSION
+    # 4.93.0
     ("barely_moved", "Barely moved", "a day you barely moved",
      lambda m, d: m["steps"] < d.night.usual["steps"] * BARELY if m.get("steps") is not None and "steps" in d.night.usual else None),
     ("noisy_evening", "Noisy evening", "a noisy evening", _at_least("noise_evening_db", LOUD_DB)),
@@ -181,7 +181,7 @@ NIGHT: list[tuple[str, str, str, Auto | None]] = [
     ("woke_early", "Awake early", "you woke an hour earlier than usual",
      lambda m, d: d.night.early_min >= OFF_USUAL_MIN if d.night.early_min is not None else None),
     ("little_deep", "Little deep sleep", "you had little deep sleep", _little_deep),
-    # NEXT_VERSION
+    # 4.93.0
     ("little_rem", "Little REM sleep", "you had little REM sleep", _little_rem),
     ("running_warm", "Running warm", "your wrist was warmer than usual", _warm),
     ("disturbed_breathing", "Disturbed breathing", "your breathing was more disturbed than usual", _breathing),
@@ -281,7 +281,7 @@ def value(key: str, m: dict[str, float], late: bool, hard: float | None = None, 
     return auto(m, Day(late, hard, night)) if auto else None
 
 
-# -- by saying it (NEXT_VERSION) ---------------------------------------------------------------------------------------
+# -- by saying it (4.93.0) ---------------------------------------------------------------------------------------
 
 # Other ways of naming a tag: the whole of what's named, with "the", "a" and the like left out.
 _CALLED: dict[str, str] = {

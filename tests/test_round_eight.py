@@ -1,4 +1,4 @@
-"""NEXT_VERSION: missed weekly jobs, jobs named plainly, and more said without the model."""
+"""4.93.0: missed weekly jobs, jobs named plainly, and more said without the model."""
 
 import asyncio
 from datetime import date, datetime, timedelta

@@ -275,7 +275,7 @@ def test_broken_nights_are_weighed_by_how_rested_you_felt(siris) -> None:
     assert sum(f["night"] for f in found["clearest"]) == 1
 
 
-# -- NEXT_VERSION: the ten asked for by name -----------------------------------------------------------------------------
+# -- 4.93.0: the ten asked for by name -----------------------------------------------------------------------------
 
 def test_the_ten_asked_for_show_at_once_and_get_their_mornings(siris) -> None:
     today = overview.today(siris)

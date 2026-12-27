@@ -297,7 +297,7 @@ _SUN = _rx(r"(?:when(?:'s| is| does)|what time(?:'s| is| does)|how long (?:until
 
 
 def _sun(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"What time is sunset?" from Home Assistant's own sun (NEXT_VERSION)."""
+    """"What time is sunset?" from Home Assistant's own sun (4.93.0)."""
     rising = (m.group("way") or "").startswith(("ris", "come"))
 
     def say(found: Any) -> str:
@@ -313,7 +313,7 @@ def _sun(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 def _is_home(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     who = (m.group("name") or m.group("name2")).lower()
-    where = m.group("name2") is not None   # NEXT_VERSION
+    where = m.group("name2") is not None   # 4.93.0
     if who in ("my", "this", "that", "anyone", "anybody", "everyone", "everybody", "he", "she", "it", "nobody", "someone", "the"):
         return None
 

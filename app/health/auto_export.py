@@ -89,11 +89,11 @@ COMBINE.update({"alcohol_after_midnight": "sum", "caffeine_late_mg": "sum", "die
 COMBINE.update({"heart_rate_min": "min", "heart_rate_max": "max", "heart_rate_avg": "mean", "running_km": "sum", "hrv_overnight": "mean"})
 
 
-# NEXT_VERSION: how loud the evening was, near bedtime: the loudest hour from 9pm to midnight, from the Watch's sound levels.
+# 4.93.0: how loud the evening was, near bedtime: the loudest hour from 9pm to midnight, from the Watch's sound levels.
 NOISE = {"environmental_audio_exposure", "environmental_sound_levels"}
 NOISE_FROM = 21
 COMBINE["noise_evening_db"] = "max"
-# One figure for a whole night, whichever hours it's sent under: the part before midnight is the next morning's (NEXT_VERSION;
+# One figure for a whole night, whichever hours it's sent under: the part before midnight is the next morning's (4.93.0;
 # it used to be mixed into the night before's).
 BY_NIGHT = {"wrist_temperature", "breathing_disturbances"}
 NIGHT_FROM = 18

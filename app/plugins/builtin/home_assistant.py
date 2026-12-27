@@ -947,7 +947,7 @@ class HomeAssistantCompleteTodoItemTool(Tool):
 
 
 class HomeAssistantClearTodoListTool(Tool):
-    """NEXT_VERSION: "clear the shopping list". Everything on it is ticked off, so Home Assistant still has it as done."""
+    """4.93.0: "clear the shopping list". Everything on it is ticked off, so Home Assistant still has it as done."""
 
     name = "home_assistant_clear_todo_list"
     description = "Tick off everything on a Home Assistant to-do or shopping list, after the user OKs it. For one thing use home_assistant_complete_todo_item."

@@ -518,7 +518,7 @@ class TrainingMonthTool(_HealthTool):
 
 
 class HealthSleepTagTool(Tool):
-    """NEXT_VERSION: last night's and yesterday's tags by saying so, as tapping them in SirisOS does."""
+    """4.93.0: last night's and yesterday's tags by saying so, as tapping them in SirisOS does."""
 
     name = "health_sleep_tag"
     description = (

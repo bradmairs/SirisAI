@@ -351,7 +351,7 @@ CATCH_UP_WEEKLY, CATCH_UP_MONTHLY = 2, 7   # days after its day that a missed on
 
 
 def due(siris: "SirisAI", job: DailyJob, local_now: datetime, runs: dict[str, str]) -> bool:
-    """At or after its hour, on its day. NEXT_VERSION: a weekly or monthly one whose day went by with the server off runs on
+    """At or after its hour, on its day. 4.93.0: a weekly or monthly one whose day went by with the server off runs on
     one of the next few days instead of being skipped until the next week or month. Not one that has never run: that's
     new, and waits for its day."""
     hour = job.hour(siris)
