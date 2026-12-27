@@ -21,6 +21,7 @@ machine still answers with fresh ones; a slow one gives the last it read.
 
 import threading
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import psutil
@@ -97,5 +98,6 @@ class SystemInfoTool(Tool):
                 "percent_used": memory.percent,
             },
             "disk": disk,
+            "booted_at": datetime.fromtimestamp(psutil.boot_time(), UTC).isoformat(timespec="seconds"),   # NEXT_VERSION: "how long has the server been up?"
             "temperatures_celsius": self._current_temperatures(),
         }

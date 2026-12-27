@@ -14,6 +14,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+# NEXT_VERSION: "what's new in you?" is answered from it.
+COPY CHANGELOG.md .
 COPY scripts ./scripts
 # The tool-choice eval cases, run weekly against the real model (app/evals/).
 COPY evals ./evals

@@ -389,6 +389,16 @@ def _weight(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         day, kg = rows[-1]
         text = f"{kg:.1f}".removesuffix(".0") + f" kg, {_on(day, today)}."
         month = [r for r in rows if r[0] <= (date.fromisoformat(day) - timedelta(days=25)).isoformat()]
+        asked = re.search(r"\b(?P<way>los|gain)(?:t|ing|ed) weight", m.group(0), re.I)
+        if asked:   # NEXT_VERSION: a yes or no, against the earliest reading in the month when there's no older one
+            before = month[-1:] or [r for r in rows if r[0] <= (date.fromisoformat(day) - timedelta(days=5)).isoformat()][:1]
+            if not before:
+                return f"I can't say yet: {text} I need an earlier weight to compare it with."
+            gap = kg - before[0][1]
+            since = f"on {date.fromisoformat(before[0][0]):%-d %B}"
+            if abs(gap) < 0.3:
+                return f"No, you're steady: {text[:-1].split(',')[0]}, about the same as {since}."
+            return f"{'Yes' if (gap < 0) == (asked.group('way').lower() == 'los') else 'No, the other way'}: {abs(gap):.1f} kg {'lost' if gap < 0 else 'gained'} since {date.fromisoformat(before[0][0]):%-d %B}. You're {text[:-1].split(',')[0]} now."
         if month:
             gap = kg - month[-1][1]
             text += f" That's {abs(gap):.1f} kg {'more' if gap > 0 else 'less'} than on {date.fromisoformat(month[-1][0]):%-d %B}." if abs(gap) >= 0.1 else f" The same as on {date.fromisoformat(month[-1][0]):%-d %B}."
