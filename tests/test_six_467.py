@@ -129,7 +129,7 @@ def test_an_exact_name_wins_and_plural_lights_are_all_of_them(client: TestClient
     assert quick.plan(siris, "turn on the bat symbol").arguments["entity_id"] == "switch.bat"
     both = quick.plan(_siris(_Ha({"light.a": ("Lounge Light Left", "on"), "light.b": ("Lounge Light Right", "on")})), "turn off the lounge lights")
     assert both.arguments["entity_id"] == ["light.a", "light.b"] and both.reply == "Done, the Lounge Light Left and Lounge Light Right are off."
-    assert quick.plan(siris, "turn off the lights") is None   # which room? the model has the context
+    assert isinstance(quick.plan(siris, "turn off the lights"), clarify.Question)   # which room? asked, since NEXT_VERSION
     assert quick.plan(siris, "turn off all the lights").arguments == {"domain": "light", "service": "turn_off", "entity_id": "all"}
     assert quick.plan(siris, "turn on all the lights") is None
 

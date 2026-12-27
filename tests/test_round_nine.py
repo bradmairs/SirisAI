@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.cortex import house_history, instant, later, quick, whenever
 from app.cortex.orchestrator import Cortex
+from app.cortex.clarify import Question
 from app.cortex.quick import QuickPlan
 from app.hub import homewatch
 from app.plugins.builtin.home_assistant import HomeAssistantCreateAutomationTool, HomeHistoryTool
@@ -239,7 +240,8 @@ def test_every_time_is_an_automation_and_is_asked_about(client: TestClient, said
 
 def test_every_day_at_seven_could_be_two_times(client: TestClient) -> None:
     siris, _ = _house()
-    assert quick.plan(siris, "turn on the kitchen light every day at 7") is None
+    found = quick.plan(siris, "turn on the kitchen light every day at 7")   # asked, since NEXT_VERSION
+    assert isinstance(found, Question) and [o.arguments["trigger"][0]["at"] for o in found.options] == ["07:00:00", "19:00:00"]
     assert quick.plan(siris, "every night at 11 open the garage door") is None
 
 

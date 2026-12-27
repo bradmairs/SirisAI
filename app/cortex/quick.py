@@ -309,7 +309,11 @@ def learn(siris: "SirisAI", text: str, tool: str, arguments: dict[str, Any]) -> 
     """Remember a short request the model answered with one home action.
     The same words getting the same action LEARN_AFTER times makes it a
     quick command; different arguments start the count again."""
+    from app.cortex import here
+
     phrase = _norm(text)
+    if here.depends(text):   # NEXT_VERSION: "lights off" in the lounge isn't what it means in the kitchen
+        return
     if tool not in LEARNABLE or not phrase or len(phrase) > 60 or _NOT_SIMPLE.search(phrase):
         return
     learned = dict(siris.state.get(LEARNED_KEY) or {})
@@ -368,7 +372,14 @@ _BRIEF = re.compile(
 
 def _brief(siris: "SirisAI", text: str) -> QuickPlan | None:
     """4.31.0: "brief me" reads the brief kept ready (app/voice/brief_cache.py), no model."""
-    if not _BRIEF.match(text.rstrip("?")) or siris.tools.get("brief_me") is None:
+    from app.cortex import instant
+
+    if siris.tools.get("brief_me") is None:
+        return None
+    if re.match(r"^(?:good )?morning$", text, re.I):   # NEXT_VERSION, unless you have a scene or protocol for it
+        early = 4 <= instant._now(siris).hour < 12 and not instant._own(siris, "morning", "good_morning")  # noqa: SLF001
+        return QuickPlan("brief_me", {}, None) if early else None
+    if not _BRIEF.match(text.rstrip("?")):
         return None
     return QuickPlan("brief_me", {}, None)
 
@@ -441,18 +452,43 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation") and siris.tools.get(found.tool) is not None and found.tool not in excluded
+    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation",
+                          "docker_restart_container") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, _device, _scene, _media, _climate, _adjust):
+    from app.cortex import here
+
+    for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, here.room_lights, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
             break
         found = attempt(siris, text)
         if found is not None:
             return found
     return None
+
+
+_NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?! ?(?:am|pm|a\.m|p\.m|%|percent|degrees)|[\d:.])", re.I)
+
+
+def _am_or_pm(text: str, understood: Any) -> Question | None:
+    """"At 7 tomorrow, turn on the kitchen light" (NEXT_VERSION): morning or evening? It went to the model, which picked one."""
+    from app.cortex import clarify
+
+    m = _NO_HALF.search(text)
+    if m is None or not 1 <= int(m.group("h")) <= 11 or not re.search(r"\b(?:tomorrow|every)\b", text, re.I) \
+            or re.search(r"\b(?:morning|afternoon|evening|night|nightly)\b", text, re.I):
+        return None
+    hour = int(m.group("h"))
+    clock_ = f"{hour}{(m.group('m') or '').replace('.', ':')}"
+    options = []
+    for half, part in (("am", "in the morning"), ("pm", "at night" if hour >= 8 else "in the evening" if hour >= 5 else "in the afternoon")):
+        found = understood(f"{text[:m.start()]}at {clock_} {half}{text[m.end():]}")
+        if not isinstance(found, QuickPlan):
+            return None
+        options.append(clarify.Option(f"{clock_}{half} {part}", found.tool, found.arguments, found.reply))
+    return Question(options, text=f"{clock_} in the morning or {clock_} {part}?")
 
 
 def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPlan | Question | None":
@@ -468,7 +504,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import change, errands, followed, jot, later, plans, spoken, whenever
+    from app.cortex import change, errands, everyday, followed, here, jot, later, plans, spoken, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -479,7 +515,10 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
-        tidy = spoken.tidy(text)
+        text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
+        tidy = here.fill(spoken.tidy(text))   # NEXT_VERSION: "in here" is the room you're in
+        if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):
+            return None if "home_assistant_call_service" in excluded else lights
         moved = None if _learned(siris, text) else change.plan(siris, tidy, conversation_id) or _diary(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"
         if moved is not None:
             needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
@@ -503,11 +542,12 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         from app.cortex import house_history
 
         # What it has learned, then in plain order (app/cortex/spoken.py), then as it was said, then a time or several things.
-        found = _learned(siris, text) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
+        found = _learned(siris, text) or here.all_but(siris, tidy) or here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
-        found = found or jot.plan(siris, tidy) or errands.plan(siris, tidy) or commands(said)
+        found = found or jot.plan(siris, tidy) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
+        found = found or _am_or_pm(tidy, lambda words: whenever.plan(siris, words, commands) or commands(words))
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)
         if isinstance(found, Question):

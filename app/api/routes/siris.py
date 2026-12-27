@@ -23,6 +23,7 @@ from app.core import approvals
 from app.core.auth import require_api_key
 from app.core.siris import SirisAI, get_siris
 from app.core.user_context import resolve_user_id
+from app.cortex import here
 from app.cortex.orchestrator import Cortex, CortexResult, ToolCallOutcome
 from app.plugins.base import ConfirmationRequired
 from app.ssh import sudo
@@ -407,6 +408,7 @@ def _resolve_conversation(siris: SirisAI, request: "ChatRequest") -> str:
     exists, else (for a satellite) the room-handoff candidate, else a new
     one -- and, for a satellite, records this as fresh activity in its
     room. Shared by POST /chat and POST /chat/stream."""
+    here.set_room(request.room)   # NEXT_VERSION: "the lights" are that room's
     conversation_id = request.conversation_id
     if conversation_id is None or not siris.conversation.conversation_exists(
         conversation_id

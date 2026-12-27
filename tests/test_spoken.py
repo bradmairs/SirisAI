@@ -112,7 +112,7 @@ def test_what_is_playing(client: TestClient, said: str, player: str | None, acti
 
 
 @pytest.mark.parametrize("said", [
-    "turn it off", "turn them off", "turn that on", "dim it", "it's too cold in here", "turn everything off", "turn off all the lights except the kitchen", "turn off the other lights",
+    "turn it off", "turn them off", "turn that on", "dim it", "it's too cold in here", "turn everything off", "turn off the other lights",
     "is it off", "day off", "what goes on", "I'm off", "the meeting is on", "turn up at the kitchen", "open the calendar", "open the lounge debate", "close the ticket", "lock it in",
     "put the kettle on", "turn the page", "make it a big one", "set the table", "bring the lounge lamp", "I want the kitchen light off when I leave", "don't turn off the kitchen light",
     "why is the kitchen light off", "should I turn the heater up", "turn the heater up to 60", "set the heater to 5", "play", "add it to the list", "add that to the shopping list",

@@ -41,6 +41,17 @@ _KINDS = r"(?:lights?|lamps?|fans?|heater|heating|tv|telly|speakers?|music|blind
 _ROOM_LAST = re.compile(rf"^(?P<verb>turn|switch|put) (?P<state>on|off) (?:the )?(?P<kind>{_KINDS}) (?:in|on) (?:the |my )?(?P<room>[\w' ]+?)$", re.I)
 
 
+_SHORT = {"im": "i'm", "ive": "i've", "ill": "i'll", "whats": "what's", "wheres": "where's", "whos": "who's", "hows": "how's", "whens": "when's", "its": "it's", "thats": "that's",
+          "dont": "don't", "cant": "can't", "didnt": "didn't", "isnt": "isn't", "youre": "you're", "theres": "there's", "were": "we're"}
+_NO_MARK = re.compile(r"\b(?:im|ive|whats|wheres|whos|hows|whens|thats|dont|cant|didnt|isnt|youre|theres)\b|^its(?= (?:too|really|so|very|a|cold|hot|dark|bright|freezing|getting|pretty|stuffy)\b)|"
+                      r"^were(?= (?:out|home|back|heading|going|leaving|low|running|nearly|almost|all)\b)|^ill(?= be\b)", re.I)
+
+
+def apostrophes(text: str) -> str:
+    """"whats on" -> "what's on": typed in a hurry, it was a different question."""
+    return _NO_MARK.sub(lambda m: _SHORT[m.group(0).lower()], text)
+
+
 def number(text: str) -> int | None:
     """"twenty one" -> 21."""
     total = 0
@@ -58,7 +69,7 @@ def number(text: str) -> int | None:
 
 def tidy(text: str) -> str:
     """Without the politeness, and with its numbers as numbers."""
-    text = " ".join((text or "").replace("\u2019", "'").split()).rstrip(" .!?,")
+    text = apostrophes(" ".join((text or "").replace("\u2019", "'").split()).rstrip(" .!?,"))
     before = None
     while before != text:
         before = text
