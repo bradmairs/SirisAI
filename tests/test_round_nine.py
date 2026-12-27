@@ -1,4 +1,4 @@
-"""NEXT_VERSION: "when Sam gets home, turn on the light", what the house has been doing, and two questions at once."""
+"""4.94.0: "when Sam gets home, turn on the light", what the house has been doing, and two questions at once."""
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta

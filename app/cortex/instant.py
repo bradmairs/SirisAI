@@ -1013,7 +1013,7 @@ _ABILITIES = [
 
 
 def _able(siris: "SirisAI", m: re.Match[str]) -> Instant:
-    """"What can you do?" (NEXT_VERSION): only what's set up here, with things to say. A model lists what it imagines."""
+    """"What can you do?" (4.94.0): only what's set up here, with things to say. A model lists what it imagines."""
     hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     have = [(what, say) for tools, what, say in _ABILITIES if any(siris.tools.get(t) is not None and t not in hidden for t in tools)]
 
@@ -1112,7 +1112,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
-        text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # NEXT_VERSION: they want to know now
+        text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
     return _find(siris, text) or _both(siris, text)
 
 
@@ -1143,7 +1143,7 @@ _LEADS = re.compile(r"^(?:what(?:'s| is)|is|are|how(?:'s| is)|when(?:'s| is))\b"
 
 
 def _both(siris: "SirisAI", text: str) -> Instant | None:
-    """Two or three questions in one (NEXT_VERSION): "what's the weather and what's on my calendar today?". Every one has to be
+    """Two or three questions in one (4.94.0): "what's the weather and what's on my calendar today?". Every one has to be
     one it knows; otherwise the whole of it is the model's."""
     parts = [p.strip(" ,") for p in re.split(r",? and (?:also )?|, ", text) if p.strip(" ,")]
     if not 2 <= len(parts) <= 3:

@@ -348,7 +348,7 @@ def _meant(entry: dict[str, Any], which: int | str) -> bool:
 
 
 def cancel(siris: "SirisAI", which: int | str) -> list[dict[str, Any]]:
-    """By number, or by words in what it does ("heater"); what's waiting for something to happen too (NEXT_VERSION)."""
+    """By number, or by words in what it does ("heater"); what's waiting for something to happen too (4.94.0)."""
     from app.cortex import whenever
 
     with _lock:

@@ -418,7 +418,7 @@ _LOCK_UP = re.compile(r"^lock (?:up(?: (?:the )?(?:house|home|place))?|(?:the )?
 
 
 def _lock_up(siris: "SirisAI", text: str) -> QuickPlan | None:
-    """"Lock up" (NEXT_VERSION): every lock that isn't, in one go; what's open is said, since a lock can't shut it. With
+    """"Lock up" (4.94.0): every lock that isn't, in one go; what's open is said, since a lock can't shut it. With
     nothing to lock, app/cortex/instant.py says how things are."""
     from app.cortex import clarify, instant
 
@@ -516,7 +516,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         found = _learned(siris, text) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
-        found = found or whenever.plan(siris, tidy, commands)   # NEXT_VERSION: "when Sam gets home..."
+        found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
         found = found or jot.plan(siris, tidy) or errands.plan(siris, tidy) or commands(said)
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)

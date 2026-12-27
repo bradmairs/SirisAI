@@ -741,7 +741,7 @@ class HomeAssistantGetHistoryTool(Tool):
 
 
 class HomeHistoryTool(Tool):
-    """NEXT_VERSION: Home Assistant's history added up (app/cortex/house_history.py)."""
+    """4.94.0: Home Assistant's history added up (app/cortex/house_history.py)."""
 
     name = "home_history"
     description = (

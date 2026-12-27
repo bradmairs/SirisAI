@@ -1,4 +1,4 @@
-"""When this happens, do that (NEXT_VERSION).
+"""When this happens, do that (4.94.0).
 
 "When Sam gets home, turn on the hall light", "turn off the heater when the hallway gets to 21", "tell me when the
 washing machine finishes", "if the garage door is open for 10 minutes, tell me". The words are turned into one plain

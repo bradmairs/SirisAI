@@ -8,6 +8,18 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.94.0 — 2026-12-27
+
+- **"When this happens, do that":** "when Sam gets home, turn on the kitchen light", "turn off the heater when the hallway gets to 21", "tell me when the washing machine finishes", "if the garage door is open for 10 minutes, tell me". It happens once, waits up to a week, and is listed and cancelled with the things planned for later.
+- "Every time" and "every night at 11" become a Home Assistant automation, after your OK. "At sunset" and "when it gets dark" work for one-off commands.
+- "When I get home" is about the person picked in SirisOS.
+- **What the house has been doing:** "when did the front door last open?", "what time did Sam get home?", "how long has the heater been on?", "how long was the TV on today?", "how cold did the bedroom get last night?".
+- "Did I leave the heater on?" answers yes or no, and offers to turn it off.
+- **Rooms:** "what's on in the lounge?" and "turn everything off in the bedroom" go by Home Assistant's own rooms. Plugs that aren't lights are left alone.
+- "Lock up" locks whatever isn't locked, after your OK, and says what's still open.
+- Two or three questions in one: "what's the weather and is the kitchen light on?".
+- "What can you do?" lists what's set up, with things to say.
+
 ## 4.93.0 — 2026-12-27
 
 - Ten more sleep tags. Apple Health ticks little REM sleep, running warm, disturbed breathing, barely moved and a noisy evening; you tap busy mind, sore or in pain, blocked nose, disturbed by someone and sleep aid. They're all on the list from the start, and in front for their first 21 days.

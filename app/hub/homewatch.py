@@ -104,7 +104,7 @@ def whereabouts(siris: "SirisAI", who: str | None = None) -> c.Whereabouts:
     people = [s for s in states if str(s.get("entity_id", "")).startswith("person.")]
     by_id = {s["entity_id"]: s for s in people}
     person = by_id.get(who or "") or by_id.get(os.getenv("SIRISAI_WHEREABOUTS_PERSON", "").strip()) or (people[0] if people else None)
-    if who and who in by_id and siris.state.get(ME_KEY) != who:   # NEXT_VERSION: "when I get home" is about them
+    if who and who in by_id and siris.state.get(ME_KEY) != who:   # 4.94.0: "when I get home" is about them
         siris.state.set(ME_KEY, who)
     act_id = os.getenv("SIRISAI_WHEREABOUTS_ACTIVITY", "").strip()
     acts = [s for s in states if re.fullmatch(r"sensor\.\w+_activity", str(s.get("entity_id", "")))]

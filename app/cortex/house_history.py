@@ -1,4 +1,4 @@
-"""What the house has been doing (NEXT_VERSION).
+"""What the house has been doing (4.94.0).
 
 "When did the front door last open?", "how long has the heater been on?", "how cold did the bedroom get last night?",
 "what time did Sam get home?", "did I leave the heater on?". Home Assistant keeps every change, but as hundreds of rows a
