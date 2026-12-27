@@ -589,7 +589,7 @@ class Cortex:
     async def _instant(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """An everyday question read straight from its tool and worded without the model (4.67, app/cortex/instant.py)."""
         try:
-            found = await asyncio.to_thread(instant.match, siris, prompt)
+            found = await asyncio.to_thread(instant.match, siris, prompt, conversation_id)
         except Exception:  # noqa: BLE001 - Home Assistant down, say: the model explains
             logger.info("Recognising an everyday question failed", exc_info=True)
             return None
@@ -661,6 +661,7 @@ class Cortex:
             image_note = await self._describe_images(siris, prompt, images)
         stored_prompt = prompt if image_note is None else f"{prompt}\n\n[[image: {image_note}]]"
         siris.conversation.add_message(conversation_id, role="user", content=stored_prompt)
+        taint.begin_turn("", prompt)   # again below with the background context, when it's the model's
         if use_tools and card_reply.current() is not None:   # the shortcuts below read a message by itself
             kept = await self._card_answer(siris, conversation_id, prompt)
             if kept is not None:

@@ -219,6 +219,8 @@ class HomeAssistantListEntitiesTool(Tool):
                 "entity_id": s["entity_id"],
                 "name": s.get("attributes", {}).get("friendly_name"),
                 "state": s["state"],
+                # A room or a group is a light too: with what's in it, the same lamp isn't counted twice.
+                **({"members": inside} if isinstance(inside := s.get("attributes", {}).get("entity_id"), list) and inside else {}),
             }
             for s in self._client.list_states(domain=domain)
         ]

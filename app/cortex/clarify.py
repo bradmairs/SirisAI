@@ -69,7 +69,7 @@ def _stem(word: str) -> str:
 
 
 def label(state: dict[str, Any]) -> str:
-    return str((state.get("attributes") or {}).get("friendly_name") or state["entity_id"].split(".", 1)[1].replace("_", " "))
+    return str((state.get("attributes") or {}).get("friendly_name") or state.get("name") or state["entity_id"].split(".", 1)[1].replace("_", " "))
 
 
 def states(siris: "SirisAI") -> list[dict[str, Any]]:
@@ -77,17 +77,62 @@ def states(siris: "SirisAI") -> list[dict[str, Any]]:
     return client.list_states() if client is not None else []
 
 
-def matching(found: list[dict[str, Any]], name: str, domains: tuple[str, ...]) -> list[dict[str, Any]]:
-    """The entities in `domains` a loose name fits: only the exact ones when a name is exact. A light and a switch of
-    the same name are one thing (a switch shown as a light), and the light is the one kept."""
+_XMAS = re.compile(r"\bchristmas\b", re.I)
+_PLURAL = re.compile(r"\b(?:lights|lamps|blinds|curtains|shutters|speakers|fans|heaters|doors|windows)$", re.I)
+_SWITCHED_LIGHT = re.compile(r"\b(?:lights?|lamps?|(?:xmas|christmas) tree)$", re.I)   # not "Balcony Lights LED", the plug's own little light
+_AIRCON = frozenset("ac a c aircon air con conditioner conditioning".split())
+
+
+def is_are(name: str) -> str:
+    """The Balcony Lights are on; the Bat Symbol is."""
+    return "are" if _PLURAL.search(name) else "is"
+
+
+def _members(state: dict[str, Any]) -> set[str]:
+    """What a room or a group is made of, from Home Assistant's own state or a row of home_assistant_list_entities."""
+    inside = state.get("members") or (state.get("attributes") or {}).get("entity_id")
+    return {str(e) for e in inside} if isinstance(inside, (list, tuple)) else set()
+
+
+def one_each(found: list[dict[str, Any]], whole: bool = False) -> list[dict[str, Any]]:
+    """Without the rooms and groups whose lights are in the list themselves: a Hue room is a light too, so the desk
+    light was "the Office Desk Light and the Office". `whole`: only when every one of its lights is there."""
+    ids = {s["entity_id"] for s in found}
+    return [s for s in found if not ((inside := _members(s) - {s["entity_id"]}) and (inside <= ids if whole else inside & ids))]
+
+
+def lit(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every light that's on, each once, with the ones on a smart plug or a relay (a switch called "Balcony Lights")."""
+    on = [s for s in found if s.get("state") == "on"]
+    out = one_each([s for s in on if s["entity_id"].startswith("light.")])
+    names = {label(s).lower() for s in on if s["entity_id"].startswith("light.")}
+    return out + [s for s in on if s["entity_id"].startswith("switch.") and _SWITCHED_LIGHT.search(label(s)) and label(s).lower() not in names]
+
+
+def aircon(found: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
+    """"The AC" is the air conditioner, not the switches for its timer; [] when that isn't what was named, or which is unclear."""
+    words = "".join(ch if ch.isalnum() else " " for ch in name.lower()).split()
+    if not words or words[-1] not in _AIRCON - {"a", "c", "air"} and words[-2:] != ["a", "c"]:
+        return []
+    rest = [w for w in words if w not in _AIRCON and w != "the"]
+    units = [s for s in found if s["entity_id"].startswith("climate.")]
+    units = matching(units, " ".join(rest), ("climate",)) if rest else units
+    return units if len(units) == 1 else []
+
+
+def matching(found: list[dict[str, Any]], name: str, domains: tuple[str, ...], exact: bool = False) -> list[dict[str, Any]]:
+    """The entities in `domains` a loose name fits: only the exact ones when a name is exact (`exact`: no others). A light
+    and a switch of the same name are one thing (a switch shown as a light), and the light is the one kept."""
     from app.plugins.builtin.home_assistant import _entity_name_matches
 
-    words = _words(name)
+    words = _words(_XMAS.sub("xmas", name))
     if not words:
         return []
     inside = [s for s in found if s["entity_id"].split(".", 1)[0] in domains]
-    hits = [s for s in inside if [_stem(w) for w in _words(label(s))] == [_stem(w) for w in words]]
-    hits = hits or [s for s in inside if _entity_name_matches(words, f"{s['entity_id']} {label(s)}".lower())]
+    hits = [s for s in inside if [_stem(w) for w in _words(_XMAS.sub("xmas", label(s)))] == [_stem(w) for w in words]]
+    if exact:
+        return hits
+    hits = hits or one_each([s for s in inside if _entity_name_matches(words, _XMAS.sub("xmas", f"{s['entity_id']} {label(s)}".lower()))], whole=True)
     once: dict[str, dict[str, Any]] = {}
     for s in sorted(hits, key=lambda s: (domains.index(s["entity_id"].split(".", 1)[0]), s["entity_id"])):
         once.setdefault(label(s).lower(), s)

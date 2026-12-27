@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 
 def _left_open(siris: "SirisAI") -> list[str]:
+    from app.cortex import clarify
+
     client = siris._home_assistant_client
     if client is None:
         return []
@@ -41,7 +43,7 @@ def _left_open(siris: "SirisAI") -> list[str]:
     locks = [name(s) for s in states if s["entity_id"].startswith("lock.") and s.get("state") == "unlocked"]
     if locks:
         found.append(f"{', '.join(locks)} {'is' if len(locks) == 1 else 'are'} unlocked")
-    lights = [name(s) for s in states if s["entity_id"].startswith("light.") and s.get("state") == "on"]
+    lights = [name(s) for s in clarify.lit(states)]
     if lights:
         found.append(f"{len(lights)} light{'s' if len(lights) != 1 else ''} on ({', '.join(lights[:4])})")
     media = [name(s) for s in states if s["entity_id"].startswith("media_player.") and s.get("state") == "playing"]

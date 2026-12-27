@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -16,6 +18,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SAYS = "My model isn't answering right now, so I can't work that one out."
+NOTE_SECONDS = 6
 _WORKS = (("home_assistant_call_service", "the lights and heating"), ("set_reminder", "timers and reminders"), ("home_assistant_add_todo_item", "your lists"),
           ("calendar_upcoming_events", "your calendar"), ("weather_forecast", "the weather"))
 
@@ -37,7 +40,15 @@ def _note(siris: "SirisAI", prompt: str) -> str:
     brain = getattr(siris, "second_brain", None)
     if brain is None or get_turn_role() in ("child", "guest") or guest.is_on(siris) or not is_question(prompt):
         return ""
-    for n in lookup.from_notes(brain, prompt, 1):
+    # The search asks the same machine what words mean, so when that's silent it's the answer without a note.
+    pool = ThreadPoolExecutor(1)
+    try:
+        notes = pool.submit(lookup.from_notes, brain, prompt, 1).result(timeout=NOTE_SECONDS)
+    except FutureTimeout:
+        return ""
+    finally:
+        pool.shutdown(wait=False)
+    for n in notes:
         text = " ".join(str(n.get("says") or next(iter(n.get("excerpts") or []), "")).split())
         text = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|[*_#`]+", r"\1", text)
         if n.get("title") and text:

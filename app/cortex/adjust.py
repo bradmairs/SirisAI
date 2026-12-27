@@ -70,7 +70,7 @@ def _names(targets: list[dict[str, Any]]) -> tuple[str, str]:
     from app.cortex import clarify
 
     names = [f"the {clarify.label(t)}" for t in targets]
-    return (names[0], "is") if len(names) == 1 else (f"{', '.join(names[:-1])} and {names[-1]}", "are")
+    return (names[0], clarify.is_are(names[0])) if len(names) == 1 else (f"{', '.join(names[:-1])} and {names[-1]}", "are")
 
 
 def _lights(siris: "SirisAI", name: str) -> list[dict[str, Any]]:
@@ -78,7 +78,10 @@ def _lights(siris: "SirisAI", name: str) -> list[dict[str, Any]]:
     from app.cortex import clarify, quick
 
     if all(w in clarify._GENERIC for w in name.split()):  # noqa: SLF001 - "the lights": which room is the model's to work out
-        lit = [s for s in _here(siris) if s["entity_id"].startswith("light.") and s["state"] == "on"]
+        here = _here(siris)
+        if " " in name and (called := clarify.matching(here, name, ("light",), exact=True)):   # "TV Lights"
+            return called
+        lit = clarify.one_each([s for s in here if s["entity_id"].startswith("light.") and s["state"] == "on"])
         return lit if len(lit) == 1 else []
     found = clarify.matching(_here(siris), name, ("light",))
     return found if len(found) == 1 or (clarify.plural_lights(name, found) and len(found) <= quick.MOST_TOGETHER) else []
@@ -101,6 +104,20 @@ def _brightness(siris: "SirisAI", name: str, up: bool, bit: str, amount: float |
     pct = max(5, min(100, round(to)))
     who, are = _names(lit or targets)
     return _call("light", "turn_on", lit or targets, {"brightness_pct": pct}, f"Done, {who} {are} at {pct}%.")
+
+
+def _whiter(siris: "SirisAI", name: str, warmer: bool, bit: str) -> "QuickPlan | None":
+    """"Make the lounge lamps a bit warmer": the colour of the light, not the heating. The model turned the brightness
+    up and said it was warmer."""
+    targets = [t for t in _lights(siris, name) if t["state"] == "on"]
+    if not targets or not all("color_temp" in ((t.get("attributes") or {}).get("supported_color_modes") or []) for t in targets):
+        return None
+    now = [k for k in (_attr(t, "color_temp_kelvin") for t in targets) if k]
+    step = 400 if "bit" in bit or "little" in bit or "touch" in bit or "slightly" in bit else 1500 if bit else 800
+    to = sum(now) / len(now) + (-step if warmer else step) if now else 2700 if warmer else 5000   # it was blue, say
+    low, high = max(_attr(t, "min_color_temp_kelvin") or 2000 for t in targets), min(_attr(t, "max_color_temp_kelvin") or 6500 for t in targets)
+    who, are = _names(targets)
+    return _call("light", "turn_on", targets, {"color_temp_kelvin": round(max(low, min(high, to)))}, f"Done, {who} {are} a {'warmer' if warmer else 'cooler'} white.")
 
 
 def _temperature(siris: "SirisAI", name: str, *, to: float | None = None, by: float | None = None) -> "QuickPlan | None":
@@ -225,6 +242,8 @@ def plan(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     if m := _WARMER.match(text):
         bit = _first(m, "bit")
         way = 1 if m.group("way").lower() in ("warmer", "hotter") else -1
+        if re.search(r"\b(?:lights?|lamps?)$", m.group("name") or "", re.I):
+            return _whiter(siris, _first(m, "name"), way > 0, bit)
         return _temperature(siris, _first(m, "name", "name2", "name3"), by=way * (2 if "lot" in bit or "much" in bit else 1))
     if m := _BRIGHTER.match(text):
         way = _first(m, "way", "way2")

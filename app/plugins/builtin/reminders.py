@@ -119,5 +119,10 @@ class SnoozeReminderTool(Tool):
         last = self._store.last_sent(now - SNOOZE_WITHIN, reminder_id)
         if last is None:
             raise ValueError("No reminder has gone off in the last few hours, so there's nothing to snooze.")
+        # Snoozed already: this instead of that, not both ("undo that" brings the first one back).
+        before = [r for r in self._store.list_pending() if r["message"] == last["message"] and not r.get("repeat") and r["id"] > last["id"]]
+        for r in before:
+            self._store.cancel(r["id"])
         again = self._store.create(last["message"], now + timedelta(minutes=float(in_minutes)))
-        return {**again, "due_local": to_local(again["due_at"], self._timezone)}
+        return {**again, "due_local": to_local(again["due_at"], self._timezone),
+                **({"instead_of": [{"message": r["message"], "due_at": r["due_at"]} for r in before]} if before else {})}

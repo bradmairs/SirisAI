@@ -20,7 +20,9 @@ from typing import Any
 
 # A list, not a str: run_tool executes in a worker thread on a *copy* of the
 # context, and an in-place append is visible to the whole turn.
-_context_parts: ContextVar[list[str]] = ContextVar("turn_context_parts", default=[])
+# None until a turn begins: the default was one list for the whole process, so after a list or a calendar had been read
+# without the model, "add milk to the shopping list" needed an OK because "todo.shopping_list" was "copied" from it.
+_context_parts: ContextVar[list[str] | None] = ContextVar("turn_context_parts", default=None)
 _user_text: ContextVar[str] = ContextVar("turn_user_text", default="")
 
 # State-changing tools whose arguments are free text the model composes.
@@ -102,7 +104,10 @@ def begin_turn(context_text: str | None, user_text: str | None) -> None:
 
 def add_untrusted(text: str) -> None:
     """Add text returned by an external-content tool to this turn's untrusted context."""
-    _context_parts.get().append(text.lower())
+    parts = _context_parts.get()
+    if parts is None:   # nothing began a turn here: it isn't kept, or it'd be held against every later turn
+        return
+    parts.append(text.lower())
 
 
 def sanitize_untrusted(text: str | None, max_len: int = 160) -> str:
@@ -129,7 +134,7 @@ def copied_from_context(tool_name: str, arguments: dict[str, Any]) -> str | None
     but nowhere in what the user said; otherwise None."""
     if tool_name not in FREE_TEXT_WRITERS:
         return None
-    context, user = "\n".join(_context_parts.get()), _user_text.get()
+    context, user = "\n".join(_context_parts.get() or []), _user_text.get()
     if not context.strip():
         return None
     for value in _strings(arguments):

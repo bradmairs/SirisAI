@@ -47,7 +47,8 @@ class AttentionSummaryTool(Tool):
         for n, item in enumerate(shown):
             choices = [a["label"] for a in item.get("actions") or [] if a["id"] not in ("dismiss",)]
             lead = f"{_ORDINALS[n].capitalize()}" + (", urgent" if item["severity"] == "urgent" else "")
-            lines.append(f"{lead}: {item['title']}." + (f" You can: {', '.join(choices)}." if choices else ""))
+            end = "" if str(item["title"]).rstrip().endswith(("?", "!", ".")) else "."
+            lines.append(f"{lead}: {item['title']}{end}" + (f" You can: {', '.join(choices)}." if choices else ""))
         head = f"{len(items)} thing{'s' if len(items) != 1 else ''} need{'' if len(items) != 1 else 's'} you" + (f", {urgent} urgent" if urgent else "") + "."
         more = f" And {len(items) - len(shown)} more in the app." if len(items) > len(shown) else ""
         out = [{"number": n + 1, "id": i["id"], "title": i["title"], "severity": i["severity"], "source": i["source"],

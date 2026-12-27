@@ -197,11 +197,16 @@ _OPENINGS = {"door", "window", "garage_door", "opening"}
 
 
 def _lights(siris: "SirisAI", m: re.Match[str]) -> Instant:
-    def say(found: Any) -> str:
-        on = [str(e.get("name") or e.get("entity_id")) for e in _rows(found) if e.get("state") == "on"]
+    from app.cortex import clarify
+
+    def say(found: Any, switches: Any = None) -> str:
+        on = [clarify.label(e) for e in clarify.lit([*_rows(found), *(_rows(switches) if switches is not None else [])])]
         return f"{_count(len(on), 'light')} on: {_some(on, 8)}." if on else "No, every light is off." if re.search(r"\bany\b", m.group(0), re.I) else "None. Every light is off."
 
-    return Instant([("home_assistant_list_entities", {"domain": "light"})], say)
+    calls = [("home_assistant_list_entities", {"domain": "light"})]
+    if any(s["entity_id"].startswith("switch.") for s in clarify.lit(clarify.states(siris))):   # a light on a smart plug
+        calls.append(("home_assistant_list_entities", {"domain": "switch"}))
+    return Instant(calls, say)
 
 
 def _secure(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -224,15 +229,19 @@ def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     asked = m.group("state").lower().split()[0]
     kind = "on" if asked in ("on", "off") else "locked" if asked in ("locked", "unlocked") else "open"
     states = clarify.states(siris)
-    named = clarify.matching(states, m.group("name"), _KINDS[kind])
+    named = (clarify.aircon(states, m.group("name")) if kind == "on" else []) or clarify.matching(states, m.group("name"), _KINDS[kind])
     if kind == "open":
         named = [s for s in named if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in _OPENINGS]
-    if not 1 <= len(named) <= 4:
+    lights = len(named) > 4 and all(s["entity_id"].startswith("light.") for s in named)   # "are the lounge lights on?"
+    if not 1 <= len(named) <= (10 if lights else 4):
         return None
     word = {"on": "on", "off": "off", "locked": "locked", "unlocked": "unlocked", "open": "open", "closed": "closed", "opening": "opening", "closing": "closing",
             "playing": "on", "paused": "paused", "idle": "idle", "standby": "off", "heat": "heating", "cool": "cooling"}
 
     def say(*found: Any) -> str:
+        if lights:
+            on = [clarify.label(s) for s, now in zip(named, found, strict=True) if isinstance(now, dict) and now.get("state") == "on"]
+            return f"{_join([f'the {n}' for n in on])} {'is' if len(on) == 1 else 'are'} on.".replace("the ", "The ", 1) if on else f"All {len(named)} are off."
         parts = []
         for s, now in zip(named, found, strict=True):
             state = str((now or {}).get("state") or "") if isinstance(now, dict) else ""
@@ -243,7 +252,7 @@ def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
                     parts.append(f"the {clarify.label(s)} isn't responding, so I can't tell")
                     continue
                 raise _Miss
-            parts.append(f"the {clarify.label(s)} is {word[state]}")
+            parts.append(f"the {clarify.label(s)} {clarify.is_are(clarify.label(s))} {word[state]}")
         text = _join(parts)
         return text[0].upper() + text[1:] + "."
 
@@ -709,7 +718,7 @@ def _night(siris: "SirisAI") -> Instant | None:
         if soon:
             parts.append(f"Tomorrow: {'; '.join(soon)}.")
         if ahead.get("reminders"):
-            parts.append(f"Reminder{'s' if len(ahead['reminders']) > 1 else ''}: {'; '.join(ahead['reminders'][:3])}.")
+            parts.append(f"Reminder{'s' if len(ahead['reminders']) > 1 else ''}: {'; '.join(str(r).rstrip('. ') for r in ahead['reminders'][:3])}.")
         return " ".join(parts)
 
     return Instant([("bedtime_check", {})], say, offer=lambda: _shall_i(siris, False))
@@ -728,7 +737,7 @@ def _everything_off(siris: "SirisAI") -> Instant | None:
     steps, names = offer.turn_off(siris, heaters=True)
     if not names:
         return None
-    return Instant([], lambda: f"Still on: {_some(names, 8)}.", offer=lambda: (steps, f"Shall I turn {'it' if len(names) == 1 else f'all {len(names)}'} off?"))
+    return Instant([], lambda: f"Still on: {_some(names, 8)}.", offer=lambda: (steps, f"Shall I turn {'it' if len(names) == 1 else 'both' if len(names) == 2 else f'all {len(names)}'} off?"))
 
 
 def _anything(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -785,7 +794,7 @@ def _tidy(text: str) -> str:
     return " ".join((text or "").replace("\u2019", "'").split())
 
 
-def match(siris: "SirisAI", text: str) -> Instant | None:
+def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> Instant | None:
     """How to answer `text` without the model, or None."""
     if not siris.settings.quick_commands:
         return None
@@ -797,7 +806,7 @@ def match(siris: "SirisAI", text: str) -> Instant | None:
             return Instant([], lambda said=reply: said)
     from app.cortex import spoken, sums
 
-    text = spoken.tidy(text)
+    text = spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))
     if (worked := sums.answer(text, _now(siris).date())) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     hidden: set[str] | None = None

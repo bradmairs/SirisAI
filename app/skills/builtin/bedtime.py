@@ -36,12 +36,14 @@ class BedtimeCheckSkill(Skill):
     parameters = {"type": "object", "properties": {}, "required": []}
 
     def run(self, siris: "SirisAI", **kwargs: Any) -> Any:
+        from app.cortex import clarify
+
         result: dict[str, Any] = {"checked": False}
         suggestions: list[str] = []
 
         if siris.tools.get("home_assistant_list_entities") is not None:
             result["checked"] = True
-            lights_on = self._states(siris, "light", "on")
+            lights_on = clarify.lit([*self._states(siris, "light", "on"), *self._states(siris, "switch", "on")])
             media_on = self._states(siris, "media_player", "playing")
             unlocked = self._states(siris, "lock", "unlocked")
             covers_open = self._states(siris, "cover", "open")
