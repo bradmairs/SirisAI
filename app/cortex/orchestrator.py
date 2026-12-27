@@ -487,7 +487,7 @@ class Cortex:
     async def _quick(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """A plain home command answered without the model (app/cortex/quick.py)."""
         try:
-            planned = await asyncio.to_thread(quick.plan, siris, prompt)
+            planned = await asyncio.to_thread(quick.plan, siris, prompt, conversation_id)
         except Exception:  # noqa: BLE001 - fall back to the model
             logger.exception("Quick command check failed")
             return None
@@ -530,7 +530,7 @@ class Cortex:
                 continue
             ran.append(result.tool_call)
             said.append(step.reply or "Done.")
-        text = later.together(said)
+        text = several.reply if several.reply and not failed else later.together(said)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)

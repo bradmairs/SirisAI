@@ -113,7 +113,7 @@ def test_brightness_goes_to_lights_only() -> None:
     assert ha.calls == [("light", "turn_on", "light.lounge_lamp", {"brightness_pct": 40})]
 
 
-def test_two_matches_are_asked_about_and_a_confirmation_goes_to_the_model() -> None:
+def test_two_matches_are_asked_about_and_one_that_needs_an_ok_asks_for_it() -> None:
     siris, ha, llm = _home()
     # One is called just "Hall", so that's the one meant, not the Hall Fan.
     asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn on the hall", use_planner=False))
@@ -125,8 +125,9 @@ def test_two_matches_are_asked_about_and_a_confirmation_goes_to_the_model() -> N
     assert ha.calls == [] and llm.calls == 0 and result.response.startswith("Did you mean the Hall")
 
     siris, ha, llm = _home(no_confirm="")  # every call needs confirming
-    asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn off the kitchen light", use_planner=False))
-    assert ha.calls == [] and llm.calls == 1
+    result = asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn off the kitchen light", use_planner=False))
+    assert ha.calls == [] and llm.calls == 0   # NEXT_VERSION: it asks for the OK without the model choosing the light
+    assert result.pending_confirmation == ("home_assistant_call_service", {"domain": "light", "service": "turn_off", "entity_id": "light.kitchen"})
 
 
 def test_locks_are_never_quick() -> None:

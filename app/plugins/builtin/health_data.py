@@ -55,7 +55,7 @@ class HealthOverviewTool(_HealthTool):
     def run(self, **kwargs: Any) -> Any:
         built = overview.build(self._siris)
         return {"text": overview.text(built), "readiness": built["readiness"], "sleep": {k: v for k, v in built["sleep"].items() if k != "nights"},
-                "load": built["activity"]["load"], "vitals_out_of_range": [v for v in built["vitals"] if v["state"] != "normal"],
+                "load": built["activity"]["load"], "steps_today": built["activity"].get("steps"), "vitals_out_of_range": [v for v in built["vitals"] if v["state"] != "normal"],
                 "weight": {k: v for k, v in (built["weight"] or {}).items() if k != "series"} or None, "getting_sick": built["getting_sick"],
                 "body": built.get("body"), "workouts_recent": built["activity"]["workouts"][:5]}
 

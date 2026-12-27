@@ -50,7 +50,7 @@ _SHAPES = [
     re.compile(rf"^{_POLITE}(?:dim|set|turn|bring) (?:the )?(?P<name>.+?) (?:to|at|down to|up to) (?P<pct>\d{{1,3}}) ?(?:%|percent){_TAIL}$", re.I),
 ]
 # Words that mean more than one plain command: leave those to the model.
-_NOT_SIMPLE = re.compile(r"\b(and|all|every|everything|unless|until|when|if|then|after|before|in \d|for \d|at \d|o'clock|tomorrow|tonight)\b", re.I)
+_NOT_SIMPLE = re.compile(r"\b(and|except|but|other|others|rest of|all|every|everything|unless|until|when|if|then|after|before|in \d|for \d|at \d|o'clock|tomorrow|tonight)\b", re.I)
 _FILLER = {"the", "my", "a", "please"}
 
 
@@ -210,7 +210,9 @@ def _all_lights(siris: "SirisAI", text: str) -> QuickPlan | None:
     """"Turn off all the lights" (4.67): Home Assistant's own "all"."""
     from app.cortex import instant
 
-    if not instant.all_lights_off(text) or siris.tools.get("home_assistant_call_service") is None:
+    if siris.tools.get("home_assistant_call_service") is None:
+        return None
+    if not instant.all_lights_off(text) and not re.match(r"^lights out$", text, re.I):
         return None
     return QuickPlan("home_assistant_call_service", {"domain": "light", "service": "turn_off", "entity_id": "all"}, "Done, all the lights are off.")
 
@@ -374,9 +376,21 @@ def _allowed(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     return not (tool.permission is ToolPermission.CONFIRM_REQUIRED and tool.needs_confirmation(found.arguments))
 
 
+def _adjust(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
+    from app.cortex import adjust
+
+    return adjust.plan(siris, text)
+
+
+def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
+    """One thing in the house that needs an OK (NEXT_VERSION): the right one is named and the question asked, without
+    the model choosing it. It still waits for the OK, exactly as when the model asks."""
+    return found.tool == "home_assistant_call_service" and siris.tools.get(found.tool) is not None and found.tool not in excluded
+
+
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    for attempt in (_learned, _all_lights, _cancel_later, _brief, _rest, _gym_last, _device, _scene, _media, _climate):
+    for attempt in (_learned, _all_lights, _cancel_later, _brief, _rest, _gym_last, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
             break
         found = attempt(siris, text)
@@ -385,10 +399,10 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     return None
 
 
-def plan(siris: "SirisAI", text: str) -> "QuickPlan | later.Several | Question | None":
+def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import later
+    from app.cortex import jot, later, spoken
 
     if not siris.settings.quick_commands:
         return None
@@ -397,12 +411,22 @@ def plan(siris: "SirisAI", text: str) -> "QuickPlan | later.Several | Question |
         return None
     if _UNDO.match(text):
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
-    excluded = siris.restricted_tool_names_to_exclude()
+    excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
-        found = (_single(siris, text) if len(text) <= 80 else None) or later.plan(siris, text, lambda part: _single(siris, part))
+        tidy = spoken.tidy(text)
+        said = spoken.with_it(siris, conversation_id, tidy)
+        if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
+            return None
+        # What it has learned, then in plain order (app/cortex/spoken.py), then as it was said, then a time or several things.
+        found = _learned(siris, text)
+        for words in dict.fromkeys((spoken.command(said), said, text)):
+            found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
+        found = found or jot.plan(siris, tidy) or later.plan(siris, said, lambda part: _single(siris, spoken.command(part)))
         if isinstance(found, Question):
             return found if all(_allowed(siris, QuickPlan(o.tool, o.arguments, o.reply), excluded) or o.tool not in excluded and siris.tools.get(o.tool) is not None
                                 and o.tool != "do_later" for o in found.options) else None
+        if isinstance(found, QuickPlan) and _asks(siris, found, excluded):
+            return found
         steps = found.steps if isinstance(found, later.Several) else [found] if found is not None else []
         return found if steps and all(_allowed(siris, s, excluded) for s in steps) else None
     except Exception:  # noqa: BLE001 - Home Assistant unreachable: let the model explain

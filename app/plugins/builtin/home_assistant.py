@@ -9,6 +9,7 @@ then SirisAI simply doesn't offer these tools to the model.
 """
 
 import difflib
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -35,6 +36,16 @@ from app.plugins.base import Tool, ToolPermission, ToolVerification
 _FUZZY_MATCH_CUTOFF = 0.8
 
 
+def _word_in(word: str, haystack: str, words: list[str]) -> bool:
+    """A short word has to be a word of the name, or start one ("bed" in "Bedroom"). NEXT_VERSION: any run of letters
+    counted, so "turn it off" was the k-it-chen light and "the ac" the terr-ac-e."""
+    if len(word) >= 4:
+        return word in haystack
+    if len(word) == 3:
+        return any(w.startswith(word) for w in words) or word in ("fan", "led") and word in haystack
+    return any(re.fullmatch(rf"{re.escape(word)}(?:s|\d+)?", w) or word in ("tv", "pc", "ac") and w.endswith(word) for w in words)
+
+
 def _entity_name_matches(name_hint_words: list[str], haystack: str) -> bool:
     """Whether every word in `name_hint_words` is present in `haystack`
     (entity_id + friendly name, already lowercased) -- literally, as
@@ -43,7 +54,7 @@ def _entity_name_matches(name_hint_words: list[str], haystack: str) -> bool:
     substring-only check."""
     haystack_words = haystack.replace(".", " ").replace("_", " ").replace("-", " ").split()
     for word in name_hint_words:
-        if word in haystack:
+        if _word_in(word, haystack, haystack_words):
             continue
         if difflib.get_close_matches(word, haystack_words, n=1, cutoff=_FUZZY_MATCH_CUTOFF):
             continue
