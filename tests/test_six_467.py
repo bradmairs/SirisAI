@@ -41,6 +41,8 @@ class _Ha:
         for r in self.rows:
             if r["entity_id"] in (entity_id if isinstance(entity_id, list) else [entity_id]) and service.startswith("turn_"):
                 r["state"] = service.removeprefix("turn_")
+                if "brightness_pct" in data and "brightness" in r["attributes"]:
+                    r["attributes"]["brightness"] = round(data["brightness_pct"] * 2.55)
         return []
 
 

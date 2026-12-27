@@ -96,6 +96,12 @@ def _house_batteries(siris: "SirisAI", now: datetime) -> Any:
     return watch.weekly_batteries(siris, now)
 
 
+def _house_missed(siris: "SirisAI", now: datetime) -> Any:
+    from app.household import missed
+
+    return [r["name"] for r in missed.weekly(siris, now)]
+
+
 def _reliability(siris: "SirisAI", now: datetime) -> Any:
     from app.upkeep import reliability
 
@@ -322,6 +328,7 @@ JOBS: list[DailyJob] = [
     DailyJob("tool_trim", lambda s: 11 if s.settings.tool_trim_after_days > 0 else None, _tool_trim, monthday=1),
     DailyJob("card_trim", lambda s: 11, _card_trim, monthday=4),
     DailyJob("house_batteries", lambda s: 10 if getattr(s, "_home_assistant_client", None) is not None else None, _house_batteries, weekday=lambda s: 5),
+    DailyJob("house_missed", lambda s: 10 if getattr(s, "_home_assistant_client", None) is not None else None, _house_missed, weekday=lambda s: 5),   # NEXT_VERSION
     DailyJob("reliability_weekly", lambda s: s.settings.reliability_hour_local, _reliability, weekday=lambda s: 6),
     DailyJob("bills", lambda s: s.settings.bills_hour_local if getattr(s, "email_client", None) is not None else None, _bills),
     DailyJob("week_ahead", lambda s: s.settings.week_ahead_hour_local if getattr(s, "calendar", None) is not None else None, _week_ahead, weekday=lambda s: 6),

@@ -31,7 +31,7 @@ from app.calendar.ics import parse_feeds
 from app.calendar.remember import RememberedCalendar
 from app.context.engine import ContextEngine
 from app.conversation.service import ConversationStore
-from app.core import approvals, taint, undo
+from app.core import approvals, outcome, taint, undo
 from app.core.health import broken_tools
 from app.core.config import Settings, get_settings
 from app.db.session import SessionLocal
@@ -1286,6 +1286,11 @@ class SirisAI:
                 continue
             self.tools.register(everyday_tool(self))
         self.tools.register(UndoHistoryTool(self))
+        if getattr(self, "_home_assistant_client", None) is not None:
+            from app.plugins.builtin.follow_through import FOLLOW_THROUGH_TOOLS
+
+            for follow_through in FOLLOW_THROUGH_TOOLS:   # NEXT_VERSION
+                self.tools.register(follow_through(self))
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
         from app.plugins.builtin.days import DAY_TOOLS
         from app.plugins.builtin.done_log import DidItTool, WhenLastTool
@@ -1789,6 +1794,10 @@ class SirisAI:
         if name in taint.EXTERNAL_CONTENT_TOOLS:
             taint.add_untrusted(json.dumps(result, default=str))
 
+        if name in ("home_assistant_call_service", "home_assistant_media_control"):   # NEXT_VERSION: what was asked of it before is over
+            from app.core import followup
+
+            followup.newer(followup.devices(arguments, result))
         verification = None
         try:
             verification = tool.verify(arguments, result)
@@ -1803,7 +1812,16 @@ class SirisAI:
         if verification is not None and not verification.verified:
             from app.core import followup
 
-            followup.later(name, arguments, result, verification.detail, trigger)  # 6.38: check again, then say so
+            followup.later(name, arguments, result, verification.detail, trigger, missed=verification.missed, pending=verification.pending)  # 6.38: check again, then say so
+        if verification is not None:
+            outcome.note(name, arguments, verification)
+            if name in ("home_assistant_call_service", "home_assistant_media_control"):
+                from app.household import missed
+
+                try:
+                    missed.note(self, arguments, result, verification)   # NEXT_VERSION: which devices keep missing what they're asked
+                except Exception:  # noqa: BLE001 - only a count
+                    logger.debug("Counting a missed command failed", exc_info=True)
 
         duration_ms = (time.monotonic() - start) * 1000
         self.audit.record(
@@ -1815,7 +1833,7 @@ class SirisAI:
             trigger=trigger,
             evidence=evidence,
             policy=policy,
-            verified=verification.verified if verification is not None else None,
+            verified=verification.verified if verification is not None and not verification.pending else None,
             verification_detail=verification.detail
             if verification is not None
             else None,

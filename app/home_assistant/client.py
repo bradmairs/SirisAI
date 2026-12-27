@@ -81,6 +81,12 @@ class HomeAssistantClient:
             self._services = (time.monotonic(), {str(d["domain"]): list(d.get("services") or {}) for d in response.json()})
         return self._services[1]
 
+    def running(self) -> bool:
+        """It has finished starting (NEXT_VERSION). It answers well before that, with half its devices missing."""
+        response = self._client.get("/api/config")
+        response.raise_for_status()
+        return str((response.json() or {}).get("state") or "RUNNING").upper() == "RUNNING"
+
     def call_service(self, domain: str, service: str, entity_id: str | None = None, **service_data: object) -> object:
         payload = dict(service_data)
         if entity_id:

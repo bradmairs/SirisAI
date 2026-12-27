@@ -74,12 +74,13 @@ def every(siris: "SirisAI") -> list[dict[str, Any]]:
 
 def everything(siris: "SirisAI") -> list[dict[str, Any]]:
     """{id, kind: once | when | every, what, when, at, until, on, broken, last_ran}, in the order they come."""
-    from app.cortex import later, schedules, whenever
+    from app.cortex import away, later, schedules, whenever
 
     zone, now = clock.get_zone(siris.settings.timezone), datetime.now(UTC)
     blank = {"when": None, "at": None, "until": None, "on": True, "broken": False, "last_ran": None}
     return [
-        *({**blank, "id": f"once:{e['id']}", "kind": "once", "what": _capital(e["what"]), "at": e["at"], "when": later.said_when(datetime.fromisoformat(e["at"]), now, zone)} for e in later.waiting(siris)),
+        *({**blank, "id": f"once:{e['id']}", "kind": "once", "what": _capital(e["what"]), "at": e["at"], "when": "as soon as it can be done" if e.get("tries") else later.said_when(datetime.fromisoformat(e["at"]), now, zone)} for e in later.waiting(siris)),
+        *({**blank, "id": f"once:{e['id']}", "kind": "once", "what": _capital(e["what"]), "when": "once Home Assistant is back"} for e in away.waiting(siris)),
         *({**blank, "id": f"when:{e['id']}", "kind": "when", "what": _capital(e["do"]) if e["steps"] else f"Tell you: {e['tell'].removeprefix('Reminder: ')}", "when": f"when {e['when']}", "until": e["until"]}
           for e in whenever.waiting(siris)),
         *({**blank, "id": f"every:{e['id']}", "kind": "every", "what": e["what"], "on": e["on"], "broken": e["broken"], "last_ran": e["last_ran"],
