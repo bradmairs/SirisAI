@@ -119,10 +119,14 @@ def test_money_and_health_stay_out_of_what_a_hosted_model_reads(home: Any, monke
     monkeypatch.setattr(orchestrator, "_may_leave", lambda s: True)
     facts.give["spending"] = _spend(today)
     assert "186.40" in _say(siris, "what did I spend on fuel this month?")[0]
-    kept = json.dumps(siris.conversation.get_messages(siris.talk), default=str)
+
+    def said(*skip: str) -> str:   # without when it was said: a time ending in 290186 isn't the amount
+        return json.dumps([{k: v for k, v in m.items() if k not in ("created_at", "id")} for m in siris.conversation.get_messages(siris.talk) if m["role"] not in skip], default=str)
+
+    kept = said()
     assert "186" not in kept and "kept local" in kept
     assert _say(siris, "log 500ml of water", "log 250ml of water")[1] == "Logged 250 ml of water, 750 ml today."
-    kept = json.dumps([m for m in siris.conversation.get_messages(siris.talk) if m["role"] != "user"], default=str)
+    kept = said("user")
     assert "750" not in kept and "500" not in kept
 
 
