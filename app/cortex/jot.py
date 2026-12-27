@@ -165,6 +165,28 @@ def _cancel(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     return Question([Option(f"{re.sub(r' finished$', '', str(r['message']))} at {_clock(_due(r), zone)}", (p := one(r)).tool, p.arguments, p.reply) for r in rows])
 
 
+_ALONE = frozenset("""milk eggs bread butter cheese bananas apples onions potatoes carrots tomatoes yoghurt yogurt coffee tea sugar flour rice pasta cereal juice chicken mince
+    sausages bacon ham lettuce cucumber cucumbers avocados garlic ginger lemons limes oranges mushrooms broccoli spinach salt pepper chips biscuits chocolate nappies tissues
+    toothpaste shampoo soap detergent cream honey oats fish salmon beans corn peas beer wine water""".split())
+_PAIRS = frozenset("""milk chocolate|bread flour|chicken sausages|garlic bread|garlic butter|coffee beans|chicken mince|rice milk|butter chicken|chocolate milk|chocolate biscuits|chocolate chips|tea biscuits
+    |cheese biscuits|chicken salt|garlic salt|ginger beer|ginger tea|chocolate cereal|rice flour|corn chips|oats milk|butter beans|sugar water|fish sausages|chicken bacon|corn flour|butter biscuits
+    |ginger biscuits|cream cheese|salt water|chicken chips|fish chips""".replace("\n", "").replace("    ", "").split("|"))
+
+
+def _run_together(piece: str) -> list[str]:
+    """"milk eggs" -> milk, eggs (4.106.0): speech has no commas. Only words that are each a thing by themselves."""
+    words = piece.split()
+    low = [w.lower() for w in words]
+    if len(words) < 2 or not set(low) <= _ALONE or len(words) == 2 and (" ".join(low) in _PAIRS or not (low[0].endswith("s") or low[0] in ("milk", "bread"))):
+        return [piece]
+    out, i = [], 0
+    while i < len(words):
+        n = 2 if " ".join(low[i:i + 2]) in _PAIRS else 1
+        out.append(" ".join(words[i:i + n]))
+        i += n
+    return out
+
+
 def items(text: str) -> list[str]:
     """"milk, eggs and salt and pepper" -> milk, eggs, salt and pepper."""
     pieces = [p.strip() for p in re.split(r", (?:and )?", text) if p.strip()]
@@ -180,7 +202,7 @@ def items(text: str) -> list[str]:
             else:
                 out.append(halves[i])
                 i += 1
-    return [re.sub(r"^(?:some|a|an|the|more) (?=\w)", "", i.strip(), flags=re.I) for i in out if i.strip()]
+    return [re.sub(r"^(?:some|a|an|the|more) (?=\w)", "", i.strip(), flags=re.I) for piece in out for i in _run_together(piece) if i.strip()]
 
 
 def the_list(siris: "SirisAI", name: str | None) -> tuple[str, str] | None:

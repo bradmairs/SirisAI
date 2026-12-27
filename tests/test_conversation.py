@@ -55,7 +55,7 @@ def test_passing_conversation_id_carries_prior_turns_to_the_llm(client: TestClie
 
         second = client.post(
             "/siris/chat",
-            json={"prompt": "what did I just say?", "conversation_id": conversation_id, "use_context": False},
+            json={"prompt": "what do you make of that?", "conversation_id": conversation_id, "use_context": False},
         )
         assert second.status_code == 200
         assert second.json()["conversation_id"] == conversation_id
@@ -65,7 +65,7 @@ def test_passing_conversation_id_carries_prior_turns_to_the_llm(client: TestClie
         assert fake_llm.calls[1] == [
             {"role": "user", "content": "my favorite color is blue"},
             {"role": "assistant", "content": "reply #1"},
-            {"role": "user", "content": "what did I just say?"},
+            {"role": "user", "content": "what do you make of that?"},
         ]
     finally:
         app.dependency_overrides.pop(get_siris, None)

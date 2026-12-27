@@ -52,6 +52,24 @@ def _before(siris: "SirisAI", conversation_id: str, now: datetime) -> tuple[str,
     return None
 
 
+def did_something(siris: "SirisAI", conversation_id: str, now: datetime) -> bool:
+    """Whether the turn before this one changed anything: not only looked, and not only tried and failed (4.105.2)."""
+    from app.plugins.base import ToolPermission
+
+    if _before(siris, conversation_id, now) is None:
+        return False
+    messages = siris.conversation.get_messages(conversation_id)[-14:]
+    if messages and messages[-1]["role"] == "user":
+        messages = messages[:-1]
+    for m in reversed(messages):
+        if m["role"] == "user":
+            return False
+        tool = siris.tools.get(str(m.get("tool_name") or "")) if m["role"] == "tool" else None
+        if tool is not None and tool.permission is not ToolPermission.READ and not str(m.get("content") or "").startswith('{"error"'):
+            return True
+    return False
+
+
 def _instead(was: str, new: str) -> list[str]:
     """The ways `new` can take the place of part of `was`, a command in plain order."""
     new = re.sub(r"^(?:the|my) ", "", new.strip(), flags=re.I)

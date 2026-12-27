@@ -1114,7 +1114,24 @@ _MEDIA_ACTIONS = {
     "unmute": "volume_mute",
     "volume": "volume_set",
     "play_media": "play_media",
+    "seek": "media_seek",
 }
+
+
+def _seek_to(player: dict[str, Any], seconds: float, now: datetime) -> float:
+    """Where to jump to, from where it's up to now (4.106.0). Home Assistant gives the place as of when it last looked."""
+    more = player.get("attributes") or {}
+    name, at = more.get("friendly_name") or player["entity_id"], more.get("media_position")
+    if player.get("state") not in ("playing", "paused") or at is None:
+        raise ValueError(f"{name} isn't playing anything that says where it's up to.")
+    if not int(more.get("supported_features") or 0) & 2:
+        raise ValueError(f"{name} can't be moved forward or back from Home Assistant.")
+    place = float(at)
+    if player["state"] == "playing" and more.get("media_position_updated_at"):
+        seen = datetime.fromisoformat(str(more["media_position_updated_at"]).replace("Z", "+00:00"))
+        place += max(0.0, (now - (seen if seen.tzinfo else seen.replace(tzinfo=UTC))).total_seconds())
+    end = more.get("media_duration")
+    return round(max(0.0, min(place + seconds, float(end) - 1) if end else place + seconds), 1)
 
 
 class HomeAssistantListMediaPlayersTool(Tool):
@@ -1147,7 +1164,7 @@ class HomeAssistantMediaControlTool(Tool):
     name = "home_assistant_media_control"
     description = (
         "Control a media player (speaker or TV): play, pause, stop, next, previous, volume (with volume_percent), "
-        "mute, unmute, on, off, or play_media (with media_content_id and media_content_type such as 'music'). The "
+        "mute, unmute, on, off, seek (with seconds: 30 skips ahead, -10 goes back), or play_media (with media_content_id and media_content_type such as 'music'). The "
         "player can be an entity_id or a loose name like 'lounge speaker'. Note: playing something by name (like "
         "'jazz') needs a content id the player understands; many players (e.g. Echo) can't be asked for a genre."
     )
@@ -1158,6 +1175,7 @@ class HomeAssistantMediaControlTool(Tool):
             "player": {"type": "string", "description": "Media player entity_id or loose name."},
             "action": {"type": "string", "enum": sorted(_MEDIA_ACTIONS), "description": "What to do."},
             "volume_percent": {"type": "integer", "description": "For action=volume: 0-100."},
+            "seconds": {"type": "number", "description": "For action=seek: how far, from where it is now. Negative goes back."},
             "media_content_id": {"type": "string", "description": "For action=play_media."},
             "media_content_type": {"type": "string", "description": "For action=play_media, e.g. 'music'."},
         },
@@ -1174,6 +1192,7 @@ class HomeAssistantMediaControlTool(Tool):
         volume_percent: int | None = None,
         media_content_id: str | None = None,
         media_content_type: str | None = None,
+        seconds: float | None = None,
         **kwargs: Any,
     ) -> Any:
         service = _MEDIA_ACTIONS.get(action)
@@ -1187,6 +1206,10 @@ class HomeAssistantMediaControlTool(Tool):
             data["volume_level"] = volume_percent / 100
         elif action in ("mute", "unmute"):
             data["is_volume_muted"] = action == "mute"
+        elif action == "seek":
+            if not seconds or abs(seconds) > 6 * 3600:
+                raise ValueError("seek needs seconds, such as 30 or -10.")
+            data["seek_position"] = _seek_to(self._client.get_state(entity_id), float(seconds), datetime.now(UTC))
         elif action == "play_media":
             if not media_content_id or not media_content_type:
                 raise ValueError("play_media needs media_content_id and media_content_type.")

@@ -182,6 +182,10 @@ def test_no_to_nothing(home: Any) -> None:
     c = home.conversation.create_conversation()
     _say(home, "turn off the lounge lamp", c)
     assert _say(home, "no", c).response == "Okay. If you want that put back, say \"undo that\"."
+    c = home.conversation.create_conversation()   # tried, and it didn't work: there's nothing to put back
+    home.conversation.add_message(c, role="user", content="do a thing")
+    home.conversation.add_message(c, role="tool", content='{"error": "No."}', tool_name="home_assistant_call_service", tool_arguments={})
+    assert _say(home, "no", c).response == "Okay."
 
 
 def test_cancel_that_cancels_the_plan_just_made(home: Any) -> None:

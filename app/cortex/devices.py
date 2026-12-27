@@ -280,7 +280,9 @@ def _no_colour(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     """"Set the lounge to blue", when it can't: the model said it had."""
     from app.cortex import adjust, clarify
 
-    targets = adjust._lights(siris, m.group("name").lower())  # noqa: SLF001
+    targets = _the_lights(siris, m.group("name"))
+    if len(targets) > 1 and any(set(_attr(t, "supported_color_modes") or []) & adjust._COLOUR_MODES for t in targets):  # noqa: SLF001
+        return None
     plain = [t for t in targets if not set(_attr(t, "supported_color_modes") or []) & adjust._COLOUR_MODES]  # noqa: SLF001
     if not plain:
         return None

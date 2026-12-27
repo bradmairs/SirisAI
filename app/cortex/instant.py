@@ -538,20 +538,22 @@ def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
     def say(found: Any) -> str:
         parts = []
         if only == "timers":
-            return jot.timers_left(_rows(found))
+            return _left(siris, _rows(found))
         for r in _rows(found):
             text = str(r.get("message") or r.get("text") or "").rstrip(".")
             if only and text not in dated.ALARMS:
                 continue
             if not text or not r.get("due_at"):
                 raise _Miss
+            if not only and jot._is_timer(r):  # noqa: SLF001 - said below, as what's left
+                continue
             at = datetime.fromisoformat(str(r["due_at"]).replace("Z", "+00:00"))
             at = (at if at.tzinfo else at.replace(tzinfo=ZoneInfo("UTC"))).astimezone(clock.get_zone(siris.settings.timezone))
             again = f", {r['repeats']}" if r.get("repeats") else ""
             parts.append(f"{text}, {_day(at.date(), today)} at {_clock(at)}{again}")
         if only:
             return f"{_count(len(parts), 'alarm')}: {'; '.join(p.split(', ', 1)[1] for p in parts[:6])}." if parts else "No alarms set here. I can't see the ones in your phone's clock."
-        return f"{_count(len(parts), 'reminder')}: {'; '.join(parts[:6])}{f'; and {len(parts) - 6} more' if len(parts) > 6 else ''}." if parts else "No reminders set."
+        return (f"{_count(len(parts), 'reminder')}: {'; '.join(parts[:6])}{f'; and {len(parts) - 6} more' if len(parts) > 6 else ''}." if parts else "No reminders set.") + (f" {_left(siris, _rows(found))}" if any(jot._is_timer(r) for r in _rows(found)) else "")  # noqa: SLF001
 
     return Instant([("list_reminders", {})], say)
 
@@ -889,10 +891,22 @@ def _on_list(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("home_assistant_get_todo_items", {"list_name": where[0]})], say)
 
 
+def _left(siris: "SirisAI", rows: list[dict[str, Any]], what: str = "") -> str:
+    """What's left on the timers, and the ones on hold (4.106.0)."""
+    from app.cortex import jot
+    from app.reminders import paused
+
+    what = re.sub(r"\b(?:the|my|timers?)\b", "", what, flags=re.I).strip()
+    held = paused.said(siris, what)
+    if held and not any(jot._is_timer(r) for r in (jot._named(rows, what) if what else rows)):  # noqa: SLF001
+        return held
+    return " ".join(p for p in (jot.timers_left(rows, what), held) if p)
+
+
 def _timer_left(siris: "SirisAI", m: re.Match[str]) -> Instant:
     from app.cortex import jot
 
-    return Instant([("list_reminders", {})], lambda found: jot.timers_left(_rows(found), m.group("what") or ""))
+    return Instant([("list_reminders", {})], lambda found: _left(siris, _rows(found), m.group("what") or ""))
 
 
 def _degrees(value: Any) -> float:
@@ -1044,10 +1058,8 @@ def _said_no(siris: "SirisAI", conversation_id: str | None) -> str:
     """4.105.2: a bare "no" that answers nothing SirisAI asked. The model searched the web for "no", or said it had done the
     very thing that was turned down."""
     from app.cortex import corrected
-    from app.plugins.base import ToolPermission
 
-    before = corrected._before(siris, conversation_id, datetime.now(UTC)) if conversation_id else None  # noqa: SLF001
-    did = [t for t in (siris.tools.get(name) for name in (before[1] if before else [])) if t is not None and t.permission is not ToolPermission.READ]
+    did = conversation_id is not None and corrected.did_something(siris, conversation_id, datetime.now(UTC))
     return "Okay. If you want that put back, say \"undo that\"." if did else "Okay."
 
 
@@ -1171,7 +1183,7 @@ def _tidy(text: str) -> str:
 _AGAIN = re.compile(r"^(?:say (?:that|it) again|repeat (?:that|it)|what did you (?:just )?say|(?:sorry,? )?i didn't (?:hear|catch) (?:that|you)|come again|pardon(?: me)?)$", re.I)
 
 
-_WHAT_HEARD = re.compile(r"^what did you (?:just )?(?:hear|think i said)$", re.I)
+_WHAT_HEARD = re.compile(r"^what did (?:you (?:just )?(?:hear|think i said)|i just say)$", re.I)
 
 
 def _last_said(siris: "SirisAI", conversation_id: str | None, role: str = "assistant") -> str | None:
@@ -1227,9 +1239,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, devices, everyday, facts, house_history, mine, not_here, outside, phones, premises, recap, screens, taught
+    from app.cortex import around, comforts, day, devices, everyday, facts, house_history, mine, not_here, outside, phones, premises, recap, screens, taught
 
-    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES]
+    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

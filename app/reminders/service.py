@@ -140,6 +140,14 @@ class ReminderStore:
             row = session.scalars(asked.order_by(Reminder.delivered_at.desc(), Reminder.id.desc()).limit(1)).first()
             return self._serialize(row) if row is not None else None
 
+    def sent_between(self, start_utc: datetime, end_utc: datetime) -> list[dict[str, Any]]:
+        """What went off in that time, oldest first, with when it did (4.106.0)."""
+        first, end = (t.astimezone(UTC).replace(tzinfo=None) for t in (start_utc, end_utc))
+        with self._session_factory() as session:
+            rows = session.scalars(select(Reminder).where(Reminder.status == "sent", Reminder.delivered_at >= first, Reminder.delivered_at < end)
+                                   .order_by(Reminder.delivered_at, Reminder.id)).all()
+            return [{**self._serialize(r), "delivered_at": r.delivered_at.isoformat()} for r in rows if r.delivered_at is not None]
+
     def due(self, now_utc: datetime | None = None) -> list[dict[str, Any]]:
         cutoff = (now_utc or datetime.now(UTC)).astimezone(UTC).replace(tzinfo=None)
         with self._session_factory() as session:
