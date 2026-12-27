@@ -82,7 +82,7 @@ def test_for_a_while_does_it_now_and_undoes_it_after(client: TestClient) -> None
     siris, ha = _house()
     (answer,) = _say(siris, "483-for", "turn the bedroom fan on for 20 minutes")
     assert ha.called == [("fan", "turn_on", "fan.bedroom")]
-    assert answer.startswith("Done, the Bedroom Fan is on. I'll turn the Bedroom Fan off at ")
+    assert answer.startswith("Done, the Bedroom Fan is on. I'll turn the Bedroom Fan off ")
     later.run(siris, datetime.now(UTC) + timedelta(minutes=21))
     assert ha.called[-1] == ("fan", "turn_off", "fan.bedroom") and later.waiting(siris) == []
 
@@ -90,7 +90,7 @@ def test_for_a_while_does_it_now_and_undoes_it_after(client: TestClient) -> None
 def test_two_for_later_are_said_once_and_both_run_once(client: TestClient) -> None:
     siris, ha = _house()
     (answer,) = _say(siris, "483-two", "turn off the kitchen light and the tv in 10 minutes")
-    assert answer.startswith("Okay, I'll turn the Kitchen Light off and turn the Lounge TV off at ") and answer.count(" at ") == 1 and ha.called == []
+    assert answer.startswith("Okay, I'll turn the Kitchen Light off and turn the Lounge TV off ") and answer.count(" at ") == 1 and ha.called == []
     assert later.run(siris) == [] and len(later.waiting(siris)) == 2
     soon = datetime.now(UTC) + timedelta(minutes=11)
     assert [r["ok"] for r in later.run(siris, soon)] == [True, True] and later.run(siris, soon) == []
@@ -108,7 +108,7 @@ def test_which_one_is_asked_for_later_too(client: TestClient) -> None:
     siris = _siris(ha)
     siris.state.set(later.KEY, [])
     asked, done = _say(siris, "483-which", "turn off the lounge in 20 minutes", "the strip")
-    assert asked == "Did you mean the Lounge Lamp or the Lounge Strip?" and done.startswith("Okay, I'll turn the Lounge Strip off at ")
+    assert asked == "Did you mean the Lounge Lamp or the Lounge Strip?" and done.startswith("Okay, I'll turn the Lounge Strip off ")
     assert ha.called == [] and len(later.waiting(siris)) == 1
 
 
@@ -116,7 +116,7 @@ def test_a_tv_needs_no_ok_even_when_home_assistant_does(client: TestClient) -> N
     siris, ha = _house(domains=())
     siris.tools.register(HomeAssistantMediaControlTool(ha))
     assert quick.plan(siris, "turn off the kitchen light and the tv") is None
-    assert _say(siris, "483-tv", "turn on the tv for 10 minutes")[0].startswith("Done, the Lounge TV is on. I'll turn the Lounge TV off at ")
+    assert _say(siris, "483-tv", "turn on the tv for 10 minutes")[0].startswith("Done, the Lounge TV is on. I'll turn the Lounge TV off ")
     later.run(siris, datetime.now(UTC) + timedelta(minutes=11))
     assert [c[1] for c in ha.called] == ["turn_on", "turn_off"]
 
@@ -150,7 +150,7 @@ def test_one_missed_while_it_was_off_is_said_not_done(client: TestClient) -> Non
 def test_seeing_cancelling_and_undoing(client: TestClient) -> None:
     siris, ha = _house()
     _say(siris, "483-cancel", "turn off the heater in 30 minutes", "turn off the tv in 30 minutes")
-    assert [p["what"] for p in siris.tools.get("planned_actions").run()] == ["turn the Hallway Heater off", "turn the Lounge TV off"]
+    assert [p["what"] for p in siris.tools.get("planned_actions").run()] == ["Turn the Hallway Heater off", "Turn the Lounge TV off"]
     assert _say(siris, "483-cancel", "cancel the heater timer") == ["Okay, I won't turn the Hallway Heater off."]
     _say(siris, "483-cancel", "undo that")
     assert later.waiting(siris) == [] and siris.llm.asked == 0 and ha.called == []

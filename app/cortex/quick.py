@@ -373,22 +373,6 @@ def _brief(siris: "SirisAI", text: str) -> QuickPlan | None:
     return QuickPlan("brief_me", {}, None)
 
 
-_CANCEL_LATER = re.compile(rf"^{_POLITE}cancel (?:the |my )?(?P<name>.+?) timer{_TAIL}$", re.I)
-
-
-def _cancel_later(siris: "SirisAI", text: str) -> QuickPlan | None:
-    """"Cancel the heater timer" (4.85.0), when something waiting is about it."""
-    from app.cortex import later, whenever
-
-    m = _CANCEL_LATER.match(text)
-    if not m or siris.tools.get("cancel_planned_action") is None:
-        return None
-    words = set(_norm(m.group("name")).split())
-    if not any(words <= set(_norm(e["what"]).split()) for e in [*later.waiting(siris), *whenever.waiting(siris)]):
-        return None
-    return QuickPlan("cancel_planned_action", {"which": m.group("name")}, None)
-
-
 def _allowed(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     from app.plugins.base import ToolPermission
 
@@ -457,12 +441,12 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation") and siris.tools.get(found.tool) is not None and found.tool not in excluded
+    return found.tool in ("home_assistant_call_service", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    for attempt in (_learned, _all_lights, _cancel_later, _brief, _rest, _gym_last, _device, _scene, _media, _climate, _adjust):
+    for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
             break
         found = attempt(siris, text)
@@ -484,7 +468,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import change, errands, jot, later, spoken, whenever
+    from app.cortex import change, errands, followed, jot, later, plans, spoken, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -500,6 +484,12 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         if moved is not None:
             needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
             return None if needs & excluded else moved
+        off = None if _learned(siris, text) else plans.plan(siris, tidy)   # NEXT_VERSION: "stop turning off the lounge lights every night"
+        if off is not None:
+            needs = {o.tool for o in off.options} if isinstance(off, Question) else {off.tool}
+            return None if needs & excluded or any(siris.tools.get(t) is None for t in needs) else off
+        if more := followed.command(siris, conversation_id, text):   # "and the lounge lamp"
+            text = tidy = more
         said = spoken.with_it(siris, conversation_id, tidy)
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
             louder = _LOUDER.match(said)   # 4.93.0: "turn it up" is whatever's playing

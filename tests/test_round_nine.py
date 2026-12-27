@@ -24,12 +24,18 @@ MORE = {
 }
 
 
+def _between(points: list[Any], start: datetime, end: datetime | None) -> list[Any]:
+    """As Home Assistant answers: what it already was at the start comes first."""
+    before = [(start, p[1]) for p in points if p[0] < start][-1:]
+    return before + [p for p in points if p[0] >= start and (end is None or p[0] <= end)]
+
+
 def _house() -> tuple[Any, Any]:
     siris, ha = _home()
     for entity, (name, state, more) in MORE.items():
         ha.rows.append({"entity_id": entity, "state": state, "attributes": {"friendly_name": name, **more}, "last_changed": T0.isoformat()})
     ha.history = {}
-    ha.get_history_many = lambda ids, start, end=None: {i: [p for p in ha.history.get(i, []) if p[0] >= start] for i in ids}
+    ha.get_history_many = lambda ids, start, end=None: {i: _between(ha.history.get(i, []), start, end) for i in ids}
     ha.render_template = lambda t: "not json"
     for tool in (WhenHappensTool(siris), DoLaterTool(siris), PlannedActionsTool(siris), CancelPlannedActionTool(siris), HomeAssistantCreateAutomationTool(ha), HomeHistoryTool(ha, siris.settings.timezone)):
         siris.tools._tools[tool.name] = tool  # noqa: SLF001
@@ -183,7 +189,7 @@ def test_its_listed_cancelled_and_undone_with_the_things_for_later(client: TestC
     siris, _ = _house()
     asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "when Sam gets home turn off the kitchen light"))
     row = siris.run_tool("planned_actions", {})[0]
-    assert row["what"] == "turn the Kitchen Light off" and row["when"] == "Sam gets home" and siris.llm.asked == 0
+    assert row["what"] == "Turn the Kitchen Light off" and row["when"] == "when Sam gets home" and siris.llm.asked == 0
     assert "won't turn the Kitchen Light off when Sam gets home" in siris.run_tool("cancel_planned_action", {"which": "kitchen light"})["message"]
     assert whenever.waiting(siris) == [] and later.waiting(siris) == []
 

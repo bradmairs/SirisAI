@@ -162,6 +162,14 @@ def test_does_not_correlate_an_unrelated_disk_warning() -> None:
     assert len(items) == 2
 
 
+def test_a_container_with_dead_in_its_name_isnt_dead() -> None:
+    manager, _ = _manager()
+    (item,) = manager.summarize([f"Container 'deadline-tracker-{uuid.uuid4()}' is restarting"])
+    assert item.severity == "warning"
+    (item,) = manager.summarize([f"Container 'plex-{uuid.uuid4()}' is dead"])
+    assert item.severity == "critical"
+
+
 def test_correlated_severity_falls_back_to_partner_when_docker_item_is_not_critical() -> None:
     container = f"plex-{uuid.uuid4()}"
     disk = f"media-storage-{uuid.uuid4()}"

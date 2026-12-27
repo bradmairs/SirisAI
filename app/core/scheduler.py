@@ -584,6 +584,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("reminders", lambda s: tick(s, datetime.now(UTC)), every_tick),
         Job("later", lambda s: _quiet(s, "app.cortex.later", "run") if s.state.get("later:actions") else None, lambda _s: 15),  # 4.85.0
         Job("when", lambda s: _quiet(s, "app.cortex.whenever", "check") if s.state.get("later:when") else None, lambda _s: 15),  # 4.94.0
+        Job("standing", lambda s: _quiet(s, "app.cortex.plans", "check") if s.state.get("plans:every") else None, lambda _s: 3600, at_boot=False),  # NEXT_VERSION
         Job("errands", lambda s: _quiet(s, "app.cortex.errands", "run") if (s.state.get("errands") or {}).get("waiting") else None, lambda _s: 20),
         Job("tool_alerts", lambda s: alert_on_broken_tools(s, datetime.now(UTC)), lambda _s: _HEALTH_EVERY_SECONDS),
         Job("spoken_brief", _spoken_brief, every_tick),

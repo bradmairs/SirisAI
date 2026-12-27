@@ -73,7 +73,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, numbers, offer, persona, quick, talk, timings, trial, why, without_model
+from app.cortex import card_reply, clarify, instant, later, mixed, numbers, offer, persona, quick, talk, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, fallback_answer as _fallback_answer, for_model, refusal, settle_device
 from app.learning import from_chat
 from app.llm import cloud
@@ -519,23 +519,63 @@ class Cortex:
 
     async def _several(self, siris: "SirisAI", conversation_id: str, several: later.Several) -> CortexResult:
         """Quick commands said together, one after another (4.85.0, app/cortex/later.py)."""
+        said, ran, failed, only = await self._steps(siris, conversation_id, several.steps)
+        if only is not None:
+            return only
+        text = several.reply if several.reply and not failed else later.together(said)
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
+
+    async def _steps(self, siris: "SirisAI", conversation_id: str, steps: list[quick.QuickPlan]) -> tuple[list[str], list[ToolCallOutcome], int, CortexResult | None]:
+        """(what to say for each, what ran, how many didn't, and the whole result when the only thing there was didn't run)."""
         said: list[str] = []
         ran: list[ToolCallOutcome] = []
         failed = 0
-        for step in several.steps:
+        for step in steps:
             result = await self._run_single_tool(
                 siris, conversation_id, step.tool, step.arguments, confirmed=False, trigger="chat: quick command (no model needed)")
             if result.tool_call is None or result.error or result.pending_confirmation:
-                if not ran and step is several.steps[-1]:
-                    return result
+                if not ran and step is steps[-1]:
+                    return said, ran, failed, result
                 failed += 1
                 what = re.sub(r"^(?:Done, |Okay, I'll |I'll )|(?: (?:is|are) \S+)?\.$", "", step.reply or step.tool.replace("_", " "))
                 said.append(f"That didn't work for {what}.")
                 continue
             ran.append(result.tool_call)
-            said.append(step.reply or "Done.")
-        text = several.reply if several.reply and not failed else later.together(said)
-        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+            output = result.tool_call.result
+            said.append(step.reply or (str(output["message"]) if isinstance(output, dict) and output.get("message") else "Done."))
+        return said, ran, failed, None
+
+    async def _mixed(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"Turn on the kitchen light and what's the weather?" (NEXT_VERSION, app/cortex/mixed.py)."""
+        try:
+            both = await asyncio.to_thread(mixed.plan, siris, prompt)
+        except Exception:  # noqa: BLE001 - the model does it
+            logger.info("Parting a command from a question failed", exc_info=True)
+            return None
+        if both is None:
+            return None
+        self.timer.path = "quick"
+        said, ran, _, only = await self._steps(siris, conversation_id, both.steps)
+        if only is not None:
+            return only
+        answers: list[str] = []
+        private = siris.settings.health_private and _may_leave(siris)
+        hidden = False
+        for found in both.questions:
+            text, looked = await asyncio.to_thread(instant.answer, siris, found, lambda name, arguments: siris.run_tool(
+                name, arguments, conversation_id=conversation_id, trigger="chat: everyday question (no model needed)"))
+            answers.append(text or "I couldn't find out the other part. Ask me that by itself.")
+            for name, arguments, output in looked:
+                mine = private and name in PRIVATE_TOOLS | {"bills_upcoming"}
+                hidden = hidden or mine
+                siris.conversation.add_message(conversation_id, role="tool", content=json.dumps({"private": f"{name} result kept on this computer"} if mine else output),
+                                               tool_name=name, tool_arguments=arguments)
+                ran.append(ToolCallOutcome(name=name, arguments=arguments, result=output))
+        done = later.together(said)
+        text = " ".join([done, *answers])
+        siris.conversation.add_message(conversation_id, role="assistant", content=f"{done} [The rest was answered from private data; kept local.]" if hidden else text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
 
@@ -690,6 +730,9 @@ class Cortex:
             known = await self._instant(siris, conversation_id, prompt)
             if known is not None:
                 return known
+            two = await self._mixed(siris, conversation_id, prompt)
+            if two is not None:
+                return two
         messages = self._load_messages(siris, conversation_id)
         # 4.57: "and tomorrow?" or "who watched it?" says little by itself: tools, memories and notes are looked up
         # with the question it follows on from.

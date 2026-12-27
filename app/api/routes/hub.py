@@ -30,6 +30,9 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/reminders                pending reminders ("remind me at 7")
     POST /siris/hub/v1/reminders/{id}/done      cancel one that's no longer needed
     POST /siris/hub/v1/reminders                {message, due_at}: set one (SirisOS's pay day, 6.71)
+    GET  /siris/hub/v1/planned                  what it's been asked to do: once, when something happens, every time (NEXT_VERSION)
+    PUT  /siris/hub/v1/planned/{id}             {on}: pause something that happens every time, or start it again
+    DELETE /siris/hub/v1/planned/{id}           take one off
     GET  /siris/hub/v1/email/with?address=      latest emails from these people (meeting prep)
     GET  /siris/hub/v1/network                  UniFi gateway, switches, APs and clients with live rates (SirisOS house view)
     POST /siris/hub/v1/network/{mac}/block      {blocked}: block a client, or let it back in (SirisOS network alerts)
@@ -550,6 +553,53 @@ async def hub_reminder_done(reminder_id: int, siris: SirisAI = Depends(get_siris
     if not await asyncio.to_thread(siris.reminders.done, reminder_id):
         raise HTTPException(status_code=404, detail="No pending reminder with that id.")
     return c.ReminderDone(id=reminder_id, status="cancelled")
+
+
+# -- what it's been asked to do (NEXT_VERSION, app/cortex/plans.py) --------------------------------------
+
+
+def _planned(siris: SirisAI) -> c.PlannedList:
+    from app.core import guest
+    from app.cortex import plans
+
+    if guest.is_on(siris):
+        return c.PlannedList(guest_mode=True)
+    return c.PlannedList(planned=[c.Planned(**r) for r in plans.everything(siris)])
+
+
+async def _plan_changed(siris: SirisAI, change: Any) -> c.PlannedList:
+    from app.core import guest
+
+    if guest.is_on(siris):
+        raise HTTPException(status_code=403, detail="Not in guest mode.")
+    try:
+        done = await asyncio.to_thread(change)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=f"{exc}. Approve it in SirisAI.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Home Assistant didn't do it: {str(exc)[:200]}") from exc
+    if done is None:
+        raise HTTPException(status_code=404, detail="That isn't on the list any more.")
+    return await asyncio.to_thread(_planned, siris)
+
+
+@router.get("/planned", response_model=c.PlannedList)
+async def hub_planned(siris: SirisAI = Depends(get_siris)) -> c.PlannedList:
+    return await asyncio.to_thread(_planned, siris)
+
+
+@router.put("/planned/{plan_id}", response_model=c.PlannedList)
+async def hub_planned_switch(plan_id: str, body: c.PlannedChange, request: Request, siris: SirisAI = Depends(get_siris)) -> c.PlannedList:
+    from app.cortex import plans
+
+    return await _plan_changed(siris, lambda: plans.switch(siris, plan_id, body.on, f"hub: the user {'started' if body.on else 'paused'} {plan_id} in {_client_name(request)}"))
+
+
+@router.delete("/planned/{plan_id}", response_model=c.PlannedList)
+async def hub_planned_remove(plan_id: str, request: Request, siris: SirisAI = Depends(get_siris)) -> c.PlannedList:
+    from app.cortex import plans
+
+    return await _plan_changed(siris, lambda: plans.remove(siris, plan_id, f"hub: the user took {plan_id} off in {_client_name(request)}"))
 
 
 # -- Home Assistant to-do lists (6.88) ---------------------------------------------------------

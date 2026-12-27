@@ -39,6 +39,7 @@ _PERSONAL_TOOLS = {
     "engineering_projects",  # client project names
     "career_cpd_status",  # Brad's professional record
     "career_chartership_status",
+    "home_recap",
     "home_history",  # when everyone came and went
     "errands",  # what you asked it to look into
 }

@@ -57,11 +57,56 @@ class PlannedActionsTool(Tool):
         self._siris = siris
 
     def run(self, **kwargs: Any) -> Any:
-        from app.cortex import later, whenever
+        from app.cortex import plans
 
         zone = clock.get_zone(self._siris.settings.timezone)
-        return [*({"id": e["id"], "what": e["what"], "at": datetime.fromisoformat(e["at"]).astimezone(zone).isoformat()} for e in later.waiting(self._siris)),
-                *({"id": e["id"], "what": e["do"], "when": e["when"], "until": datetime.fromisoformat(e["until"]).astimezone(zone).isoformat()} for e in whenever.waiting(self._siris))]
+        return [{k: datetime.fromisoformat(v).astimezone(zone).isoformat() if k in ("at", "until") else v.partition(":")[2] if k == "id" else v
+                 for k, v in r.items() if v is not None and k != "broken"} for r in plans.everything(self._siris)]
+
+
+class HomeRecapTool(Tool):
+    name = "home_recap"
+    description = ("What happened at home over a while: who came and went, doors opened, the doorbell, what SirisAI did by itself, what's new in the inbox and what's open now. "
+                   "For 'what happened while I was out', 'did anyone come home yesterday', 'what happened last night'.")
+    permission = ToolPermission.READ
+    parameters = {
+        "type": "object",
+        "properties": {"start": {"type": "string", "description": "From this local date and time. Leave it out for the last time the user was out."},
+                       "end": {"type": "string", "description": "Optional: to this one. Defaults to now."}},
+        "required": [],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, start: str = "", end: str = "", **kwargs: Any) -> Any:
+        from app.cortex import recap
+
+        zone, now = clock.get_zone(self._siris.settings.timezone), datetime.now(UTC)
+
+        def moment(text: str) -> datetime:
+            at = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+            return (at if at.tzinfo else at.replace(tzinfo=zone)).astimezone(UTC)
+
+        until = min(moment(end), now) if end else now
+        out = None if start else recap.last_out(self._siris, now)
+        since = moment(start) if start else out[0] if out else now - timedelta(hours=12)
+        if out and not end:
+            until = out[1]
+        since = max(since, now - timedelta(days=10))
+        if since >= until:
+            raise ValueError("The end has to be after the start, and within the last ten days.")
+        found = recap.look_back(self._siris, since, until)
+        for rows in (found["people"], found["doors"], found["locks"], found["alarms"]):   # in the house's own time
+            for row in rows:
+                for one in [row, *row.get("moves", [])]:
+                    for key in ("at", "last"):
+                        if one.get(key):
+                            one[key] = moment(one[key]).astimezone(zone).isoformat(timespec="seconds")
+        for key in ("from", "to"):
+            found[key] = moment(found[key]).astimezone(zone).isoformat(timespec="seconds")
+        found["bell"] = [moment(b).astimezone(zone).isoformat(timespec="seconds") for b in found["bell"]]
+        return found
 
 
 class CancelPlannedActionTool(Tool):
@@ -125,4 +170,4 @@ class WhenHappensTool(Tool):
         return whenever.add(self._siris, test, str(when or "it happens"), steps, str(tell or ""), str(what or ""))
 
 
-LATER_TOOLS = (WhenHappensTool, DoLaterTool, PlannedActionsTool, CancelPlannedActionTool)
+LATER_TOOLS = (HomeRecapTool, WhenHappensTool, DoLaterTool, PlannedActionsTool, CancelPlannedActionTool)

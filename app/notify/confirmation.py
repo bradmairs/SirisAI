@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_DESCRIBED = {"ssh_power", "home_assistant_call_service", "home_assistant_create_automation", "run_protocol"}
+_DESCRIBED = {"ssh_power", "home_assistant_call_service", "home_assistant_create_automation", "home_assistant_delete_automation", "run_protocol"}
 
 
 def push_headers(siris: "SirisAI", path: str, body: str) -> dict[str, str]:

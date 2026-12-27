@@ -998,8 +998,8 @@ _ABLE = _rx(r"what (?:can|do) you do|what are you able to do|what can i (?:ask|s
 # (what it needs, what it is, things to say)
 _ABILITIES = [
     (("home_assistant_call_service",), "The house", ["turn off the lounge lights", "make it warmer in here", "what's still on?"]),
-    (("home_history",), "What the house has been doing", ["when did the front door last open?", "how long has the heater been on?"]),
-    (("when_happens",), "Doing something when something happens", ["when I get home turn on the lights", "tell me when the washing machine finishes"]),
+    (("home_history",), "What the house has been doing", ["when did the front door last open?", "what happened while I was out?"]),
+    (("when_happens",), "Doing something when something happens", ["when I get home turn on the lights", "tell me when the washing machine finishes", "what's planned?"]),
     (("set_reminder",), "Reminders and timers", ["remind me to call the bank tomorrow at 9", "set a timer for 10 minutes"]),
     (("calendar_upcoming_events",), "Your calendar", ["what's on tomorrow?", "when am I free on Friday?"]),
     (("home_assistant_add_todo_item",), "Lists", ["add milk to the shopping list"]),
@@ -1025,12 +1025,24 @@ def _able(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([], said)
 
 
+_PLANNED = _rx(r"what(?:'s| is| have you got)(?: still)? (?:planned|scheduled|waiting|coming up later)(?: to happen| for later| next)?|what are you (?:going to do|waiting for|doing later)(?: later)?|"
+               r"what (?:have i|did i) (?:asked|ask|told|tell) you to do(?: later)?|(?:what|which) (?:automations?|timers?|plans?) (?:have you (?:got|made|set(?: up)?)|are (?:there|set|on|running)|did you make)|(?:list|show)(?: me)? (?:my |the |your )?(?:plans|automations|timers)")
+
+
+def _planned(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    """"What's planned?" (NEXT_VERSION): once, when something happens, and every time (app/cortex/plans.py)."""
+    from app.cortex import plans
+
+    return Instant([("planned_actions", {})], lambda _found: plans.said(plans.everything(siris)))
+
+
 _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
     ("calendar", _CALENDAR, _calendar),
     ("weather", _WEATHER, lambda s, m: _forecast(s, m.group("when") or m.group("when2"), False)),
     ("weather", _WEATHER_NOW, _weather_now),
     ("rain", _RAIN, lambda s, m: _forecast(s, m.group("when") or m.group("when2") or "today", True)),
     ("able", _ABLE, _able),
+    ("planned", _PLANNED, _planned),
     ("lights", _LIGHTS, _lights),
     ("secure", _SECURE, _secure),
     ("lock up", quick_lock_up(), _secure),
@@ -1098,6 +1110,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     """How to answer `text` without the model, or None."""
     if not siris.settings.quick_commands:
         return None
+    said_ = text
     text = _tidy(text)
     if not text or len(text) > 90:
         return None
@@ -1113,16 +1126,25 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
         text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
-    return _find(siris, text) or _both(siris, text)
+    if found := _find(siris, text) or _both(siris, text):
+        return found
+    from app.cortex import followed   # NEXT_VERSION: "and yesterday?"
+
+    whole = followed.question(siris, conversation_id, said_, lambda t: _find(siris, t), _all_shapes())
+    return _find(siris, whole) if whole else None
+
+
+def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
+    from app.cortex import house_history, recap
+
+    return [*house_history.SHAPES, *recap.SHAPES, *_SHAPES]
 
 
 def _find(siris: "SirisAI", text: str) -> Instant | None:
-    from app.cortex import house_history
-
     hidden: set[str] | None = None
     plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
         ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s)), ("everything off", _ALL_OFF, lambda s, m: _everything_off(s))]
-    for _, shape, build in [*plain, *house_history.SHAPES, *_SHAPES]:
+    for _, shape, build in [*plain, *_all_shapes()]:
         m = shape.match(text)
         if m is None:
             continue
