@@ -66,6 +66,29 @@ class DockerClient:
             })
         return out
 
+    def usage(self) -> list[dict]:
+        """Each running container's processor (percent of one core) and memory now, the most memory first (NEXT_VERSION).
+        Docker measures the processor over about a second, so they're asked together."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        names = [(c["names"] or [c["id"]])[0] for c in self.list_containers(all_containers=False)]
+
+        def one(name: str) -> dict | None:
+            try:
+                s = self._json("GET", f"/containers/{name}/stats", params={"stream": "false"})
+            except httpx.HTTPError:   # it stopped while being asked
+                return None
+            cpu, was, memory = s.get("cpu_stats") or {}, s.get("precpu_stats") or {}, s.get("memory_stats") or {}
+            used = ((cpu.get("cpu_usage") or {}).get("total_usage") or 0) - ((was.get("cpu_usage") or {}).get("total_usage") or 0)
+            system = (cpu.get("system_cpu_usage") or 0) - (was.get("system_cpu_usage") or 0)
+            cached = (memory.get("stats") or {}).get("inactive_file") or 0   # what "docker stats" leaves out too
+            return {"name": name, "cpu_percent": round(used / system * (cpu.get("online_cpus") or 1) * 100, 1) if system > 0 and used > 0 else 0.0,
+                    "memory_mb": round(max(0, (memory.get("usage") or 0) - cached) / 1024**2)}
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            rows = [r for r in pool.map(one, names) if r is not None]
+        return sorted(rows, key=lambda r: -r["memory_mb"])
+
     def restart_container(self, container: str, timeout_seconds: int = 10) -> dict:
         response = self._client.post(f"/containers/{container}/restart", params={"t": timeout_seconds})
         response.raise_for_status()

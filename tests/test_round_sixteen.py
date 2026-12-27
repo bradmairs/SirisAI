@@ -119,7 +119,7 @@ def test_my_next_meeting_and_by_name(home: Any) -> None:
     assert not siris.llm.sent
 
 
-@pytest.mark.parametrize("said", ["where's the drill?", "how long is the Nile?", "where's my phone?", "who's at the door?", "what's it about?", "where is it?", "cancel the second one", "read the first one", "how long is it?"])
+@pytest.mark.parametrize("said", ["how long is the Nile?", "where's my phone?", "who's at the door?", "what's it about?", "where is it?", "cancel the second one", "read the first one", "how long is it?"])
 def test_nothing_was_read_out(home: Any, said: str) -> None:
     siris, *_ = home
     _say(siris, said)

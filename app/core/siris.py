@@ -471,6 +471,10 @@ _CATEGORY_NAMES: dict[str, str] = {
     "cancel_reminder": "reminders",
     "snooze_reminder": "reminders",
     "change_reminder": "reminders",
+    "timer_control": "reminders",
+    "reminders_sent": "reminders",
+    "day_plan": "calendar",
+    "asked_lately": "memory",
     "notify": "notify",
     "list_pending_notifications": "notify",
     "system_info": "system",
@@ -939,6 +943,9 @@ class SirisAI:
         if docker_url:
             self._docker_client = DockerClient(base_url=docker_url)
             self.tools.register(DockerListContainersTool(self._docker_client))
+            from app.plugins.builtin.days import DockerUsageTool
+
+            self.tools.register(DockerUsageTool(self._docker_client))
             self.tools.register(DockerResolveContainerTool(self._docker_client))
             self.tools.register(DockerGetContainerLogsTool(self._docker_client))
             self.tools.register(RemediationStatusTool(self))
@@ -1269,9 +1276,10 @@ class SirisAI:
             self.tools.register(everyday_tool(self))
         self.tools.register(UndoHistoryTool(self))
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
+        from app.plugins.builtin.days import DAY_TOOLS
         from app.plugins.builtin.done_log import DidItTool, WhenLastTool
 
-        for around_tool in (*AROUND_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
+        for around_tool in (*AROUND_TOOLS, *DAY_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
             self.tools.register(around_tool(self))
         if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:
             self.tools.register(AnnounceTool(self))

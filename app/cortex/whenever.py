@@ -367,7 +367,9 @@ def _done_test(text: str, states: list[dict[str, Any]]) -> tuple[dict[str, Any],
         return None
     plugs = [s for s in of_it if homewatch.kind_of(s) == "power"]
     if len(plugs) != 1:
-        return None
+        goes = [s for s in clarify.matching([s for s in states if s["entity_id"].startswith("binary_sensor.")], name, ("binary_sensor",))   # NEXT_VERSION
+                if (s.get("attributes") or {}).get("device_class") == "running" or re.search(r"running|active|in_use", s["entity_id"])]
+        return ({"entities": [goes[0]["entity_id"]], "is": ["off"], "edge": True}, f"the {name} finishes") if len(goes) == 1 and not plugs else None
     small = str((plugs[0].get("attributes") or {}).get("unit_of_measurement")) == "kW"
     return {"entities": [plugs[0]["entity_id"]], "below": RUNNING_W / 1000 if small else RUNNING_W, "for": RUNNING_FOR, "edge": True}, f"the {name} finishes"
 
