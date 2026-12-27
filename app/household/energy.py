@@ -125,7 +125,41 @@ def overnight(siris: "SirisAI", points: list[tuple[datetime, float]], scale: flo
     return nights
 
 
-def report(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict[str, Any]:
+PERIODS = ("today", "yesterday", "this week", "last week", "this month", "last month")
+
+
+def _bounds(siris: "SirisAI", period: str, now: datetime) -> tuple[datetime, datetime]:
+    """The calendar's own yesterday, week (from Monday) or month, up to now."""
+    local = now.astimezone(clock.get_zone(siris.settings.timezone))
+    today = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "today":
+        return today, local
+    if period == "yesterday":
+        return today - timedelta(days=1), today
+    if period.endswith("week"):
+        monday = today - timedelta(days=today.weekday())
+        return (monday, local) if period.startswith("this") else (monday - timedelta(days=7), monday)
+    first = today.replace(day=1)
+    return (first, local) if period.startswith("this") else ((first - timedelta(days=1)).replace(day=1), first)
+
+
+def over(siris: "SirisAI", period: str, now: datetime | None = None) -> dict[str, Any]:
+    """The report for a day, week or month by the calendar (4.104.0). `from`: how far back the readings go, when that's
+    later than was asked: Home Assistant forgets after ten days unless told otherwise."""
+    now = now or datetime.now(UTC)
+    start, end = (t.astimezone(UTC) for t in _bounds(siris, period, now))
+    out = report(siris, max((end - start).total_seconds(), 60) / 86400, end)
+    out["period"] = period
+    first = out.pop("first_reading", None)
+    out["from"] = first if first and datetime.fromisoformat(first) > start + timedelta(hours=12) else None
+    if period in ("today", "this week", "this month") or out["from"] or (out["kwh_before"] or 0) < out["kwh"] / 5:
+        out["change_percent"] = None   # against part of a day, or against readings that aren't there
+    out["days"] = max(1, round(out["days"]))
+    out["text"] = sentence(siris, out)
+    return out
+
+
+def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     if getattr(siris, "_home_assistant_client", None) is None:
         raise RuntimeError("Home Assistant isn't configured.")
@@ -175,8 +209,10 @@ def report(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict
             left_on.append({"entity_id": s["entity_id"], "name": s["name"], "nights": len(high), "watts": round(statistics.median(high))})
     left_on.sort(key=lambda d: -d["watts"])
 
+    readings = [t for s in found["energy"] if not total_id or s["entity_id"] == total_id for t, _ in series.get(s["entity_id"], [])]
     out = {
         "days": days,
+        "first_reading": min(readings).astimezone(UTC).isoformat() if readings else None,
         "kwh": round(total, 1),
         "kwh_before": round(total_before, 1),
         "change_percent": round((total - total_before) / total_before * 100) if total_before > 0 else None,
@@ -190,14 +226,15 @@ def report(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict
 
 
 def sentence(siris: "SirisAI", r: dict[str, Any]) -> str:
-    period = "last week" if r["days"] == 7 else f"over the last {r['days']} days"
+    period = str(r["period"]) if r.get("period") else "last week" if r["days"] == 7 else f"over the last {r['days']} days"
     if not r["kwh"] and not r["biggest"]:
         return f"No energy use recorded {period} (no energy sensors with data in Home Assistant)."
     money = f" ({siris.settings.energy_currency}{r['cost']:,.2f})" if r["cost"] is not None else ""
     text = f"Energy {period}: {r['kwh']:g} kWh{money}"
     change = r["change_percent"]
     if change is not None:
-        text += ", the same as the week before." if change == 0 else f", {abs(change)}% {'more' if change > 0 else 'less'} than the week before."
+        unit = "day" if r.get("period") == "yesterday" else "month" if r.get("period") == "last month" else "week"
+        text += f", the same as the {unit} before." if change == 0 else f", {abs(change)}% {'more' if change > 0 else 'less'} than the {unit} before."
     else:
         text += "."
     if r["biggest"]:

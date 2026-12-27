@@ -10,11 +10,27 @@ deferred -- see app/plugins/builtin/radarr.py for the tool-level
 CONFIRM_REQUIRED gating on add/delete.
 """
 
+from collections import Counter
 from datetime import datetime, timedelta
 
 import httpx
 
 from app.core.clock import get_zone
+
+
+def usual(rows: list[dict], profiles: list[dict], folders: list[dict]) -> tuple[int, str] | None:
+    """The quality profile and root folder used most, or the first there is; None when neither is set up."""
+    known, roots = [p["id"] for p in profiles], [str(f["path"]) for f in folders if f.get("path")]
+    if not known or not roots:
+        return None
+    profile = Counter(r["qualityProfileId"] for r in rows if r.get("qualityProfileId") in known).most_common(1)
+    kept: Counter[str] = Counter()
+    for r in rows:
+        at = str(r.get("path") or r.get("rootFolderPath") or "")
+        inside = [root for root in roots if at.rstrip("/") == root.rstrip("/") or at.startswith(root.rstrip("/") + "/")]
+        if inside:
+            kept[max(inside, key=len)] += 1
+    return profile[0][0] if profile else known[0], kept.most_common(1)[0][0] if kept else roots[0]
 
 
 class RadarrClient:
@@ -47,6 +63,7 @@ class RadarrClient:
         return [
             {
                 "id": r.get("id"),  # needed by remove_queue_item()
+                "movie_id": r.get("movieId"),
                 "title": r.get("title"),
                 "status": r.get("status"),
                 "timeleft": r.get("timeleft"),
@@ -92,6 +109,12 @@ class RadarrClient:
         response = self._client.get("/api/v3/qualityprofile")
         response.raise_for_status()
         return [{"id": p["id"], "name": p.get("name")} for p in response.json()]
+
+    def usual(self) -> tuple[int, str] | None:
+        """(quality profile id, root folder) most of the library has, so a film added by name goes where the others are."""
+        response = self._client.get("/api/v3/movie")
+        response.raise_for_status()
+        return usual(response.json(), self.list_quality_profiles(), self.list_root_folders())
 
     def add_movie(
         self,

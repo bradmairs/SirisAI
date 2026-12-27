@@ -271,7 +271,7 @@ def test_where_its_kept(client: TestClient) -> None:
     assert _ask(siris, "where did I put the zither tuner?") == "Your zither tuner is in the top drawer."
     moved = _plan(siris, "I put my zither tuner under the stairs")
     assert moved.arguments == {"content": "My zither tuner is under the stairs"}
-    assert quick.plan(siris, "remember that Jo's birthday is on 4 March") is None and quick.plan(siris, "remember my appointment is at 3") is None
+    assert _plan(siris, "remember that Jo's birthday is on 4 March").tool == "people_remember" and quick.plan(siris, "remember my appointment is at 3") is None
     assert instant.match(siris, "where's my quokka?") is None
     guest.set_mode(siris, True)
     try:

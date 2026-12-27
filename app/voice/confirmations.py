@@ -76,6 +76,16 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
         from app.cortex.schedules import moving
 
         return moving(str(arguments["name"]), str(arguments.get("at")))
+    if tool_name in ("radarr_add_movie", "sonarr_add_series"):   # 4.104.0
+        named = f"{arguments.get('title')}{f' ({year})' if (year := arguments.get('year')) else ''}"
+        if tool_name == "radarr_add_movie":
+            return f"add the film {named}" + (" and download it" if arguments.get("search_now", True) else "")
+        return f"add the show {named}" + (" and download every season" if arguments.get("search_now", True) else "")
+    if tool_name in ("unifi_block_client", "unifi_unblock_client") and arguments.get("name"):
+        return f"block {arguments['name']} from the Wi-Fi" if tool_name == "unifi_block_client" else f"let {arguments['name']} back on the Wi-Fi"
+    if tool_name == "docker_update_containers":
+        which = str(arguments.get("containers") or "")
+        return "update every container that has an update" if which.lower() == "all" else f"update {which.replace(',', ', ')}"
     if tool_name == "home_assistant_delete_automation" and arguments.get("name"):
         return f"stop this for good: {arguments['name']}"
     if tool_name in ("calendar_move_event", "calendar_remove_event"):   # 4.91.0

@@ -49,6 +49,7 @@ class SonarrClient:
         return [
             {
                 "id": r.get("id"),  # needed by remove_queue_item()
+                "series_id": r.get("seriesId"),
                 "title": r.get("title"),
                 "status": r.get("status"),
                 "timeleft": r.get("timeleft"),
@@ -65,6 +66,44 @@ class SonarrClient:
         response = self._client.post("/api/v3/command", json={"name": "SeriesSearch", "seriesId": series_id})
         response.raise_for_status()
         return response.json()
+
+    def seasons(self, series_id: int) -> list[dict]:
+        """Each season (specials left out): how many of its episodes are out, how many are here, and whether it's wanted."""
+        response = self._client.get(f"/api/v3/series/{series_id}")
+        response.raise_for_status()
+        out = []
+        for season in response.json().get("seasons") or []:
+            if not season.get("seasonNumber"):
+                continue
+            stats = season.get("statistics") or {}
+            total = stats.get("totalEpisodeCount") or 0
+            # Unaired episodes aren't missing. Sonarr counts the aired ones only while the season is monitored.
+            aired = stats.get("episodeCount") if season.get("monitored") and stats.get("episodeCount") is not None else total
+            out.append({"season": season["seasonNumber"], "have": stats.get("episodeFileCount") or 0, "aired": aired, "total": total, "monitored": bool(season.get("monitored"))})
+        return sorted(out, key=lambda s: s["season"])
+
+    def search_season(self, series_id: int, season: int) -> dict:
+        """Looks for one season, asking Sonarr to follow it first: it doesn't keep what it isn't following."""
+        response = self._client.get(f"/api/v3/series/{series_id}")
+        response.raise_for_status()
+        series = response.json()
+        wanted = next((s for s in series.get("seasons") or [] if s.get("seasonNumber") == season), None)
+        if wanted is None:
+            raise ValueError(f"{series.get('title') or 'That show'} has no season {season}.")
+        if not (wanted.get("monitored") and series.get("monitored")):
+            wanted["monitored"] = series["monitored"] = True
+            self._client.put(f"/api/v3/series/{series_id}", json=series).raise_for_status()
+        response = self._client.post("/api/v3/command", json={"name": "SeasonSearch", "seriesId": series_id, "seasonNumber": season})
+        response.raise_for_status()
+        return response.json()
+
+    def usual(self) -> tuple[int, str] | None:
+        """(quality profile id, root folder) most of the shows have."""
+        from app.radarr.client import usual
+
+        response = self._client.get("/api/v3/series")
+        response.raise_for_status()
+        return usual(response.json(), self.list_quality_profiles(), self.list_root_folders())
 
     def lookup_series(self, term: str) -> list[dict]:
         """Searches TVDB (via Sonarr's own proxy for it) for candidates to

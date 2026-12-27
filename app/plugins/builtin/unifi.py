@@ -40,6 +40,7 @@ report "not verified" on essentially every successful restart -- worse
 than not checking at all.
 """
 
+import time
 from typing import Any
 
 from app.plugins.base import Tool, ToolPermission, ToolVerification
@@ -61,15 +62,21 @@ class UniFiListDevicesTool(Tool):
 
 class UniFiListClientsTool(Tool):
     name = "unifi_list_clients"
-    description = "List devices currently connected to the UniFi network."
+    description = (
+        "List devices currently connected to the UniFi network. With new_days, only the ones UniFi first saw in that "
+        "many days, with their maker ('any strange devices on the Wi-Fi?')."
+    )
     permission = ToolPermission.READ
-    parameters = {"type": "object", "properties": {}, "required": []}
+    parameters = {"type": "object", "properties": {"new_days": {"type": "integer", "description": "Optional: only devices first seen in this many days."}}, "required": []}
 
     def __init__(self, client: UniFiClient) -> None:
         self._client = client
 
-    def run(self, **kwargs: Any) -> Any:
-        return self._client.list_clients()
+    def run(self, new_days: int | None = None, **kwargs: Any) -> Any:
+        if not new_days:
+            return self._client.list_clients()
+        since = time.time() - max(1, int(new_days)) * 86400
+        return [c for c in self._client.client_details() if float(c.get("first_seen") or 0) >= since]
 
 
 class UniFiResolveClientTool(Tool):
@@ -124,6 +131,7 @@ class UniFiBlockClientTool(Tool):
                 "type": "string",
                 "description": "The UniFi client id to block, from unifi_list_clients.",
             },
+            "name": {"type": "string", "description": "What it's called, for the question."},
         },
         "required": ["client_id"],
     }
@@ -186,6 +194,7 @@ class UniFiUnblockClientTool(Tool):
                 "type": "string",
                 "description": "The UniFi client id to unblock, from unifi_list_clients.",
             },
+            "name": {"type": "string", "description": "What it's called, for the question."},
         },
         "required": ["client_id"],
     }

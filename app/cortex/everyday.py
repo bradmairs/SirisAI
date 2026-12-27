@@ -213,16 +213,17 @@ def _restart(siris: "SirisAI", text: str) -> "QuickPlan | None":
     return QuickPlan("docker_restart_container", {"container": name}, f"Done, {name} has restarted.")
 
 
+def _size(gb: float) -> str:
+    return f"{gb / 1000:.1f} TB" if gb >= 1000 else f"{gb:.0f} GB"
+
+
 def _space(siris: "SirisAI", m: re.Match[str]) -> Instant:
     def say(found: Any) -> str:
         disks = [(path, d) for path, d in found["disk"].items() if isinstance(d, dict) and d.get("total_gb")]
         if not disks:
             raise _Miss
 
-        def size(gb: float) -> str:
-            return f"{gb / 1000:.1f} TB" if gb >= 1000 else f"{gb:.0f} GB"
-
-        parts = [f"{size(d['total_gb'] - d['used_gb'])} free of {size(d['total_gb'])}{'' if len(disks) == 1 else f' on {path}'} ({d['percent_used']:g}% used)" for path, d in disks[:5]]
+        parts = [f"{_size(d['total_gb'] - d['used_gb'])} free of {_size(d['total_gb'])}{'' if len(disks) == 1 else f' on {path}'} ({d['percent_used']:g}% used)" for path, d in disks[:5]]
         return f"{_join(parts)}."
 
     return Instant([("system_info", {})], say)

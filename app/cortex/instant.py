@@ -337,7 +337,7 @@ _PLAYING = _rx(r"what(?:'s| is)(?: currently)? playing(?: (?:right now|now|at th
 _MUSIC = _rx(r"what (?:music|song) is(?: this| playing| on)(?: (?:right now|now))?|what(?:'s| is) this song")
 _PLEX = _rx(r"(?:is |what is |what's |who's |who is )?(?:any(?:one|body) )?(?:watching|playing|on|using) (?:on )?plex(?: (?:right now|now|at the moment))?|what(?:'s| is) (?:being watched|playing) on plex(?: (?:right now|now))?")
 _WATCHED = _rx(r"what (?:did|has|have) (?P<name>i|[a-z][a-z'\-]+)(?: (?:just|recently|last))? watch(?:ed)?(?: (?:on plex|last|recently|lately|most recently))*|what(?:'s| is| was) the last thing (?P<name2>i|[a-z][a-z'\-]+) watched(?: on plex)?")
-_EPISODES = _rx(r"(?:when(?:'s| is) the next episode(?: of (?:the shows i follow|my shows))?|(?:what|which|any) (?:new )?(?:episodes|shows) (?:are (?:on|out|coming(?: up)?)|this week|air(?:ing)?)(?: this week)?|what(?:'s| is) (?:coming up |on )?(?:on )?(?:tv|sonarr) this week)")
+_EPISODES = _rx(r"(?:when(?:'s| is) the next episode(?: of (?:the shows i follow|my shows))?|(?:what|which|any) (?:new )?(?:episodes|shows) (?:are (?:on|out|coming(?: up)?)|this week|air(?:ing)?)(?: this week)?|what(?:'s| is) (?:coming up |on )?(?:on )?(?:tv|sonarr) this week|(?:are there )?any new episodes(?: (?:this week|out|tonight|coming up))?)")
 _DOWNLOADS = _rx(r"what(?:'s| is| movies are| films are| shows are)(?: currently)? downloading(?: (?:right now|now))?|is anything downloading(?: (?:right now|now))?")
 
 
@@ -1202,9 +1202,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, everyday, house_history, mine, outside, recap, taught
+    from app.cortex import around, everyday, facts, house_history, mine, outside, premises, recap, screens, taught
 
-    return [*taught.SHAPES, *outside.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
+    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

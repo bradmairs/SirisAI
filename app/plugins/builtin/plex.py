@@ -4,6 +4,7 @@ SIRISAI_PLEX_TOKEN are both set. Find your token at
 https://support.plex.tv/articles/204059436.
 """
 
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -153,6 +154,33 @@ class PlexSuggestTool(Tool):
                 shared = [g for g in item["genres"] if g in liked]
                 add(item, f"new, and you like {shared[0].lower()}" if shared else "new to the server")
         return {"suggestions": out} if out else {"suggestions": [], "note": "Nothing new or part-watched on the server."}
+
+
+class PlexRecentlyAddedTool(Tool):
+    """4.104.0: what has turned up on the server lately."""
+
+    name = "plex_recently_added"
+    description = "What was added to Plex lately: films, and shows with how many new episodes. For 'what's new on Plex', 'what's been added this week'."
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {"days": {"type": "integer", "description": "How many days back. Defaults to 14."}}, "required": []}
+
+    def __init__(self, client: PlexClient) -> None:
+        self._client = client
+
+    def run(self, days: int = 14, **kwargs: Any) -> Any:
+        days = max(1, min(int(days or 14), 90))
+        since = time.time() - days * 86400
+        films: list[dict[str, Any]] = []
+        shows: dict[str, int] = {}
+        for item in self._client.recently_added(limit=100):
+            if float(item.get("added_at") or 0) < since:
+                continue
+            if item.get("type") == "movie":
+                films.append({"title": item["title"], "year": item.get("year"), "watched": item.get("watched")})
+            elif item.get("type") in ("episode", "season", "show"):
+                name = str(item.get("show") or item.get("title"))
+                shows[name] = shows.get(name, 0) + (item.get("type") == "episode")
+        return {"days": days, "films": films, "shows": [{"title": k, "episodes": v} for k, v in shows.items()]}
 
 
 class WatchlistAddTool(Tool):
