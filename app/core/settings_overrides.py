@@ -137,6 +137,7 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "camera_digest_push": ("Home", "Send the camera digest to my phone", "", False),
     "energy_report_hour_local": ("Home", "Weekly energy report, Mondays (hour)", "Blank: off", False),
     "energy_flat_rate": ("Home", "Electricity price per kWh", "Used when there's no price sensor; 0: no cost", False),
+    "energy_cheap_windows": ("Home", "When electricity is cheap", "Such as 23:00-06:00, comma-separated for more than one", False),
     "energy_overnight_watts": ("Home", "Left on overnight means more than (W)", "", False),
     "energy_ignore": ("Home", "Leave these out of the energy report", "Entity ids or names, comma-separated", False),
     "audit_digest_hour_local": ("Approvals", "Weekly audit digest, Sundays (hour)", "Its own card only when the weekly summary is off. Blank: off", False),

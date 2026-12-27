@@ -278,6 +278,11 @@ class Settings(BaseSettings):
     weather_latitude: float | None = None
     weather_longitude: float | None = None
 
+    # "How much is 50 US dollars?" (app/plugins/builtin/currency.py): the ECB's daily
+    # rates from Frankfurter, free and with no key. An empty address turns it off.
+    currency_base_url: str = "https://api.frankfurter.dev"
+    home_currency: str = "AUD"
+
     @field_validator(
         "weather_latitude", "weather_longitude", "briefing_hour_local", "energy_price_max",
         "brain_dream_hour_local", "brain_weekly_hour_local", "brain_debrief_hour_local",

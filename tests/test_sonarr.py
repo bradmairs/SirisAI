@@ -81,7 +81,7 @@ def test_queue_maps_records() -> None:
     result = SonarrQueueTool(client).run()
     assert result == [
         {
-            "id": 3,
+            "series_id": None, "id": 3,
             "title": "Breaking Bad S01E01",
             "status": "downloading",
             "timeleft": "00:05:00",

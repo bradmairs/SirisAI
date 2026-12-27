@@ -176,6 +176,7 @@ from app.plugins.builtin.plex import (
     PlexLibrarySectionsTool,
     PlexNowPlayingTool,
     PlexSearchTool,
+    PlexRecentlyAddedTool,
     PlexSuggestTool,
     WatchlistAddTool,
     WatchlistTool,
@@ -235,6 +236,7 @@ from app.plugins.builtin.unifi import (
 from app.plugins.builtin.web import WebFetchTool, WebSearchTool
 from app.websearch.client import WebSearchClient
 from app.plugins.builtin.conversations import RecentConversationsTool, SearchConversationsTool
+from app.plugins.builtin.currency import CurrencyConvertTool
 from app.plugins.builtin.weather import WeatherCurrentTool, WeatherElsewhereTool, WeatherForecastTool, WeatherHoursTool
 from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, SetReminderTool, SnoozeReminderTool
 from app.plugins.builtin.integration_health import IntegrationHealthTool
@@ -452,6 +454,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "integration_health": "system",
     "web_search": "web",
     "web_fetch": "web",
+    "currency_convert": "web",
     "look_into": "web",
     "errands": "web",
     "cancel_errand": "web",
@@ -912,6 +915,7 @@ class SirisAI:
             self.tools.register(PlexLibrarySectionsTool(self._plex_client))
             self.tools.register(PlexSearchTool(self._plex_client))
             self.tools.register(PlexSuggestTool(self._plex_client, self._my_plex_titles, lambda: watching.watchlist(self)))
+            self.tools.register(PlexRecentlyAddedTool(self._plex_client))
             self.tools.register(WatchlistAddTool(self))
             self.tools.register(WatchlistTool(self))
 
@@ -978,6 +982,9 @@ class SirisAI:
             self.tools.register(WeatherForecastTool(self._weather_client, timezone=self.settings.timezone))
             self.tools.register(WeatherHoursTool(self._weather_client, timezone=self.settings.timezone))   # 4.103.0
             self.tools.register(WeatherElsewhereTool(self._weather_client))
+
+        if self.settings.currency_base_url:
+            self.tools.register(CurrencyConvertTool(self.settings.currency_base_url, self.settings.home_currency))   # 4.104.0
 
         feeds = parse_feeds(self.settings.calendar_ics_urls, timezone=self.settings.timezone)
         if self.settings.caldav_url or feeds:

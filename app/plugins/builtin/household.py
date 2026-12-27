@@ -21,14 +21,17 @@ class EnergyReportTool(Tool):
     permission = ToolPermission.READ
     parameters = {
         "type": "object",
-        "properties": {"days": {"type": "integer", "description": "How many days (default 7, up to 30)."}},
+        "properties": {"days": {"type": "integer", "description": "How many days (default 7, up to 30)."},
+                       "period": {"type": "string", "enum": list(energy.PERIODS), "description": "Instead of days: one of these, by the calendar."}},
         "required": [],
     }
 
     def __init__(self, siris: "SirisAI") -> None:
         self._siris = siris
 
-    def run(self, days: int = 7, **kwargs: Any) -> Any:
+    def run(self, days: int = 7, period: str | None = None, **kwargs: Any) -> Any:
+        if period in energy.PERIODS:
+            return energy.over(self._siris, str(period))
         return energy.report(self._siris, max(1, min(int(days or 7), 30)))
 
 
@@ -55,7 +58,7 @@ class CameraSummaryTool(Tool):
     name = "camera_summary"
     description = (
         "A summary of what the cameras saw over the last N hours (default 12): people, cars, packages and couriers "
-        "per camera, with times. For 'anything happen at the front door today', 'did a courier come'."
+        "per camera, with times (seen: each sighting). For 'anything happen at the front door today', 'did a courier come'."
     )
     permission = ToolPermission.READ
     parameters = {
@@ -71,9 +74,10 @@ class CameraSummaryTool(Tool):
         hours = max(0.5, min(float(hours or 12), 72))
         events = self._siris._frigate_client.events_since(datetime.now(UTC) - timedelta(hours=hours))  # type: ignore[union-attr]
         if not events:
-            return {"hours": hours, "events": 0, "summary": "Nothing seen."}
+            return {"hours": hours, "events": 0, "summary": "Nothing seen.", "seen": []}
         text, notes = cameras.summarise(self._siris, events)
-        return {"hours": hours, "events": len(events), "summary": text, "descriptions": notes[:10]}
+        return {"hours": hours, "events": len(events), "summary": text, "descriptions": notes[:10],
+                "seen": [{"camera": e.get("camera"), "label": e.get("label"), "who": e.get("sub_label"), "at": e.get("start_time")} for e in events[-100:]]}
 
 
 class AuditDigestTool(Tool):

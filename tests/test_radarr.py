@@ -83,7 +83,7 @@ def test_queue_maps_records() -> None:
     result = RadarrQueueTool(client).run()
     assert result == [
         {
-            "id": 9,
+            "movie_id": None, "id": 9,
             "title": "The Matrix",
             "status": "downloading",
             "timeleft": "00:10:00",

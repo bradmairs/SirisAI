@@ -56,8 +56,8 @@ class SonarrSearchSeriesTool(Tool):
     name = "sonarr_search_series"
     description = (
         "Trigger a background search for every monitored episode of one series already in the "
-        "Sonarr library, using its series_id from sonarr_list_series. Queues the search -- "
-        "doesn't wait for or guarantee a result."
+        "Sonarr library, using its series_id from sonarr_list_series, or for one season of it "
+        "(which Sonarr then follows). Queues the search -- doesn't wait for or guarantee a result."
     )
     permission = ToolPermission.SAFE_ACTION
     parameters = {
@@ -66,7 +66,8 @@ class SonarrSearchSeriesTool(Tool):
             "series_id": {
                 "type": "integer",
                 "description": "The Sonarr series id to search for.",
-            }
+            },
+            "season": {"type": "integer", "description": "Optional: just this season."},
         },
         "required": ["series_id"],
     }
@@ -74,8 +75,8 @@ class SonarrSearchSeriesTool(Tool):
     def __init__(self, client: SonarrClient) -> None:
         self._client = client
 
-    def run(self, series_id: int = 0, **kwargs: Any) -> Any:
-        return self._client.search_series(series_id)
+    def run(self, series_id: int = 0, season: int | None = None, **kwargs: Any) -> Any:
+        return self._client.search_season(series_id, int(season)) if season else self._client.search_series(series_id)
 
 
 class SonarrLookupSeriesTool(Tool):
@@ -166,6 +167,7 @@ class SonarrAddSeriesTool(Tool):
                 "type": "boolean",
                 "description": "Whether Sonarr should watch for/download this series. Defaults to true.",
             },
+            "year": {"type": "integer", "description": "Optional: its year, for the question."},
             "search_now": {
                 "type": "boolean",
                 "description": "Trigger an immediate search for missing episodes after adding. Defaults to true.",

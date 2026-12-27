@@ -171,6 +171,7 @@ class RadarrAddMovieTool(Tool):
                 "type": "boolean",
                 "description": "Whether Radarr should watch for/download this movie. Defaults to true.",
             },
+            "year": {"type": "integer", "description": "Optional: its year, for the question."},
             "search_now": {
                 "type": "boolean",
                 "description": "Trigger an immediate search after adding. Defaults to true.",

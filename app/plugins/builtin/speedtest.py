@@ -48,4 +48,10 @@ class RunSpeedTestTool(Tool):
         self._client = client
 
     def run(self, direction: str = "both", location: str | None = None, **kwargs: Any) -> Any:
-        return self._client.run(direction=direction, location=location)
+        found = self._client.run(direction=direction, location=location)
+        if isinstance(found, dict):   # 4.104.0: said without the model
+            down, up = found.get("download_mbps"), found.get("upload_mbps")
+            said = " and ".join(f"{v:.0f} Mbps {way}" for v, way in ((down, "down"), (up, "up")) if v is not None)
+            if said:
+                found["message"] = f"The internet's running at {said}."
+        return found

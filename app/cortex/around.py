@@ -339,7 +339,7 @@ def _since(siris: "SirisAI", r: dict[str, Any]) -> str:
 
     at = datetime.fromisoformat(r["since"]).astimezone(clock.get_zone(siris.settings.timezone)).date()
     today = _now(siris).date()
-    return f"since {at:%-d %B}" if (today - at).days > 6 else f"since {_day(at, today)}"
+    return f"since {at:%-d %B}" if (today - at).days > 6 else f"since {_day(at, today).removeprefix('on ')}"
 
 
 def _who_has(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
