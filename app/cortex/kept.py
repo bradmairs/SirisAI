@@ -1,4 +1,4 @@
-"""What it's been told to remember, looked after without the model (NEXT_VERSION).
+"""What it's been told to remember, looked after without the model (4.109.0).
 
 "Note to self, buy a new tap", "what do you remember about me?", "what was the last thing I told you?", "where did I
 park?", "which filter does the fridge take?", "the spare key is in the shed now", "forget where I parked". Forgetting one

@@ -1,4 +1,4 @@
-"""When a washer, dryer or dishwasher ran, without the model (NEXT_VERSION).
+"""When a washer, dryer or dishwasher ran, without the model (4.109.0).
 
 "When did the washing machine finish?", "how long has the dryer been going?", "has the dishwasher been run today?", from
 its own status, its running sensor or its smart plug's power. A pause in the middle of a wash isn't the end of it.

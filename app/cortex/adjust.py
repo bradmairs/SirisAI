@@ -223,7 +223,7 @@ def _colour(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
     return _call("light", "turn_on", targets, {"color_temp_kelvin": kelvin} if kelvin else {"color_name": colour}, f"Done, {who} {are} {colour}.")
 
 
-# NEXT_VERSION
+# 4.109.0
 _BLINDS = r"(?:blinds?|curtains?|shades?|shutters?|awnings?)"
 _PART = re.compile(rf"^(?:open|close|shut|set|put|move|lower|raise) (?:all )?(?:the |my )?(?P<name>[\w'\- ]*?{_BLINDS}) (?:(?P<half>half ?way|half|part ?way)(?: (?:open|closed|up|down))?|(?:to |at )?(?P<pct>\d{{1,3}}) ?(?:%|percent)?(?P<shut> (?:closed|shut|down))?|(?P<way>up|down|open|closed)?(?: ?by)? ?(?P<bit>a (?:little )?(?:bit|little)(?: more)?))$", re.I)
 _MUTE = re.compile(r"^(?P<what>mute|unmute|silence) (?:the |my )?(?P<name>[\w'\- ]+)$", re.I)

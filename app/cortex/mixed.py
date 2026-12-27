@@ -53,7 +53,7 @@ def plan(siris: "SirisAI", text: str) -> Mixed | None:
         out.questions.append(asked)
     if out.questions:
         return out if out.steps else None
-    # NEXT_VERSION: "turn on the kitchen light and set a timer for 10 minutes": two commands of different kinds.
+    # 4.109.0: "turn on the kitchen light and set a timer for 10 minutes": two commands of different kinds.
     if re.search(r"\b(?:when|whenever|if|unless|every|each|after|before)\b", text, re.I) or re.match(r"(?:in|at|tomorrow|tonight|remind|tell|say|announce|note|remember|message|text)\b", parts[0], re.I):
         return None   # what comes first may be about both: "at 7, turn on the lamp and play some music"
     waits = [s.tool == "do_later" for s in out.steps]

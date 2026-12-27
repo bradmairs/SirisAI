@@ -1,4 +1,4 @@
-"""Bills and where the money goes, without the model (NEXT_VERSION).
+"""Bills and where the money goes, without the model (4.109.0).
 
 "How much was the last power bill?", "when is the power bill due?", "how much do I owe in bills?" from the bills found in
 email; "what's my biggest expense this month?", "am I spending more than last month?" from SirisOS's bank transactions.

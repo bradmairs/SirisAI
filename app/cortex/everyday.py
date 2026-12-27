@@ -487,7 +487,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^(?:is|are) (?:my|the|our) backups? (?:ok(?:ay)?|fine|good|all right|alright|working|running|healthy)$|^how are (?:my|the) backups(?: (?:going|looking))?$", "did the backup run"),   # 4.108.0
     (r"^how much (?:money )?(?:do (?:i|we) have|have (?:i|we) got|is)(?: left)?(?: to spend)?(?: left)? (?:this month|in (?:the|my) budget)$|^how much (?:can|could) (?:i|we)(?: still)? spend this month$", "am i over budget"),
     (r"^what(?:'s| is) wrong$", "any problems"),
-    (r"^(?:is there|do i need) anything (?:i need |we need )?from the (?:shops?|supermarket|store)$|^how many things are on (?:the|my|our) shopping list$|^what do (?:i|we) need (?:from|at) the (?:shops?|supermarket|store)$", "what's on the shopping list"),   # NEXT_VERSION
+    (r"^(?:is there|do i need) anything (?:i need |we need )?from the (?:shops?|supermarket|store)$|^how many things are on (?:the|my|our) shopping list$|^what do (?:i|we) need (?:from|at) the (?:shops?|supermarket|store)$", "what's on the shopping list"),   # 4.109.0
     (r"^(?:is )?(?:anything|something) (?:broken|down|wrong with the server|not working)$", "how's the server"),
     (r"^(?:what(?:'s| is) the )?chance of rain(?: today)?$", "will it rain today"),
     (r"^(?:will it be|is it going to be) (?:nice|good weather|fine)(?: this| on the| at the| over the)? weekend$", "what's the weather this weekend"),

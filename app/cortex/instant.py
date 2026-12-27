@@ -498,7 +498,7 @@ def _waiting(siris: "SirisAI", m: re.Match[str], key: str) -> Instant:
 
 def _heard(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     """"Has Sam replied?", "have I heard from Sam?"."""
-    who = re.sub(r"^(?:the|my) (?=bank$|council$|school$|insurance$|landlord$|agent$|accountant$)", "", (m.group("who") or m.group("from") or m.group("from2")).strip(), flags=re.I)   # NEXT_VERSION
+    who = re.sub(r"^(?:the|my) (?=bank$|council$|school$|insurance$|landlord$|agent$|accountant$)", "", (m.group("who") or m.group("from") or m.group("from2")).strip(), flags=re.I)   # 4.109.0
     if re.match(r"(?:any(?:one|body)|everyone|he|she|they|it|you|i|we|the|my|a)\b", who, re.I) or len(who.split()) > 3:   # "the builder" is no name to look for
         return None
 

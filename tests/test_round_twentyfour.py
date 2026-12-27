@@ -1,4 +1,4 @@
-"""NEXT_VERSION: notes kept, changed and forgotten, two commands at once, "until", blinds part way, bills, washer runs and what went wrong."""
+"""4.109.0: notes kept, changed and forgotten, two commands at once, "until", blinds part way, bills, washer runs and what went wrong."""
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta

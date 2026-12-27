@@ -239,7 +239,7 @@ def _back(step: "QuickPlan", siris: "SirisAI | None" = None) -> "QuickPlan | Non
 
 
 def _ends(text: str, now: datetime, zone: Any) -> tuple[str, datetime | None, datetime] | None:
-    """(the command, when it starts or None for now, when it stops): "... until 10", "... at 6 am tomorrow for an hour" (NEXT_VERSION)."""
+    """(the command, when it starts or None for now, when it stops): "... until 10", "... at 6 am tomorrow for an hour" (4.109.0)."""
     if m := re.match(r"^(?P<rest>.+?),? (?:until|till) (?P<at>[\w:. ']+)$", text, re.I):
         stop = split_time(f"{m.group('rest')} at {m.group('at')}", now, zone)
         if stop is None or stop.kind != "at" or _CONDITION.search(stop.rest):
@@ -275,7 +275,7 @@ def plan(siris: "SirisAI", text: str, single: Any, now: datetime | None = None) 
     if m := re.match(r"^(?:leave|keep) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<way>on|running) (?P<long>(?:for|until|till) .+)$", text, re.I):   # 4.106.0
         text = f"turn on {m.group('what')} {m.group('long')}"
     text = re.sub(r"^only (?=turn|switch|put|leave|keep|run)", "", re.sub(r"\bonly (?=(?:for|until|till)\b)", "", text, flags=re.I), flags=re.I)
-    if m := re.match(r"^(?:run|leave on|keep on) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<long>(?:for|until|till) .+)$", text, re.I):   # NEXT_VERSION
+    if m := re.match(r"^(?:run|leave on|keep on) (?P<what>(?:the |my )?(?!it\b|that\b)[\w' \-]+?) (?P<long>(?:for|until|till) .+)$", text, re.I):   # 4.109.0
         text = f"turn on {m.group('what')} {m.group('long')}"
     if (ends := _ends(text, now, clock.get_zone(siris.settings.timezone))) is not None:
         return _from_to(siris, *ends, single, now)

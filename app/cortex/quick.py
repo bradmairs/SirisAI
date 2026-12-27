@@ -467,7 +467,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
     from app.cortex import around, comforts, devices, facts, here, phones, premises, screens
 
-    text = re.sub(r"^(open|close|shut) all (?:of )?(?:the |my )?(?=[\w' ]*(?:blinds|curtains|shades|shutters)$)", r"\1 the ", text, flags=re.I)   # NEXT_VERSION
+    text = re.sub(r"^(open|close|shut) all (?:of )?(?:the |my )?(?=[\w' ]*(?:blinds|curtains|shades|shutters)$)", r"\1 the ", text, flags=re.I)   # 4.109.0
     for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, here.room_lights, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):
             break
