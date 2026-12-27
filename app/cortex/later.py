@@ -340,18 +340,23 @@ def add(siris: "SirisAI", tool_name: str, arguments: dict[str, Any], at: datetim
     return {"id": entry["id"], "what": entry["what"], "at": at.astimezone(zone).isoformat(), "message": f"Okay, I'll {entry['what']} {said_when(at, now, zone)}."}
 
 
+def _meant(entry: dict[str, Any], which: int | str) -> bool:
+    if isinstance(which, int) or str(which).isdigit():
+        return entry["id"] == int(which)
+    words = set(re.findall(r"\w+", str(which).lower())) - {"the", "my", "timer", "turn", "off", "on", "set", "when", "to"}
+    return bool(words) and words <= set(re.findall(r"\w+", entry["what"].lower()))
+
+
 def cancel(siris: "SirisAI", which: int | str) -> list[dict[str, Any]]:
-    """By number, or by words in what it does ("heater")."""
+    """By number, or by words in what it does ("heater"); what's waiting for something to happen too (NEXT_VERSION)."""
+    from app.cortex import whenever
+
     with _lock:
         items = waiting(siris)
-        if isinstance(which, int) or str(which).isdigit():
-            gone = [e for e in items if e["id"] == int(which)]
-        else:
-            words = set(re.findall(r"\w+", str(which).lower())) - {"the", "my", "timer", "turn", "off", "on", "set"}
-            gone = [e for e in items if words and words <= set(re.findall(r"\w+", e["what"].lower()))]
+        gone = [e for e in items if _meant(e, which)]
         if gone:
             siris.state.set(KEY, [e for e in items if e not in gone])
-    return gone
+    return gone + whenever.cancel(siris, which)
 
 
 def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]:

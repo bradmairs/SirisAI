@@ -35,7 +35,7 @@ _SERVICES: list[tuple[str, str]] = [
 
 # Background jobs (4.93.0), as the start of "... keeps failing". Any other is its name with spaces.
 JOBS: dict[str, str] = {
-    "reminders": "Sending reminders", "later": "Doing things you asked for later", "errands": "Looking into things for you", "tool_alerts": "Watching for broken tools",
+    "reminders": "Sending reminders", "later": "Doing things you asked for later", "when": "Waiting for things to happen", "errands": "Looking into things for you", "tool_alerts": "Watching for broken tools",
     "spoken_brief": "The spoken brief", "brief_ready": "Getting the brief ready", "proactive": "Looking for things worth telling you", "presence": "The who's-home check",
     "intruder": "The intruder watch", "self_healing": "Restarting things that stop", "security": "The security check", "image_scan": "The security scan of containers",
     "habits": "Learning habits", "parcels": "Tracking parcels", "attention": "The inbox check", "servers": "The server check", "power_follow_up": "Checking a restart worked",

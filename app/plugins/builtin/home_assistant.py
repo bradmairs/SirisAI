@@ -740,6 +740,60 @@ class HomeAssistantGetHistoryTool(Tool):
         return self._client.get_history(entity_id, hours=hours)
 
 
+class HomeHistoryTool(Tool):
+    """NEXT_VERSION: Home Assistant's history added up (app/cortex/house_history.py)."""
+
+    name = "home_history"
+    description = (
+        "What one thing in the house has been doing, added up: when it last went on, off, open or closed, how often and for how many minutes, or for a sensor "
+        "the lowest and highest and when. For 'when did the front door last open', 'how long was the TV on today', 'how cold did the bedroom get last night', "
+        "'what time did Sam get home' (person.sam). Easier to read than home_assistant_get_history."
+    )
+    permission = ToolPermission.READ
+    parameters = {
+        "type": "object",
+        "properties": {
+            "entity_id": {"type": "string", "description": "The entity, e.g. 'binary_sensor.front_door', or its name."},
+            "hours": {"type": "number", "description": "How far back to look. Defaults to 24; at most 240."},
+            "start": {"type": "string", "description": "Or from this local date and time, e.g. '2026-09-27T20:00'."},
+            "end": {"type": "string", "description": "Optional: to this one. Defaults to now."},
+            "states": {"type": "array", "items": {"type": "string"}, "description": "Optional: count these states as one, 'yes', and the rest as 'no'."},
+        },
+        "required": ["entity_id"],
+    }
+
+    def __init__(self, client: HomeAssistantClient, timezone: str = "UTC") -> None:
+        self._client = client
+        self._timezone = timezone
+
+    def run(self, entity_id: str = "", hours: float = 24, start: str = "", end: str = "", states: Any = None, **kwargs: Any) -> Any:
+        from app.core import clock
+        from app.cortex import house_history
+
+        zone, now = clock.get_zone(self._timezone), datetime.now(UTC)
+
+        def moment(text: str) -> datetime:
+            at = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+            return (at if at.tzinfo else at.replace(tzinfo=zone)).astimezone(UTC)
+
+        until = min(moment(end), now) if end else now
+        since = moment(start) if start else now - timedelta(hours=float(hours or 24))
+        since = max(since, now - timedelta(days=house_history.FURTHEST_DAYS))
+        if since >= until:
+            raise ValueError("The end has to be after the start, and within the last ten days.")
+        if self._client.get_state_or_none(entity_id) is None:
+            found = find_by_name(self._client, entity_id.partition(".")[2] or entity_id, None)
+            if len(found) != 1:
+                raise ValueError(f"There's no one thing called '{entity_id}' in Home Assistant. Look it up with home_assistant_list_entities.")
+            entity_id = found[0]["entity_id"]
+        out = house_history.look(self._client, entity_id, since, until, [str(s) for s in states] if isinstance(states, list) and states else None)
+        for row in [out, *(out.get("states") or {}).values(), *(out[k] for k in ("lowest", "highest") if k in out)]:   # in the house's own time
+            for key in ("from", "to", "since", "last", "at"):
+                if row.get(key):
+                    row[key] = moment(row[key]).astimezone(zone).isoformat(timespec="seconds")
+        return out
+
+
 class HomeAssistantRenderTemplateTool(Tool):
     name = "home_assistant_render_template"
     description = (

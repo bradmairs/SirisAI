@@ -988,13 +988,52 @@ _SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|
               (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
 
 
+def quick_lock_up() -> re.Pattern[str]:
+    from app.cortex.quick import _LOCK_UP
+
+    return _LOCK_UP
+
+
+_ABLE = _rx(r"what (?:can|do) you do|what are you able to do|what can i (?:ask|say)(?: (?:you|to you))?|help(?: me)?|what else can you do|what are you good (?:at|for)")
+# (what it needs, what it is, things to say)
+_ABILITIES = [
+    (("home_assistant_call_service",), "The house", ["turn off the lounge lights", "make it warmer in here", "what's still on?"]),
+    (("home_history",), "What the house has been doing", ["when did the front door last open?", "how long has the heater been on?"]),
+    (("when_happens",), "Doing something when something happens", ["when I get home turn on the lights", "tell me when the washing machine finishes"]),
+    (("set_reminder",), "Reminders and timers", ["remind me to call the bank tomorrow at 9", "set a timer for 10 minutes"]),
+    (("calendar_upcoming_events",), "Your calendar", ["what's on tomorrow?", "when am I free on Friday?"]),
+    (("home_assistant_add_todo_item",), "Lists", ["add milk to the shopping list"]),
+    (("email_search", "email_list_unread"), "Email", ["any new emails?", "who hasn't replied to me?"]),
+    (("look_into",), "Research", ["look into quiet pond pumps and get back to me"]),
+    (("health_overview",), "Health", ["how did I sleep?", "tag last night as busy mind"]),
+    (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
+    (("docker_list_containers", "ssh_server_health"), "Your servers", ["is the server healthy?", "any updates?"]),
+    (("brain_ask", "brain_search", "remember"), "What you've told me", ["what did I say about the pool pump?"]),
+]
+
+
+def _able(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    """"What can you do?" (NEXT_VERSION): only what's set up here, with things to say. A model lists what it imagines."""
+    hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
+    have = [(what, say) for tools, what, say in _ABILITIES if any(siris.tools.get(t) is not None and t not in hidden for t in tools)]
+
+    def said() -> str:
+        if not have:
+            return "I can chat and answer questions. Nothing else is set up yet: connect Home Assistant, a calendar or email in Settings."
+        return "Here's some of what I can do. Just say it:\n" + "\n".join(f"- **{what}:** " + ", ".join(f"\"{s}\"" for s in say) for what, say in have)
+
+    return Instant([], said)
+
+
 _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
     ("calendar", _CALENDAR, _calendar),
     ("weather", _WEATHER, lambda s, m: _forecast(s, m.group("when") or m.group("when2"), False)),
     ("weather", _WEATHER_NOW, _weather_now),
     ("rain", _RAIN, lambda s, m: _forecast(s, m.group("when") or m.group("when2") or "today", True)),
+    ("able", _ABLE, _able),
     ("lights", _LIGHTS, _lights),
     ("secure", _SECURE, _secure),
+    ("lock up", quick_lock_up(), _secure),
     ("who", _WHO, _who),
     ("sun", _SUN, _sun),
     ("home", _IS_HOME, _is_home),
@@ -1072,10 +1111,18 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return Instant([], lambda: last)
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)
+    if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
+        text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # NEXT_VERSION: they want to know now
+    return _find(siris, text) or _both(siris, text)
+
+
+def _find(siris: "SirisAI", text: str) -> Instant | None:
+    from app.cortex import house_history
+
     hidden: set[str] | None = None
     plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
         ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s)), ("everything off", _ALL_OFF, lambda s, m: _everything_off(s))]
-    for _, shape, build in [*plain, *_SHAPES]:
+    for _, shape, build in [*plain, *house_history.SHAPES, *_SHAPES]:
         m = shape.match(text)
         if m is None:
             continue
@@ -1090,6 +1137,37 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         found.skipped = [i for i, ok in enumerate(usable) if not ok]
         return found
     return None
+
+
+_LEADS = re.compile(r"^(?:what(?:'s| is)|is|are|how(?:'s| is)|when(?:'s| is))\b", re.I)
+
+
+def _both(siris: "SirisAI", text: str) -> Instant | None:
+    """Two or three questions in one (NEXT_VERSION): "what's the weather and what's on my calendar today?". Every one has to be
+    one it knows; otherwise the whole of it is the model's."""
+    parts = [p.strip(" ,") for p in re.split(r",? and (?:also )?|, ", text) if p.strip(" ,")]
+    if not 2 <= len(parts) <= 3:
+        return None
+    lead = _LEADS.match(parts[0])
+    found: list[Instant] = []
+    for i, part in enumerate(parts):
+        one = _find(siris, part) or (_find(siris, f"{lead.group(0)} {part}") if i and lead else None)   # "what's the time and the date"
+        if one is None or not one.calls and one.offer is not None:
+            return None
+        found.append(one)
+
+    def say(*results: Any) -> str:
+        out, at = [], 0
+        for one in found:
+            out.append(str(one.say(*results[at:at + len(one.calls)])))
+            at += len(one.calls)
+        return " ".join(out)
+
+    skipped, at = [], 0
+    for one in found:
+        skipped += [at + i for i in one.skipped]
+        at += len(one.calls)
+    return Instant([c for one in found for c in one.calls], say, skipped=skipped)
 
 
 def needs(siris: "SirisAI", text: str) -> list[str]:

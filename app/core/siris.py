@@ -114,6 +114,7 @@ from app.plugins.builtin.home_assistant import (
     HomeAssistantCreateAutomationTool,
     HomeAssistantDeleteAutomationTool,
     HomeAssistantGetHistoryTool,
+    HomeHistoryTool,
     HomeAssistantGetLogbookTool,
     HomeAssistantGetStateTool,
     HomeAssistantListEntitiesTool,
@@ -843,6 +844,7 @@ class SirisAI:
             self.tools.register(
                 HomeAssistantGetHistoryTool(self._home_assistant_client)
             )
+            self.tools.register(HomeHistoryTool(self._home_assistant_client, self.settings.timezone))
             self.tools.register(
                 HomeAssistantRenderTemplateTool(self._home_assistant_client)
             )
@@ -1234,7 +1236,7 @@ class SirisAI:
         for meal_tool in MEAL_TOOLS:   # 7.6: shopping and meals
             self.tools.register(meal_tool(self))
         for everyday_tool in EVERYDAY_TOOLS:
-            if everyday_tool.name in ("create_state_reminder", "state_reminders") and getattr(self, "_home_assistant_client", None) is None:
+            if everyday_tool.name in ("create_state_reminder", "state_reminders", "when_happens") and getattr(self, "_home_assistant_client", None) is None:
                 continue
             self.tools.register(everyday_tool(self))
         self.tools.register(UndoHistoryTool(self))

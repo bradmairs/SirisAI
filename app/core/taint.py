@@ -48,6 +48,7 @@ FREE_TEXT_WRITERS = frozenset(
         "email_send_reply",
         "email_write_draft",
         "email_send",
+        "when_happens",   # the message it sends
         "look_into",   # it goes to a search engine
     }
 )
