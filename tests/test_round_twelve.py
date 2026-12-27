@@ -22,6 +22,11 @@ ZONE = ZoneInfo("Australia/Melbourne")
 NOW = datetime(2026, 12, 27, 14, tzinfo=UTC)   # 1 am on Monday the 28th there
 
 
+@pytest.fixture(autouse=True)
+def _tables(client: TestClient) -> None:
+    """The conversations need the database's tables, also when this file is run by itself."""
+
+
 class _Model:
     """Says what it's told to, in order, and keeps what it was sent."""
 
