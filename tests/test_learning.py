@@ -317,7 +317,7 @@ def test_daily_jobs_run_once_a_day_at_their_hour_and_one_failure_does_not_stop_t
 
     jobs = [
         daily_jobs.DailyJob("early", lambda s: 2, lambda s, now: ran.append("early") or {"ok": True}),
-        daily_jobs.DailyJob("broken", lambda s: 2, boom),
+        daily_jobs.DailyJob("broken", lambda s: 2, boom, again=False),
         daily_jobs.DailyJob("off", lambda s: None, lambda s, now: ran.append("off")),
         daily_jobs.DailyJob("tuesdays", lambda s: 2, lambda s, now: ran.append("tuesdays"), weekday=lambda s: 1),
         daily_jobs.DailyJob("firsts", lambda s: 2, lambda s, now: ran.append("firsts"), monthday=1),

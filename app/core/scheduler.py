@@ -7,6 +7,8 @@ to need an external cron job. One asyncio task started with the app
 import asyncio
 import json
 import logging
+import sys
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -31,6 +33,29 @@ logger = logging.getLogger(__name__)
 
 _ALERT_COOLDOWN_SECONDS = 24 * 3600
 _HEALTH_EVERY_SECONDS = 300
+
+
+# What went wrong inside the job running on this thread (NEXT_VERSION). Most jobs caught their own errors and only logged
+# them, so the breakage watch and the weekly report, which look at JOB_STATUS, thought they were fine.
+_running = threading.local()
+
+
+def _failed(message: str, *args: object) -> None:
+    """Log the error being handled, and tell the job loop about it. Nothing is raised: the rest of the job goes on."""
+    logger.exception(message, *args)
+    problems = getattr(_running, "problems", None)
+    if problems is not None:
+        problems.append(repr(sys.exc_info()[1]))
+
+
+def _run_job(job: "Job", siris: "SirisAI") -> list[str]:
+    """Run it, and return what it caught along the way."""
+    _running.problems = []
+    try:
+        job.call(siris)
+        return list(_running.problems)
+    finally:
+        _running.problems = None
 
 
 def _push(siris: "SirisAI", message: str, title: str, priority: str = "default", category: str = "notify", actions: list[dict[str, Any]] | None = None) -> None:
@@ -62,7 +87,7 @@ def deliver_due_reminders(siris: "SirisAI", now: datetime | None = None) -> int:
         try:
             _push(siris, reminder["message"], "Reminder", priority="high", category="reminder", actions=_snooze_button(siris, reminder["id"]))
         except Exception:
-            logger.exception("Delivering reminder %s failed", reminder["id"])
+            _failed("Delivering reminder %s failed", reminder["id"])
             status = siris.reminders.record_failure(reminder["id"])
             if status == "failed":
                 logger.error("Reminder %s gave up after %s attempts", reminder["id"], MAX_ATTEMPTS)
@@ -86,7 +111,7 @@ def alert_on_broken_tools(siris: "SirisAI", now: datetime | None = None) -> list
         try:
             _push(siris, f"'{name}' keeps failing ({reason}). I've stopped offering it in chat for now.", "SirisAI tool problem", category="tool_health")
         except Exception:
-            logger.exception("Sending tool-health alert for %s failed", name)
+            _failed("Sending tool-health alert for %s failed", name)
             continue
         siris._tool_alerts[name] = now_ts
         alerted.append(name)
@@ -95,7 +120,7 @@ def alert_on_broken_tools(siris: "SirisAI", now: datetime | None = None) -> list
 
             issues.propose(siris, f"'{name}' keeps failing", f"The circuit breaker paused `{name}` after repeated failures. Latest error: {reason}", fingerprint=f"tool:{name}")
         except Exception:
-            logger.exception("Proposing an issue for %s failed", name)
+            _failed("Proposing an issue for %s failed", name)
     return alerted
 
 
@@ -107,7 +132,7 @@ def run_proactive_check(siris: "SirisAI", now: datetime | None = None) -> None:
     try:
         proactive.run_health_check(siris, "proactive check: automated schedule")
     except Exception:
-        logger.exception("Scheduled proactive check failed")
+        _failed("Scheduled proactive check failed")
 
 
 def _has_geofence_reminders(siris: "SirisAI") -> bool:
@@ -131,7 +156,7 @@ def run_presence_and_geofence_checks(siris: "SirisAI") -> None:
         try:
             run_check(siris, f"proactive check: automated schedule ({label})")
         except Exception:
-            logger.exception("Scheduled %s check failed", label)
+            _failed("Scheduled %s check failed", label)
 
 
 def run_intruder_check(siris: "SirisAI") -> None:
@@ -141,7 +166,7 @@ def run_intruder_check(siris: "SirisAI") -> None:
     try:
         siris.tools.get("intruder_check").run()  # type: ignore[union-attr]
     except Exception:
-        logger.exception("Scheduled intruder check failed")
+        _failed("Scheduled intruder check failed")
 
 
 def run_self_healing(siris: "SirisAI") -> None:
@@ -151,7 +176,7 @@ def run_self_healing(siris: "SirisAI") -> None:
     try:
         remediation.run(siris)
     except Exception:
-        logger.exception("Scheduled self-healing check failed")
+        _failed("Scheduled self-healing check failed")
 
 
 def run_security_watch(siris: "SirisAI") -> dict | None:
@@ -161,7 +186,7 @@ def run_security_watch(siris: "SirisAI") -> dict | None:
     try:
         report = siris.tools.get("security_briefing").run()  # type: ignore[union-attr]
     except Exception:
-        logger.exception("Scheduled security check failed")
+        _failed("Scheduled security check failed")
         return None
     trigger = "security watch: automated schedule"
     if report["urgent"]:
@@ -182,7 +207,7 @@ def run_image_scan(siris: "SirisAI") -> None:
     try:
         tool.run()
     except Exception:
-        logger.exception("Scheduled image scan failed")
+        _failed("Scheduled image scan failed")
 
 
 def run_habit_check(siris: "SirisAI") -> list[dict]:
@@ -193,7 +218,7 @@ def run_habit_check(siris: "SirisAI") -> list[dict]:
     try:
         fresh = habits.refresh(siris)
     except Exception:
-        logger.exception("Scheduled habit check failed")
+        _failed("Scheduled habit check failed")
         return []
     for suggestion in fresh:
         actions = None
@@ -216,7 +241,7 @@ def run_habit_check(siris: "SirisAI") -> list[dict]:
             else:
                 siris.pending_notifications.queue(message, severity="info", category="habit")
         except Exception:
-            logger.exception("Sending a habit suggestion failed")
+            _failed("Sending a habit suggestion failed")
     return fresh
 
 
@@ -228,7 +253,7 @@ def run_attention_sync(siris: "SirisAI") -> None:
     try:
         sync_all(siris)
     except Exception:
-        logger.exception("Attention sync failed")
+        _failed("Attention sync failed")
 
 
 def run_server_watch(siris: "SirisAI") -> dict | None:
@@ -240,7 +265,7 @@ def run_server_watch(siris: "SirisAI") -> dict | None:
     try:
         return watch.check_health(siris)
     except Exception:
-        logger.exception("Server watch failed")
+        _failed("Server watch failed")
         return None
 
 
@@ -251,7 +276,7 @@ def _quiet(siris: "SirisAI", module: str, func: str) -> object:
     try:
         return getattr(importlib.import_module(module), func)(siris)
     except Exception:
-        logger.exception("%s.%s failed", module, func)
+        _failed("%s.%s failed", module, func)
         return None
 
 
@@ -262,7 +287,7 @@ def run_action_follow_up(siris: "SirisAI") -> list | None:
     try:
         return followup.check(siris)
     except Exception:
-        logger.exception("Action follow-up failed")
+        _failed("Action follow-up failed")
         return None
 
 
@@ -275,7 +300,7 @@ def run_release_check(siris: "SirisAI") -> dict | None:
     try:
         return release_check.run(siris)
     except Exception:
-        logger.exception("Release check failed")
+        _failed("Release check failed")
         return None
 
 
@@ -288,7 +313,7 @@ def run_cron_watch(siris: "SirisAI") -> int | None:
     try:
         return watch.check(siris)
     except Exception:
-        logger.exception("Cron watch failed")
+        _failed("Cron watch failed")
         return None
 
 
@@ -301,7 +326,7 @@ def run_power_follow_up(siris: "SirisAI") -> list | None:
     try:
         return power.tick(siris)
     except Exception:
-        logger.exception("Power follow-up failed")
+        _failed("Power follow-up failed")
         return None
 
 
@@ -314,7 +339,7 @@ def run_device_watch(siris: "SirisAI") -> dict | None:
     try:
         return devices.check(siris)
     except Exception:
-        logger.exception("Network device watch failed")
+        _failed("Network device watch failed")
         return None
 
 
@@ -325,7 +350,7 @@ def run_camera_digest(siris: "SirisAI") -> dict | None:
     try:
         return cameras.digest(siris) if cameras.due(siris) else None
     except Exception:
-        logger.exception("Camera digest failed")
+        _failed("Camera digest failed")
         return None
 
 
@@ -337,7 +362,7 @@ def run_health_checks(siris: "SirisAI") -> None:
         try:
             job(siris)
         except Exception:
-            logger.exception("Health %s check failed", name)
+            _failed("Health %s check failed", name)
 
 
 def run_speed_test(siris: "SirisAI") -> dict | None:
@@ -346,7 +371,7 @@ def run_speed_test(siris: "SirisAI") -> dict | None:
     try:
         return internet.speed_test(siris)
     except Exception:
-        logger.exception("Scheduled speed test failed")
+        _failed("Scheduled speed test failed")
         return None
 
 
@@ -372,7 +397,7 @@ def report_update(siris: "SirisAI") -> None:
     try:
         updates.report(siris)
     except Exception:
-        logger.exception("Reporting the update outcome failed")
+        _failed("Reporting the update outcome failed")
 
 
 def run_parcel_refresh(siris: "SirisAI") -> list[dict]:
@@ -385,14 +410,14 @@ def run_parcel_refresh(siris: "SirisAI") -> list[dict]:
     try:
         changed = parcels.refresh(siris.parcels, siris.parcel_tracker)
     except Exception:
-        logger.exception("Parcel refresh failed")
+        _failed("Parcel refresh failed")
         return []
     for parcel in changed:
         message = f"{parcel['label']} is {parcel['status_text']}." + (f" {parcel['last_event']}" if parcel.get("last_event") else "")
         try:
             _push(siris, message, "SirisAI: parcel", priority="high" if parcel["status"] in ("OutForDelivery", "DeliveryFailure") else "default", category="parcels")
         except Exception:
-            logger.exception("Parcel notification failed")
+            _failed("Parcel notification failed")
     return changed
 
 
@@ -404,14 +429,14 @@ def run_tool_choice_eval(siris: "SirisAI") -> dict | None:
     try:
         result = tool_choice.run_and_record(siris)
     except Exception:
-        logger.exception("Scheduled tool-choice eval failed")
+        _failed("Scheduled tool-choice eval failed")
         return None
     try:  # 7.27: fixes learned from corrections, to approve in the feed
         from app.learning import fixes
 
         result["proposed_fixes"] = fixes.propose(siris)
     except Exception:
-        logger.exception("Proposing learned fixes failed")
+        _failed("Proposing learned fixes failed")
     return result
 
 
@@ -443,7 +468,7 @@ def maybe_run_daily_briefing(siris: "SirisAI", now: datetime | None = None) -> b
     try:
         proactive.run_daily_briefing(siris, "proactive check: automated schedule (daily briefing)")
     except Exception:
-        logger.exception("Scheduled daily briefing failed")
+        _failed("Scheduled daily briefing failed")
     # Marked sent even on failure -- a broken briefing should surface once
     # (in the logs) and get investigated, not retry every tick for the
     # rest of the day.
@@ -455,7 +480,7 @@ def run_deferred_jobs(siris: "SirisAI", now: datetime | None = None) -> list[dic
     try:
         return energy.run_due(siris, now)
     except Exception:
-        logger.exception("Running deferred jobs failed")
+        _failed("Running deferred jobs failed")
         return []
 
 
@@ -465,7 +490,7 @@ def run_daily_jobs(siris: "SirisAI", now: datetime | None = None) -> dict:
     try:
         return daily_jobs.run_due(siris, now)
     except Exception:
-        logger.exception("Daily jobs failed")
+        _failed("Daily jobs failed")
         return {}
 
 
@@ -510,6 +535,9 @@ def should_warm(siris: "SirisAI", now: datetime | None = None) -> bool:
 # itself. JOB_STATUS says when each last ran, how long it took, and whether
 # it's still going (GET /siris/scheduler/jobs).
 JOB_STATUS: dict[str, dict[str, object]] = {}
+RETRY_AFTER = 900.0   # a job that runs less often than this is tried again after a failure, not left until its next turn
+RETRIES = 3
+NOTE_GAP = 600.0   # a job that runs every few seconds and fails each time is written down this often, not each time
 _EXECUTOR = ThreadPoolExecutor(max_workers=24, thread_name_prefix="siris-job")
 # The app's event loop, set when the scheduler starts (6.05). The model
 # clients keep their connections on it, so a job thread that needs the model
@@ -555,6 +583,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
     return [
         Job("reminders", lambda s: tick(s, datetime.now(UTC)), every_tick),
         Job("later", lambda s: _quiet(s, "app.cortex.later", "run") if s.state.get("later:actions") else None, lambda _s: 15),  # 4.85.0
+        Job("errands", lambda s: _quiet(s, "app.cortex.errands", "run") if (s.state.get("errands") or {}).get("waiting") else None, lambda _s: 20),
         Job("tool_alerts", lambda s: alert_on_broken_tools(s, datetime.now(UTC)), lambda _s: _HEALTH_EVERY_SECONDS),
         Job("spoken_brief", _spoken_brief, every_tick),
         Job("brief_ready", lambda s: _brief_ready(s), lambda _s: 600),
@@ -660,6 +689,7 @@ async def _summaries(siris: "SirisAI") -> None:
 async def _job_loop(siris: "SirisAI", job: Job, tick_seconds: float) -> None:
     loop = asyncio.get_running_loop()
     last = 0.0 if job.at_boot else time.monotonic()
+    noted = float("-inf")
     running: asyncio.Future | None = None
     status = JOB_STATUS.setdefault(job.name, {"runs": 0})
     while True:
@@ -670,11 +700,11 @@ async def _job_loop(siris: "SirisAI", job: Job, tick_seconds: float) -> None:
         if running is not None and not running.done():
             started = status.get("started_monotonic") or time.monotonic()
             status["slow"] = time.monotonic() - float(started) > SLOW_AFTER_SECONDS  # type: ignore[arg-type]
-        elif every > 0 and time.monotonic() - last >= every:
+        elif every > 0 and time.monotonic() - last >= (min(every, RETRY_AFTER) if 0 < int(status.get("failed_in_a_row") or 0) <= RETRIES else every):  # type: ignore[call-overload]
             last = time.monotonic()
             began = time.monotonic()
             status.update(started_monotonic=began, last_start=datetime.now(UTC).isoformat(), running=True, slow=False)
-            running = asyncio.ensure_future(job.call(siris)) if job.is_async else loop.run_in_executor(_EXECUTOR, job.call, siris)
+            running = asyncio.ensure_future(job.call(siris)) if job.is_async else loop.run_in_executor(_EXECUTOR, _run_job, job, siris)
             try:
                 # Wait a short while so quick jobs finish inside this pass;
                 # anything longer carries on while the loop keeps ticking.
@@ -687,10 +717,16 @@ async def _job_loop(siris: "SirisAI", job: Job, tick_seconds: float) -> None:
             status["runs"] = int(status.get("runs") or 0) + 1  # type: ignore[call-overload]
             status["last_seconds"] = round(time.monotonic() - float(status["started_monotonic"]), 2)  # type: ignore[arg-type]
             error = running.exception() if not running.cancelled() else None
-            status["last_error"] = repr(error) if error else None
+            caught = running.result() if error is None and not running.cancelled() and not job.is_async else None
+            wrong = repr(error) if error else caught[0] if caught else None
+            status["last_error"] = wrong
+            status["failed_in_a_row"] = int(status.get("failed_in_a_row") or 0) + 1 if wrong else 0  # type: ignore[call-overload]
             if error is not None:
                 logger.error("Scheduled job %s failed", job.name, exc_info=error)
-                _note_failure(siris, job.name, repr(error))
+            if wrong:
+                if time.monotonic() - noted >= NOTE_GAP:
+                    noted = time.monotonic()
+                    _note_failure(siris, job.name, wrong)
             elif float(status["last_seconds"]) > SLOW_AFTER_SECONDS:  # type: ignore[arg-type]
                 _note_failure(siris, job.name, f"took {status['last_seconds']} s", slow=True)
         await asyncio.sleep(tick_seconds)

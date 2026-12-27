@@ -312,7 +312,7 @@ from app.voice.base import SpeechToTextClient, TextToSpeechClient
 from app.voice.factory import build_stt_client, build_tts_client
 from app.voice.speaker import SpeakerEncoder
 from app.core import guest
-from app.core.user_context import get_turn_role
+from app.core.user_context import get_turn_role, set_current_conversation_id
 from app.core.state import StateStore
 from app.protocols.service import ProtocolStore
 from app.plugins.builtin.protocols import (
@@ -369,11 +369,23 @@ from app.upkeep import issues as _issues, updates as _updates  # noqa: F401 - re
 from app.upkeep import models as upkeep_models
 from app.plugins.builtin.career import CareerDraftsTool, CareerLogCpdTool
 from app.triage import morning as _triage  # noqa: F401 - registers its attention actions
-from app.plugins.builtin.email import EmailDraftReplyTool, EmailListUnreadTool, EmailReadTool, EmailSendReplyTool
+from app.plugins.builtin.errands import CancelErrandTool, ErrandsTool, LookIntoTool
+from app.plugins.builtin.week import CalendarFindFreeTimeTool, WeekAheadTool
+from app.plugins.builtin.email import (
+    EmailDraftReplyTool,
+    EmailListUnreadTool,
+    EmailReadTool,
+    EmailSearchTool,
+    EmailSendReplyTool,
+    EmailSendTool,
+    EmailWaitingTool,
+    EmailWriteDraftTool,
+)
 from app.plugins.builtin.energy import CancelDeferredJobTool, EnergyStatusTool, ListDeferredJobsTool, ScheduleForCheapEnergyTool
 from app.plugins.builtin.prices import PRICE_TOOLS
 from app.evals import compare as _compare  # noqa: F401 - registers its attention actions
 from app.triage import today as _today  # noqa: F401 - registers its attention actions
+from app.email import waiting as _email_waiting  # noqa: F401 - registers its attention actions
 from app.calendar import from_email as _email_events  # noqa: F401 - registers its attention actions
 from app.plugins.builtin.remediation import RemediationStatusTool
 from app.plugins.builtin.tracking import ListUntrackedTool, ResumeTrackingTool, StopTrackingTool
@@ -437,6 +449,10 @@ _CATEGORY_NAMES: dict[str, str] = {
     "integration_health": "system",
     "web_search": "web",
     "web_fetch": "web",
+    "look_into": "web",
+    "errands": "web",
+    "cancel_errand": "web",
+    "week_ahead": "calendar",
     "search_conversations": "memory",
     "recent_conversations": "memory",
     "set_reminder": "reminders",
@@ -764,6 +780,8 @@ class SirisAI:
             web_client = self.web_client = WebSearchClient(searx_url=self.settings.web_search_url)
             self.tools.register(WebSearchTool(web_client))
             self.tools.register(WebFetchTool(web_client))
+            for errand_tool in (LookIntoTool, ErrandsTool, CancelErrandTool):
+                self.tools.register(errand_tool(self))
             for price_tool in PRICE_TOOLS:   # 4.85.0
                 self.tools.register(price_tool(self))
         self.tools.register(CreateGoalTool(self.goals))
@@ -967,6 +985,8 @@ class SirisAI:
             self.tools.register(CalendarFindEventTool(calendar_client))
             self.tools.register(CalendarMoveEventTool(calendar_client))
             self.tools.register(CalendarRemoveEventTool(calendar_client))
+            self.tools.register(CalendarFindFreeTimeTool(self))
+            self.tools.register(WeekAheadTool(self))
 
         self.email_client: EmailClient | None = None
         if self.settings.email_imap_host and self.settings.email_username and self.settings.email_password:
@@ -985,6 +1005,10 @@ class SirisAI:
             self.tools.register(EmailReadTool(email_client))
             self.tools.register(EmailDraftReplyTool(email_client))
             self.tools.register(EmailSendReplyTool(email_client))
+            self.tools.register(EmailSearchTool(email_client))
+            self.tools.register(EmailWaitingTool(self))
+            self.tools.register(EmailWriteDraftTool(email_client))
+            self.tools.register(EmailSendTool(email_client))
 
         if self.settings.ntfy_topic:
             from app.notify.routing import RoutedNotifyClient
@@ -1666,6 +1690,7 @@ class SirisAI:
 
         ready, kept = prefetch.get(self, name, arguments)  # 6.58: fetched just before the usual time
         try:
+            set_current_conversation_id(conversation_id)
             result = kept if ready else tool.run(**arguments)
         except Exception as exc:
             duration_ms = (time.monotonic() - start) * 1000

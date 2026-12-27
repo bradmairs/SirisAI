@@ -45,7 +45,7 @@ NAMES = {
     "note_disagreement": "Notes that disagree", "brain_question": "One question a day", "brain_which_note": "Which note has the answer", "brain_person": "Adding to a person's note", "brain_project": "Is a project finished or on hold", "model_server": "The model server", "memory_tidy": "Memory tidying", "learning": "What it learned",
     "known_fixes": "Known fixes", "issues": "Bugs to file", "goals": "Goals", "drift": "Setup changes", "career": "Career", "capability_review": "Things it can't do yet",
     "brain": "Second brain", "energy": "Energy", "reminders": "Reminders", "watches": "Things you asked to be told", "people": "Birthdays and people", "bills": "Bills",
-    "today": "Today", "email_events": "Events from email", "leave_by": "When to leave", "prices": "Price drops", "later": "Things for later",
+    "today": "Today", "email_events": "Events from email", "leave_by": "When to leave", "prices": "Price drops", "waiting": "Emails without a reply", "week": "The week ahead", "errands": "Things it looked into", "later": "Things for later",
 }
 
 

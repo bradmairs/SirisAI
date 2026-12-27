@@ -8,7 +8,7 @@ event that's really in the calendar and wait for your OK; with no such event, or
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
@@ -123,6 +123,61 @@ def _add(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | 
                     text=f"Do you mean {names[0]} or {names[1]}?")
 
 
+_FIND = re.compile(rf"^(?:find(?: me)?|make|book(?: in)?|fit in|get me|block out|set aside) (?:some time|time|(?P<len>{jot.LENGTH}|(?:one|two|three|four) hours?))(?: (?P<when>today|tomorrow|this week|next week|(?:on|this) \w+day))?"
+                   r"(?: in the (?P<part>morning|afternoon|evening))? (?:for|to) (?P<what>.+?)(?: (?P<when2>today|tomorrow|this week|next week|(?:on|this) \w+day))?(?: in the (?P<part2>morning|afternoon|evening))?$", re.I)
+_NUMBERS = {"one": "1", "two": "2", "three": "3", "four": "4"}
+
+
+def gap(siris: "SirisAI", length: str | None, when: str | None, part: str | None, local: datetime) -> dict[str, Any] | None:
+    """What to ask calendar_find_free_time for (NEXT_VERSION)."""
+    from app.planning import week
+
+    span = jot.length(" ".join(_NUMBERS.get(w, w) for w in length.lower().split() if w not in ("free", "spare"))) if length else timedelta(hours=1)
+    if span is None or not timedelta(minutes=5) <= span <= timedelta(hours=8):
+        return None
+    today, when = local.date(), (when or "this week").lower()
+    if when == "this week":
+        first, last = today, today + timedelta(days=6)
+    elif when == "next week":
+        first = week.next_week(today)
+        last = first + timedelta(days=6)
+    else:
+        days = dated._dates(re.sub(r"^(?:on|this) ", "", when), local)  # noqa: SLF001
+        if not days:
+            return None
+        first = last = days[0]
+    return {"minutes": int(span.total_seconds() // 60), "from_date": first.isoformat(), "to_date": last.isoformat(), **({"part": part.lower()} if part else {})}
+
+
+def _find(siris: "SirisAI", text: str, now: datetime) -> "Question | QuickPlan | None":
+    """"Find an hour this week for the gym": up to three gaps to choose from, and the one you say goes in the calendar."""
+    from app.cortex.quick import QuickPlan
+    from app.cortex.instant import _unread
+    from app.planning import week
+
+    m = _FIND.match(text)
+    if m is None or siris.tools.get("calendar_find_free_time") is None or _NOT_EVENTS.search(m.group("what")):
+        return None
+    zone = clock.get_zone(siris.settings.timezone)
+    asked = gap(siris, m.group("len"), m.group("when") or m.group("when2"), m.group("part") or m.group("part2"), now.astimezone(zone))
+    title = _title(m.group("what"))
+    if asked is None or not title or len(title) > 80 or dated._LEFT_OVER.search(title):  # noqa: SLF001
+        return None
+    rows = week.free_time(siris, asked["minutes"], date.fromisoformat(asked["from_date"]), date.fromisoformat(asked["to_date"]), asked.get("part"), now)
+    local, plans = now.astimezone(zone), []
+    for r in rows:
+        start, end = datetime.fromisoformat(r["start"]), datetime.fromisoformat(r["end"])
+        lasts = "" if m.group("len") is None else f", for {jot.spoken(end - start)}"
+        plans.append((f"{_day(start.date(), local) if (start.date() - local.date()).days > 6 or start.date() <= local.date() + timedelta(days=1) else f'on {start:%A}'} at {start:%-I:%M %p}".replace(":00", "").replace("AM", "am").replace("PM", "pm"), f"{start:%A} {start.day} {start:%B} {start:%-I:%M} {start:%p}", QuickPlan(
+            "calendar_create_event", {"summary": title, "start": r["start"], "end": r["end"]}, f"Okay, {title} is in your calendar {_at(start, now, zone)}{lasts}.")))
+    names = [n for n, _, _ in plans]
+    listed = f"{', '.join(names[:-1])} or {names[-1]}" if names else ""
+    options = [Option(f"{n} {full}", p.tool, p.arguments, p.reply) for n, full, p in plans]
+    if len(options) < 2:   # one or none isn't a choice: the model says so and asks
+        return None
+    return Question(options, text=f"You're free {listed}. Which one for {title}?{_unread(siris)}")
+
+
 def _day(day: Any, local: datetime) -> str:
     gap = (day - local.date()).days
     return "today" if gap == 0 else "tomorrow" if gap == 1 else f"on {day:%A} {day.day} {day:%B}"
@@ -212,7 +267,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
         return None
     now = now or datetime.now(UTC)
     zone = clock.get_zone(siris.settings.timezone)
-    if siris.tools.get("calendar_create_event") is not None and (found := _add(siris, text, now)) is not None:
+    if siris.tools.get("calendar_create_event") is not None and (found := _find(siris, text, now) or _add(siris, text, now)) is not None:
         return found
     plain = _CAL.sub("", text, count=1)
     if _NOT_EVENTS.search(plain) or siris.tools.get("calendar_move_event") is None or later._CONDITION.search(plain):  # noqa: SLF001

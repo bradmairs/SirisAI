@@ -283,7 +283,7 @@ class Settings(BaseSettings):
         "model_trial_hour_local", "triage_hour_local", "career_capture_hour_local",
         "server_updates_hour_local", "server_disks_hour_local", "container_updates_hour_local", "server_backups_hour_local",
         "internet_report_hour_local", "expiry_check_hour_local", "energy_report_hour_local", "audit_digest_hour_local", "health_weight_goal_kg", "health_check_hour_local", "gmail_hour_local",
-        "bills_hour_local", "things_email_hour_local", "travel_hour_local", "reliability_hour_local",
+        "bills_hour_local", "week_ahead_hour_local", "things_email_hour_local", "travel_hour_local", "reliability_hour_local",
         "self_test_hour_local", "price_watch_hour_local",
         mode="before",
     )
@@ -699,6 +699,10 @@ class Settings(BaseSettings):
     today_card: bool = True
     # Look for bookings and invitations in email this often and offer to add them to the calendar (0 = off).
     email_events_minutes: int = 30
+    # NEXT_VERSION: a card for an email nobody answered, after this many working days (app/email/waiting.py; 0 = off).
+    email_waiting_days: int = 3
+    # NEXT_VERSION: "The week ahead" card on Sunday at this hour (app/planning/week.py). Blank = off.
+    week_ahead_hour_local: int | None = 17
     # "Leave by 8:40": "waze" asks Home Assistant's Waze Travel Time, which sees where you start and where you're going. "off" = off.
     leave_by: str = "off"
     leave_by_region: str = "au"   # au | us | na | eu | il

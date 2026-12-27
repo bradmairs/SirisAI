@@ -33,6 +33,12 @@ logger = logging.getLogger(__name__)
 _REPLY_POLICY = email.policy.default.clone(max_line_length=900)
 _NOT_A_NAME = {"a", "an", "the", "to", "from", "by", "about", "re", "my", "unread", "new", "latest", "last", "email", "emails", "mail", "message", "reply", "uid", "s"}
 _FIND_DAYS = 60
+_SMALL = {"a", "an", "the", "my", "our", "of", "for", "to", "in", "on", "and", "about", "from"}
+
+# An email somewhere other than the inbox (NEXT_VERSION): "all-123" is in everything (Gmail's All Mail), "sent-45" was sent.
+_ID = re.compile(r"(?:(all|sent)-)?(\d+)")
+_ADDRESS = re.compile(r"[^\s\"<>(),;:]+@[^\s\"<>(),;:]+\.[^\s\"<>(),;:]+")
+_THREAD_FIELDS = "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED"
 
 _NOREPLY_RE = re.compile(r"no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?@|mailer-daemon", re.IGNORECASE)
 
@@ -205,6 +211,28 @@ def inline_images(message: Message) -> list[dict[str, Any]]:
     return out[:30]
 
 
+def is_id(said: str) -> bool:
+    return bool(_ID.fullmatch(str(said).strip())) and str(said).isascii()
+
+
+def addresses_in(to: str) -> list[str]:
+    """The addresses in "sam@example.com, Jo <jo@example.com>"; [] when any part of it isn't one."""
+    out = []
+    for part in [p.strip() for p in re.split(r"[,;]", str(to)) if p.strip()]:
+        address = email.utils.parseaddr(part)[1]
+        if not _ADDRESS.fullmatch(address) or not address.isascii() or ("<" not in part and part != address):
+            return []
+        out.append(address)
+    return list(dict.fromkeys(out))
+
+
+def when_sent(date: str) -> float:
+    try:
+        return email.utils.parsedate_to_datetime(date).timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
 class EmailClient:
     def __init__(
         self,
@@ -231,6 +259,47 @@ class EmailClient:
         conn = (imaplib.IMAP4_SSL if self._ssl else imaplib.IMAP4)(self._imap_host, self._imap_port, timeout=self._timeout)
         conn.login(self._username, self._password)
         return conn
+
+    @property
+    def _gmail(self) -> bool:
+        return "gmail" in self._imap_host or "googlemail" in self._imap_host
+
+    def _open(self, conn: imaplib.IMAP4, uid: str) -> str:
+        """Open the folder an id belongs to, read-only, and return its number there."""
+        m = _ID.fullmatch(str(uid).strip())
+        if m is None:
+            raise ValueError(f"No email with the id {str(uid)[:40]}.")
+        if m.group(1) == "all":
+            self._select_everything(conn)
+        elif m.group(1) == "sent":
+            self._select_sent(conn)
+        else:
+            conn.select("INBOX", readonly=True)
+        return m.group(2)
+
+    def _select_sent(self, conn: imaplib.IMAP4) -> bool:
+        return bool(conn.select(f'"{self._marked(conn, "sent", "Sent")}"', readonly=True)[0] == "OK")
+
+    def _places(self, conn: imaplib.IMAP4) -> list[tuple[str, Callable[[], Any]]]:
+        """Where to look for any email: all of a Gmail account at once; the inbox and what was sent anywhere else."""
+        if self._gmail:
+            return [("all-", lambda: self._select_everything(conn))]
+        return [("", lambda: conn.select("INBOX", readonly=True)), ("sent-", lambda: self._select_sent(conn))]
+
+    def _headers(self, conn: imaplib.IMAP4, uids: list[str], fields: str) -> list[tuple[str, Message]]:
+        """Just the headers of many messages, a hundred at a time."""
+        out: list[tuple[str, Message]] = []
+        for i in range(0, len(uids), 100):
+            status, data = conn.uid("fetch", ",".join(uids[i:i + 100]), f"(UID BODY.PEEK[HEADER.FIELDS ({fields})])")
+            rows = list(data or []) if status == "OK" else []
+            for n, row in enumerate(rows):
+                if not isinstance(row, tuple):
+                    continue
+                after = rows[n + 1] if n + 1 < len(rows) and isinstance(rows[n + 1], bytes) else b""
+                uid = re.search(rb"UID (\d+)", row[0]) or re.search(rb"UID (\d+)", after)   # some servers put it last
+                if uid:
+                    out.append((uid.group(1).decode(), email.message_from_bytes(row[1])))
+        return out
 
     def _fetch(self, conn: imaplib.IMAP4, uid: str, peek: bool = True) -> Message:
         status, data = conn.uid("fetch", uid, "(BODY.PEEK[])" if peek else "(RFC822)")
@@ -326,7 +395,7 @@ class EmailClient:
 
     def _select_everything(self, conn: imaplib.IMAP4) -> None:
         """All of a Gmail account, since receipts are often archived or skip the inbox; the inbox anywhere else. Read-only."""
-        if "gmail" in self._imap_host or "googlemail" in self._imap_host:
+        if self._gmail:
             for folder in ('"[Gmail]/All Mail"', '"[Google Mail]/All Mail"'):
                 if conn.select(folder, readonly=True)[0] == "OK":
                     return
@@ -348,7 +417,7 @@ class EmailClient:
                 if status == "OK" and data and data[0]:
                     uids.update(int(u) for u in data[0].split())
             filed: set[int] = set()
-            if label and ("gmail" in self._imap_host or "googlemail" in self._imap_host):
+            if label and self._gmail:
                 clean = re.sub(r'["\\\r\n]', " ", label).strip().replace(" ", "-")
                 status, data = conn.uid("search", None, "X-GM-RAW", f'"label:{clean}"')
                 if status == "OK" and data and data[0]:
@@ -378,8 +447,7 @@ class EmailClient:
     def read(self, uid: str) -> dict[str, Any]:
         conn = self._imap()
         try:
-            conn.select("INBOX", readonly=True)
-            message = self._fetch(conn, uid)
+            message = self._fetch(conn, self._open(conn, uid))
         finally:
             conn.logout()
         return {
@@ -394,8 +462,7 @@ class EmailClient:
     def _reply(self, uid: str, body: str) -> EmailMessage:
         conn = self._imap()
         try:
-            conn.select("INBOX", readonly=True)
-            original = self._fetch(conn, uid)
+            original = self._fetch(conn, self._open(conn, uid))
         finally:
             conn.logout()
         reply = EmailMessage(policy=_REPLY_POLICY)
@@ -404,6 +471,8 @@ class EmailClient:
         reply["From"] = self.address
         # 4.89.1: read before decoding, so "Smith, Jo" in the name isn't taken for two people.
         raw = str(original.get("Reply-To") or original.get("From") or "")
+        if self._mine(str(original.get("From") or "")):   # NEXT_VERSION: following up on your own goes to who it was sent to
+            raw = str(original.get("To") or "")
         people = []
         for name, address in email.utils.getaddresses([re.sub(r"[\r\n]+", " ", raw)]):
             if "@" in address:
@@ -424,26 +493,32 @@ class EmailClient:
         reply.set_content(body)
         return reply
 
+    def _mine(self, sender: str) -> bool:
+        address = email.utils.parseaddr(re.sub(r"[\r\n]+", " ", sender))[1].lower()
+        return bool(address) and address in {self.address.lower(), email.utils.parseaddr(self.address)[1].lower(), self._username.lower()}
+
     def _drafts_in(self, conn: imaplib.IMAP4) -> str:
         """The folder the mailbox itself marks as its drafts, unless another was chosen in settings. Gmail's is
         "[Gmail]/Drafts": a plain "Drafts" there is a label, and a reply saved to it never showed among the drafts."""
-        if self._drafts != "Drafts":
-            return self._drafts
+        return self._drafts if self._drafts != "Drafts" else self._marked(conn, "drafts", self._drafts)
+
+    def _marked(self, conn: imaplib.IMAP4, mark: str, otherwise: str) -> str:
+        """The folder the mailbox marks as its drafts, or its sent mail."""
         try:
             status, found = conn.list()
         except imaplib.IMAP4.error:
-            return self._drafts
+            return otherwise
         for line in found or [] if status == "OK" else []:
             row = re.match(r'\((?P<marks>[^)]*)\) (?:"[^"]*"|NIL) "?(?P<name>.+?)"?$', line.decode("ascii", "replace")) if isinstance(line, bytes) else None
-            if row and "\\drafts" in row["marks"].lower().split():
+            if row and f"\\{mark}" in row["marks"].lower().split():
                 return row["name"]
-        return self._drafts
+        return otherwise
 
     def find(self, said: str) -> str:
         """The uid of the newest email in the inbox from (or about) what was said: "Sam Tester". A uid is itself.
         Matching several people is an error, not a guess."""
         said = str(said).strip()
-        if said.isascii() and said.isdigit():
+        if is_id(said):
             return said
         words = [w for w in re.findall(r"[A-Za-z0-9.@_-]+", said) if w.lower() not in _NOT_A_NAME and re.search(r"[A-Za-z0-9]", w)][:6]
         if not words:
@@ -464,22 +539,136 @@ class EmailClient:
             conn.logout()
         raise ValueError("No email in the inbox matches that.")
 
+    # ---- NEXT_VERSION: looking back through email, new messages, and who hasn't answered (app/email/waiting.py) ----
+
+    def search(self, who: str = "", words: str = "", since_days: int = 365, limit: int = 8, sent: bool | None = None) -> list[dict[str, Any]]:
+        """Emails to or from `who`, with all of `words` anywhere in them, newest first, read or not, archived or not on
+        Gmail. `sent`: True for only what you sent, False for only what you were sent. Nothing is marked as read."""
+        def pieces(text: str) -> list[str]:
+            return [w for w in re.findall(r"[\w.@+'-]+", str(text)) if re.search(r"\w", w) and w.lower() not in _SMALL][:8]
+
+        names, about = pieces(who), pieces(words)
+        if not names and not about:
+            raise ValueError("Say who it's from or what it's about.")
+        days = max(1, min(int(since_days or 365), 3650))
+        since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - days * 86400))
+        found: list[tuple[str, str]] = []
+        conn = self._imap()
+        try:
+            for prefix, select in self._places(conn):
+                select()
+                if self._gmail:
+                    person = " ".join(n for n in names if n.isascii())
+                    ways = {True: f"to:({person})", False: f"from:({person})", None: f"{{from:({person}) to:({person})}}"}
+                    if not person and not any(w.isascii() for w in about):
+                        continue
+                    query = " ".join([*([ways[sent]] if person else []), *({True: ["in:sent"], False: ["-in:sent"], None: []}[sent]),
+                                      *(w for w in about if w.isascii()), f"newer_than:{days}d", "-in:drafts"])
+                    asked = [("X-GM-RAW", f'"{query}"')]
+                else:
+                    if sent is not None and sent != (prefix == "sent-"):
+                        continue
+                    side = "TO" if prefix else "FROM"
+                    criteria = [part for n in names if (clean := _searchable(n)) for part in (side, f'"{clean}"')]
+                    criteria += [part for w in about if (clean := _searchable(w)) for part in ("TEXT", f'"{clean}"')]
+                    if not criteria:
+                        continue
+                    asked = [("SINCE", since, *criteria)]  # type: ignore[list-item]
+                for criteria_ in asked:
+                    status, data = conn.uid("search", None, *criteria_)  # type: ignore[arg-type]
+                    if status == "OK" and data and data[0]:
+                        found += [(prefix, u.decode()) for u in data[0].split()[-limit:]]
+            out: list[dict[str, Any]] = []
+            for prefix, select in self._places(conn):
+                uids = [u for p, u in found if p == prefix]
+                if not uids:
+                    continue
+                select()
+                out += self._each(conn, uids, lambda uid, message, prefix=prefix: {  # type: ignore[misc]
+                    "uid": f"{prefix}{uid}", "from": _header(message, "From"), "to": _header(message, "To"), "subject": _header(message, "Subject"),
+                    "date": _header(message, "Date"), "snippet": re.sub(r"\s+", " ", body_text(message))[:240], "sent_by_you": self._mine(str(message.get("From") or ""))})
+        finally:
+            conn.logout()
+        return sorted(out, key=lambda m: when_sent(m["date"]), reverse=True)[:limit]
+
+    def headers_since(self, since_days: int, most: int = 1500) -> list[dict[str, Any]]:
+        """Who, what and when for every email of the last few weeks, sent and received, without their text."""
+        since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - since_days * 86400))
+        out: list[dict[str, Any]] = []
+        conn = self._imap()
+        try:
+            for prefix, select in self._places(conn):
+                select()
+                # Gmail's All Mail has your drafts too: a reply you haven't sent isn't an answer.
+                status, data = conn.uid("search", None, "UNDRAFT", *(("X-GM-RAW", '"-in:drafts"') if self._gmail else ()), "SINCE", since)
+                uids = [u.decode() for u in data[0].split()[-most:]] if status == "OK" and data and data[0] else []
+                for uid, message in self._headers(conn, uids, _THREAD_FIELDS):
+                    important, _ = classify(message, self.address)
+                    out.append({
+                        "uid": f"{prefix}{uid}", "from": _header(message, "From"), "to": _header(message, "To"), "cc": _header(message, "Cc"),
+                        "subject": _header(message, "Subject"), "at": when_sent(_header(message, "Date")), "mine": self._mine(str(message.get("From") or "")),
+                        "id": " ".join(str(message.get("Message-ID") or "").split()),
+                        "after": re.findall(r"<[^<>\s]+>", f"{message.get('References') or ''} {message.get('In-Reply-To') or ''}"),
+                        "from_a_person": important and str(message.get("Auto-Submitted") or "no").strip().lower() == "no"})
+        finally:
+            conn.logout()
+        return out
+
+    def address_of(self, name: str) -> str:
+        """The one address you've written to or heard from under that name. Several, or none, is an error that says so."""
+        words = [w.lower() for w in re.findall(r"[\w.'-]+", str(name)) if w.lower() not in _NOT_A_NAME]
+        if not words:
+            raise ValueError("Who to? Give a name or an email address.")
+        found: dict[str, str] = {}
+        for m in self.search(who=" ".join(words), since_days=1095, limit=40):
+            for shown, address in email.utils.getaddresses([m["from"], m["to"]]):
+                whole = f"{shown} {address.split('@')[0]}".lower()
+                if address and not self._mine(address) and not _NOREPLY_RE.search(address) and all(re.search(rf"(?<!\w){re.escape(w)}", whole) for w in words):
+                    found.setdefault(address.lower(), shown or address)
+        if not found:
+            raise ValueError(f"I can't find an address for {name} in your email. What is it?")
+        if len(found) > 1:
+            raise ValueError(f"There's more than one {name}: " + ", ".join(f"{shown} ({a})" for a, shown in list(found.items())[:5]) + ". Which one?")
+        return next(iter(found))
+
+    def _new(self, to: list[str], subject: str, body: str) -> EmailMessage:
+        message = EmailMessage(policy=_REPLY_POLICY)
+        message["Subject"] = " ".join(str(subject).split())[:200] or "(no subject)"
+        message["From"] = self.address
+        message["To"] = [Address("", addr_spec=a) for a in to]
+        message["Date"] = email.utils.formatdate(localtime=True)
+        message["Message-ID"] = email.utils.make_msgid(domain=email.utils.parseaddr(self.address)[1].rpartition("@")[2] or None)
+        message.set_content(body)
+        return message
+
+    def draft_new(self, to: list[str], subject: str, body: str) -> dict[str, Any]:
+        return self._keep(self._new(to, subject, body))
+
+    def send_new(self, to: list[str], subject: str, body: str) -> dict[str, Any]:
+        return self._deliver(self._new(to, subject, body))
+
     def save_draft(self, uid: str, body: str) -> dict[str, Any]:
-        reply = self._reply(uid, body)
+        return self._keep(self._reply(uid, body))
+
+    def _keep(self, message: EmailMessage) -> dict[str, Any]:
         conn = self._imap()
         try:
             folder = self._drafts_in(conn)
-            status, _ = conn.append(f'"{folder}"', "(\\Draft)", imaplib.Time2Internaldate(time.time()), reply.as_bytes())
+            status, _ = conn.append(f'"{folder}"', "(\\Draft)", imaplib.Time2Internaldate(time.time()), message.as_bytes())
         finally:
             conn.logout()
         if status != "OK":
             raise RuntimeError(f"Saving the draft to '{folder}' failed")
-        return {"saved_to": folder, "to": reply["To"], "subject": reply["Subject"]}
+        return {"saved_to": folder, "to": message["To"], "subject": message["Subject"]}
 
     def send_reply(self, uid: str, body: str) -> dict[str, Any]:
         if not self._smtp_host:
             raise RuntimeError("No SMTP server configured (SIRISAI_EMAIL_SMTP_HOST).")
-        reply = self._reply(uid, body)
+        return self._deliver(self._reply(uid, body))
+
+    def _deliver(self, message: EmailMessage) -> dict[str, Any]:
+        if not self._smtp_host:
+            raise RuntimeError("No SMTP server configured (SIRISAI_EMAIL_SMTP_HOST).")
         if self._smtp_port == 465:
             server: smtplib.SMTP = smtplib.SMTP_SSL(self._smtp_host, self._smtp_port, timeout=self._timeout)
         else:
@@ -493,10 +682,10 @@ class EmailClient:
             # would work.
             if self._password and server.has_extn("auth"):
                 server.login(self._username, self._password)
-            server.send_message(reply)
+            server.send_message(message)
         finally:
             server.quit()
-        return {"sent": True, "to": reply["To"], "subject": reply["Subject"]}
+        return {"sent": True, "to": message["To"], "subject": message["Subject"]}
 
     def close(self) -> None:
         """Connections are opened per call; nothing to release."""

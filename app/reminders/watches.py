@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 STATE_KEY = "reminders:watches"
 MAX = 30
 MIN_MINUTES = 5
+BLIND_AFTER = timedelta(hours=3)
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 
 
@@ -57,6 +58,8 @@ def _number(value: Any) -> float | None:
 
 def holds(watch: dict[str, Any], result: Any) -> tuple[bool, str]:
     """Whether the condition holds on `result`, and what was seen."""
+    if isinstance(result, dict) and result.get("error"):   # NEXT_VERSION: "rain" isn't in an error either: it hasn't stopped raining
+        return False, ""
     text = json.dumps(result, default=str).lower()
     if watch.get("text_contains"):
         needle = watch["text_contains"].lower()
@@ -134,9 +137,20 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
         w["next"] = (now + timedelta(minutes=w["every_minutes"])).isoformat()
         try:
             result = siris.run_tool(w["tool"], w["arguments"], trigger=f"watch: '{w['what']}'")
+            failed = isinstance(result, dict) and bool(result.get("error"))
         except Exception:  # noqa: BLE001 - the service is down: try again next time
+            failed, result = True, None
+        if failed:   # NEXT_VERSION: said once, when it's been going on for a while
+            w["blind_since"] = w.get("blind_since") or now.isoformat()
+            if not w.get("said_blind") and now - datetime.fromisoformat(w["blind_since"]) >= BLIND_AFTER:
+                w["said_blind"] = True
+                siris.attention.raise_item(f"watch:{w['id']}:blind", "alert", f"I can't check: {w['what']}"[:200], source="watches", severity="attention",
+                                           body="I haven't been able to look for the past few hours. I'll keep trying, and tell you when it happens.")
             kept.append(w)
             continue
+        if w.pop("said_blind", None):
+            siris.attention.resolve_key(f"watch:{w['id']}:blind", "Checking again")
+        w.pop("blind_since", None)
         hit, seen = holds(w, result)
         if not hit:
             kept.append(w)
@@ -149,5 +163,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
             except Exception:  # noqa: BLE001 - it's in the feed either way
                 logger.info("Couldn't push a watch", exc_info=True)
         fired.append(w)
-    siris.state.set(STATE_KEY, kept)
+    # One made or cancelled while these were being checked stays that way.
+    latest, seen_ids = {w["id"]: w for w in siris.state.get(STATE_KEY) or []}, {w["id"] for w in items}
+    siris.state.set(STATE_KEY, [w for w in kept if w["id"] in latest] + [w for i, w in latest.items() if i not in seen_ids])
     return fired

@@ -457,7 +457,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import change, jot, later, spoken
+    from app.cortex import change, errands, jot, later, spoken
 
     if not siris.settings.quick_commands:
         return None
@@ -480,7 +480,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         found = _learned(siris, text) or _attention(siris, conversation_id, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
-        found = found or jot.plan(siris, tidy) or later.plan(siris, said, lambda part: _single(siris, spoken.command(part)))
+        found = found or jot.plan(siris, tidy) or errands.plan(siris, tidy) or later.plan(siris, said, lambda part: _single(siris, spoken.command(part)))
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)
         if isinstance(found, Question):
