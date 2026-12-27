@@ -67,6 +67,7 @@ def test_all_secure_when_nothing_is_open_or_unlocked() -> None:
         ],
         "warnings": [],
         "all_secure": True,
+        "watched": {"openings": 1, "locks": 1},
     }
 
 

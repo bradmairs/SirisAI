@@ -154,6 +154,13 @@ def _cancel(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     if len(rows) == 1:
         return one(rows[0])
     zone = clock.get_zone(siris.settings.timezone)
+    if len({r["message"] for r in rows}) < len(rows) and not timer:   # NEXT_VERSION: one name, so the day tells them apart
+        from app.cortex import dated
+
+        now = datetime.now(UTC)
+        names = [f"{r['message']} {dated._said_at(_due(r), now, zone)}{', ' + str(r['repeats']) if r.get('repeats') else ''}" for r in rows]  # noqa: SLF001
+        return Question([Option(n, (p := one(r)).tool, p.arguments, p.reply) for n, r in zip(names, rows, strict=True)],
+                        text=f"Which one: {'; '.join(names[:-1])}; or {names[-1]}?")
     return Question([Option(f"{re.sub(r' finished$', '', str(r['message']))} at {_clock(_due(r), zone)}", (p := one(r)).tool, p.arguments, p.reply) for r in rows])
 
 

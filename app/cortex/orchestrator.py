@@ -316,10 +316,12 @@ class Cortex:
         said = result.response
         # 4.67: a question of its own, or an answer worded from the data itself, has nothing to rescue or check.
         by_code = result.model_role in ("instant", "clarify", "card", "dig")   # "dig" checks its own
-        rescued = False if by_code else await self._rescue(siris, prompt, result)
-        if not rescued and not by_code:
+        # NEXT_VERSION: nor has a quick command's own reply. "45 minutes left" was right, and the model "corrected" it.
+        worded = by_code or self.timer.path == "quick"
+        rescued = False if worded else await self._rescue(siris, prompt, result)
+        if not rescued and not worded:
             await self._say_it_plainly(siris, conversation_id, result)   # 4.69
-        if not rescued and not by_code:   # 4.57: before "I couldn't find that", look in the notes
+        if not rescued and not worded:   # 4.57: before "I couldn't find that", look in the notes
             await numbers.check(siris, result, prompt)   # 7.27: the numbers must be in the data
         if said and result.response and result.response != said:
             siris.conversation.replace_answer(conversation_id, said, result.response)
