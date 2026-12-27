@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -134,8 +134,12 @@ def _calendar(siris: "SirisAI", m: re.Match[str]) -> Instant:
                 continue
             on, at = _at(siris, str(e["start"]))
             title = str(e.get("summary") or "something without a title").strip()
-            if first <= on <= last and not (said == "tonight" and at is not None and at.hour < 17):
-                days.setdefault(on, []).append(f"{title} at {_clock(at)}" if at else f"{title} (all day)")
+            goes_to = on
+            if at is None and len(str(e.get("end") or "")) == 10:   # 4.105.2: visitors who came yesterday are still here tomorrow. It ends the day before `end`
+                goes_to = max(on, date.fromisoformat(str(e["end"])) - timedelta(days=1))
+            if first <= goes_to and on <= last and not (said == "tonight" and at is not None and at.hour < 17):
+                more = f"until {_day(goes_to, today).removeprefix('on ')}" if first != last and goes_to > max(on, first) else "all day"   # "until Friday", "until Wednesday 13 January"
+                days.setdefault(max(on, first), []).append(f"{title} at {_clock(at)}" if at else f"{title} ({more})")
         if not days:
             return f"Nothing {'else ' if first == today == last else ''}in your calendar {said}.{_unread(siris)}"
         if first == last:
@@ -238,6 +242,9 @@ def _secure(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("house_status_check", {})], say)
 
 
+_TV = re.compile(r"(?:tv|telly|television)", re.I)   # 4.105.2: the TV itself, not the lights behind it
+
+
 def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     """"Is the bat symbol on?" for a name that's one thing in the house, or a few (each one is said)."""
     from app.cortex import clarify
@@ -245,7 +252,8 @@ def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     asked = m.group("state").lower().split()[0]
     kind = "on" if asked in ("on", "off") else "locked" if asked in ("locked", "unlocked") else "open"
     states = clarify.states(siris)
-    named = (clarify.aircon(states, m.group("name")) if kind == "on" else []) or clarify.matching(states, m.group("name"), _KINDS[kind])
+    tvs = [s for s in clarify.matching(states, "tv", ("media_player",)) if s["entity_id"].startswith("media_player.")] if kind == "on" and _TV.fullmatch(m.group("name").strip()) else []
+    named = tvs or (clarify.aircon(states, m.group("name")) if kind == "on" else []) or clarify.matching(states, m.group("name"), _KINDS[kind])
     if kind == "open":
         named = [s for s in named if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in _OPENINGS]
     lights = len(named) > 4 and all(s["entity_id"].startswith("light.") for s in named)   # "are the lounge lights on?"
@@ -532,7 +540,7 @@ def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
         if only == "timers":
             return _left(siris, _rows(found))
         for r in _rows(found):
-            text = r.get("message") or r.get("text")
+            text = str(r.get("message") or r.get("text") or "").rstrip(".")
             if only and text not in dated.ALARMS:
                 continue
             if not text or not r.get("due_at"):
@@ -1027,11 +1035,11 @@ def _heading_out(siris: "SirisAI") -> Instant | None:
 
 def _everything_off(siris: "SirisAI") -> Instant | None:
     """"Turn everything off" (4.89.0): what that would be is said first, then it's asked."""
-    from app.cortex import offer
+    from app.cortex import clarify, offer
 
     steps, names = offer.turn_off(siris, heaters=True)
-    if not names:
-        return None
+    if not names:   # 4.105.2: the model, asked instead, turned off every light there is
+        return Instant([], lambda: "Nothing I can see is on.") if getattr(siris, "_home_assistant_client", None) is not None and clarify.states(siris) else None
     return Instant([], lambda: f"Still on: {_some(names, 8)}.", offer=lambda: (steps, f"Shall I turn {'it' if len(names) == 1 else 'both' if len(names) == 2 else f'all {len(names)}'} off?"))
 
 
@@ -1041,6 +1049,18 @@ def _anything(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 _SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|heaps|siris|mate|very much))*$", re.I), "You're welcome."),
               (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
+
+
+_NO = re.compile(r"^(?:no|nope|nah|no,? thanks?|no,? thank you)$", re.I)
+
+
+def _said_no(siris: "SirisAI", conversation_id: str | None) -> str:
+    """4.105.2: a bare "no" that answers nothing SirisAI asked. The model searched the web for "no", or said it had done the
+    very thing that was turned down."""
+    from app.cortex import corrected
+
+    did = conversation_id is not None and corrected.did_something(siris, conversation_id, datetime.now(UTC))
+    return "Okay. If you want that put back, say \"undo that\"." if did else "Okay."
 
 
 def quick_lock_up() -> re.Pattern[str]:
@@ -1189,6 +1209,8 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     for shape, reply in _SAID_BACK:
         if shape.match(text.strip(" .!")):
             return Instant([], lambda said=reply: said)
+    if _NO.match(text.strip(" .!")):
+        return Instant([], lambda: _said_no(siris, conversation_id))
     from app.cortex import everyday, here, spoken, sums
 
     from app.cortex import outside
@@ -1217,9 +1239,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, comforts, day, devices, everyday, facts, house_history, mine, outside, phones, premises, recap, screens, taught
+    from app.cortex import around, comforts, day, devices, everyday, facts, house_history, mine, not_here, outside, phones, premises, recap, screens, taught
 
-    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
+    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

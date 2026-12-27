@@ -606,9 +606,47 @@ def _update(siris: "SirisAI", text: str) -> "QuickPlan | None":
     return QuickPlan("docker_update_containers", {"containers": name}, None) if name else None
 
 
+def _nas_seen(siris: "SirisAI") -> list[dict[str, Any]]:
+    """4.105.2: each volume as Home Assistant's own Synology integration has it: {name, percent, used_gb, status}."""
+    from app.cortex import clarify
+
+    if getattr(siris, "_home_assistant_client", None) is None:
+        return []
+    states = {s["entity_id"]: s for s in clarify.states(siris)}
+    out = []
+    for entity, s in sorted(states.items()):
+        m = re.match(r"^(sensor\..+_volume_(\d+))_volume_used$", entity)
+        try:
+            percent = float(s["state"]) if m else None
+        except ValueError:
+            continue
+        if m is None or percent is None:
+            continue
+        space = states.get(f"{m.group(1)}_used_space") or {}
+        scale = {"tb": 1000.0, "tib": 1099.5, "gb": 1.0, "gib": 1.0737, "mb": 0.001}.get(str((space.get("attributes") or {}).get("unit_of_measurement") or "").lower())
+        try:
+            used = float(space["state"]) * scale if scale else None
+        except (KeyError, ValueError):
+            used = None
+        out.append({"name": f"volume {m.group(2)}", "percent": percent, "used_gb": used, "status": str((states.get(f"{m.group(1)}_status") or {}).get("state") or "").lower()})
+    return out
+
+
+_NAS_BLIND = "I can't see the NAS from here. Connect it in Home Assistant (Synology DSM), or add its address in SirisAI's settings."
+
+
 def _nas(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if not _has(siris, "synology_get_status"):
-        return None
+        from app.cortex.everyday import _size as size
+
+        seen = _nas_seen(siris)
+        said_ = []
+        for v in seen:
+            where = f" on {v['name']}" if len(seen) > 1 else ""
+            total = v["used_gb"] / (v["percent"] / 100) if v["used_gb"] and v["percent"] else None
+            said_.append(f"about {size(total - v['used_gb'])} free of {size(total)}{where} ({v['percent']:.0f}% used)" if total else f"{v['percent']:.0f}% full{where}")
+        text = _join(said_)
+        return Instant([], lambda: f"{text[0].upper()}{text[1:]}." if text else _NAS_BLIND)
 
     def say(found: Any) -> str:
         from app.cortex.everyday import _size
@@ -628,7 +666,9 @@ def _nas(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 def _nas_ok(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if not _has(siris, "synology_get_status"):
-        return None
+        seen = _nas_seen(siris)
+        off = [*(f"{v['name']} says \"{v['status']}\"" for v in seen if v["status"] not in ("", "normal", "unknown", "unavailable")), *(f"{v['name']} is {v['percent']:.0f}% full" for v in seen if v["percent"] > 85)]
+        return Instant([], lambda: _NAS_BLIND if not seen else f"Something needs a look: {_join(off)}." if off else "Yes, it's healthy, with room to spare.")
 
     def say(found: Any) -> str:
         disks = [*(found["storage"].get("volumes") or []), *(found["storage"].get("disks") or [])]

@@ -36,6 +36,7 @@ _DARK = re.compile(r"^(?:it's|it is|this (?:room )?is) (?:(?:too|really|very|so|
 _BRIGHT = re.compile(r"^(?:make it )?(?:a (?:little )?bit |a little |much )?(?P<way>brighter|dimmer|darker)$", re.I)
 _IN_HERE = re.compile(r"\b(?:in here|in this room)\b", re.I)
 _THE_LIGHTS = re.compile(r"\b((?:turn|switch|put|dim|brighten|set|make|bring)(?: on| off| up| down)?) (?:the |my |our )?lights\b(?! (?:in (?!here\b|this room\b|(?:\d|an? |half )[\w ]*(?:sec|min|hour))|on the|upstairs|downstairs|outside|everywhere)\b)(?!.*\b(?:except|but|leaves?|goes? out|everyone|nobody|asleep|bed)\b)", re.I)
+_HEATER = re.compile(r"^(?:heat(?:er|ers|ing)|ac|a c|air ?con(?:ditioner|ditioning)?)$", re.I)
 _EXCEPT = re.compile(r"^(?P<what>.+?),? (?:except|but|apart from|besides|other than|bar)(?: not)?(?: for| in)? (?P<keep>.+)$", re.I)
 _ALL_OFF = re.compile(rf"^(?:(?:turn|switch|shut) off )?(?:all |every )?(?:of )?(?:the |my |our )?(?P<room>(?!lights?\b|everything\b)[\w' ]+? )?(?P<kind>{_LAMPS}|everything)(?: in (?:the |my )?(?P<room2>[\w' ]+?))?(?: off)?$", re.I)
 
@@ -262,6 +263,8 @@ def _keep(siris: "SirisAI", said: str, states: list[dict[str, Any]]) -> set[str]
         name = re.sub(r"^(?:for |in )?(?:the |my |our )?", "", piece.strip(), flags=re.I)
         found = {s["entity_id"] for s in clarify.matching(states, name, (*DOMAINS, "media_player", "climate"))} if name else set()
         found |= inside(siris, re.sub(rf" {_LAMPS}$", "", name, flags=re.I)) or set()
+        if not found and _HEATER.match(name) and len(units := [s["entity_id"] for s in states if s["entity_id"].startswith("climate.")]) == 1:
+            found = set(units)   # 4.105.2: the heater is the air conditioner where that's what heats
         if not found:
             return None
         kept |= found
@@ -305,6 +308,19 @@ def everything_but(siris: "SirisAI", text: str) -> set[str] | None:
     return found[1] if found is not None and found[0] == "everything" and found[2] is None else None
 
 
+def left_alone(siris: "SirisAI", text: str) -> str | None:
+    """4.105.2: "turn everything off except the heater", with nothing it knows by that name. What wasn't recognised, so that is
+    said; the model, given it instead, turned off every light."""
+    from app.cortex import clarify, spoken
+
+    m = _EXCEPT.match(text)
+    if m is None or not re.search(r"\b(?:off|out)\b", m.group("what"), re.I):
+        return None
+    if not any(_ALL_OFF.match(re.sub(r"^(turn|switch|shut) (.+) off$", r"\1 off \2", said, flags=re.I)) for said in (m.group("what"), spoken.command(m.group("what")))):
+        return None
+    return m.group("keep") if _keep(siris, m.group("keep"), clarify.states(siris)) is None else None
+
+
 def _parted(siris: "SirisAI", text: str) -> tuple[str, set[str], set[str] | None] | None:
     from app.cortex import clarify, spoken
 
@@ -323,4 +339,4 @@ def _parted(siris: "SirisAI", text: str) -> tuple[str, set[str], set[str] | None
     return None if kept is None else ("everything" if what.group("kind").lower() == "everything" else "lights", kept, area)
 
 
-__all__ = ["all_but", "bare", "by_room", "called", "depends", "everything_but", "fill", "inside", "lights", "room", "room_lights", "set_room"]
+__all__ = ["left_alone", "all_but", "bare", "by_room", "called", "depends", "everything_but", "fill", "inside", "lights", "room", "room_lights", "set_room"]

@@ -155,8 +155,8 @@ def again(siris: "SirisAI", text: str, conversation_id: str | None) -> str | Non
 
 _RUNNING = _rx(r"(?:is|are) (?:the |my )?(?P<name>[\w .+\-]+?)(?: container| server)? (?:running|up|down|working|online|offline|stopped)(?: (?:ok|okay|properly|right now|now|again|yet))?")
 _RESTART = re.compile(r"^(?:restart|reboot|bounce) (?:the |my )?(?P<name>[\w .+\-]+?)(?: container| server| service)?$", re.I)
-_SPACE = _rx(r"how much (?:disk |storage |free |hard drive )*(?:space|storage) (?:is |do (?:i|we) have |have (?:i|we) got )?(?:there )?(?:left|free|available|remaining)?(?: (?:on|in) (?:the |my )?(?:server|disks?|drives?|nas))?|"
-             r"(?:is|are) (?:the |my )?(?:server|disks?|drives?|storage)(?:'s)?(?: disks?| drives?)? (?:full|nearly full|running out(?: of space)?|getting full)|how full (?:is|are) (?:the |my )?(?:server|disks?|drives?|nas|storage)")
+_SPACE = _rx(r"how much (?:disk |storage |free |hard drive )*(?:space|storage) (?:is |do (?:i|we) have |have (?:i|we) got )?(?:there )?(?:left|free|available|remaining)?(?: (?:on|in) (?:the |my )?(?:server|disks?|drives?))?|"
+             r"(?:is|are) (?:the |my )?(?:server|disks?|drives?|storage)(?:'s)?(?: disks?| drives?)? (?:full|nearly full|running out(?: of space)?|getting full)|how full (?:is|are) (?:the |my )?(?:server|disks?|drives?|storage)")
 _NET = _rx(r"is (?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network) (?:working|up|down|ok(?:ay)?|on|back|out|back up)(?: (?:ok|okay|now|right now|again|yet))?|(?:has|did) (?:the |my )?(?:internet|nbn|connection) (?:been |go(?:ne)? |drop(?:ped)? ?)(?:down|out|off)?(?: (?:today|lately|last night|overnight))?")
 _SPEED = _rx(r"how (?:fast|quick|slow) is (?:the |my |our )?(?:internet|wi-?fi|nbn|connection)(?: (?:at the moment|right now|now|today|lately))?|what(?:'s| is) (?:the |my |our )?(?:internet|download|connection) speed(?: like)?")
 _BACKUPS = _rx(r"(?:did|have|has|are|is|do) (?:the |my |our |all )*(?:server |nightly |last )?backups? (?:run|work|working|done|ok(?:ay)?|finish|finished|been running|happen|current|up to date)(?: (?:last night|today|overnight|ok(?:ay)?|properly))?|"
@@ -596,7 +596,8 @@ def _all_but(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
     kept = here.everything_but(siris, m.group(0))
     if not kept:
-        return None
+        unknown = here.left_alone(siris, m.group(0))
+        return Instant([], lambda: f"I don't know which one is {unknown}, so I've left everything as it is. What's it called in Home Assistant?") if unknown else None
     steps, names = offer.turn_off(siris, heaters=True, leave=kept)
     if not names:
         return Instant([], lambda: "Nothing else is on.")

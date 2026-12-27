@@ -11,6 +11,7 @@ are found too, and is kept from then on, since the log is trimmed. One that's be
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import UTC, date, datetime, timedelta
@@ -165,24 +166,51 @@ def find(siris: "SirisAI", text: str) -> list[dict[str, Any]]:
             or (r["kind"] == "every" and "light" in wanted and wanted - {"light"} <= _words(r["what"]) and wanted - {"light"} - _BARE)]   # "lounge lights" are named one by one
 
 
-def plan(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
+_STOP_THAT = re.compile(r"^(?:cancel|stop|delete|remove|forget|scrap) (?:it|that|that one|this)$", re.I)
+
+
+def _just_said(siris: "SirisAI", conversation_id: str | None) -> dict[str, Any] | None:
+    """4.105.2: what "cancel that" is about, straight after a plan was made, or read out when it's the only one. It said "Okay."
+    and left it waiting."""
+    from app.cortex import corrected
+
+    before = corrected._before(siris, conversation_id, datetime.now(UTC)) if conversation_id else None  # noqa: SLF001
+    if before is None or not before[1]:
+        return None
+    rows = everything(siris)
+    if before[1][0] == "planned_actions":
+        return rows[0] if len(rows) == 1 else None
+    if before[1][0] not in ("when_happens", "do_later"):
+        return None
+    made = next((m for m in reversed(siris.conversation.get_messages(str(conversation_id))) if m["role"] == "tool"), {})
+    try:
+        own = json.loads(made.get("content") or "{}").get("id")
+    except (ValueError, AttributeError):
+        return None
+    return next((r for r in rows if own is not None and r["kind"] != "every" and r["id"].partition(":")[2] == str(own)), None)
+
+
+def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | Question | None":
     """"Cancel the heater timer", "stop turning off the lounge lights every night", "don't turn the heater off"."""
     from app.cortex.clarify import Option, Question
     from app.cortex.quick import QuickPlan
 
+    def step(r: dict[str, Any]) -> tuple[str, dict[str, Any], str | None]:
+        kind, _, own = r["id"].partition(":")
+        return ("home_assistant_delete_automation", {"automation_id": own, "name": r["what"]}, f"Done, that's gone: {_small(r['what'])}.") if kind == "every" else ("cancel_planned_action", {"which": own}, None)
+
     m = _STOP.match(text)
     if m is None or siris.tools.get("cancel_planned_action") is None:
         return None
+    if _STOP_THAT.match(text):
+        it = _just_said(siris, conversation_id)
+        return QuickPlan(*step(it)) if it is not None else None
     verb, named = m.group("verb").lower(), bool(m.group("named"))
     found = find(siris, m.group("rest"))
     if verb == "stop" and not named and not _TIMES.search(text):   # "stop the music" is now
         found = [r for r in found if re.match(r"(?!playing)\w+ing\b", m.group("rest"), re.I)]
     if verb in ("don't", "do not"):
         found = [r for r in found if r["kind"] != "every" or _TIMES.search(text)]
-
-    def step(r: dict[str, Any]) -> tuple[str, dict[str, Any], str | None]:
-        kind, _, own = r["id"].partition(":")
-        return ("home_assistant_delete_automation", {"automation_id": own, "name": r["what"]}, f"Done, that's gone: {_small(r['what'])}.") if kind == "every" else ("cancel_planned_action", {"which": own}, None)
 
     if not found or len(found) > 5:
         return None

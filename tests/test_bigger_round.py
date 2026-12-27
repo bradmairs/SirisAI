@@ -52,6 +52,9 @@ class _Mail(EmailClient):
     def read(self, uid: str) -> dict[str, Any]:
         return {"uid": uid, "body": self.bodies[uid]}
 
+    def read_many(self, uids: list[str]) -> dict[str, str]:
+        return {u: self.bodies[u] for u in uids if u in self.bodies}
+
     def search(self, who: str = "", words: str = "", since_days: int = 365, limit: int = 8, sent: bool | None = None) -> list[dict[str, Any]]:
         self.asked.append((who, words, sent))
         return [{"uid": f"all-{r['uid']}", "from": r["from"], "to": r["to"], "subject": r["subject"], "date": email.utils.format_datetime(datetime.fromtimestamp(r["at"], UTC)),

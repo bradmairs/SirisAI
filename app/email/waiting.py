@@ -81,6 +81,26 @@ def _name(address: str) -> str:
     return shown.strip(" '\"") or plain
 
 
+# Addresses nobody in particular writes from.
+_A_DESK = re.compile(r"^(?:news|newsletters?|marketing|rewards|members?(?:hip)?|offers?|promo(?:tions)?|bookings?|reservations?|(?:your[-_.]?)?orders?|ticket(?:s|ing)|receipts?|invoices?|billing|alerts?|updates?|mailer|feedback|surveys?|"
+                     r"(?:customer|member|client)[-_.]?(?:services?|care|support|relations))(?:[-_.+][^@]*)?@", re.I)
+_SENT_TO_MANY = re.compile(r"\bunsubscribe\b|\btrouble (?:viewing|reading|seeing)\b|\bview (?:this (?:email|message) )?(?:in (?:your |a )?browser|online)\b|\bdo not reply\b|\bthis (?:is an automated|email was sent (?:to|by))\b|\bcan(?:'t|not) (?:read|view|see) this email\b", re.I)
+
+
+def _bodies(client: Any, uids: list[str]) -> dict[str, str]:
+    if not uids:
+        return {}
+    if hasattr(client, "read_many"):
+        return dict(client.read_many(uids))
+    out = {}
+    for uid in uids:
+        try:
+            out[uid] = str(client.read(uid)["body"])
+        except Exception:  # noqa: BLE001 - one that can't be opened doesn't stop the rest
+            logger.info("An email couldn't be opened to see if it asks something", exc_info=True)
+    return out
+
+
 def look(siris: "SirisAI", now: datetime | None = None, client: Any = None) -> dict[str, list[dict[str, Any]]]:
     """{"waiting_on": [they haven't answered], "to_answer": [you haven't]}, longest wait first."""
     client = client or getattr(siris, "email_client", None)
@@ -90,11 +110,11 @@ def look(siris: "SirisAI", now: datetime | None = None, client: Any = None) -> d
     zone = clock.get_zone(siris.settings.timezone)
     today, least = now.astimezone(zone).date(), max(1, siris.settings.email_waiting_days)
     out: dict[str, list[dict[str, Any]]] = {"waiting_on": [], "to_answer": []}
-    read = 0
+    asked: list[tuple[dict[str, Any], datetime, str]] = []
     for talk in sorted(conversations([r for r in client.headers_since(LOOK_BACK) if r["at"] > 0]), key=lambda c: c[-1]["at"], reverse=True):
         last = talk[-1]
         sent = datetime.fromtimestamp(last["at"], zone)
-        if working_days(sent.date(), today) < least or read >= MOST_READ:
+        if working_days(sent.date(), today) < least or len(asked) >= MOST_READ:
             continue
         if last["mine"]:
             people = [(n, a) for n, a in getaddresses([last["to"]]) if a and not client._mine(a)]  # noqa: SLF001
@@ -104,13 +124,14 @@ def look(siris: "SirisAI", now: datetime | None = None, client: Any = None) -> d
         else:
             if not last["from_a_person"] or not any(client._mine(a) for _, a in getaddresses([last["to"]])):  # noqa: SLF001
                 continue
+            if _A_DESK.match(parseaddr(last["from"])[1]) and not any(r["mine"] for r in talk):
+                continue   # 4.105.2: a booking confirmation or a shop's news isn't somebody waiting, unless you've written to them
             who = _name(last["from"])
-        read += 1
-        try:
-            if not asks(client.read(last["uid"])["body"]):
-                continue
-        except Exception:  # noqa: BLE001 - one that can't be opened doesn't stop the rest
-            logger.info("An email couldn't be opened to see if it asks something", exc_info=True)
+        asked.append((last, sent, who))
+    bodies = _bodies(client, [last["uid"] for last, _, _ in asked])
+    for last, sent, who in asked:
+        body = bodies.get(last["uid"], "")
+        if not asks(body) or not last["mine"] and _SENT_TO_MANY.search(body):
             continue
         out["waiting_on" if last["mine"] else "to_answer"].append({
             "uid": last["uid"], "who": who, "subject": _RE.sub("", last["subject"]).strip() or "(no subject)", "sent": sent.isoformat(),

@@ -328,8 +328,10 @@ def _often(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 def _due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.household import done_log
 
-    if not _asks(siris, "when_last") or not done_log.every(siris):
+    if not _asks(siris, "when_last"):
         return None
+    if not done_log.every(siris):
+        return Instant([], lambda: "Nothing I know of: you haven't told me about any jobs yet. Say \"I changed the water filter\" when you do one, and I'll keep track.")
 
     def say(found: Any) -> str:
         rows = found.get("overdue") or []
