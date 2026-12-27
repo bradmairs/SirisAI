@@ -1,4 +1,4 @@
-"""Sums, units and days to go, worked out rather than guessed (NEXT_VERSION).
+"""Sums, units and days to go, worked out rather than guessed (4.87.0).
 
 "What's 15% of 80?", "what's 12 times 9?", "5 miles in km", "how many days until 14 March?". A small model often gets
 these wrong and sounds sure of it.

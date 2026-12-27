@@ -1,4 +1,4 @@
-"""The way people say things, made plain (NEXT_VERSION).
+"""The way people say things, made plain (4.87.0).
 
 app/cortex/quick.py, later.py and instant.py know one or two wordings of each command. People say "can you turn the
 kitchen light off for me", "kitchen light off", "turn the lights off in the lounge", "turn it back on", and speech comes

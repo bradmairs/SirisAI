@@ -37,7 +37,7 @@ _FUZZY_MATCH_CUTOFF = 0.8
 
 
 def _word_in(word: str, haystack: str, words: list[str]) -> bool:
-    """A short word has to be a word of the name, or start one ("bed" in "Bedroom"). NEXT_VERSION: any run of letters
+    """A short word has to be a word of the name, or start one ("bed" in "Bedroom"). 4.87.0: any run of letters
     counted, so "turn it off" was the k-it-chen light and "the ac" the terr-ac-e."""
     if len(word) >= 4:
         return word in haystack

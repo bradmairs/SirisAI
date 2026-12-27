@@ -126,7 +126,7 @@ def test_two_matches_are_asked_about_and_one_that_needs_an_ok_asks_for_it() -> N
 
     siris, ha, llm = _home(no_confirm="")  # every call needs confirming
     result = asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "turn off the kitchen light", use_planner=False))
-    assert ha.calls == [] and llm.calls == 0   # NEXT_VERSION: it asks for the OK without the model choosing the light
+    assert ha.calls == [] and llm.calls == 0   # 4.87.0: it asks for the OK without the model choosing the light
     assert result.pending_confirmation == ("home_assistant_call_service", {"domain": "light", "service": "turn_off", "entity_id": "light.kitchen"})
 
 

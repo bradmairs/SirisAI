@@ -529,7 +529,7 @@ def _date(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([], lambda: f"It's {now:%A}, {now.day} {now:%B %Y}.")
 
 
-# ---- NEXT_VERSION: more of what gets asked ----
+# ---- 4.87.0: more of what gets asked ----
 
 _NEXT = _rx(r"(?:when|what)(?:'s| is) (?:my |the )?next (?:appointment|meeting|event|thing(?: on my calendar| on)?)|what(?:'s| is) (?:next|coming up) (?:in|on) my calendar")
 _HOT = _rx(rf"how (?:hot|cold|warm) (?:will|is) it (?:get|be|going to (?:get|be))(?: {_WHEN})?|what(?:'s| is) the (?:high|top|maximum)(?: temperature)? {_WHEN.replace('<when>', '<when2>')}")
@@ -717,7 +717,7 @@ def match(siris: "SirisAI", text: str) -> Instant | None:
     from app.cortex import spoken, sums
 
     text = spoken.tidy(text)
-    if (worked := sums.answer(text, _now(siris).date())) is not None:   # NEXT_VERSION
+    if (worked := sums.answer(text, _now(siris).date())) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     hidden: set[str] | None = None
     for _, shape, build in _SHAPES:

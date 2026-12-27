@@ -1,4 +1,4 @@
-"""Brighter, warmer, louder, open and shut, without the model (NEXT_VERSION).
+"""Brighter, warmer, louder, open and shut, without the model (4.87.0).
 
 "Dim the lounge lights", "turn the heater up a bit", "volume down", "make the lamp blue", "close the blinds", "lock the
 front door". A small model has to read the level it's at, do the sum and fill in the right setting; here it's read from

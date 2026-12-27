@@ -1,4 +1,4 @@
-"""NEXT_VERSION: the way people say things, understood without the model."""
+"""4.87.0: the way people say things, understood without the model."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any

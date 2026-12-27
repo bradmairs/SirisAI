@@ -51,7 +51,7 @@ def capture(siris: "SirisAI", name: str, arguments: dict[str, Any]) -> Any:
     entity = arguments.get("entity_id")
     tool = siris.tools.get("home_assistant_call_service")
     client = getattr(tool, "_client", None)
-    if isinstance(entity, list) or entity == "all":   # NEXT_VERSION: a room's lights, or all of them
+    if isinstance(entity, list) or entity == "all":   # 4.87.0: a room's lights, or all of them
         domain = str(arguments.get("domain") or "")
         try:
             states = client.list_states(domain=domain) if client is not None and domain else []

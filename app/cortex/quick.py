@@ -383,7 +383,7 @@ def _adjust(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
 
 
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
-    """One thing in the house that needs an OK (NEXT_VERSION): the right one is named and the question asked, without
+    """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
     return found.tool == "home_assistant_call_service" and siris.tools.get(found.tool) is not None and found.tool not in excluded
 

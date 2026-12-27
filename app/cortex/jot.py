@@ -1,4 +1,4 @@
-"""Timers, reminders and lists without the model (NEXT_VERSION).
+"""Timers, reminders and lists without the model (4.87.0).
 
 "Set a ten minute timer for the pasta", "how long left?", "remind me to call mum at 5pm", "add milk and eggs to the
 shopping list". They're the same tools the model uses (`set_reminder`, `home_assistant_add_todo_item`), with the time and
