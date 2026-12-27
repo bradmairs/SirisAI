@@ -48,6 +48,7 @@ from dataclasses import dataclass, field
 from app.memory.entities import EntityMemoryStore
 
 _CONTAINER_PATTERN = re.compile(r"Container '(.+?)' is")
+_STOPPED_PATTERN = re.compile(r"' is (?:exited|dead)\b")  # NEXT_VERSION: its state, not a name like "deadline-tracker"
 _DISK_PATH_PATTERN = re.compile(r"Disk usage on (.+?) is high")
 _EVENT_ENTITY_PATTERN = re.compile(r"\(entity: (.+?)\)$")
 
@@ -133,7 +134,7 @@ class NotificationManager:
         # completely freeform description from any external source, so
         # even a keyword hit carries less confidence than server_health_check's
         # own fixed, known message shapes do.
-        critical = is_docker and any(state in warning for state in ("exited", "dead"))
+        critical = is_docker and _STOPPED_PATTERN.search(warning) is not None
         severity = "critical" if critical else "warning"
 
         return NotificationItem(

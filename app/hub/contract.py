@@ -319,6 +319,29 @@ class ReminderList(_Model):
     reminders: list[Reminder] | None = Field(None, description="Pending and recently sent reminders; null in guest mode.")
 
 
+class Planned(_Model):
+    """NEXT_VERSION: something SirisAI has been asked to do that hasn't happened yet, or happens every time."""
+    id: str = Field(description="once:3, when:4 or every:1766800000000. Send it back to remove or pause it.")
+    kind: Literal["once", "when", "every"] = Field(description="once: at a time. when: once, when something happens. every: a Home Assistant automation it made.")
+    what: str
+    when: str | None = Field(None, description="In words: 'at 11 pm', 'when Sam gets home'. Null for every, whose name says it.")
+    at: str | None = Field(None, description="ISO date-time, UTC, for once.")
+    until: str | None = Field(None, description="ISO date-time, UTC: when it stops waiting, for when.")
+    on: bool = Field(True, description="False when an every is paused.")
+    broken: bool = Field(False, description="Home Assistant can't run it any more.")
+    last_ran: str | None = Field(None, description="ISO date-time, for every.")
+
+
+class PlannedList(_Model):
+    guest_mode: bool = False
+    planned: list[Planned] | None = Field(None, description="In the order they come; null in guest mode.")
+
+
+class PlannedChange(_Model):
+    """Pause or start again something that happens every time."""
+    on: bool
+
+
 class ListItem(_Model):
     summary: str
     status: Literal["needs_action", "completed"] = "needs_action"
@@ -1144,6 +1167,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "presence_phones_request": PresenceDevices,
     "reminders": ReminderList,
     "reminder_done": ReminderDone,
+    "planned": PlannedList,
+    "planned_change_request": PlannedChange,
     "email_with": EmailWith,
     "upkeep": Upkeep,
     "health_days": HealthDays,

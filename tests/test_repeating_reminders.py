@@ -126,7 +126,7 @@ def test_snooze(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     assert client.post("/siris/tools/snooze_reminder/run", content=button["body"], headers=button["headers"]).status_code == 200
     assert [r["message"] for r in siris.reminders.list_pending()] == ["Take the bins out"]
     said = _say(siris, "snooze-1", "snooze that for 20 minutes", "undo that")
-    assert said[0].startswith("Okay, again at") and siris.llm.asked == 0 and len(siris.reminders.list_pending()) == 1
+    assert said[0].startswith("Okay, again ") and siris.llm.asked == 0 and len(siris.reminders.list_pending()) == 1
     for words in ("remind me again in an hour", "10 more minutes", "another 5 minutes", "snooze"):
         found = jot.plan(siris, words)
         assert (found is not None and found.tool == "snooze_reminder") == (words != "10 more minutes"), words

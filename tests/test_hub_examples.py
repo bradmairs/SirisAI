@@ -167,6 +167,11 @@ def produced(client: TestClient) -> dict[str, Any]:
         out["reminders"] = client.get("/siris/hub/v1/reminders", headers=h).json()
         out["reminders"]["reminders"] = [r for r in out["reminders"]["reminders"] if r["id"] == reminder["id"]]
         out["reminder_done"] = client.post(f"/siris/hub/v1/reminders/{reminder['id']}/done", headers=h).json()
+        out["planned"] = c.PlannedList(planned=[
+            c.Planned(id="once:3", kind="once", what="Turn the Hallway Heater off", when="at 10:30 pm", at="2026-12-27T11:30:00+00:00"),
+            c.Planned(id="when:4", kind="when", what="Turn the Kitchen Light on", when="when Sam gets home", until="2027-01-03T08:00:00+00:00"),
+            c.Planned(id="every:1766800000000", kind="every", what="Turn the Lounge Lamp off every day at 11:00 pm", last_ran="2026-12-26T12:00:00+00:00")]).model_dump(mode="json")
+        out["planned_change_request"] = {"on": False}
         _fake(siris, "email_read", {})._client = FakeEmailClient()  # type: ignore[attr-defined]
         out["email_with"] = client.get("/siris/hub/v1/email/with", params={"address": "dana.lee@example.com"}, headers=h).json()
         out["upkeep"] = client.get("/siris/hub/v1/upkeep", headers=h).json()
