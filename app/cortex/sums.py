@@ -116,7 +116,7 @@ def _the_day(said: str, today: date) -> date | None:
              "new year's day": (1, 1), "new year's eve": (12, 31), "halloween": (10, 31), "valentine's day": (2, 14), "valentines day": (2, 14), "anzac day": (4, 25), "waitangi day": (2, 6), "australia day": (1, 26)}
     if when == "tomorrow":
         return today + timedelta(days=1)
-    if when in _EASTER:   # NEXT_VERSION
+    if when in _EASTER:   # 4.101.0
         return next(d for y in (today.year, today.year + 1) if (d := _easter(y) + timedelta(days=_EASTER[when])) >= today)
     if when in _WEEKDAYS:
         return today + timedelta(days=(_WEEKDAYS.index(when) - today.weekday()) % 7 or 7)

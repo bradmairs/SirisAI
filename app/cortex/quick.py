@@ -519,7 +519,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
-        text = that.filled(siris, conversation_id, text)   # NEXT_VERSION: "remind me about the second one tomorrow"
+        text = that.filled(siris, conversation_id, text)   # 4.101.0: "remind me about the second one tomorrow"
         tidy = here.fill(spoken.tidy(text))   # 4.96.0: "in here" is the room you're in
         if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):
             return None if "home_assistant_call_service" in excluded else lights

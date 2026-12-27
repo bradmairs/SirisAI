@@ -498,7 +498,7 @@ def _nothing_set(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([], lambda: "There's no timer running." if kind == "timer" else "There's no alarm set.")
 
 
-# ---- damp air and flat batteries (NEXT_VERSION) ----
+# ---- damp air and flat batteries (4.101.0) ----
 
 _HUMID = _rx(r"(?:how humid is it|what(?:'s| is) the humidity)(?: (?:inside|indoors|in the house|in (?:the |my )?(?P<room>[\w' ]+?)))?(?: (?:right now|now))?")
 _LOW = _rx(r"(?:which|what|(?:are there |do i have |have i got )?any) batteries (?:are |need |that are )?(?:low|flat|dying|running (?:low|out)|need(?:ing)? (?:changing|replacing|charging)|(?:to be )?(?:changing|replacing|charging|changed|replaced|charged))|(?:do|does) any(?:thing| batteries) need (?:new batteries|a new battery|changing|charging)|(?:any|which) (?:low|flat) batteries")

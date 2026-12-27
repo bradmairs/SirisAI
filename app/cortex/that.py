@@ -1,4 +1,4 @@
-"""The things it has just told you about (NEXT_VERSION).
+"""The things it has just told you about (4.101.0).
 
 "What's on tomorrow?" "Where's the second one?" "Move it to Friday at 10." "Any new emails?" "Read the first one." "Reply
 saying Thursday suits." "What's on the shopping list?" "Tick off the milk." What was read out is already in the

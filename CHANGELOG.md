@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.101.0 — 2026-12-27
+
+- **Talk about what it just told you.** After "what's on tomorrow?", say "where's the first one?", "how long is it?", "who's in the design review?", "tell me about the second one", "move the last one to Friday at 10" or "cancel it". Moving and cancelling still wait for your OK. "It" is only used when it's plain which one you mean.
+- **Your next meeting:** "where's my next meeting?", "how long is it?", "who's in it?", and the same for one by name ("where is the physio?").
+- **Email, read out:** "read the first one", "read the next one", "read my latest email", "read the last email from Sam", "who are they from?". Long ones come in stretches: "read the rest". Quoted replies and signatures are left out.
+- **Reply by voice:** "reply saying Thursday suits" saves a draft with exactly those words and says it back. Nothing is sent.
+- **Reminders from anything:** "remind me about the second one tomorrow at 9", "remind me half an hour before it", "remind me before my next meeting". "Cancel the second one" works on your reminders, and "snooze that until 5" on one that's gone off.
+- **Lists:** after the shopping list is read out, "tick off the milk", "mark the second one as done" or "I got the eggs".
+- **Follow-ups on spending:** "what did I spend at Woolworths this month?", "what about last month?", "and at Bunnings?".
+- **Around the house:** "how humid is it in the bathroom?", "which batteries are low?", "what's the battery on my phone?". And "how many days until Easter?".
+
 ## 4.100.0 — 2026-12-27
 
 - **Your own numbers, straight from the source.** "What did I spend on fuel last month?", "what's left in groceries?", "what subscriptions do I have?", "how are my goals going?", "what's my plan today?", "what did I do last Saturday?" and "how far have I walked this month?" are answered from SirisOS without the model, so the figure said is the figure kept. If your bank file is out of date it says so.

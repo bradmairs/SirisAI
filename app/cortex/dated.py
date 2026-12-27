@@ -256,7 +256,7 @@ def _snooze(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
     m = _SNOOZE.match(text)
     if m is None or siris.tools.get("snooze_reminder") is None:
         return None
-    if until := re.match(r"^(?:until|till|to) (?P<to>.+)$", m.group("len") or "", re.I):   # NEXT_VERSION: "snooze it until 5"
+    if until := re.match(r"^(?:until|till|to) (?P<to>.+)$", m.group("len") or "", re.I):   # 4.101.0: "snooze it until 5"
         from app.cortex import change
 
         last = siris.reminders.last_sent(now - SNOOZE_WITHIN)
