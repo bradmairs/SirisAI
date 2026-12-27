@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.90.0 — 2026-12-27
+
+- **Change a reminder by saying so.** "Make that 8 instead", "move the bins reminder to Wednesday", "push it back an hour" and "bring the dentist reminder forward by 2 hours" work straight away, without the model. It says the new day and time back.
+- **Timers too:** "add 5 minutes" and "make it 20 minutes".
+- **It asks when it can't tell:** 9 in the morning or at night, which of two reminders, and for one that repeats, just this time or every time.
+- **"Cancel that"** cancels the reminder you just set, and "undo that" now brings back a reminder you cancelled or moved.
+- **More ways to repeat:** "every 3 days", "every other day", "every 3 months" and "every year on 5 March".
+
 ## 4.89.2 — 2026-12-27
 
 - Put right after a test on the real house, with its own lights, lists and Home Assistant.

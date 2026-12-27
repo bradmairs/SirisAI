@@ -45,7 +45,7 @@ def rule(text: str, first: datetime) -> str:
         if 1 <= day <= 31:
             return f"monthly:{day}{at}"
         raise ValueError("A month has 31 days at most.")
-    if m := re.fullmatch(r"(?:(\d{1,2})|(second|other|third|fourth|two|three|four)) (days?|months?|years?)(?: on the (\d{1,2})(?:st|nd|rd|th)?)?|(year|yearly|annually)", said):   # NEXT_VERSION
+    if m := re.fullmatch(r"(?:(\d{1,2})|(second|other|third|fourth|two|three|four)) (days?|months?|years?)(?: on the (\d{1,2})(?:st|nd|rd|th)?)?|(year|yearly|annually)", said):   # 4.90.0
         n, unit = int(m.group(1) or _COUNT.get(m.group(2) or "", 1)), (m.group(3) or "year")[0]
         n, kind, day = n * 12 if unit == "y" else n, "days" if unit == "d" else "monthly", int(m.group(4) or first.day)
         if not 1 <= n <= MOST[kind] or not 1 <= day <= 31 or (unit == "d" and m.group(4)):

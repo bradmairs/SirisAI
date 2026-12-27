@@ -1,4 +1,4 @@
-"""NEXT_VERSION: moving a reminder, an alarm or a timer by saying so, and reminders every few days, months or years."""
+"""4.90.0: moving a reminder, an alarm or a timer by saying so, and reminders every few days, months or years."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

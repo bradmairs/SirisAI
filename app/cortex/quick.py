@@ -456,7 +456,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         tidy = spoken.tidy(text)
-        moved = None if _learned(siris, text) else change.plan(siris, tidy, conversation_id)   # NEXT_VERSION: "make that 8 instead"
+        moved = None if _learned(siris, text) else change.plan(siris, tidy, conversation_id)   # 4.90.0: "make that 8 instead"
         if moved is not None:
             needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
             return None if needs & excluded else moved

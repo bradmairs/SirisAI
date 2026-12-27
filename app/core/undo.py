@@ -132,7 +132,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name in ("set_reminder", "snooze_reminder") and isinstance(result, dict) and result.get("id") is not None:
         back = [{"tool": "set_reminder", "arguments": {"message": r["message"], "at": f"{r['due_at']}+00:00"}} for r in result.get("instead_of") or []]
         return (f"set a reminder: {result.get('message', '')}"[:120], [{"tool": "cancel_reminder", "arguments": {"reminder_id": result["id"]}}, *back])
-    if name in ("cancel_reminder", "change_reminder") and isinstance(result, dict) and isinstance(result.get("was"), dict):   # NEXT_VERSION
+    if name in ("cancel_reminder", "change_reminder") and isinstance(result, dict) and isinstance(result.get("was"), dict):   # 4.90.0
         was = result["was"]
         ends = [{"tool": "cancel_reminder", "arguments": {"reminder_id": i}} for i in (result.get("id"), result.get("next_id")) if i and name == "change_reminder"]
         return (f"{'cancelled' if name == 'cancel_reminder' else 'changed'} a reminder: {was['message']}"[:120],

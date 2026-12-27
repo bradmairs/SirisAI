@@ -82,7 +82,7 @@ class ReminderStore:
 
     def change(self, reminder_id: int, *, due_at_utc: datetime | None = None, message: str | None = None, rule: str | None = None,
                once: bool = False) -> dict[str, Any] | None:
-        """NEXT_VERSION: the same reminder at another time. `rule`: what it repeats by from now on ("" for no more). `once`:
+        """4.90.0: the same reminder at another time. `rule`: what it repeats by from now on ("" for no more). `once`:
         only this time, so the next one of a repeating reminder is made now, from when this one was due; its id is `next_id`."""
         with self._session_factory() as session:
             row = session.get(Reminder, reminder_id)

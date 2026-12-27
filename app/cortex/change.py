@@ -1,4 +1,4 @@
-"""Changing a reminder, an alarm or a timer without the model (NEXT_VERSION).
+"""Changing a reminder, an alarm or a timer without the model (4.90.0).
 
 "Make that 8 instead", "move the bins reminder to Wednesday", "push it back an hour", "add 5 minutes to the pasta
 timer", "cancel that". "It" is only ever the reminder the conversation has just dealt with; anything else has to be named.
