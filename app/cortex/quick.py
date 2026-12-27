@@ -204,7 +204,7 @@ def _others(siris: "SirisAI", command: QuickCommand) -> list[dict[str, Any]]:
         if words[-1] in ("tv", "tvs"):   # the lights behind it are called TV too
             return [s for s in here if s["entity_id"].startswith("media_player.") and _A_TV.search(clarify.label(s))]
         found = clarify.matching(here, command.name, (*DOMAINS, "media_player", "climate"))
-        if len(found) > 1 and words[-1] in ("heater", "heating", "fan"):   # NEXT_VERSION: which one, instead of the model picking
+        if len(found) > 1 and words[-1] in ("heater", "heating", "fan"):   # 4.106.0: which one, instead of the model picking
             if command.service == "turn_off" and (on := [s for s in found if s["state"] not in ("off", "idle", "standby")]):
                 found = on
             return found if len(found) <= clarify.MOST else []
@@ -544,7 +544,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             text = tidy = more
         said = spoken.with_it(siris, conversation_id, tidy)
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
-            if (level := comforts.level(siris, said) or comforts.level(siris, text)) is not None and "home_assistant_call_service" not in excluded:   # NEXT_VERSION: "make it brighter in here"
+            if (level := comforts.level(siris, said) or comforts.level(siris, text)) is not None and "home_assistant_call_service" not in excluded:   # 4.106.0: "make it brighter in here"
                 return level
             louder = _LOUDER.match(said)   # 4.93.0: "turn it up" is whatever's playing
             sound = _adjust(siris, f"volume {louder.group('way')}{louder.group('bit') or ''}") if louder else None

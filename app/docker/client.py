@@ -67,7 +67,7 @@ class DockerClient:
         return out
 
     def usage(self) -> list[dict]:
-        """Each running container's processor (percent of one core) and memory now, the most memory first (NEXT_VERSION).
+        """Each running container's processor (percent of one core) and memory now, the most memory first (4.106.0).
         Docker measures the processor over about a second, so they're asked together."""
         from concurrent.futures import ThreadPoolExecutor
 

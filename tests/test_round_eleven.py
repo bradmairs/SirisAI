@@ -155,7 +155,7 @@ def test_dark_bright_and_in_here(client: TestClient) -> None:
     assert here.fill("turn off the lights when I leave") == "turn off the lights when I leave"   # the house's, not this room's
     here.set_room(None)
     assert _plan(siris, "it's too dark in the bedroom").reply == "Done, the Bedroom Light is on."
-    which = quick.plan(siris, "brighter")   # NEXT_VERSION: which one, instead of the model
+    which = quick.plan(siris, "brighter")   # 4.106.0: which one, instead of the model
     assert isinstance(which, Question) and len(which.options) == 3 and which.text.endswith("or all of them?") and quick.plan(siris, "it's dark outside") is None
     lounge = _plan(siris, "make the lounge brighter")
     assert sorted(_ids(lounge)) == LOUNGE

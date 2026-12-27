@@ -1,4 +1,4 @@
-"""The small things you say around the house, without the model (NEXT_VERSION).
+"""The small things you say around the house, without the model (4.106.0).
 
 Timers on hold ("pause the timer", "cancel all my timers"), a TV skipped along ("go back 10 seconds"), "it's too loud", "it's too
 bright", "brighter in here", "vacuum the kitchen", "run the dishwasher when power is cheap", "which container uses the most

@@ -259,7 +259,7 @@ def _announce(siris: "SirisAI", text: str) -> "QuickPlan | None":
             return QuickPlan("announce", {"message": _said_aloud(re.sub(r"^(?:that|to say) ", "", what, flags=re.I)), "room": everywhere._plain(room)}, None)  # noqa: SLF001
     if m := _EVERYONE.match(text):
         what = next(g for g in m.groups() if g)
-        what = re.sub(r"^to (?=(?!the\b|my\b|a\b|an\b)\w+)", "", what, flags=re.I)   # NEXT_VERSION: "tell everyone to come downstairs"
+        what = re.sub(r"^to (?=(?!the\b|my\b|a\b|an\b)\w+)", "", what, flags=re.I)   # 4.106.0: "tell everyone to come downstairs"
         return None if re.match(r"^(?:about|when|if|what|how|why|to)\b", what, re.I) else QuickPlan("announce", {"message": _said_aloud(what)}, None)
     return None
 

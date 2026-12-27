@@ -1119,7 +1119,7 @@ _MEDIA_ACTIONS = {
 
 
 def _seek_to(player: dict[str, Any], seconds: float, now: datetime) -> float:
-    """Where to jump to, from where it's up to now (NEXT_VERSION). Home Assistant gives the place as of when it last looked."""
+    """Where to jump to, from where it's up to now (4.106.0). Home Assistant gives the place as of when it last looked."""
     more = player.get("attributes") or {}
     name, at = more.get("friendly_name") or player["entity_id"], more.get("media_position")
     if player.get("state") not in ("playing", "paused") or at is None:

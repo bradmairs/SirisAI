@@ -486,7 +486,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^(?:will it be|is it going to be) (?:nice|good weather|fine)(?: this| on the| at the| over the)? weekend$", "what's the weather this weekend"),
     (r"^did (?:i|we) (?:lock up|lock the (?:house|doors?))$", "is the house locked"),   # 4.103.0
     (r"^what(?:'s| is) next(?: today)?$", "what's my next event"),
-    (r"^did i miss (?:anything|something)(?: (?:today|important|while i was (?:out|away|gone)))*$", "what did i miss"),   # NEXT_VERSION
+    (r"^did i miss (?:anything|something)(?: (?:today|important|while i was (?:out|away|gone)))*$", "what did i miss"),   # 4.106.0
     (r"^(?:are there |is there |do we have )?any (?:problems?|issues?|trouble|alerts|warnings)(?: (?:at home|in the house|with the house|today|right now|i should know about))+$", "any problems"),
     (r"^(?:has|have|did) (?:anything|something) (?:been delivered|arrived?|come|turned up)(?: in the (?:mail|post))?(?: today| yet)*$", "have any parcels arrived today"),
     (r"^what(?:'s| is) in the (?:inbox|mail)$|^(?:check|read)(?: me)? the (?:inbox|emails?)$", "what's in my inbox"),
@@ -506,7 +506,7 @@ def same(text: str) -> str:
     for shape, plain in _SAME:   # 4.98.0
         if shape.match(text):
             return plain
-    if m := re.match(r"^(?:do you know|can you remember|any idea|do you remember|tell me|have you seen) where (?P<it>(?:the|my|our|i) [\w' \-]+?)(?: (?P<be>is|are))?$", text, re.I):   # NEXT_VERSION
+    if m := re.match(r"^(?:do you know|can you remember|any idea|do you remember|tell me|have you seen) where (?P<it>(?:the|my|our|i) [\w' \-]+?)(?: (?P<be>is|are))?$", text, re.I):   # 4.106.0
         if m.group("be"):
             return f"where {m.group('be')} {m.group('it')}"
         if left := re.match(r"^i (put|left|kept) (.+)$", m.group("it"), re.I):

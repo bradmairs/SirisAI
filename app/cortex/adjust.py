@@ -212,7 +212,7 @@ def _colour(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
     from app.cortex import devices
 
     targets, colour = devices._the_lights(siris, _first(m, "name")), m.group("colour").lower()  # noqa: SLF001
-    if _first(m, "name") in ("lights", "all lights", "all the lights"):   # NEXT_VERSION: the ones that are on, and can
+    if _first(m, "name") in ("lights", "all lights", "all the lights"):   # 4.106.0: the ones that are on, and can
         can = [t for t in targets if set((t.get("attributes") or {}).get("supported_color_modes") or []) & _COLOUR_MODES]
         targets = can or targets
     modes = [set((t.get("attributes") or {}).get("supported_color_modes") or []) for t in targets]

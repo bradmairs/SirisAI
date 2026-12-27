@@ -884,7 +884,7 @@ def _on_list(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _left(siris: "SirisAI", rows: list[dict[str, Any]], what: str = "") -> str:
-    """What's left on the timers, and the ones on hold (NEXT_VERSION)."""
+    """What's left on the timers, and the ones on hold (4.106.0)."""
     from app.cortex import jot
     from app.reminders import paused
 

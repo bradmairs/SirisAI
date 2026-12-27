@@ -57,7 +57,7 @@ def _add(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | 
     rest, verb = m.group("rest"), m.group("verb").lower()
     event = _EVENT.match(rest)
     if not said_calendar and verb in ("add", "put in", "put", "schedule") and not event and _SOCIAL.search(rest) and (looks := dated.take(rest)) is not None and {"time", "day"} <= set(looks.got):
-        said_calendar = True   # NEXT_VERSION: "add lunch with Jo on Friday at 12"
+        said_calendar = True   # 4.106.0: "add lunch with Jo on Friday at 12"
     if not said_calendar and verb != "book in" and not (event and verb not in ("book", "make", "set up")):   # "make an appointment": with them, not just in the calendar
         return None
     if event and not event.group("kept"):

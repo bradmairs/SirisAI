@@ -174,7 +174,7 @@ _PAIRS = frozenset("""milk chocolate|bread flour|chicken sausages|garlic bread|g
 
 
 def _run_together(piece: str) -> list[str]:
-    """"milk eggs" -> milk, eggs (NEXT_VERSION): speech has no commas. Only words that are each a thing by themselves."""
+    """"milk eggs" -> milk, eggs (4.106.0): speech has no commas. Only words that are each a thing by themselves."""
     words = piece.split()
     low = [w.lower() for w in words]
     if len(words) < 2 or not set(low) <= _ALONE or len(words) == 2 and (" ".join(low) in _PAIRS or not (low[0].endswith("s") or low[0] in ("milk", "bread"))):

@@ -8,6 +8,18 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.106.0 — 2026-12-27
+
+- **Your day in one answer.** "What do I need to do today?", "what's my plan for tomorrow?" and "summarise my day" give the calendar, your tasks due and overdue (with SirisOS 12.95.0), reminders, bills due and the weather together. Anything that couldn't be checked is said. Also "what time do I start tomorrow?", "what's coming up?", "when is the next bill due?", "when did I last work out?" and "what's for dinner tomorrow?" (from either meal plan).
+- **Timers you can pause.** "Pause the pasta timer", "resume the timer", "cancel all my timers". "How long is left?" includes the ones on hold.
+- **Skip along what's playing.** "Skip forward 30 seconds", "go back 10 seconds", "skip this episode", and "how long until the movie finishes?", on a TV or speaker that tells Home Assistant where it's up to.
+- **Comfort in plain words.** "It's too loud", "it's too bright", "make it a bit brighter in here", "make the bedroom warmer", "switch the lights to blue", "leave the hall light on for 10 minutes". "Turn off the heater" with several asks which.
+- **Vacuum one room.** "Vacuum the kitchen", when Home Assistant and the vacuum can clean by room; if they can't, it says so and offers the whole place.
+- **What it was asked and told.** "What did I ask you yesterday?" and "what did you remind me about today?".
+- **Also:** "run the dishwasher when power is cheap", "which container uses the most memory?", "tell me when the dryer finishes" with only a running sensor, "should I water the garden?", "tell everyone to come downstairs", and "add lunch with Jo on Friday at 12" without saying calendar.
+- **Straight answers instead of guesses** when there's nothing to snooze, nothing playing in that room, nowhere it knows your keys are, no dinner planned, or it can't do it (phone calls, subtitles).
+- **Fixed:** a birthday's date was said twice, "good night" read timers out as reminders, "milk eggs and bread" went on the list as "milk eggs" and "bread", and "when is the next bill due?" gave up.
+
 ## 4.105.1 — 2026-12-27
 
 - Two more sleep tags: **Sleepbuds** and **Woke with headache**. They show straight away on the sleep page in SirisOS, and SirisAI learns whether each goes with better or worse sleep, like the rest.

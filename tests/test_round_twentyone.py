@@ -1,4 +1,4 @@
-"""NEXT_VERSION: your day in one answer, timers on hold, a TV skipped along, and the everyday things that still went to the model."""
+"""4.106.0: your day in one answer, timers on hold, a TV skipped along, and the everyday things that still went to the model."""
 
 import json
 from datetime import UTC, datetime, timedelta

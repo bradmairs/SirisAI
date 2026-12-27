@@ -1,4 +1,4 @@
-"""Your day, and what's been going on, without the model (NEXT_VERSION).
+"""Your day, and what's been going on, without the model (4.106.0).
 
 "What do I need to do today?", "what's my plan for tomorrow?", "what time do I start tomorrow?", "what's coming up?", "when's
 the next bill due?", "what did you remind me about today?", "what did I ask you yesterday?", "what's for dinner tomorrow?".

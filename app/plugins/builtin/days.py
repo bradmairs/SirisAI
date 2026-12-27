@@ -1,4 +1,4 @@
-"""Your day in one answer, timers you can pause, and what was asked or reminded (NEXT_VERSION).
+"""Your day in one answer, timers you can pause, and what was asked or reminded (4.106.0).
 
 - **day_plan**: "what do I need to do today?", "what's my plan for tomorrow?": the calendar, open tasks from SirisOS, reminders,
   bills due and the weather, together. What couldn't be read is said.

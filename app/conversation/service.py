@@ -98,7 +98,7 @@ class ConversationStore:
             ]
 
     def asked_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
-        """What the user said in that time, oldest first (NEXT_VERSION); never the self-test's or the evals' own questions."""
+        """What the user said in that time, oldest first (4.106.0); never the self-test's or the evals' own questions."""
         first, last = (t.astimezone(UTC).replace(tzinfo=None) for t in (start, end))
         with self._session_factory() as session:
             rows = session.scalars(select(Message).where(Message.role == "user", Message.created_at >= first, Message.created_at < last,

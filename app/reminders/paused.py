@@ -1,4 +1,4 @@
-"""Timers on hold (NEXT_VERSION): "pause the timer", "resume the pasta timer", "cancel all my timers".
+"""Timers on hold (4.106.0): "pause the timer", "resume the pasta timer", "cancel all my timers".
 
 A timer is a reminder with a time on it, so pausing cancels that and keeps what was left of it in the state store, which
 survives a restart. Resuming sets a new one for the time that was left. A paused timer never goes off by itself.

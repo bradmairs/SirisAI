@@ -178,7 +178,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "returned" and isinstance(result, dict) and result.get("returned"):
         r = result["returned"]
         return f"noted the {r['what']} was returned"[:120], [{"tool": "lend", "arguments": {"what": r["what"], "who": r["who"], "borrowed": r["borrowed"]}}]
-    if name == "timer_control" and isinstance(result, dict):   # NEXT_VERSION
+    if name == "timer_control" and isinstance(result, dict):   # 4.106.0
         if result.get("paused"):
             return "paused a timer", [{"tool": name, "arguments": {"action": "resume", "reminder_id": result["paused"]}}]
         if result.get("resumed"):
