@@ -17,10 +17,10 @@ if TYPE_CHECKING:
 
 STILL = timedelta(minutes=10)
 _DAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
-_TIME = rf"(?:today|tonight|tomorrow|yesterday|last night|overnight|this (?:morning|week|weekend)|in the last week|(?:on |this )?{_DAY})"
+_TIME = rf"(?:today|tonight|tomorrow|yesterday|last night|overnight|this (?:morning|week|weekend|month|year)|last (?:week|weekend|month|year)|in the last week|(?:on |this )?{_DAY})"
 _ASKED = re.compile(r"^\W*(?:(?:ok(?:ay)?|so|oh)[, ]+)?(?:and |(?:and )?(?:what|how) about )(?:(?:for|in|on|at|with) )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: then| too| as well)?\W*$", re.I)
 _TOLD = re.compile(r"^\W*(?:(?:ok(?:ay)?|oh)[, ]+)?(?:(?:and|also) (?:do )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: too| as well)?|(?:do )?(?:the |my )(?P<new2>[\w' ]{2,40}?) (?:too|as well)|same (?:for|with) (?:the |my )?(?P<new3>[\w' ]{2,40}?))[ .!]*$", re.I)
-_NAMES = ("name", "name2", "name3", "room", "room2", "room3", "who", "city", "city2")
+_NAMES = ("name", "name2", "name3", "room", "room2", "room3", "who", "city", "city2", "q", "q2", "line", "line2", "t", "t2", "what", "what2", "bought", "bought2")
 _COMMAND = re.compile(r"^(?P<verb>(?:turn|switch) (?:on|off)|dim|brighten|open|close|shut|lock|play|pause|mute) (?:the |my )?(?P<name>.+?)$", re.I)
 _LEVEL = re.compile(r"^(?P<verb>set|dim|turn) (?:the |my )?(?P<name>.+?) (?P<to>to .+)$", re.I)
 

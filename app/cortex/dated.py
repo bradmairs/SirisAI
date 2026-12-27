@@ -256,6 +256,16 @@ def _snooze(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
     m = _SNOOZE.match(text)
     if m is None or siris.tools.get("snooze_reminder") is None:
         return None
+    if until := re.match(r"^(?:until|till|to) (?P<to>.+)$", m.group("len") or "", re.I):   # NEXT_VERSION: "snooze it until 5"
+        from app.cortex import change
+
+        last = siris.reminders.last_sent(now - SNOOZE_WITHIN)
+        there = change._when(until.group("to"), now, now, clock.get_zone(siris.settings.timezone)) if last else []  # noqa: SLF001
+        if not there or last is None:
+            return None
+        there = there[:1]
+        return QuickPlan("snooze_reminder", {"in_minutes": round((there[0] - now).total_seconds() / 60, 3), "reminder_id": last["id"]},
+                         f"Okay, again {_said_at(there[0], now, clock.get_zone(siris.settings.timezone))}: {last['message']}.")
     said = re.sub(r"^(?:for|in|another) ", "", m.group("len") or "", flags=re.I)
     span = timedelta(minutes=SNOOZE_MINUTES) if not said else jot.length(said) if re.fullmatch(jot.LENGTH, said, re.I) else None
     if span is None or (not re.match(r"^(?:snooze|remind)", text, re.I) and "more" not in text.lower() and "another" not in text.lower()):

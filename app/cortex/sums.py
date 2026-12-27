@@ -96,6 +96,18 @@ def _convert(text: str) -> str | None:
     return f"{_show(n)} {shown} is {_show(n * one[1] / other[1])} {other[2]}."
 
 
+def _easter(year: int) -> date:
+    """Easter Sunday (the anonymous Gregorian way of working it out)."""
+    a, (b, c) = year % 19, divmod(year, 100)
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    month, day = divmod(h + k - 7 * ((a + 11 * h + 22 * k) // 451) + 114, 31)
+    return date(year, month, day + 1)
+
+
+_EASTER = {"easter": 0, "easter sunday": 0, "good friday": -2, "easter saturday": -1, "easter monday": 1}
+
+
 def _the_day(said: str, today: date) -> date | None:
     """The next one of a day with a name, a weekday or a date; None when it isn't one."""
     when = re.sub(r"^(?:the|my) |(?<=\d)(?:st|nd|rd|th)\b|\bof\b ?|,", "", said.lower()).strip()
@@ -104,6 +116,8 @@ def _the_day(said: str, today: date) -> date | None:
              "new year's day": (1, 1), "new year's eve": (12, 31), "halloween": (10, 31), "valentine's day": (2, 14), "valentines day": (2, 14), "anzac day": (4, 25), "waitangi day": (2, 6), "australia day": (1, 26)}
     if when == "tomorrow":
         return today + timedelta(days=1)
+    if when in _EASTER:   # NEXT_VERSION
+        return next(d for y in (today.year, today.year + 1) if (d := _easter(y) + timedelta(days=_EASTER[when])) >= today)
     if when in _WEEKDAYS:
         return today + timedelta(days=(_WEEKDAYS.index(when) - today.weekday()) % 7 or 7)
     if when in _MONTHS:
