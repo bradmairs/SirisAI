@@ -1442,6 +1442,14 @@ class SirisAI:
         specs = learned_fixes.apply(self, specs)  # 7.27: examples learned from your corrections
         return self.tool_selector.select(prompt, specs, recent_tool_names)
 
+    def other_tool_specs(self, prompt: str, offered: Iterable[str]) -> list[dict[str, Any]]:
+        """The next best tools for `prompt`, past the ones that were offered and didn't help (NEXT_VERSION)."""
+        seen = set(offered)
+        hidden = self.hidden_tool_names()
+        exclude = self.restricted_tool_names_to_exclude() | hidden | self._paused_tools() | self._guest_hidden_tools()
+        rest = [s for s in self.tools.specs(exclude=exclude) if s["function"]["name"] not in seen]
+        return self.tool_selector.select(prompt, rest)
+
     def _guest_hidden_tools(self) -> set[str]:
         """Personal-data tools, while guest mode is on (app/core/guest.py), or
         while a child or guest is the one speaking (5.0), who also don't get

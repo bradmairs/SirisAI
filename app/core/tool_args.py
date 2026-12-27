@@ -8,13 +8,20 @@ or boolean is converted when it plainly is one; anything else is left as it came
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 MAX_NUMBER = 10**15   # past any id, count or size; still room for a time in milliseconds
 _TRUE, _FALSE = {"true", "yes", "on", "1"}, {"false", "no", "off", "0"}
 
 
+# NEXT_VERSION: a time is shown to the model with its day in words (app/cortex/reading.py); handed back, they come off.
+_WITH_WORDS = re.compile(r"^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}[\d:.]*(?:Z|[+-]\d{2}:?\d{2})?)?) \([^()]*\)$")
+
+
 def _one(value: Any, kind: str | list[str] | None) -> Any:
+    if isinstance(value, str) and (m := _WITH_WORDS.match(value.strip())):
+        return m.group(1)
     kinds = kind if isinstance(kind, list) else [kind]
     if value is None or isinstance(value, bool):
         return value

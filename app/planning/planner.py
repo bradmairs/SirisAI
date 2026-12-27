@@ -46,10 +46,10 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from app.core import plain_errors
-from app.cortex.guards import ERROR_NUDGE, failed, fallback_answer, for_model, refusal, settle_device
-from app.llm.base import LLMClient
+from app.cortex.guards import ERROR_NUDGE, failed, fallback_answer, for_model, real_name, refusal, settle_device
+from app.llm.base import LLMClient, ToolCall
 from app.llm.streaming import EventCallback, generate_with_events
-from app.plugins.base import ConfirmationRequired
+from app.plugins.base import ConfirmationRequired, ToolPermission
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -87,6 +87,40 @@ class PlanResult:
 _CHAT_TRIGGER = "planner: step {step} of an in-progress plan"
 
 
+MOST_AT_ONCE = 4
+
+
+def _only_reads(siris: "SirisAI", name: str) -> bool:
+    registry = getattr(siris, "tools", None)
+    tool = registry.get(name) if registry is not None else None
+    return tool is not None and tool.permission is ToolPermission.READ
+
+
+def _asked_already(siris: "SirisAI", call: ToolCall, steps: list[PlanStep]) -> bool:
+    """The same lookup, with nothing changed since: it would find the same thing."""
+    for step in reversed(steps):
+        if (step.name, step.arguments) == (call.name, call.arguments):
+            return _only_reads(siris, call.name)
+        if not _only_reads(siris, step.name):
+            return False
+    return False
+
+
+def _worth_running(siris: "SirisAI", calls: list[ToolCall], chat: bool) -> list[ToolCall]:
+    """NEXT_VERSION: "what's the weather, and any parcels?" can come back as two calls at once. Only the first was run,
+    and the other was forgotten or asked for again. Now the first runs, and so do the others that only look something up
+    or do a plain thing in the house; anything more waits until the model has seen what the first one did."""
+    from app.cortex.quick import LEARNABLE
+
+    if not chat:
+        return calls[:1]
+    out = calls[:1]
+    for call in calls[1:]:
+        if len(out) < MOST_AT_ONCE and (_only_reads(siris, call.name) or call.name in LEARNABLE) and call not in out:
+            out.append(call)
+    return out
+
+
 class Planner:
     def __init__(self, max_steps: int = 5, on_event: EventCallback | None = None) -> None:
         self.max_steps = max_steps
@@ -110,6 +144,7 @@ class Planner:
         steps: list[PlanStep] = []
 
         last_error: tuple[str, str] | None = None
+        stuck = False
         for _ in range(self.max_steps):
             result = await generate_with_events(llm_client, working_messages, self.on_event, tools=tools)
 
@@ -117,65 +152,73 @@ class Planner:
                 text = result.text or (fallback_answer(*last_error) if last_error else None)
                 return PlanResult(steps=steps, final_text=text)
 
-            call = result.tool_calls[0]
-            step_number = len(steps) + 1
-            # Evidence (milestone 28) is every prior step's result -- the
-            # accumulated data that led the model to choose this next
-            # call, not just this one call's own arguments.
-            evidence = [{"tool": s.name, "result": s.result} for s in steps] or None
-            if trigger_template == _CHAT_TRIGGER:   # 4.67: the model chose the device; is it the one that was named?
-                settled = await asyncio.to_thread(settle_device, siris, messages, call.name, call.arguments)
-                if settled.question is not None:
-                    return PlanResult(steps=steps, question=settled.question)
-                if settled.arguments != call.arguments:
-                    call = replace(call, arguments=settled.arguments)
-            if self.on_event is not None:
-                await self.on_event({"type": "tool_start", "name": call.name, "arguments": call.arguments})
-            # 4.48: a made-up tool, or a recording tool for a question, isn't run; the model reads why and goes on.
-            output: Any = None if trigger_template != _CHAT_TRIGGER else refusal(siris, call.name, working_messages, tools)
-            if output is not None:
-                await self._emit_tool_end(call.name, "error")
-            else:
-                try:
-                    output = await asyncio.to_thread(
-                        siris.run_tool,
-                        call.name,
-                        call.arguments,
-                        conversation_id=conversation_id,
-                        confirmed=False,
-                        trigger=trigger_template.format(step=step_number),
-                        evidence=evidence,
-                    )
-                except ConfirmationRequired:
-                    await self._emit_tool_end(call.name, "needs_confirmation")
-                    return PlanResult(steps=steps, pending_confirmation=(call.name, call.arguments))
-                except PermissionError as exc:
+            calls = _worth_running(siris, result.tool_calls, trigger_template == _CHAT_TRIGGER)
+            for call in calls:
+                if trigger_template == _CHAT_TRIGGER:
+                    call = replace(call, name=real_name(siris, call.name, tools))
+                    if _asked_already(siris, call, steps):   # NEXT_VERSION: it used to go round up to five times
+                        stuck = True
+                        break
+                step_number = len(steps) + 1
+                # Evidence (milestone 28) is every prior step's result -- the
+                # accumulated data that led the model to choose this next
+                # call, not just this one call's own arguments.
+                evidence = [{"tool": s.name, "result": s.result} for s in steps] or None
+                if trigger_template == _CHAT_TRIGGER:   # 4.67: the model chose the device; is it the one that was named?
+                    settled = await asyncio.to_thread(settle_device, siris, messages, call.name, call.arguments)
+                    if settled.question is not None:
+                        return PlanResult(steps=steps, question=settled.question)
+                    if settled.arguments != call.arguments:
+                        call = replace(call, arguments=settled.arguments)
+                if self.on_event is not None:
+                    await self.on_event({"type": "tool_start", "name": call.name, "arguments": call.arguments})
+                # 4.48: a made-up tool, or a recording tool for a question, isn't run; the model reads why and goes on.
+                output: Any = None if trigger_template != _CHAT_TRIGGER else refusal(siris, call.name, working_messages, tools)
+                if output is not None:
                     await self._emit_tool_end(call.name, "error")
-                    return PlanResult(steps=steps, error=str(exc), permission_denied=True)
-                except Exception as exc:
-                    # 4.48: a failed step used to end the plan with no answer at all (SirisOS showed nothing for
-                    # "What's on my calendar this week?"). Now the model reads the error and tries another way.
-                    await self._emit_tool_end(call.name, "error")
-                    output = {"error": plain_errors.say(exc, call.name)}
                 else:
-                    await self._emit_tool_end(call.name, "error" if failed(output) else "ok")
+                    try:
+                        output = await asyncio.to_thread(
+                            siris.run_tool,
+                            call.name,
+                            call.arguments,
+                            conversation_id=conversation_id,
+                            confirmed=False,
+                            trigger=trigger_template.format(step=step_number),
+                            evidence=evidence,
+                        )
+                    except ConfirmationRequired:
+                        await self._emit_tool_end(call.name, "needs_confirmation")
+                        return PlanResult(steps=steps, pending_confirmation=(call.name, call.arguments))
+                    except PermissionError as exc:
+                        await self._emit_tool_end(call.name, "error")
+                        return PlanResult(steps=steps, error=str(exc), permission_denied=True)
+                    except Exception as exc:
+                        # 4.48: a failed step used to end the plan with no answer at all (SirisOS showed nothing for
+                        # "What's on my calendar this week?"). Now the model reads the error and tries another way.
+                        await self._emit_tool_end(call.name, "error")
+                        output = {"error": plain_errors.say(exc, call.name)}
+                    else:
+                        await self._emit_tool_end(call.name, "error" if failed(output) else "ok")
 
-            steps.append(PlanStep(name=call.name, arguments=call.arguments, result=output))
-            working_messages = [
-                *working_messages,
-                {
-                    "role": "assistant",
-                    "content": "",
-                    "tool_calls": [{"function": {"name": call.name, "arguments": call.arguments}}],
-                },
-                {"role": "tool", "content": for_model(output)},
-            ]
-            if failed(output):
-                last_error = (call.name, str(output.get("error")))
-                working_messages.append({"role": "system", "content": ERROR_NUDGE})
+                steps.append(PlanStep(name=call.name, arguments=call.arguments, result=output))
+                working_messages = [
+                    *working_messages,
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{"function": {"name": call.name, "arguments": call.arguments}}],
+                    },
+                    {"role": "tool", "content": for_model(output, siris)},
+                ]
+                if failed(output):
+                    last_error = (call.name, str(output.get("error")))
+                    working_messages.append({"role": "system", "content": ERROR_NUDGE})
+            if stuck or len(steps) >= self.max_steps:
+                break
 
-        # Ran out of steps without a final answer: one last call with no tools, so the user still gets words
-        # for what was found (4.48; before, the turn ended with nothing to say).
+        # Ran out of steps (or went round in a circle) without a final answer: one last call with no tools, so the user
+        # still gets words for what was found (4.48; before, the turn ended with nothing to say).
         try:
             closing = await generate_with_events(llm_client, working_messages, self.on_event)
             text = closing.text if closing.text and not closing.tool_calls else None

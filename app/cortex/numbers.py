@@ -11,7 +11,8 @@ straight after. If the model says the numbers were right (worked out from
 the data, say), nothing is added.
 
 Numbers that need no checking are skipped: ones you said yourself, years,
-clock times and dates, and small counts up to 10.
+dates, and small counts up to 10. Clock times have a check of their own
+(`wrong_times`).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import UTC, datetime, tzinfo
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -86,6 +88,66 @@ def unsupported(reply: str, results: list[Any], prompt: str = "") -> list[float]
     return out
 
 
+# ---- times (NEXT_VERSION) ----
+#
+# "The dryer finishes at 8 pm" for a time that was 7 in the morning passed, since clock times weren't looked at. A time in
+# the reply must be one in the data (in the house's own time), or one you said, or about now.
+
+_CLOCK = re.compile(r"\b(?P<h>\d{1,2})(?:[:.](?P<m>[0-5]\d))? ?(?P<half>[ap])\.?m\b|\b(?P<h2>[01]?\d|2[0-3]):(?P<m2>[0-5]\d)(?!:?\d| ?[ap]\.?m)", re.I)
+_CLOSE = 5   # minutes: "about 7"
+
+
+def _clocks(text: str) -> list[tuple[str, set[int]]]:
+    """[(as it was said, the minutes past midnight it can mean)]"""
+    out = []
+    for m in _CLOCK.finditer(text):
+        if m.group("h"):
+            hour = int(m.group("h"))
+            if 1 <= hour <= 12:
+                out.append((m.group(0), {(hour % 12 + (12 if m.group("half").lower() == "p" else 0)) * 60 + int(m.group("m") or 0)}))
+        else:
+            at = int(m.group("h2")) * 60 + int(m.group("m2"))
+            out.append((m.group(0), {at, (at + 720) % 1440} if int(m.group("h2")) <= 12 else {at}))
+    return out
+
+
+def _data_clocks(value: Any, zone: tzinfo, out: set[int]) -> None:
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _data_clocks(str(k), zone, out)
+            _data_clocks(v, zone, out)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            _data_clocks(v, zone, out)
+    elif isinstance(value, str):
+        try:
+            at = datetime.fromisoformat(value.replace("Z", "+00:00")) if "T" in value or " " in value else None
+        except ValueError:
+            at = None
+        if at is not None:
+            for there in ([at.astimezone(zone)] if at.tzinfo else [at, at.replace(tzinfo=UTC).astimezone(zone)]):   # one with no zone may be either
+                out.add(there.hour * 60 + there.minute)
+            return
+        for _, means in _clocks(value):
+            out |= means
+
+
+def wrong_times(reply: str, results: list[Any], zone: tzinfo, prompt: str = "", now: datetime | None = None) -> list[str]:
+    """Clock times in `reply` that aren't in the data. Nothing when the data has no times: they were worked out."""
+    said = _clocks(reply)
+    if not said:
+        return []
+    known: set[int] = set()
+    _data_clocks(results, zone, known)
+    if not known:
+        return []
+    for _, means in _clocks(prompt):
+        known |= means
+    now = (now or datetime.now(UTC)).astimezone(zone)
+    known.add(now.hour * 60 + now.minute)
+    return [text for text, means in said if not any(min(abs(a - b), 1440 - abs(a - b)) <= _CLOSE for a in means for b in known)]
+
+
 def _fmt(n: float) -> str:
     return f"{n:g}"
 
@@ -98,10 +160,15 @@ async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
     results = [o.result for o in outcomes if o.result is not None]
     if not results:
         return
+    from app.core.clock import get_zone
+    from app.cortex import reading
+
+    zone = get_zone(siris.settings.timezone)
     missing = unsupported(result.response, results, prompt)
-    if not missing:
+    times = wrong_times(result.response, results, zone, prompt)
+    if not missing and not times:
         return
-    data = json.dumps(results, default=str)[:6000]
+    data = json.dumps([reading.for_turn(siris, r) for r in results], default=str)[:6000]
     # 4.48: the answer is rewritten from the data rather than given a "Correction: ..." tail. The tail made
     # replies contradict themselves ("324 GB left. Correction: 490 GB free"), and the checker's own sentence was
     # sometimes the wrong one. The rewrite is used only when its numbers check out better; otherwise the answer
@@ -110,7 +177,7 @@ async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
         {"role": "system", "content": "You fix answers so every figure matches the data. Be exact and brief."},
         {"role": "user", "content": (
             f"Question: {prompt}\n\nData: {data}\n\nAnswer given: {result.response}\n\n"
-            f"These numbers in the answer weren't found in the data: {', '.join(_fmt(n) for n in missing)}. "
+            f"These {'numbers' if missing else 'times'} in the answer weren't found in the data: {', '.join([_fmt(n) for n in missing] + times)}. "
             "If the answer is right (for example they were worked out correctly from the data), reply exactly OK. "
             "Otherwise reply with the whole answer rewritten, in the same voice, using only figures from the data "
             "(say so plainly where the data doesn't have one). Reply with the rewritten answer only."
@@ -124,12 +191,13 @@ async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
     text = clean(reply.text)
     if not text or text.upper().rstrip(".!") == "OK" or text.upper().startswith("OK"):
         return
-    still = unsupported(text, results, prompt)
-    if len(still) >= len(missing):
-        result.number_check = {"unsupported": missing, "corrected": False}
+    still = len(unsupported(text, results, prompt)) + len(wrong_times(text, results, zone, prompt))
+    noted = {"unsupported": missing, **({"times": times} if times else {})}
+    if still >= len(missing) + len(times):
+        result.number_check = {**noted, "corrected": False}
         return
     result.response = text
-    result.number_check = {"unsupported": missing, "corrected": True}
+    result.number_check = {**noted, "corrected": True}
 
 
 def clean(text: str | None) -> str:

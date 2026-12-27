@@ -127,3 +127,67 @@ def stuck(text: str | None, messages: list[dict[str, Any]] | None = None) -> boo
         return True
     looked_before = any(m.get("role") == "tool" for m in (messages or [])[-12:])
     return bool(_SAYS_IT_LOOKED.search(said)) and not looked_before
+
+
+# ---- saying it's done, or about to be, without doing it (NEXT_VERSION) ----
+#
+# "I've turned off the lounge lamp" with no tool run got a note under it, "Ask me to do it and I'll run the action", to
+# someone who just had; and "Let me check that for you." was the whole answer. Now the model is told, and asked to do it
+# (app/cortex/orchestrator.py, `_do_it_now`). If it still doesn't, it says plainly that it isn't done.
+
+_POLITELY = r"^\W*(?:(?:hey|hi|ok(?:ay)?|right|so|and|then|also|now|please|siris(?:ai)?|just|yes|yeah|yep)\W+)*(?:(?:can|could|would|will) you (?:please |just )?|i(?:'d like| want| need) you to |go ahead and )?(?:please )?"
+_REQUEST = re.compile(
+    _POLITELY + r"(?:turn|switch|set|put|add|remove|delete|create|make|send|save|store|schedule|lock|unlock|open|close|shut|start|stop|pause|play|resume|skip|mute|unmute|cancel|move|"
+    r"change|update|restart|reboot|dim|brighten|remind|remember|forget|log|record|note|tick|mark|clear|book|run|activate|enable|disable|download|email|message|text|notify|kill|arm|disarm|"
+    r"snooze|rename|reschedule|postpone|approve|dismiss|unpause|raise|lower|increase|decrease|empty|wake)\b", re.I)
+_DID_WORDS = (r"(?:turned|switched|set|added|removed|deleted|created|sent|saved|stored|scheduled|locked|unlocked|opened|closed|shut|started|stopped|paused|resumed|skipped|muted|unmuted|"
+              r"cancell?ed|moved|changed|updated|restarted|rebooted|dimmed|brightened|recorded|logged|noted|ticked|marked|cleared|booked|activated|enabled|disabled|put|forgotten|erased|renamed|"
+              r"rescheduled|snoozed|dismissed|raised|lowered|increased|decreased|made)")
+_CLAIMS = re.compile(
+    rf"\bi(?:'ve| have)?(?: just| now| also| already| successfully| gone ahead and)* {_DID_WORDS}\b|\b(?:has|have) (?:now |just |already |successfully )*been (?:successfully )?{_DID_WORDS}\b|"
+    rf"^\W*(?:(?:ok(?:ay)?|sure|right|certainly|no problem|all)\W+)*done\b|\b(?:is|are) now (?:on|off|set|locked|unlocked|open|closed|playing|paused|muted|running|dimmed|added|saved|scheduled)\b|"
+    rf"\b(?:turned|switched) (?:on|off)\b|\b(?:removed|deleted|forgotten|erased)\b[.!]?$|\bi(?:'ll| will) (?:remember|remind you|make a note|keep that in mind)\b", re.I)
+_PROMISES = re.compile(
+    r"\b(?:i(?:'ll| will|'m going to| am going to)|let me|allow me to)(?: just| quickly| now| go ahead and| go and| first)* (?:check|look|search|find|fetch|get|pull|see|query|review|consult|gather|retrieve|"
+    r"turn|switch|set|add|remove|delete|create|send|schedule|lock|unlock|open|close|start|stop|pause|play|cancel|move|change|update|restart|do (?:that|it))\b|"
+    r"\b(?:one|just a|give me a) (?:moment|sec(?:ond)?|minute)\b|\bhold on\b|\bplease wait\b", re.I)
+
+
+def wants_done(prompt: str) -> bool:
+    """Whether it's a request to do something, not a question or a remark."""
+    text = " ".join((prompt or "").replace("\u2019", "'").split())
+    return bool(_REQUEST.match(text)) and not re.match(r"^\W*(?:did|have|has|had|was|were|is|are)\b", text, re.I)
+
+
+def claims(text: str | None) -> bool:
+    """A reply that says something was done."""
+    said = (text or "").replace("\u2019", "'")
+    return any(_CLAIMS.search(part) and not re.search(r"\b(?:haven't|hasn't|not|couldn't|can't|unable|wasn't|weren't|if|would|could|should|want me)\b", part, re.I)
+               for part in re.split(r"(?<=[.!?])\s+", said) if not part.rstrip().endswith("?"))
+
+
+def promises(text: str | None) -> bool:
+    """A short reply that ends by saying it's about to look or do something: nothing comes after it."""
+    said = " ".join((text or "").replace("\u2019", "'").split())
+    if not said or len(said) > 280 or said.endswith("?"):
+        return False
+    last = re.split(r"(?<=[.!?])\s+", said)[-2:]
+    return any(_PROMISES.search(p) and not re.search(r"\b(?:let me know|if you|once you|when you|as soon as)\b", p, re.I) for p in last)
+
+
+NOW = ("You said that, but no tool was called, so nothing has been done or looked up. Call the right tool now. If none of them can do it, or "
+       "something is missing, say so plainly in one sentence, or ask for what's missing. Never say something was done unless a tool did it.")
+FAILED = ("You said it was done, but the tool above came back with an error, so it wasn't. Read the error: try again with it put right, or say plainly "
+          "in one sentence what went wrong.")
+OTHERS = ("None of the first tools could help, so here are some others. If one of them can answer or do what the user asked, call it. If not, "
+          "say in one sentence that you can't do that.")
+NOT_DONE = "I haven't done that: I couldn't work out how. Could you say it another way?"
+
+
+def gave_up(text: str | None) -> bool:
+    return bool(_GAVE_UP.search((text or "").replace("\u2019", "'")))
+
+
+def about_something(prompt: str) -> bool:
+    """It names something SirisAI looks up or does, or asks for something done."""
+    return _named(prompt) or wants_done(prompt)
