@@ -8,6 +8,8 @@ homelab. A provider with a genuinely different wire format gets its own
 client next to this one, picked in app/voice/factory.py.
 """
 
+from collections.abc import Callable
+
 import httpx
 
 from app.voice.base import SpeechToTextClient, TextToSpeechClient
@@ -17,15 +19,19 @@ class OpenAICompatibleSTTClient(SpeechToTextClient):
     def __init__(self, base_url: str, model: str, timeout: float = 60.0) -> None:
         self.model = model
         self._client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=timeout)
+        self.expect: Callable[[], str] | None = None   # names to listen for (app/voice/hearing.py)
 
     async def transcribe(self, audio: bytes, *, filename: str = "audio.wav", content_type: str = "audio/wav") -> str:
-        response = await self._client.post(
-            "/v1/audio/transcriptions",
-            data={"model": self.model},
-            files={"file": (filename, audio, content_type)},
-        )
+        from app.voice.hearing import heard
+
+        names = self.expect() if self.expect is not None else ""
+        files = {"file": (filename, audio, content_type)}
+        response = await self._client.post("/v1/audio/transcriptions", data={"model": self.model, **({"prompt": names} if names else {})}, files=files)
+        if names and response.status_code in (400, 422):   # a server that doesn't take them
+            self.expect, names = None, ""
+            response = await self._client.post("/v1/audio/transcriptions", data={"model": self.model}, files=files)
         response.raise_for_status()
-        return response.json().get("text") or ""   # nothing heard
+        return heard(response.json().get("text") or "", names)   # "" for nothing heard
 
     async def aclose(self) -> None:
         await self._client.aclose()

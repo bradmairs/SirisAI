@@ -165,6 +165,8 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return f"noted the {r['what']} was returned"[:120], [{"tool": "lend", "arguments": {"what": r["what"], "who": r["who"], "borrowed": r["borrowed"]}}]
     if name == "be_quiet" and isinstance(result, dict) and result.get("until"):
         return "went quiet for a while", [{"tool": "be_quiet", "arguments": {"minutes": 0}}]
+    if name == "home_assistant_add_todo_item" and arguments.get("item") and isinstance(result, dict) and result.get("list"):   # NEXT_VERSION
+        return f"added {arguments['item']} to the list"[:120], [{"tool": "home_assistant_complete_todo_item", "arguments": {"item": arguments["item"], "list_name": result["list"]}}]
     if name == "remember" and isinstance(result, dict) and result.get("id") and result.get("content") == arguments.get("content"):
         return f"remembered: {result['content']}"[:120], [{"tool": "delete_memory", "arguments": {"memory_id": result["id"]}}]
     if name in ("run_protocol", "run_scene"):
@@ -277,7 +279,15 @@ def undo_last(siris: "SirisAI", now: datetime | None = None, confirmed: bool = F
 
             done.append(settings_overrides.undo(siris, int(step["setting_change"])))
             continue
-        result = siris.run_tool(step["tool"], step["arguments"], confirmed=confirmed, trigger=f"undo: putting back \"{entry['label']}\"")
+        try:
+            result = siris.run_tool(step["tool"], step["arguments"], confirmed=confirmed, trigger=f"undo: putting back \"{entry['label']}\"")
+        except Exception:
+            if not done:   # NEXT_VERSION: nothing was put back, so it can still be undone
+                siris.state.set(KEY, [*journal, entry][-KEEP:])
+                raise
+            logger.info("Part of an undo failed", exc_info=True)
+            refused.append(f"I couldn't put all of it back ({step['tool'].replace('_', ' ')}).")
+            continue
         if isinstance(result, dict) and (result.get("moved") is False or result.get("removed") is False):   # the calendar wouldn't
             refused.append(str(result.get("message")))
             continue

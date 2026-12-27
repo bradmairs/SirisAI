@@ -1102,10 +1102,15 @@ def _tidy(text: str) -> str:
 _AGAIN = re.compile(r"^(?:say (?:that|it) again|repeat (?:that|it)|what did you (?:just )?say|(?:sorry,? )?i didn't (?:hear|catch) (?:that|you)|come again|pardon(?: me)?)$", re.I)
 
 
-def _last_said(siris: "SirisAI", conversation_id: str | None) -> str | None:
+_WHAT_HEARD = re.compile(r"^what did you (?:just )?(?:hear|think i said)$", re.I)
+
+
+def _last_said(siris: "SirisAI", conversation_id: str | None, role: str = "assistant") -> str | None:
     if not conversation_id:
         return None
-    said = [m for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == "assistant" and (m.get("content") or "").strip()]
+    said = [m for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == role and (m.get("content") or "").strip()]
+    if role == "user" and said and _WHAT_HEARD.match(_tidy(str(said[-1]["content"])).strip(" ?.!")):   # this very question
+        said.pop()
     text = str(said[-1]["content"]) if said else ""
     return None if not text or text.startswith("[") else text
 
@@ -1130,6 +1135,8 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return found
     if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
         return Instant([], lambda: last)
+    if _WHAT_HEARD.match(text) and (before := _last_said(siris, conversation_id, "user")):   # NEXT_VERSION
+        return Instant([], lambda: f"I heard: \"{before}\".")
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):

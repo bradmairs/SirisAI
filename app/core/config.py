@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     stt_provider: str = "none"
     stt_base_url: str = "http://localhost:8081"
     stt_model: str = "whisper-1"
+    # Tell it the names of your rooms, devices and people, so it hears them right. Only ever sent to a server on
+    # your own network (app/voice/hearing.py).
+    stt_expect_names: bool = True
 
     tts_provider: str = "none"
     tts_base_url: str = "http://localhost:8082"

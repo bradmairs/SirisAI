@@ -32,6 +32,7 @@ _VERBS = frozenset("turn switch put set dim bring make play pause stop start ope
 _MANY = re.compile(r"\b(all|every|everything|both|each|and)\b", re.I)
 _NEITHER = re.compile(r"^\W*(?:neither|none|no|nope|cancel|never ?mind|forget it|don't(?: worry)?|stop)(?: (?:of them|one|thanks|thank you|that|it))*\W*$", re.I)
 _BOTH = re.compile(r"^\W*(?:both|all|everything|all of (?:them|those)|both of them|all (?:two|three|four|five))\W*$", re.I)
+_YES = re.compile(r"^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|correct|right|that's (?:it|right|the one)|i did|please)(?:[, ]+(?:please|i did|thanks|that one|that's (?:it|right)))*\W*$", re.I)
 _PLACE = {"first": 0, "1": 0, "1st": 0, "one": 0, "second": 1, "2": 1, "2nd": 1, "two": 1, "third": 2, "3": 2, "3rd": 2, "three": 2,
           "fourth": 3, "4": 3, "4th": 3, "four": 3, "fifth": 4, "5": 4, "5th": 4, "last": -1}
 _ANSWER_FILLER = frozenset("the i mean meant want one please yes yeah just only it's its a my in at on".split())
@@ -53,6 +54,8 @@ class Question:
 
     def __post_init__(self) -> None:
         names = [f"the {o.label}" for o in self.options]
+        if len(names) == 1:   # NEXT_VERSION: a word that might have been misheard
+            self.text = self.text or f"Did you mean {names[0]}?"
         self.text = self.text or f"Did you mean {', '.join(names[:-1])} or {names[-1]}?"
 
 
@@ -170,7 +173,7 @@ def answered(siris: "SirisAI", conversation_id: str, text: str, now: datetime | 
     phrase = asked.get("phrase") or ""
     if _NEITHER.match(text):
         return [], phrase
-    if _BOTH.match(text):
+    if _BOTH.match(text) or len(options) == 1 and _YES.match(text):
         return options, phrase
     chosen = choose(options, text)
     return ([chosen], phrase) if chosen is not None else None

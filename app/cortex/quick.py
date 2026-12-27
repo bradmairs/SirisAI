@@ -504,7 +504,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import around, change, errands, everyday, followed, here, instant, jot, later, plans, spoken, taught, whenever
+    from app.cortex import around, change, corrected, errands, everyday, followed, here, instant, jot, later, plans, spoken, taught, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -526,6 +526,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         if moved is not None:
             needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
             return None if needs & excluded else moved
+        if (instead := corrected.plan(siris, tidy, conversation_id)) is not None:   # NEXT_VERSION: "no, I meant the lounge lamp"
+            return instead if all(_allowed(siris, s, excluded) for s in instead.steps) else None
         off = None if _learned(siris, text) else plans.plan(siris, tidy)   # 4.95.0: "stop turning off the lounge lights every night"
         if off is not None:
             needs = {o.tool for o in off.options} if isinstance(off, Question) else {off.tool}
