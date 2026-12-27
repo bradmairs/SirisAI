@@ -271,7 +271,7 @@ def test_enroll_list_identify_delete_through_the_api(client: TestClient, tmp_pat
 
 class _FakeSTT:
     async def transcribe(self, audio: bytes, *, filename: str = "a.wav", content_type: str = "audio/wav") -> str:
-        return "what do you know about me"
+        return "who does this sound like to you"
 
     async def aclose(self) -> None:
         pass

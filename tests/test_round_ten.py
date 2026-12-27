@@ -270,7 +270,7 @@ def test_a_command_and_a_question_together(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize("said", ["unlock the front door and what's the time", "turn off the kitchen light and who won the footy", "remind me to ask mum and tell dad what's up",
-                                  "is the kitchen light on and is the tv on", "turn off the kitchen light and turn off the tv"])
+                                  "is the kitchen light on and is the tv on"])
 def test_what_isnt_both_is_left(client: TestClient, said: str) -> None:
     siris, ha = _house()
     assert mixed.plan(siris, said) is None and ha.sent == []

@@ -56,6 +56,7 @@ class Said:
 
 def take(text: str) -> Said | None:
     """The time words off both ends. None when the same kind of thing is said twice."""
+    text = re.sub(rf"\bon (weekdays|weekends|(?:mon|tues|wednes|thurs|fri|satur|sun)days)\b", lambda m: f"every {m.group(1)[:-1]}", text, flags=re.I)   # NEXT_VERSION
     said, going = Said(" ".join(text.split())), True
     while going and said.rest:
         going = False

@@ -223,10 +223,52 @@ def _colour(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
     return _call("light", "turn_on", targets, {"color_temp_kelvin": kelvin} if kelvin else {"color_name": colour}, f"Done, {who} {are} {colour}.")
 
 
+# NEXT_VERSION
+_BLINDS = r"(?:blinds?|curtains?|shades?|shutters?|awnings?)"
+_PART = re.compile(rf"^(?:open|close|shut|set|put|move|lower|raise) (?:all )?(?:the |my )?(?P<name>[\w'\- ]*?{_BLINDS}) (?:(?P<half>half ?way|half|part ?way)(?: (?:open|closed|up|down))?|(?:to |at )?(?P<pct>\d{{1,3}}) ?(?:%|percent)?(?P<shut> (?:closed|shut|down))?|(?P<way>up|down|open|closed)?(?: ?by)? ?(?P<bit>a (?:little )?(?:bit|little)(?: more)?))$", re.I)
+_MUTE = re.compile(r"^(?P<what>mute|unmute|silence) (?:the |my )?(?P<name>[\w'\- ]+)$", re.I)
+
+
+def _part_way(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | Question | None":
+    """"Open the blinds halfway", for those that can stop there."""
+    from app.cortex import clarify
+
+    name = m.group("name").lower()
+    found = [s for s in clarify.matching(_here(siris), name, ("cover",)) if (s.get("attributes") or {}).get("device_class") not in _GUARDED_COVERS]
+    can = [s for s in found if int((s.get("attributes") or {}).get("supported_features") or 0) & 4]
+    if not can or len(can) != len(found) or len(found) > 1 and not name.endswith("s"):
+        return None
+    if m.group("bit"):
+        if len(can) != 1 or not isinstance(now := (can[0].get("attributes") or {}).get("current_position"), (int, float)):
+            return None
+        shut = m.group(0).lower().startswith(("close", "shut", "lower")) or (m.group("way") or "").lower() in ("down", "closed")
+        to: int = max(0, min(100, round(now) + (-20 if shut else 20)))
+    else:
+        to = 50 if m.group("half") else int(m.group("pct"))
+        if to > 100:
+            return None
+        if m.group("shut"):
+            to = 100 - to
+    who, are = _names(can)
+    return _call("cover", "set_cover_position", can, {"position": to}, f"Done, {who} {are} going to {to}% open.")
+
+
+def _mute(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
+    from app.cortex import devices
+
+    name = m.group("name").lower()
+    player = _player(siris, name)
+    if player is None and re.fullmatch(r"tv|telly|television", name):
+        sets = devices._tvs([s for s in _here(siris) if s["entity_id"].startswith("media_player.")])  # noqa: SLF001
+        player = sets[0] if len(sets) == 1 else None
+    said = m.group("what").lower().replace("silence", "mute")
+    return _control(siris, player, said, f"Done, the {{}} is {said}d.")
+
+
 def _open_shut(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | Question | None":
     from app.cortex import clarify
 
-    what, name = {"shut": "close"}.get(m.group("what").lower(), m.group("what").lower()), m.group("name").lower()
+    what, name = {"shut": "close"}.get(m.group("what").lower(), m.group("what").lower()), re.sub(r"^(?:all|every one)(?: of)?(?: the| my)? ", "", m.group("name").lower())
     domain = "lock" if what in ("lock", "unlock") else "cover"
     found = clarify.matching(_here(siris), name, (domain,))
     if not found:
@@ -262,10 +304,10 @@ def plan(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
         return _temperature(siris, m.group("name").lower(), to=float(m.group("deg")))
     if m := _WARMER.match(text):
         bit = _first(m, "bit")
-        way = 1 if m.group("way").lower() in ("warmer", "hotter") else -1
+        up = 1 if m.group("way").lower() in ("warmer", "hotter") else -1
         if re.search(r"\b(?:lights?|lamps?)$", m.group("name") or "", re.I):
-            return _whiter(siris, _first(m, "name"), way > 0, bit)
-        return _temperature(siris, _first(m, "name", "name2", "name3"), by=way * (2 if "lot" in bit or "much" in bit else 1))
+            return _whiter(siris, _first(m, "name"), up > 0, bit)
+        return _temperature(siris, _first(m, "name", "name2", "name3"), by=up * (2 if "lot" in bit or "much" in bit else 1))
     if m := _BRIGHTER.match(text):
         way = _first(m, "way", "way2")
         return _brightness(siris, _first(m, "name", "name2"), way in ("brighter", "brighten"), _first(m, "bit", "bit2"), None, dim=way == "dim")
@@ -277,8 +319,12 @@ def plan(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
         targets, pct = _lights(siris, m.group("name").lower()), int(m.group("pct"))
         who, are = _names(targets) if targets else ("", "")
         return _call("light", "turn_on" if pct else "turn_off", targets, {"brightness_pct": pct} if pct else {}, f"Done, {who} {are} {f'at {pct}%' if pct else 'off'}.") if targets else None
+    if (m := _PART.match(text)) and (found := _part_way(siris, m)) is not None:
+        return found
     if m := _OPEN.match(text):
         return _open_shut(siris, m)
+    if m := _MUTE.match(text):
+        return _mute(siris, m)
     return None
 
 

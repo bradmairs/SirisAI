@@ -309,7 +309,25 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Several | None":
     return later.Several([stop, wait], reply=f"Paused. I'll play the {name} again in {jot.spoken(length)}, at {_clock(at)}.")
 
 
-SHAPES = [("warmest room", _WARMEST, _warmest), ("house temperature", _AVERAGE, _average), ("in or out", _INOUT, _in_or_out), ("draw", _DRAW, _draw), ("automations ran", _RAN, _ran), ("automations off", _AUTO_OFF, _auto_off),
+# ---- blinds and doors, for later ----
+
+_COVER_LATER = _rx(r"(?P<do>(?:open|close|shut|lower|raise) (?:all )?(?:the |my )?(?P<name>[\w'\- ]*?(?:blinds?|curtains?|shades?|shutters?|awnings?|garage(?: door)?|gate))),? (?P<when>(?:at|in|when|if|tomorrow|tonight|after|before|every) ?.*)"
+                   r"|(?P<when2>(?:at|in|when|if|tomorrow|tonight|after|every) .+?),? (?P<do2>(?:open|close|shut|lower|raise) (?:all )?(?:the |my )?(?:[\w'\- ]*?(?:blinds?|curtains?|shades?|shutters?|awnings?|garage(?: door)?|gate)))")
+
+
+def _cover_later(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """These always need an OK, so they can't be left to happen by themselves: said, with what would work."""
+    if not _asks(siris, "home_assistant_call_service", "set_reminder"):
+        return None
+    do, when = m.group("do") or m.group("do2"), (m.group("when") or m.group("when2")).strip()
+    if re.match(r"every\b", when, re.I):
+        return None   # an automation, which is asked about first
+    simple = re.match(r"(?:at \d|in \d|tomorrow|tonight)", when, re.I) is not None
+    remind = f" I can remind you, though: say \"remind me to {do} {when}\"." if simple else " Home Assistant can do it by itself: say \"every day at sunset\" and I'll ask before setting it up." if "sunset" in when.lower() or "sunrise" in when.lower() else ""
+    return Instant([], lambda: f"I always check with you before opening or closing those, so I can't leave it for later.{remind}")
+
+
+SHAPES = [("cover later", _COVER_LATER, _cover_later), ("warmest room", _WARMEST, _warmest), ("house temperature", _AVERAGE, _average), ("in or out", _INOUT, _in_or_out), ("draw", _DRAW, _draw), ("automations ran", _RAN, _ran), ("automations off", _AUTO_OFF, _auto_off),
           ("about", _ABOUT, _about), ("person fact", _FACT, _fact), ("noted", _NOTED, _noted)]
 
 __all__ = ["SHAPES", "command"]
