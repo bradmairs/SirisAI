@@ -190,6 +190,8 @@ class RollbackLastActionSkill(Skill):
             }
 
         inverse_name, inverse_arguments = inverse
+        if (tools := getattr(siris, "tools", None)) is not None and tools.get(inverse_name) is None:   # its integration was turned off since
+            return {"rolled_back": False, "reason": f"Undoing '{tool_name}' needs '{inverse_name}', which isn't set up now."}
         result = siris.run_tool(
             inverse_name,
             inverse_arguments,

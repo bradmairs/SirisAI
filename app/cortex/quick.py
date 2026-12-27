@@ -444,7 +444,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import jot, later, spoken
+    from app.cortex import change, jot, later, spoken
 
     if not siris.settings.quick_commands:
         return None
@@ -456,6 +456,10 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         tidy = spoken.tidy(text)
+        moved = None if _learned(siris, text) else change.plan(siris, tidy, conversation_id)   # NEXT_VERSION: "make that 8 instead"
+        if moved is not None:
+            needs = {o.tool for o in moved.options} if isinstance(moved, Question) else {moved.tool}
+            return None if needs & excluded else moved
         said = spoken.with_it(siris, conversation_id, tidy)
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
             return None

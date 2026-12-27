@@ -31,7 +31,7 @@ class SetReminderTool(Tool):
             "message": {"type": "string", "description": "What to remind about, e.g. 'take the bins out'. For a plain timer, 'Timer finished'."},
             "in_minutes": {"type": "number", "description": "Fire this many minutes from now. Use this or `at`, not both."},
             "at": {"type": "string", "description": "When to fire: '19:00', '7:30pm' (next occurrence) or an ISO date-time."},
-            "repeat": {"type": "string", "description": "Only for a repeating reminder: 'daily', 'weekdays', 'weekends', 'tuesday', 'monday and thursday', 'every 2 weeks', 'monthly'."},
+            "repeat": {"type": "string", "description": "Only for a repeating reminder: 'daily', 'weekdays', 'weekends', 'tuesday', 'monday and thursday', 'every 2 weeks', 'every 3 days', 'monthly', 'every 6 months', 'yearly'."},
         },
         "required": ["message"],
     }
@@ -89,9 +89,63 @@ class CancelReminderTool(Tool):
         self._store = store
 
     def run(self, reminder_id: int = 0, **kwargs: Any) -> Any:
+        was = self._store.get(reminder_id)
         if not self._store.cancel(reminder_id):
             raise ValueError(f"No pending reminder with id {reminder_id}.")
-        return {"cancelled": True, "id": reminder_id}
+        return {"cancelled": True, "id": reminder_id, **({"was": {k: was[k] for k in ("message", "due_at", "repeats") if k in was}} if was else {})}
+
+
+class ChangeReminderTool(Tool):
+    name = "change_reminder"
+    description = (
+        "Change a reminder, alarm or timer that hasn't gone off yet: move it to another time or day, or change what it says or how it "
+        "repeats ('make that 8 instead', 'move the bins reminder to Wednesday'). Use this, not a second set_reminder. Get "
+        "reminder_id from list_reminders. A repeating one changes for good unless only_this_time is true."
+    )
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {
+        "type": "object",
+        "properties": {
+            "reminder_id": {"type": "integer", "description": "The reminder's id, from list_reminders."},
+            "at": {"type": "string", "description": "The new time: '19:00', '7:30pm' (next occurrence) or an ISO date-time. Leave out to keep it."},
+            "message": {"type": "string", "description": "What it should say instead. Leave out to keep it."},
+            "repeat": {"type": "string", "description": "How it should repeat, e.g. 'every tuesday', or 'never' to stop repeating. Leave out to keep it."},
+            "only_this_time": {"type": "boolean", "description": "For a repeating one: move just the next one."},
+        },
+        "required": ["reminder_id"],
+    }
+
+    def __init__(self, store: ReminderStore, timezone: str) -> None:
+        self._store = store
+        self._timezone = timezone
+
+    def run(self, reminder_id: int = 0, at: str | None = None, message: str | None = None, repeat: str | None = None, only_this_time: bool = False, **kwargs: Any) -> Any:
+        was = self._store.get(reminder_id)
+        if was is None or was["status"] != "pending":
+            raise ValueError(f"No pending reminder with id {reminder_id}.")
+        if not (at or message or repeat):
+            raise ValueError("Say what to change: at, message or repeat.")
+        if only_this_time and repeat:
+            raise ValueError("Use only_this_time or repeat, not both.")
+        now, zone = datetime.now(UTC), get_zone(self._timezone)
+        old = datetime.fromisoformat(was["due_at"]).replace(tzinfo=UTC)
+        due = parse_when(at, self._timezone, now) if at else None
+        if due is not None and due <= now:
+            raise ValueError("That time has already passed. Give a future time.")
+        rule = None
+        if repeat:
+            if repeat.strip().lower() in ("none", "no", "never", "once"):
+                rule = ""
+            else:
+                rule = repeating.rule(repeat, (due or old).astimezone(zone))
+                due = repeating.following(rule, (due or old) - timedelta(seconds=61), zone)
+                due = due if due > now else repeating.following(rule, now, zone)
+        elif was.get("repeat") and due is not None and not only_this_time:
+            rule = repeating.moved(was["repeat"], due.astimezone(zone))
+        changed = self._store.change(reminder_id, due_at_utc=due, message=message, rule=rule, once=only_this_time and due is not None)
+        if changed is None:
+            raise ValueError(f"No pending reminder with id {reminder_id}.")
+        return {**changed, "due_local": to_local(changed["due_at"], self._timezone), "was": {k: was[k] for k in ("message", "due_at", "repeats") if k in was}}
 
 
 class SnoozeReminderTool(Tool):
