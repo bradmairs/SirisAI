@@ -4,6 +4,7 @@ job loops, and the embedding and status caches."""
 
 import asyncio
 import json
+import threading
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -212,19 +213,27 @@ def test_a_stuck_job_does_not_hold_up_reminders(monkeypatch: pytest.MonkeyPatch)
     siris = SirisAI(settings=Settings(server_watch_minutes=0.001, proactive_check_interval_minutes=0, presence_check_interval_minutes=0))
     reminders: list[int] = []
     servers: list[int] = []
+    done = threading.Event()
 
     def stuck(_s: SirisAI) -> None:
         servers.append(1)
-        time.sleep(0.5)
+        done.wait(10)   # stuck until the reminders have ticked, however slow the machine is
 
     monkeypatch.setattr(scheduler, "run_server_watch", stuck)
     monkeypatch.setattr(scheduler, "deliver_due_reminders", lambda s, now=None: reminders.append(1) or 0)
     monkeypatch.setattr(scheduler, "maybe_run_daily_briefing", lambda s, now=None: False)
     monkeypatch.setattr(scheduler, "run_daily_jobs", lambda s, now=None: {})
 
+    status: dict[str, Any] = {}
+
     async def go() -> None:
         task = asyncio.create_task(scheduler.run(siris, interval_seconds=0.01))
-        await asyncio.sleep(0.3)
+        for _ in range(900):
+            if len(reminders) >= 5 and servers:
+                break
+            await asyncio.sleep(0.01)
+        status.update({j["name"]: j for j in scheduler.job_status()})
+        done.set()
         task.cancel()
         try:
             await task
@@ -234,7 +243,6 @@ def test_a_stuck_job_does_not_hold_up_reminders(monkeypatch: pytest.MonkeyPatch)
     asyncio.run(go())
     assert len(reminders) >= 5  # kept ticking while the server check was stuck
     assert servers == [1]  # and the stuck check wasn't started again on top of itself
-    status = {j["name"]: j for j in scheduler.job_status()}
     assert status["servers"]["running"] is True
 
 

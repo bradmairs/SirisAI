@@ -1247,9 +1247,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import agenda, around, comforts, day, devices, everyday, facts, house_history, kept, lately, machine_runs, machines, mine, not_here, outside, owing, phones, premises, recap, rooms, screens, taught, trends, worked
+    from app.cortex import agenda, anchored, around, comforts, day, devices, everyday, facts, house_history, kept, lately, machine_runs, machines, mine, not_here, outside, owing, phones, premises, recap, rooms, screens, spaces, taught, trends, worked
 
-    return [*taught.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH]
+    return [*taught.SHAPES, *anchored.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

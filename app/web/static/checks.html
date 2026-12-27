@@ -64,6 +64,12 @@
     <p id="stumbles-say" role="status">Write what one should do, the way you'd ask for it, and I'll do that whenever you say it.</p>
     <ul id="stumbles"></ul>
   </section>
+  <section class="glass" id="tomodel-box" hidden>
+    <div class="top"><h2>Went to the model</h2><button id="tomodel-copy">Copy the list</button></div>
+    <p id="tomodel-say" role="status">What SirisAI couldn't answer straight away, the most time spent waiting first. Copy the list into a chat with Claude to have these made instant. It may hold private questions, so remove any you don't want to share. Nothing is sent from here.</p>
+    <ul id="tomodel"></ul>
+    <button id="tomodel-clear" class="plain">Clear the list</button>
+  </section>
   <section class="glass">
     <div class="top"><h2>Services</h2><button id="test">Test my services</button></div>
     <p id="services-say" role="status">Reads something small from everything that's set up. Nothing is changed.</p>
@@ -179,6 +185,25 @@
   $("stumbles").onclick = (e) => { if (e.target.dataset?.drop) settle({ said: e.target.dataset.drop }); };
   $("stumbles").onsubmit = (e) => { e.preventDefault(); const means = e.target.querySelector("input").value.trim(); if (means) settle({ said: e.target.dataset.said, means }); };
 
+  let waited = [];
+  function toModel(t) {
+    waited = t.items;
+    $("tomodel-box").hidden = !waited.length;
+    $("tomodel").innerHTML = waited.slice(0, 60).map((r) => `<li class="row"><b>${esc(r.said)}</b><button class="plain" data-drop="${esc(r.said)}" aria-label="Remove ${esc(r.said)}">Remove</button>
+      <span class="more muted">${r.times > 1 ? `${r.times} times, ` : ""}${secs(r.ms / r.times)}${r.tools.length ? `. Used ${r.tools.map(words).join(", ")}` : ""}</span></li>`).join("")
+      + (waited.length > 60 ? `<li class="muted">And ${waited.length - 60} more, which the copy includes.</li>` : "");
+  }
+  const forgetIt = (said) => api(`to-model${said ? `?said=${encodeURIComponent(said)}` : ""}`, "DELETE").then(toModel).catch((e) => { $("tomodel-say").textContent = e.message; });
+  $("tomodel").onclick = (e) => { if (e.target.dataset?.drop) forgetIt(e.target.dataset.drop); };
+  $("tomodel-clear").onclick = () => { if (confirm("Clear the whole list?")) forgetIt(""); };
+  $("tomodel-copy").onclick = async () => {
+    const text = `What my SirisAI still sent to the model:\n${waited.map((r) => `- ${r.said} (${r.times}x, ${(r.ms / r.times / 1000).toFixed(1)} s${r.tools.length ? `, ${r.tools.join(", ")}` : ""})`).join("\n")}`;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch { const box = document.createElement("textarea"); box.value = text; document.body.append(box); box.select(); ok = document.execCommand("copy"); box.remove(); }
+    $("tomodel-copy").textContent = ok ? "Copied" : "Couldn't copy"; setTimeout(() => { $("tomodel-copy").textContent = "Copy the list"; }, 2000);
+  };
+
   function tools(t) {
     const never = t.unused.filter((u) => u.suggested).length;
     $("tools-say").textContent = `The model is offered ${t.offered} of ${t.registered} tools, and you've used ${t.asked_for} in the last ${t.days === 1 ? "day" : `${t.days} days`}.`
@@ -256,6 +281,7 @@
   api("top20").then(top20).catch((e) => { $("top-say").textContent = e.message; });
   api("replays").then(again).catch(() => {});
   api("stumbles").then(stumbles).catch(() => {});
+  api("to-model").then(toModel).catch(() => {});
   api("tools").then(tools).catch((e) => { $("tools-say").textContent = e.message; });
   api("cards").then(cards).catch((e) => { $("cards-say").textContent = e.message; });
   api("live-check").then(services).catch((e) => { $("services-say").textContent = e.message; });

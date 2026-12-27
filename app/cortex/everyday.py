@@ -77,6 +77,41 @@ def _run_out(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
     return jot._add(siris, f"add {item} to the shopping list")  # noqa: SLF001
 
 
+_BOUGHT = re.compile(r"^(?:i(?:'ve| have)?|we(?:'ve| have)?) (?:just |already )?(?:bought|got|picked up|grabbed) (?P<what>.+?)(?: (?:from|at) the (?:shops?|supermarket|store))?$", re.I)
+_BOUGHT_ALL = re.compile(r"^(?:(?:i|we)(?:'ve| have)? )?(?:just )?(?:bought|got|picked up) (?:everything|it all|all of it)(?: (?:on|from|off) (?:the|my|our) (?:shopping )?list)?$|^(?:the )?shopping(?:'s| is) (?:all )?done$|^(?:i(?:'ve| have)?|we(?:'ve| have)?) (?:done|did|finished) the shopping$", re.I)
+
+
+def _bought(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
+    """NEXT_VERSION: "I got the milk and eggs" ticks them off, but only when every one of them is on the shopping list."""
+    from app.cortex import jot
+    from app.cortex.later import Several
+    from app.cortex.quick import QuickPlan
+
+    everything, m = _BOUGHT_ALL.match(text), _BOUGHT.match(text)
+    client = getattr(siris, "_home_assistant_client", None)
+    where = jot.the_list(siris, "shopping") if everything or m else None
+    if where is None or client is None or siris.tools.get("home_assistant_complete_todo_item") is None:
+        return None
+    waiting = [str(i.get("summary") or "") for i in client.get_todo_items(where[0]) if i.get("status") != "completed" and i.get("summary")]
+    if everything:
+        items = waiting
+    else:
+        def bare(word: str) -> str:
+            return re.sub(r"^(?:the|some|more|a|an|my|our) ", "", word.strip().lower()).rstrip("s")
+
+        said = [bare(w) for w in re.split(r",? and |, ", m.group("what") if m else "") if w.strip()]
+        found = [[i for i in waiting if bare(i) == w] or [i for i in waiting if w in {bare(x) for x in i.split()}] for w in said]
+        if not said or any(len(f) != 1 for f in found):
+            return None
+        items = list(dict.fromkeys(f[0] for f in found))
+    if not items or len(items) > 25:
+        return None
+    left = len(waiting) - len(items)
+    rest = f" {left} left on the list." if left else " That's everything on the list."
+    steps = [QuickPlan("home_assistant_complete_todo_item", {"item": i, "list_name": where[0]}, None) for i in items]
+    return Several(steps, reply=f"Ticked off {', '.join(items[:-1]) + ' and ' + items[-1] if len(items) > 1 else items[0]}.{rest}")
+
+
 # ---- timers and alarms ----
 
 _LENGTH = r"(?:\d{1,3}|an?|half an) ?-?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)"
@@ -518,6 +553,8 @@ def same(text: str) -> str:
             return f"where {m.group('be')} {m.group('it')}"
         if left := re.match(r"^i (put|left|kept) (.+)$", m.group("it"), re.I):
             return f"where is {left.group(2)}"
+    if m := re.match(r"^(?:how busy (?:is|am i|are we)|am i busy|are we busy|is it busy|how(?:'s| is) my) (?P<d>tomorrow|today|this week|next week|this weekend|(?:on )?\w+day)(?: looking)?$", text, re.I):   # NEXT_VERSION
+        return f"what's on {m.group('d').lower().removeprefix('on ')}"
     if m := _DID_I.match(text):   # 4.103.0: "did I lock the front door?"
         name = m.group("name2") or m.group("name3")
         state = ({"lock": "locked", "close": "closed", "shut": "closed"}.get((m.group("did") or "").lower()) or m.group("way") or m.group("way2") or "off").lower()
@@ -618,7 +655,7 @@ def command(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
     if (m := re.match(r"^(?:turn|switch|put) (?P<s>on|off) guest mode$|^(?:turn|switch|put) guest mode (?P<s2>on|off)$|^guest mode (?P<s3>on|off)$", text, re.I)) and siris.tools.get("set_guest_mode") is not None:
         on = next(g for g in m.groups() if g).lower() == "on"
         return QuickPlan("set_guest_mode", {"on": on}, "Done, guest mode is on. I'll keep anything personal to myself." if on else "Done, guest mode is off.")
-    return _run_out(siris, text) or _less_time(siris, text) or _restart(siris, text) or _keep_note(siris, text)
+    return _run_out(siris, text) or _bought(siris, text) or _less_time(siris, text) or _restart(siris, text) or _keep_note(siris, text)
 
 
 SHAPES = [

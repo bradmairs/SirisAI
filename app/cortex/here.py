@@ -209,8 +209,19 @@ def _which(siris: "SirisAI", state: str, data: dict[str, Any] | None = None) -> 
 
 def _brightness(siris: "SirisAI", up: bool, where: str | None) -> "Question | QuickPlan | None":
     """Too dark: brighter, or on when they're off. Too bright: dimmer."""
+    from app.cortex.quick import QuickPlan
+
     if where is None:
-        return _which(siris, "on") if up and not by_room(siris, on_only=True) else None
+        if not by_room(siris, on_only=True):
+            return _which(siris, "on") if up else None
+        # NEXT_VERSION: some are on, so it could be any room: the lit ones brighter, the dark ones on
+        rooms = [(r, p) for r in by_room(siris) if isinstance(p := _brightness(siris, up, r), QuickPlan)]
+        if len(rooms) == 1:
+            return rooms[0][1]
+        if not 2 <= len(rooms) <= MOST_ROOMS:
+            return None
+        names = [r for r, _ in rooms]
+        return Question([Option(f"{r} lights", p.tool, p.arguments, p.reply) for r, p in rooms], text=f"In which room: the {', the '.join(names[:-1])} or the {names[-1]}?")
     found = lights(siris, where)
     lit = [s for s in found if s["state"] == "on"]
     if not found or (not lit and not up):

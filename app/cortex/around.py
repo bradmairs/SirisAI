@@ -228,7 +228,7 @@ def _suggest(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 _EVERYONE = re.compile(r"^(?:tell|let) (?:everyone|everybody|the (?:whole )?(?:house|family)|them all)(?: know)?(?: that)? (?P<what>.+)$|^(?:announce|broadcast)(?: that| to everyone(?: that)?)?:? (?P<what2>.+)$|^say (?P<what3>.+) (?:everywhere|in every room|to everyone|on all the speakers|throughout the house)$", re.I)
 _TO_ROOM = re.compile(r"^(?:tell|let) (?:everyone in )?(?:the |my )?(?P<room>[\w' ]+?)(?: know)?(?: that) (?P<what>.+)$|^(?:say|announce) (?P<what2>.+) (?:in|to) (?:the |my )?(?P<room2>[\w' ]+?)$|^(?:tell|let) (?:the |my )(?P<rest>.+)$", re.I)
-_QUIET = re.compile(r"^(?:(?:please )?(?:don't|do not) (?:disturb|interrupt|bother|notify)(?: me)?|be quiet|stay quiet|keep quiet|quiet(?: mode| time)?(?: on)?|no (?:interruptions|notifications)|hold (?:my |all )?(?:notifications|alerts)|(?:turn on |start )?(?:do not disturb|dnd|quiet (?:mode|time))(?: on)?|leave me alone|mute (?:my |all )?notifications)(?P<when> .+)?$", re.I)
+_QUIET = re.compile(r"^(?:(?:please )?(?:don't|do not) (?:disturb|interrupt|bother|notify)(?: me)?|be quiet|stay quiet|keep quiet|quiet(?: mode| time)?(?: on)?|no (?:interruptions|notifications)|hold (?:my |all )?(?:notifications|alerts)|(?:turn on |start )?(?:do not disturb|dnd|quiet (?:mode|time))(?: on)?|leave me alone|(?:mute|turn off|switch off|stop|silence|pause) (?:my |all |the )?(?:notifications|alerts))(?P<when> .+)?$", re.I)
 _LOUD = re.compile(r"^(?:you can (?:talk|speak|notify me|disturb me) (?:again|now)|(?:turn off|end|stop|cancel) (?:do not disturb|dnd|quiet(?: mode| time)?|being quiet)|(?:do not disturb|dnd|quiet(?: mode| time)?) off|unmute (?:my )?notifications)$", re.I)
 
 
@@ -505,8 +505,22 @@ def _nothing_set(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _HUMID = _rx(r"(?:how humid is it|what(?:'s| is) the humidity)(?: (?:inside|indoors|in the house|in (?:the |my )?(?P<room>[\w' ]+?)))?(?: (?:right now|now))?")
 _LOW = _rx(r"(?:which|what|(?:are there |do i have |have i got )?any) batteries (?:are |need |that are )?(?:low|flat|dying|running (?:low|out)|need(?:ing)? (?:changing|replacing|charging)|(?:to be )?(?:changing|replacing|charging|changed|replaced|charged))|(?:do|does) any(?:thing| batteries) need (?:new batteries|a new battery|changing|charging)|(?:any|which) (?:low|flat) batteries")
 _CHARGE = _rx(r"(?:what(?:'s| is) the battery(?: level)?(?: (?:on|of|in|at on))?|how (?:much (?:battery|charge) (?:does|is left (?:on|in))|charged is)) (?:the |my )?(?P<name>[\w' ]+?)(?: have| got)?(?: left)?|what(?:'s| is) (?:the |my )?(?P<name2>[\w' ]+?) battery(?: (?:at|level|like))?")
-_STUMBLES = _rx(r"what (?:couldn't|can't|didn't) you (?:do|understand|manage|work out|get right)(?: (?P<w>today|this week|this month|lately|recently))?|what (?:do|did) you (?:get|keep getting) wrong(?: (?P<w2>today|this week|this month|lately|recently))?|what have you (?:got|gotten|been getting) wrong(?: (?P<w3>today|this week|this month|lately|recently))?|what(?:'s| have you| do you) (?:struggled?|struggling)(?: with)?(?: (?P<w4>today|this week|this month|lately|recently))?")
+_STUMBLES = _rx(r"what (?:couldn't|can't|didn't) you (?:do|answer|understand|manage|work out|get right)(?: (?P<w>today|this week|this month|lately|recently))?|what (?:do|did) you (?:get|keep getting) wrong(?: (?P<w2>today|this week|this month|lately|recently))?|what have you (?:got|gotten|been getting) wrong(?: (?P<w3>today|this week|this month|lately|recently))?|what(?:'s| have you| do you) (?:struggled?|struggling)(?: with)?(?: (?P<w4>today|this week|this month|lately|recently))?")
 FLAT = 20   # percent
+
+
+_WAITED = _rx(r"what (?:was|has been|have you been) slow(?: (?:today|this week|lately))?|what (?:did|does) the model (?:have to )?(?:answer|do)(?: (?:today|this week|lately))?|(?:which|what) questions (?:were|are|went to the model|took the longest|are the slowest|were (?:the )?slow(?:est)?)(?: slow)?(?: this week| lately)?|what (?:couldn't|can't|don't) you answer (?:by yourself|instantly|straight away|quickly|without the model)(?: yet)?")
+
+
+def _waited(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """NEXT_VERSION: app/learning/to_model.py."""
+    from app.core import guest
+    from app.core.user_context import get_turn_role
+    from app.learning import to_model
+
+    if get_turn_role() != "adult" or guest.is_on(siris):
+        return None
+    return Instant([], lambda: to_model.told(siris))
 
 
 def _stumbles(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -586,7 +600,7 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     return _quiet(siris, text) or _announce(siris, text) or _music(siris, text) or _watching(siris, text) or _loan(siris, text) or _remember(siris, text) or _stopwatch(siris, text)
 
 
-SHAPES = [("stumbles", _STUMBLES, _stumbles), ("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
+SHAPES = [("waited", _WAITED, _waited), ("stumbles", _STUMBLES, _stumbles), ("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
           ("about", _ABOUT, _about), ("since", _SINCE, _how_long_since), ("bins", _BINS, _bins), ("nothing set", _NONE_SET, _nothing_set), ("still on", _STILL_ON, _still_on), ("dinner", _DINNER, _dinner)]
 
 __all__ = ["SHAPES", "command", "forget_it"]

@@ -245,6 +245,24 @@ def stumbles_settle(body: Stumble, siris: SirisAI = Depends(get_siris)) -> dict[
     return {**stumbles_list(siris), "message": message}
 
 
+@router.get("/to-model")
+def to_model_list(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """What still had to go to the model, the most waited for first (NEXT_VERSION, app/learning/to_model.py). Kept here only."""
+    from app.learning import to_model
+
+    return {"items": to_model.every(siris)}
+
+
+@router.delete("/to-model")
+def to_model_drop(said: str = "", siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Take one off the list, or all of them (no `said`)."""
+    from app.learning import to_model
+
+    if not to_model.drop(siris, said) and said:
+        raise HTTPException(status_code=404, detail="That one isn't on the list any more.")
+    return to_model_list(siris)
+
+
 @router.get("/tools")
 def tools_overview(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     """The tools nobody uses, and the ones hidden from the chat model (4.67, app/upkeep/tool_usage.py)."""
