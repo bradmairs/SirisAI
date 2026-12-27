@@ -91,7 +91,7 @@ def set_turn_question(text: str) -> None:
     _turn_question.set((text or "").strip()[:500])
 
 
-# The conversation the tool now running was asked for in (NEXT_VERSION): an errand answers there.
+# The conversation the tool now running was asked for in (4.92.0): an errand answers there.
 _conversation_id: ContextVar[str | None] = ContextVar("siris_conversation_id", default=None)
 
 

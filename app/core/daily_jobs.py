@@ -7,7 +7,7 @@ triage of email and calendar, and the evening CPD/evidence capture.
 Each job runs on the first scheduler tick at or after its hour, on a day it
 hasn't already run, with the last run date kept in app_state so a restart
 neither skips nor repeats it. One job failing never stops the others, and
-since NEXT_VERSION it's tried again half an hour later, up to three times
+since 4.92.0 it's tried again half an hour later, up to three times
 that day (a service that was restarting at 8 am used to mean no check until
 the next day). The breakage watch hears about it (app/upkeep/breakage.py); the
 outcome of each is kept for `GET /siris/learning/jobs`.
@@ -40,7 +40,7 @@ class DailyJob:
     run: Callable[["SirisAI", datetime], Any]
     weekday: Callable[["SirisAI"], int | None] = lambda s: None  # 0 = Monday; None = every day
     monthday: int | None = None  # e.g. 1 = the first of the month
-    again: bool = True   # tried again later the same day when it fails (NEXT_VERSION)
+    again: bool = True   # tried again later the same day when it fails (4.92.0)
 
 
 def _things(siris: "SirisAI", now: datetime) -> Any:

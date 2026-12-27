@@ -1,4 +1,4 @@
-"""Look into something and get back to you (NEXT_VERSION).
+"""Look into something and get back to you (4.92.0).
 
 "Look into heat pump dryers and get back to me": a chat answer has seconds, and one search. This is done in the
 background, usually within a few minutes: a few searches, the best pages read one at a time, what each says about your

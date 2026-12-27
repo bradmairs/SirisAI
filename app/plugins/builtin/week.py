@@ -1,4 +1,4 @@
-"""The week ahead and finding time in it (app/planning/week.py, NEXT_VERSION)."""
+"""The week ahead and finding time in it (app/planning/week.py, 4.92.0)."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any

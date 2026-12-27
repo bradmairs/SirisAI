@@ -80,7 +80,7 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
                 return ""
         title = arguments.get("summary") or "that event"
         return f"move {title} from{when('start').removeprefix(' on')} to{when('new_start').removeprefix(' on')}" if tool_name == "calendar_move_event" else f"take {title}{when('start')} off your calendar"
-    if tool_name in ("email_send", "email_send_reply"):   # NEXT_VERSION: what it says and who gets it, before you say yes
+    if tool_name in ("email_send", "email_send_reply"):   # 4.92.0: what it says and who gets it, before you say yes
         body = " ".join(str(arguments.get("body") or "").split())
         body = body if len(body) <= 300 else body[:300].rsplit(" ", 1)[0] + "..."
         return (f"email {arguments.get('to')} about {arguments.get('subject') or 'nothing in particular'}, saying: {body}" if tool_name == "email_send"

@@ -86,7 +86,7 @@ class EmailSendReplyTool(Tool):
 
 
 class EmailSearchTool(Tool):
-    """NEXT_VERSION: only the unread ones from the last few days could be looked at before."""
+    """4.92.0: only the unread ones from the last few days could be looked at before."""
 
     name = "email_search"
     description = (

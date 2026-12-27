@@ -35,7 +35,7 @@ _ALERT_COOLDOWN_SECONDS = 24 * 3600
 _HEALTH_EVERY_SECONDS = 300
 
 
-# What went wrong inside the job running on this thread (NEXT_VERSION). Most jobs caught their own errors and only logged
+# What went wrong inside the job running on this thread (4.92.0). Most jobs caught their own errors and only logged
 # them, so the breakage watch and the weekly report, which look at JOB_STATUS, thought they were fine.
 _running = threading.local()
 

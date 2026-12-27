@@ -1,4 +1,4 @@
-"""The week ahead, and finding time in it (NEXT_VERSION).
+"""The week ahead, and finding time in it (4.92.0).
 
 "What does my week look like?" puts the next seven days together: what's in the calendar and what overlaps, bills due,
 parcels arriving, birthdays, reminders, and the weather when it matters (rain likely, or very hot). On Sunday at

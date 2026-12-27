@@ -35,7 +35,7 @@ _NOT_A_NAME = {"a", "an", "the", "to", "from", "by", "about", "re", "my", "unrea
 _FIND_DAYS = 60
 _SMALL = {"a", "an", "the", "my", "our", "of", "for", "to", "in", "on", "and", "about", "from"}
 
-# An email somewhere other than the inbox (NEXT_VERSION): "all-123" is in everything (Gmail's All Mail), "sent-45" was sent.
+# An email somewhere other than the inbox (4.92.0): "all-123" is in everything (Gmail's All Mail), "sent-45" was sent.
 _ID = re.compile(r"(?:(all|sent)-)?(\d+)")
 _ADDRESS = re.compile(r"[^\s\"<>(),;:]+@[^\s\"<>(),;:]+\.[^\s\"<>(),;:]+")
 _THREAD_FIELDS = "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED"
@@ -471,7 +471,7 @@ class EmailClient:
         reply["From"] = self.address
         # 4.89.1: read before decoding, so "Smith, Jo" in the name isn't taken for two people.
         raw = str(original.get("Reply-To") or original.get("From") or "")
-        if self._mine(str(original.get("From") or "")):   # NEXT_VERSION: following up on your own goes to who it was sent to
+        if self._mine(str(original.get("From") or "")):   # 4.92.0: following up on your own goes to who it was sent to
             raw = str(original.get("To") or "")
         people = []
         for name, address in email.utils.getaddresses([re.sub(r"[\r\n]+", " ", raw)]):
@@ -539,7 +539,7 @@ class EmailClient:
             conn.logout()
         raise ValueError("No email in the inbox matches that.")
 
-    # ---- NEXT_VERSION: looking back through email, new messages, and who hasn't answered (app/email/waiting.py) ----
+    # ---- 4.92.0: looking back through email, new messages, and who hasn't answered (app/email/waiting.py) ----
 
     def search(self, who: str = "", words: str = "", since_days: int = 365, limit: int = 8, sent: bool | None = None) -> list[dict[str, Any]]:
         """Emails to or from `who`, with all of `words` anywhere in them, newest first, read or not, archived or not on

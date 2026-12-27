@@ -1,4 +1,4 @@
-"""Look into something and get back to you (app/cortex/errands.py, NEXT_VERSION)."""
+"""Look into something and get back to you (app/cortex/errands.py, 4.92.0)."""
 
 from typing import Any
 

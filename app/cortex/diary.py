@@ -129,7 +129,7 @@ _NUMBERS = {"one": "1", "two": "2", "three": "3", "four": "4"}
 
 
 def gap(siris: "SirisAI", length: str | None, when: str | None, part: str | None, local: datetime) -> dict[str, Any] | None:
-    """What to ask calendar_find_free_time for (NEXT_VERSION)."""
+    """What to ask calendar_find_free_time for (4.92.0)."""
     from app.planning import week
 
     span = jot.length(" ".join(_NUMBERS.get(w, w) for w in length.lower().split() if w not in ("free", "spare"))) if length else timedelta(hours=1)

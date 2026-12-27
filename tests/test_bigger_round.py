@@ -1,4 +1,4 @@
-"""NEXT_VERSION: email you can search and follow up, the week ahead, looking into things, and jobs that own up to failing."""
+"""4.92.0: email you can search and follow up, the week ahead, looking into things, and jobs that own up to failing."""
 
 import asyncio
 import email.utils

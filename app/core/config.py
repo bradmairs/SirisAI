@@ -699,9 +699,9 @@ class Settings(BaseSettings):
     today_card: bool = True
     # Look for bookings and invitations in email this often and offer to add them to the calendar (0 = off).
     email_events_minutes: int = 30
-    # NEXT_VERSION: a card for an email nobody answered, after this many working days (app/email/waiting.py; 0 = off).
+    # 4.92.0: a card for an email nobody answered, after this many working days (app/email/waiting.py; 0 = off).
     email_waiting_days: int = 3
-    # NEXT_VERSION: "The week ahead" card on Sunday at this hour (app/planning/week.py). Blank = off.
+    # 4.92.0: "The week ahead" card on Sunday at this hour (app/planning/week.py). Blank = off.
     week_ahead_hour_local: int | None = 17
     # "Leave by 8:40": "waze" asks Home Assistant's Waze Travel Time, which sees where you start and where you're going. "off" = off.
     leave_by: str = "off"

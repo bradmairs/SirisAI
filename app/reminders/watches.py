@@ -58,7 +58,7 @@ def _number(value: Any) -> float | None:
 
 def holds(watch: dict[str, Any], result: Any) -> tuple[bool, str]:
     """Whether the condition holds on `result`, and what was seen."""
-    if isinstance(result, dict) and result.get("error"):   # NEXT_VERSION: "rain" isn't in an error either: it hasn't stopped raining
+    if isinstance(result, dict) and result.get("error"):   # 4.92.0: "rain" isn't in an error either: it hasn't stopped raining
         return False, ""
     text = json.dumps(result, default=str).lower()
     if watch.get("text_contains"):
@@ -140,7 +140,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
             failed = isinstance(result, dict) and bool(result.get("error"))
         except Exception:  # noqa: BLE001 - the service is down: try again next time
             failed, result = True, None
-        if failed:   # NEXT_VERSION: said once, when it's been going on for a while
+        if failed:   # 4.92.0: said once, when it's been going on for a while
             w["blind_since"] = w.get("blind_since") or now.isoformat()
             if not w.get("said_blind") and now - datetime.fromisoformat(w["blind_since"]) >= BLIND_AFTER:
                 w["said_blind"] = True

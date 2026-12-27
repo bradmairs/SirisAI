@@ -1,4 +1,4 @@
-"""Who hasn't answered you, and who you haven't answered (NEXT_VERSION).
+"""Who hasn't answered you, and who you haven't answered (4.92.0).
 
 You ask someone something by email and they never reply; or you read an email, mean to answer it, and it scrolls away.
 Once a day this looks at who, what and when for the last three weeks of email, sent and received, and puts it into
