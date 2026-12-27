@@ -84,5 +84,5 @@ class HouseStatusSkill(Skill):
             "warnings": warnings,
             "all_secure": not warnings and not cant_tell,
             **({"cant_tell": cant_tell} if cant_tell else {}),
-            "watched": {"openings": len(openings), "locks": len(locks)},   # NEXT_VERSION: with no lock to ask, nothing is known to be locked
+            "watched": {"openings": len(openings), "locks": len(locks)},   # 4.90.2: with no lock to ask, nothing is known to be locked
         }

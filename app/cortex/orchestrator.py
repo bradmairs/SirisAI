@@ -316,7 +316,7 @@ class Cortex:
         said = result.response
         # 4.67: a question of its own, or an answer worded from the data itself, has nothing to rescue or check.
         by_code = result.model_role in ("instant", "clarify", "card", "dig")   # "dig" checks its own
-        # NEXT_VERSION: nor has a quick command's own reply. "45 minutes left" was right, and the model "corrected" it.
+        # 4.90.2: nor has a quick command's own reply. "45 minutes left" was right, and the model "corrected" it.
         worded = by_code or self.timer.path == "quick"
         rescued = False if worded else await self._rescue(siris, prompt, result)
         if not rescued and not worded:

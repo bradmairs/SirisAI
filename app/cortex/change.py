@@ -82,7 +82,7 @@ def _which(siris: "SirisAI", m: re.Match[str], pending: list[dict[str, Any]], it
 
 
 def _next_one(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """NEXT_VERSION: a repeating reminder moved "just this time" is two with one name, the moved one and the rest. "The
+    """4.90.2: a repeating reminder moved "just this time" is two with one name, the moved one and the rest. "The
     bins reminder" is then the one coming up. Two that don't repeat are still a question."""
     from app.cortex import jot
 

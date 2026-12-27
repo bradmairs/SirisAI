@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.90.2 — 2026-12-27
+
+- **A repeating reminder moved "just this time" can be moved again.** There were then two with one name, and the model guessed, on the wrong day. "The bins reminder" is now the one coming up, and "cancel the bins reminder" asks which by their days.
+- **"Add 5 minutes" to a timer says the time left.** The check on numbers took "45 minutes left" for a mistake and had the model rewrite it. Quick commands say what was worked out, so they aren't checked.
+- **"Is the house locked up?" doesn't say yes when there's nothing to ask.** With no locks, or no door and window sensors, in Home Assistant, it says so. "Good night" and "I'm heading out" don't say locked or closed up then either.
+
 ## 4.90.1 — 2026-12-27
 
 - **A draft reply shows up in Gmail's Drafts.** It was saved under a separate label called "Drafts" instead. Any mailbox's own drafts folder is used now, unless you chose another one in settings.

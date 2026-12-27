@@ -129,7 +129,7 @@ class DepartureCheckSkill(Skill):
             parts.append(rain[0].upper() + rain[1:] + ".")
         if car_line:
             parts.append(car_line + ".")
-        shuts = parts or siris._home_assistant_client is None or any(   # NEXT_VERSION: nothing to ask isn't closed up
+        shuts = parts or siris._home_assistant_client is None or any(   # 4.90.2: nothing to ask isn't closed up
             s["entity_id"].startswith(("lock.", "cover.")) for s in siris._home_assistant_client.list_states())
         summary = " ".join(parts) or (f"All good -- {'everything' if shuts else 'nothing'}'s {'closed up' if shuts else 'left on'} and nothing's coming up soon." if siris._home_assistant_client is not None
                                       else "Nothing's coming up soon. I can't see the house: Home Assistant isn't set up.")

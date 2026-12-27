@@ -154,7 +154,7 @@ def _cancel(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     if len(rows) == 1:
         return one(rows[0])
     zone = clock.get_zone(siris.settings.timezone)
-    if len({r["message"] for r in rows}) < len(rows) and not timer:   # NEXT_VERSION: one name, so the day tells them apart
+    if len({r["message"] for r in rows}) < len(rows) and not timer:   # 4.90.2: one name, so the day tells them apart
         from app.cortex import dated
 
         now = datetime.now(UTC)
