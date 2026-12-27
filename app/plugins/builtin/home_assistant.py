@@ -496,6 +496,8 @@ class HomeAssistantCallServiceTool(Tool):
             else arguments.get("entity_id")
         )
         expected_state = _EXPECTED_STATE_BY_SERVICE.get(arguments.get("service", ""))
+        if {"transition", "flash"} & set(arguments.get("service_data") or {}):   # 4.105.0: it isn't there yet, and that's the idea
+            raise NotImplementedError(f"{self.name} can't check a slow change")
         if entity_id is None or expected_state is None or (isinstance(entity_id, str) and entity_id.lower() in _TARGET_KEYWORDS):
             raise NotImplementedError(
                 f"{self.name} does not support verify for this domain/service"

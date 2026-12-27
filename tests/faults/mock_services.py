@@ -51,6 +51,7 @@ ent("person.alex", "home", latitude=-37.81, longitude=144.96, gps_accuracy=10, u
 ent("person.jo", "not_home", latitude=-37.7, longitude=144.8)
 ent("device_tracker.alexs_phone", "home", latitude=-37.81, longitude=144.96)
 ent("zone.home", "1", latitude=-37.81, longitude=144.96, radius=100)
+ent("zone.work", "0", latitude=-37.82, longitude=145.1, radius=100)
 ent("sun.sun", "above_horizon", next_setting=iso(5), next_rising=iso(14), elevation=30)
 ent("media_player.living_room", "playing", volume_level=0.3, media_title="Song", source_list=["TV", "Spotify"])
 ent("media_player.kitchen", "idle")
@@ -394,7 +395,7 @@ def ha(path, m, p, body):
                 ENT[e] = {**ENT[e], "state": "on" if "turn_on" in path else "off"}
         return [ENT[e] for e in es if e in ENT]
     if path == "/api/services":
-        return [{"domain": "light", "services": {"turn_on": {}, "turn_off": {}}}, {"domain": "notify", "services": {"mobile_app_iphone": {}}}]
+        return [{"domain": "light", "services": {"turn_on": {}, "turn_off": {}}}, {"domain": "notify", "services": {"mobile_app_iphone": {}, "mobile_app_alexs_phone": {}, "mobile_app_jos_phone": {}}}]
     if path == "/api/calendars":
         return [{"entity_id": "calendar.family", "name": "Family"}]
     if path.startswith("/api/calendars/"):

@@ -1040,6 +1040,7 @@ _ABLE = _rx(r"what (?:can|do) you do|what are you able to do|what can i (?:ask|s
 _ABILITIES = [
     (("home_assistant_call_service",), "The house", ["turn off the lounge lights", "turn off all the lights except the lamp", "it's too dark in here", "what's still on?"]),
     (("home_history",), "What the house has been doing", ["when did the front door last open?", "what happened while I was out?"]),
+    (("phone_ring", "trip_time"), "Phones and getting home", ["find my phone", "tell Sam I'm running late", "how long to get to work?"]),
     (("when_happens",), "Doing something when something happens", ["when I get home turn on the lights", "tell me when the washing machine finishes", "what's planned?"]),
     (("set_reminder",), "Reminders and timers", ["remind me to call the bank tomorrow at 9", "set a timer for 10 minutes"]),
     (("calendar_upcoming_events",), "Your calendar", ["what's on tomorrow?", "when am I free on Friday?"]),
@@ -1202,9 +1203,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import around, everyday, facts, house_history, mine, outside, premises, recap, screens, taught
+    from app.cortex import around, devices, everyday, facts, house_history, mine, outside, phones, premises, recap, screens, taught
 
-    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES]
+    return [*taught.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *house_history.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

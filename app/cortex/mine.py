@@ -509,7 +509,8 @@ _TOOK = re.compile(r"^(?:(?:log|note|record) that )?i(?:'ve)? (?:just )?(?:took|
 _SYMPTOM = re.compile(r"^(?:log|note|record)(?: that i have| i have| i've got)? (?:a |an |my )?(?P<what>(?:bad |slight |mild )?(?:headache|migraine|cold|cough|sore throat|fever|sore [\w ]{3,20}|back pain|stomach ache|hay ?fever|nausea|blocked nose|runny nose))(?: today)?$", re.I)
 _CHORE = (r"(?:changed|replaced|cleaned|descaled|serviced|mowed|vacuumed|mopped|swept|fertili[sz]ed|flushed|emptied|washed|defrosted|deep cleaned|pumped up|topped up|refilled|rotated|oiled|sharpened|trimmed|"
           r"pruned|weeded|dusted|wormed|treated|bathed|scrubbed|wiped down|backed up|sprayed|drained|polished|sealed|repainted|unblocked|tidied|steamed|flipped|turned over|calibrated)")
-_CHORED = re.compile(rf"^(?:i|we)(?:'ve| have)? (?:just )?(?P<what>{_CHORE} (?:the |my |our |all |some )?[\w' -]{{3,50}})$", re.I)
+_CHORED = re.compile(rf"^(?:i|we)(?:'ve| have)? (?:just )?(?P<what>{_CHORE} (?:the |my |our |all |some )?[\w' -]{{3,50}}|(?:took|put) (?:the |our )?(?:bins?|rubbish|recycling|garbage|trash) out|(?:took|put) out (?:the |our )?(?:bins?|rubbish|recycling|garbage|trash)"
+                      r"|vacuumed|mopped|mowed|dusted)$", re.I)   # 4.105.0: the bins, and a job that needs no object
 _NOT_CHORES = re.compile(r"\b(?:my mind|(?:my|the|his|her|their) (?:\w+ )?(?:hands?|face|hair|teeth|clothes|shirt|shoes|subject|lights?|settings?|password|time|channel|plans?|words?|topic|song|music)|myself|word|but|because|if|so|and then)\b", re.I)
 _TELL = re.compile(r"^(?:log|note(?: down)?|record|keep track)(?: that)? (?:i|we)(?:'ve| have)? (?:just )?(?P<what>[a-z]+(?:ed|t|ew|an|ook|id|ut|ade|ave|ent) .{3,60})$", re.I)
 _AGO = re.compile(rf"^(?P<what>.+?),? (?P<when>today|yesterday|this morning|last night|just now|(?:on |last ){_DAY}|(?P<n>\d{{1,3}}|a|two|three) (?P<unit>day|week|month)s? ago|(?:on )?the (?P<d>\d{{1,2}})(?:st|nd|rd|th))$", re.I)

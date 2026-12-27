@@ -210,7 +210,7 @@ def _wait(siris: "SirisAI", step: "QuickPlan", at: datetime, said: str, now: dat
     return QuickPlan("do_later", {"tool_name": step.tool, "arguments": step.arguments, "at": at.isoformat(), "what": what}, f"{lead} {what} {said_when(at, now, zone)}.")
 
 
-def _back(step: "QuickPlan") -> "QuickPlan | None":
+def _back(step: "QuickPlan", siris: "SirisAI | None" = None) -> "QuickPlan | None":
     """The opposite, for "for 20 minutes"."""
     from app.cortex.quick import QuickPlan
 
@@ -219,6 +219,14 @@ def _back(step: "QuickPlan") -> "QuickPlan | None":
         other = "off" if was == "on" else "on"
         return QuickPlan(step.tool, {**step.arguments, "action": other}, re.sub(rf" {was}\.$", f" {other}.", step.reply or ""))
     service = step.arguments.get("service")
+    if siris is not None and service == "set_temperature" and isinstance(step.arguments.get("entity_id"), str):   # 4.105.0: back to what it's set to now
+        from app.cortex import clarify
+
+        now = next((s for s in clarify.states(siris) if s["entity_id"] == step.arguments["entity_id"]), None)
+        was = ((now or {}).get("attributes") or {}).get("temperature")
+        if now is None or not isinstance(was, (int, float)):
+            return None
+        return QuickPlan(step.tool, {**step.arguments, "service_data": {"temperature": was}}, f"Done, the {clarify.label(now)} is set to {was:g}°.")
     if step.tool != "home_assistant_call_service" or service not in ("turn_on", "turn_off") or step.arguments.get("entity_id") == "all":
         return None
     other = "turn_off" if service == "turn_on" else "turn_on"
@@ -270,7 +278,7 @@ def plan(siris: "SirisAI", text: str, single: Any, now: datetime | None = None) 
     if when is None:
         return Several(steps) if len(steps) > 1 else steps[0]
     if when.kind == "for":
-        backs = [_back(s) for s in steps]
+        backs = [_back(s, siris) for s in steps]
         if any(b is None for b in backs):
             return None
         return Several([*steps, *(_wait(siris, b, when.at, w, now, "I'll") for b, w in zip(backs, said, strict=True))])  # type: ignore[arg-type]

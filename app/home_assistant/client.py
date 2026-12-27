@@ -45,6 +45,7 @@ class HomeAssistantClient:
             headers={"Authorization": f"Bearer {token}"},
             transport=transport if transport is not None else httpx.HTTPTransport(retries=CONNECT_RETRIES),
         )
+        self._services: tuple[float, dict[str, list[str]]] | None = None
 
     def list_states(self, domain: str | None = None) -> list[dict]:
         response = self._client.get("/api/states")
@@ -71,6 +72,14 @@ class HomeAssistantClient:
             return None
         response.raise_for_status()
         return response.json()
+
+    def list_services(self) -> dict[str, list[str]]:
+        """{domain: its services}, kept for five minutes."""
+        if self._services is None or time.monotonic() - self._services[0] > 300:
+            response = self._client.get("/api/services")
+            response.raise_for_status()
+            self._services = (time.monotonic(), {str(d["domain"]): list(d.get("services") or {}) for d in response.json()})
+        return self._services[1]
 
     def call_service(self, domain: str, service: str, entity_id: str | None = None, **service_data: object) -> object:
         payload = dict(service_data)

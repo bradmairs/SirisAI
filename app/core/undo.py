@@ -115,6 +115,11 @@ def _reverse_service_call(arguments: dict[str, Any], result: Any, prior: dict[st
         data: dict[str, Any] = {}
         if domain == "light" and was == "on" and isinstance(attrs.get("brightness"), (int, float)):
             data["brightness"] = int(attrs["brightness"])
+            # 4.105.0: "undo that" left a lamp turned blue still blue.
+            if attrs.get("color_mode") == "color_temp" and attrs.get("color_temp_kelvin"):
+                data["color_temp_kelvin"] = attrs["color_temp_kelvin"]
+            elif attrs.get("color_mode") in ("hs", "xy", "rgb", "rgbw", "rgbww") and attrs.get("hs_color"):
+                data["hs_color"] = list(attrs["hs_color"])
         step: dict[str, Any] = {"domain": domain, "service": back, "entity_id": entity}
         if data:
             step["service_data"] = data
@@ -241,7 +246,12 @@ def find(siris: "SirisAI", which: str | int | None, now: datetime | None = None)
     if m:
         return min(entries, key=lambda e: abs(e["minutes_ago"] - int(m.group(1))))
     words = [w.rstrip("s") for w in re.findall(r"[a-z]+", text) if w not in {"the", "a", "my", "undo", "that", "ago", "from", "of"}]
-    hits = [e for e in entries if words and all(w in e["label"].lower() for w in words)]
+
+    def about(e: dict[str, Any]) -> str:   # 4.105.0: "turned off the Kitchen" was a light, though it doesn't say so
+        kinds = {str(x).split(".", 1)[0] for step in e["steps"] for x in (lambda v: v if isinstance(v, list) else [v])((step.get("arguments") or {}).get("entity_id") or "")}
+        return f"{e['label'].lower()} {' '.join(kinds)}"
+
+    hits = [e for e in entries if words and all(w in about(e) for w in words)]
     return hits[0] if hits else None
 
 

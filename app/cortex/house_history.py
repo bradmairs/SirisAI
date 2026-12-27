@@ -340,7 +340,7 @@ def _extreme(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _ROOM_TEMPLATE = ("{% set ns = namespace(d={}) %}{% for a in areas() %}{% set ns.d = dict(ns.d, **{area_name(a): area_entities(a)}) %}{% endfor %}{{ ns.d | to_json }}")
 _ROOMS_KEY, _ROOMS_KEEP = "home:rooms", timedelta(hours=1)
 _IN_ROOM = _rx(r"what(?:'s| is)(?: still| left)? on in (?:the |my )?(?P<room>[\w' ]+?)|is anything(?: still| left)? on in (?:the |my )?(?P<room2>[\w' ]+?)")
-_ROOM_OFF = _rx(r"(?:turn|switch) (?:off )?everything(?: off)? in (?:the |my )?(?P<room>[\w' ]+?)(?: off)?|(?:turn|switch) (?:the |my )?(?P<room2>[\w' ]+?) off completely|everything off in (?:the |my )?(?P<room3>[\w' ]+?)")
+_ROOM_OFF = _rx(r"(?:turn|switch) (?:off )?everything(?: off)? in (?:the |my )?(?P<room>[\w' ]+?)(?: off)?|(?:turn|switch) (?:the |my )?(?P<room2>[\w' ]+?) off completely|everything off in (?:the |my )?(?P<room3>[\w' ]+?)|(?:turn|switch) (?:off )?everything (?:off )?(?P<room4>downstairs|upstairs)(?: off)?|everything (?P<room5>downstairs|upstairs) off")
 
 
 def rooms(siris: "SirisAI", now: datetime | None = None) -> dict[str, list[str]]:
