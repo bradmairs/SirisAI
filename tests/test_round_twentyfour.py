@@ -235,3 +235,14 @@ def test_two_commands_said_together(told: Any) -> None:
     told.siris.tools._tools["set_reminder"] = SetReminderTool(told.siris.reminders, told.siris.settings.timezone)  # noqa: SLF001
     said = _say(told.siris, "Turn on the hallway light and set a timer for 10 minutes")
     assert "Hallway Light is on" in said and "10 minute" in said and told.siris.house.rows["light.hall"]["state"] == "on"
+
+
+def test_a_new_place_isnt_lost_as_the_same_thing_said_again(told: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    keep = told.siris.memory.remember
+
+    def remember(content: str, **more: Any) -> Any:
+        return next((r for r in told.siris.memory.list_all() if "spare key" in r["content"].lower()), None) or keep(content, **more)
+
+    monkeypatch.setattr(told.siris.memory, "remember", remember)
+    _say(told.siris, "the spare key is in the shed now")
+    assert [c for c in _known(told.siris) if "spare key" in c] == ["The spare key is in the shed"]

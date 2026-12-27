@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from app.cortex.instant import Instant, _count, _rx, _some
+from app.cortex.instant import Instant, _count, _rx
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -142,7 +142,8 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Several | Question | No
         return None
     new = f"{what[0].upper()}{what[1:]} {be} {where}"
     yours = re.sub(r"\bmy\b", "your", new[0].lower() + new[1:], flags=re.I)
-    return Several([QuickPlan("remember", {"content": new}, "Noted."), QuickPlan("delete_memory", {"memory_id": before[0]["id"]}, "Changed.")], reply=f"Okay, {yours} now. It was: {_said(before[0])[0].lower() + _said(before[0])[1:]}.")
+    # The old one goes first: remembering beside it can be taken for the same thing said again, and keep the old place.
+    return Several([QuickPlan("delete_memory", {"memory_id": before[0]["id"]}, "Changed."), QuickPlan("remember", {"content": new}, "Noted.")], reply=f"Okay, {yours} now. It was: {_said(before[0])[0].lower() + _said(before[0])[1:]}.")
 
 
 SHAPES = [("last told", _LAST, _last), ("all told", _ALL, _all), ("parked", _WHERE_I, _parked)]
