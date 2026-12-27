@@ -333,8 +333,10 @@ def test_too_loud_too_quiet_and_nothing_playing(house: Any) -> None:
 # ---- lights ----
 
 def test_too_bright_is_the_lights_that_are_on(house: Any) -> None:
-    plan = quick.plan(house, "it's too bright")
-    assert set(plan.arguments["entity_id"]) == {"light.lamp", "light.kitchen"} and plan.arguments["service_data"] == {"brightness_pct": 39}
+    c = house.conversation.create_conversation()
+    assert _say(house, "it's too bright", c).response == "Which one: the Lounge Lamp, the Kitchen Light, or all of them?"
+    _say(house, "all of them", c)
+    assert {b["entity_id"]: b["brightness_pct"] for _, b in house.house.sent} == {"light.lamp": 48, "light.kitchen": 30}
     token = here._room.set("kitchen")  # noqa: SLF001
     try:
         plan = quick.plan(house, "make it a bit brighter in here")
@@ -425,6 +427,12 @@ def test_which_container_uses_the_most(house: Any) -> None:
     assert _ask(house, "is anything using a lot of cpu?") == "ollama (20% of a core) is using the most, then plex (0.4% of a core)."
 
 
+def test_a_container_that_says_nothing_about_itself() -> None:
+    blank = {"cpu_stats": {"cpu_usage": {"total_usage": None}, "system_cpu_usage": None}, "precpu_stats": None, "memory_stats": {"usage": None, "stats": None}}
+    client = DockerClient("http://d", transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[{"Id": "a" * 64, "Names": ["/x"], "State": "running"}] if r.url.path == "/containers/json" else blank)))
+    assert client.usage() == [{"name": "x", "cpu_percent": 0.0, "memory_mb": 0}]
+
+
 # ---- straight answers ----
 
 @pytest.mark.parametrize(("said", "part"), [
@@ -436,7 +444,7 @@ def test_straight_answers(house: Any, said: str, part: str) -> None:
     assert part in (_ask(house, said) or ""), _ask(house, said)
 
 
-@pytest.mark.parametrize("said", ["call me later", "call it a day", "where is my phone", "where's the nearest bakery", "where is my wife", "give me a minute", "ring me when it's done"])
+@pytest.mark.parametrize("said", ["call me later", "call it a day", "where is my phone", "where's the nearest bakery", "where is my wife", "give me a minute", "ring the doorbell", "ring me when it's done"])
 def test_not_for_these(house: Any, said: str) -> None:
     text = _ask(house, said) or ""
     assert "I can't make phone calls" not in text and "I don't know where your" not in text
@@ -458,7 +466,7 @@ def test_speech_has_no_commas() -> None:
 
 
 @pytest.mark.parametrize(("said", "plain"), [
-    ("did I leave the oven on", "is the oven on"), ("did I leave the garage open", "is the garage open"), ("do you know where my keys are", "where are my keys"), ("did I miss anything", "what did i miss"),
+    ("do you know where my keys are", "where are my keys"), ("did I miss anything", "what did i miss"),
     ("any problems at home", "any problems"), ("has anything been delivered", "have any parcels arrived today"), ("what's in the inbox", "what's in my inbox")])
 def test_the_same_question(said: str, plain: str) -> None:
     from app.cortex import everyday

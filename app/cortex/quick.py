@@ -544,7 +544,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             text = tidy = more
         said = spoken.with_it(siris, conversation_id, tidy)
         if spoken.unclear(said):   # "turn it off", and nothing to say what "it" is
-            if (level := comforts.level(siris, said) or comforts.level(siris, text)) is not None and _allowed(siris, level, excluded):   # NEXT_VERSION: "make it brighter in here"
+            if (level := comforts.level(siris, said) or comforts.level(siris, text)) is not None and "home_assistant_call_service" not in excluded:   # NEXT_VERSION: "make it brighter in here"
                 return level
             louder = _LOUDER.match(said)   # 4.93.0: "turn it up" is whatever's playing
             sound = _adjust(siris, f"volume {louder.group('way')}{louder.group('bit') or ''}") if louder else None

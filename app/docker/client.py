@@ -79,7 +79,7 @@ class DockerClient:
             except httpx.HTTPError:   # it stopped while being asked
                 return None
             cpu, was, memory = s.get("cpu_stats") or {}, s.get("precpu_stats") or {}, s.get("memory_stats") or {}
-            used = (cpu.get("cpu_usage") or {}).get("total_usage", 0) - (was.get("cpu_usage") or {}).get("total_usage", 0)
+            used = ((cpu.get("cpu_usage") or {}).get("total_usage") or 0) - ((was.get("cpu_usage") or {}).get("total_usage") or 0)
             system = (cpu.get("system_cpu_usage") or 0) - (was.get("system_cpu_usage") or 0)
             cached = (memory.get("stats") or {}).get("inactive_file") or 0   # what "docker stats" leaves out too
             return {"name": name, "cpu_percent": round(used / system * (cpu.get("online_cpus") or 1) * 100, 1) if system > 0 and used > 0 else 0.0,

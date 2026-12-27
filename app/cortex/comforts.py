@@ -179,17 +179,28 @@ _SUBTITLES = _rx(r"(?:turn|switch|put) (?:the )?(?:subtitles|captions) (?:on|off
 _LEVEL = re.compile(r"^(?:(?:it|that|this)(?:'s| is) (?:way |far |a bit |a little |much |just )?too (?P<too>bright|dim)|(?:(?:can you |could you )?make it )?(?:a (?:little )?(?:bit|little) |slightly |much )?(?P<way>brighter|dimmer|darker))(?: in (?:here|the (?P<room>[\w' ]+?)))?$", re.I)
 
 
-def _level(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
-    """The lights that are on in the room you're in, or in the house: one level for them all."""
-    from app.cortex import adjust, clarify, here
+def _level(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | Question | None":
+    """The lights that are on in the room you're in, at one level. Not knowing the room, it asks which light."""
+    from app.cortex import clarify, here
+    from app.cortex.clarify import Option, Question
 
     if siris.tools.get("home_assistant_call_service") is None:
         return None
     place = m.group("room") or here.room()
     states = here.lights(siris, place) if place else [s for s in _states(siris) if s["entity_id"].startswith("light.")]
     lit = [s for s in clarify.one_each([s for s in states if s["state"] == "on"]) if (s.get("attributes") or {}).get("brightness") is not None]
-    if not 1 <= len(lit) <= 8:
+    if not 1 <= len(lit) <= (8 if place else 5):
         return None
+    if not place and len(lit) > 1:
+        each = [(clarify.label(s), p) for s in lit if (p := _to(siris, [s], m)) is not None]
+        names = [f"the {n}" for n, _ in each]
+        return Question([Option(n, p.tool, p.arguments, p.reply) for n, p in each], text=f"Which one: {', '.join(names[:-1])}, {names[-1]}, or all of them?") if len(each) > 1 else None
+    return _to(siris, lit, m)
+
+
+def _to(siris: "SirisAI", lit: list[dict[str, Any]], m: re.Match[str]) -> "QuickPlan | None":
+    from app.cortex import adjust
+
     usual = sum(float(s["attributes"]["brightness"]) for s in lit) / len(lit) / 2.55
     down = (m.group("too") or m.group("way")).lower() in ("bright", "dimmer", "darker")
     pct = max(5, min(100, round(usual * 0.6 if down else max(usual * 1.4, usual + 15))))
@@ -199,7 +210,7 @@ def _level(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
     return adjust._call("light", "turn_on", lit, {"brightness_pct": pct}, f"Done, {who} {are} at {pct}%.")  # noqa: SLF001
 
 
-def level(siris: "SirisAI", text: str) -> "QuickPlan | None":
+def level(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     m = _LEVEL.match(text)
     return _level(siris, m) if m else None
 
@@ -216,7 +227,7 @@ def _none_lit(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if not lit:
         return Instant([], lambda: f"No lights are on{where}.")
     if any((s.get("attributes") or {}).get("brightness") is not None for s in lit):
-        return Instant([], lambda: f"A lot of lights are on. Say which room, such as \"make it {(m.group('way') or 'dimmer').lower()} in the lounge\".") if len(lit) > 8 else Instant([], lambda: f"The lights{where} are already as {'low' if (m.group('too') or m.group('way')).lower() in ('bright', 'dimmer', 'darker') else 'bright'} as I'd take them.")
+        return Instant([], lambda: f"A lot of lights are on. Say which room, such as \"make it {(m.group('way') or 'dimmer').lower()} in the lounge\".") if len(lit) > 5 and not place else Instant([], lambda: f"The lights{where} are already as {'low' if (m.group('too') or m.group('way')).lower() in ('bright', 'dimmer', 'darker') else 'bright'} as I'd take them.")
     return Instant([], lambda: f"The lights that are on{where} can only be on or off.")
 
 
@@ -371,7 +382,7 @@ def _water(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 # ---- calls, quiet, and what isn't known ----
 
-_CALL = _rx(r"(?:call|phone|dial|ring|give) (?P<who>(?!me\b|it\b|that\b|this\b|my phone)[\w' ]{2,30}?)(?: a (?:call|ring|buzz))?(?: (?:for me|now|on the phone))?")
+_CALL = _rx(r"(?:call|phone|dial|ring|give) (?P<who>(?!me\b|it\b|that\b|this\b|my phone|(?:the )?(?:door)?bell)[\w' ]{2,30}?)(?: a (?:call|ring|buzz))?(?: (?:for me|now|on the phone))?")
 _HELP = re.compile(r"\b(?:ambulance|police|fire (?:brigade|department|service|truck)|emergency|triple (?:zero|0|o)|000|911|999|112)\b", re.I)
 _HUSH = re.compile(r"^(?:(?:please )?(?:be|stay|keep) quiet|quiet|shut up|shush|shh+|hush|zip it|enough|that's enough|that'll do)(?: please| now| siris)?$", re.I)
 _LOST = _rx(r"where(?:'s| is| are|'re| did (?:i|we) (?:put|leave|hide|store|stash)| have (?:i|we) (?:put|left)) (?:the |my |our )(?P<name>[\w'\-]+(?: [\w'\-]+){0,2}?)(?: kept| again| now)?")
@@ -383,6 +394,7 @@ _PAPERS = re.compile(r"\b(?:passports?|licen[cs]es?|certificates?|warrant(?:y|ie
 
 
 def _call_someone(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.core import guest
     from app.household import phones
 
     who = m.group("who").strip()
@@ -391,7 +403,7 @@ def _call_someone(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if m.group(0).lower().startswith("give") and not re.search(r"a (?:call|ring|buzz)$", m.group(0), re.I) or len(who.split()) > 2 or re.match(r"^(?:the|a|an|for|off|on|in|back|out|up)\b", re.sub(r"^the (?=[a-z]+$)", "", who, flags=re.I), re.I):
         return None
     try:
-        there = siris.tools.get("phone_message") is not None and phones.phone(siris, who) is not None
+        there = not guest.is_on(siris) and siris.tools.get("phone_message") is not None and phones.phone(siris, who) is not None
     except Exception:  # noqa: BLE001 - Home Assistant is away: still no calls
         there = False
     name = who[0].upper() + who[1:]
@@ -400,6 +412,8 @@ def _call_someone(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 def _lost(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     """Something it was never told about. Anything it remembers with that word in it is for the model to read."""
+    from app.core import guest
+
     name = m.group("name").lower()
     words = {w.rstrip("s") for w in re.findall(r"[\w']+", name) if w not in ("the", "my", "of", "new", "old", "spare")}
     if siris.tools.get("remember") is None or _NOT_THINGS.search(name) or not words:
@@ -415,6 +429,8 @@ def _lost(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if siris.tools.get("documents_search") is not None and _PAPERS.search(name):
         return None   # it may be among your documents
     are = "are" if name.endswith("s") and not name.endswith("ss") else "is"
+    if guest.is_on(siris):
+        return None
     return Instant([], lambda: f"I don't know where your {name} {are}. Tell me once, like \"the {name} {are} in the top drawer\", and I'll remember.")
 
 
@@ -422,7 +438,7 @@ def _said(text: str) -> Any:
     return lambda siris, m: Instant([], lambda: text)
 
 
-def command(siris: "SirisAI", text: str) -> "QuickPlan | None":
+def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     """`text` in plain order (app/cortex/spoken.py)."""
     for shape, build in ((_SEEK, _seek), (_LOUD, _loud), (_LEVEL, _level)):
         if m := shape.match(text):

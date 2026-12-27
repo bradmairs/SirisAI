@@ -511,8 +511,6 @@ def same(text: str) -> str:
             return f"where {m.group('be')} {m.group('it')}"
         if left := re.match(r"^i (put|left|kept) (.+)$", m.group("it"), re.I):
             return f"where is {left.group(2)}"
-    if m := re.match(r"^(?:did|have) (?:i|we) (?:leave|left) (?:the |my )?(?P<name>[\w' ]+?) (?P<state>on|off|open|unlocked|running)$", text, re.I):
-        return f"is the {m.group('name')} {m.group('state').lower().replace('running', 'on')}"
     if m := _DID_I.match(text):   # 4.103.0: "did I lock the front door?"
         name = m.group("name2") or m.group("name3")
         state = ({"lock": "locked", "close": "closed", "shut": "closed"}.get((m.group("did") or "").lower()) or m.group("way") or m.group("way2") or "off").lower()
