@@ -48,6 +48,11 @@ def answered(siris: "SirisAI", conversation_id: str, text: str, now: datetime | 
     return None
 
 
+def teaching(siris: "SirisAI", conversation_id: str) -> bool:
+    """What's on offer is learning a phrase (NEXT_VERSION, app/learning/stumbles.py)."""
+    return any(s["tool"] == "teach_phrase" for s in ((siris.state.get(KEY) or {}).get(conversation_id) or {}).get("steps") or [])
+
+
 # ---- what's still on ----
 
 def turn_off(siris: "SirisAI", *, heaters: bool, leave: set[str] | None = None) -> tuple[list["QuickPlan"], list[str]]:
@@ -96,4 +101,4 @@ def others_home(siris: "SirisAI") -> bool:
     return sum(1 for s in clarify.states(siris) if s["entity_id"].startswith("person.") and s.get("state") == "home") > 1
 
 
-__all__ = ["answered", "make", "others_home", "turn_off"]
+__all__ = ["answered", "make", "others_home", "teaching", "turn_off"]

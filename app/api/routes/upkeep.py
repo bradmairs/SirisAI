@@ -24,6 +24,11 @@ class Top20(BaseModel):
     items: list[str] | None = Field(None, max_length=60)
 
 
+class Stumble(BaseModel):
+    said: str = Field(max_length=200)
+    means: str | None = Field(None, max_length=400)
+
+
 class Choice(BaseModel):
     """What to turn off (hide) and what to turn back on."""
 
@@ -214,6 +219,30 @@ def replays(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     from app.evals import replay
 
     return replay.summary(siris)
+
+
+@router.get("/stumbles")
+def stumbles_list(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """What SirisAI couldn't do or got wrong lately (NEXT_VERSION, app/learning/stumbles.py)."""
+    from app.learning import stumbles
+
+    return {"items": [{**r, "what": stumbles.WHY.get(r["why"], "")} for r in stumbles.every(siris)]}
+
+
+@router.post("/stumbles")
+def stumbles_settle(body: Stumble, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Teach what one should mean, or take it off the list (no `means`)."""
+    from app.learning import stumbles
+
+    message = ""
+    if (body.means or "").strip():
+        try:
+            message = str(stumbles.teach(siris, body.said, str(body.means))["message"])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    elif not stumbles.drop(siris, body.said):
+        raise HTTPException(status_code=404, detail="That one isn't on the list any more.")
+    return {**stumbles_list(siris), "message": message}
 
 
 @router.get("/tools")

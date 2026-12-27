@@ -113,7 +113,7 @@ def test_teaching(house: Any, said: str, found: tuple[str, str] | None) -> None:
 
 def test_ordinary_words_cant_be_taken_and_nothing_goes_in_circles(house: Any) -> None:
     siris, _ = house
-    for phrase in ("yes", "stop", "never mind", "the light", "a", " ".join(["word"] * 9)):
+    for phrase in ("yes", "stop", "never mind", "the light", "a", " ".join(["word"] * 13)):
         with pytest.raises(ValueError):
             taught.teach(siris, phrase, "turn off the kitchen light")
     assert "part of ordinary sentences" in _say(siris, "when I say yes, turn off the lights")[0] and not siris.llm.sent

@@ -72,6 +72,12 @@ def lines(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> list[
     wrong = [i["text"] for i in events if i["kind"] == "wrong"]  # 4.30.0: here, not a card each morning
     if wrong:
         out.append("Answered wrong: " + "; ".join(wrong[:6]) + ("." if len(wrong) <= 6 else f"; and {len(wrong) - 6} more."))
+    try:   # NEXT_VERSION
+        from app.learning import stumbles
+
+        out += stumbles.lines(siris, now, days)
+    except Exception:  # noqa: BLE001
+        pass
     unfixed = [i["text"] for i in events if i["kind"] == "unfixed"]
     if unfixed:
         out.append("Known fixes that didn't work: " + "; ".join(unfixed[:4]) + ".")

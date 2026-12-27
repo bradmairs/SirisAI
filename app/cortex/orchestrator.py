@@ -65,6 +65,7 @@ import asyncio
 import re
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -73,9 +74,9 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, talk, taught, timings, trial, why, without_model
+from app.cortex import card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, second_go, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
-from app.learning import from_chat
+from app.learning import from_chat, stumbles
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
 from app.llm.streaming import EventCallback, generate_with_events, written_call
@@ -261,6 +262,9 @@ class Cortex:
         self.on_event: EventCallback | None = self._relay if on_event is not None else None
         # 4.69: what the model was asked this turn and by which client, when it was offered tools.
         self._offered: tuple[list[dict[str, Any]], Any, list[dict[str, Any]]] | None = None
+        # NEXT_VERSION: "that's wrong", and the answer it's about (app/cortex/second_go.py).
+        self._doubted: tuple[second_go.Before, second_go.Asked] | None = None
+        self._reworded: Callable[[str], str] | None = None
         # How long each part of the current turn took (app/cortex/timings.py).
         self.timer = timings.TurnTimer()
 
@@ -294,6 +298,8 @@ class Cortex:
         module docstring) as a side effect before returning it."""
         self.timer = timings.TurnTimer()
         self._offered = None
+        self._doubted = None
+        second_go.begin()
         as_said = prompt
         if use_tools and not images and card is None:   # 4.98.0: "movie time" is what you taught it to mean
             try:
@@ -336,6 +342,7 @@ class Cortex:
             siris.conversation.replace_answer(conversation_id, said, result.response)
         self._finalize(siris, result)
         self._learn_quick(siris, prompt, result)
+        await self._note_stumble(siris, conversation_id, as_said, result)
         ran = set(self._tools_run(result)) & card_reply.SAVERS
         if ran and not result.error and not self._failed_saves(result) and not self._failed_checks(siris, conversation_id, sorted(ran)):
             await asyncio.to_thread(card_reply.saved, siris)   # 4.70: answered, and it's really in the notes: the card goes
@@ -659,6 +666,65 @@ class Cortex:
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
 
+    async def _second_go(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"Try again", "that's wrong" (NEXT_VERSION, app/cortex/second_go.py). None with `_doubted` set: the model's, with
+        the question put back; None without it: not that, or nothing to try again."""
+        said = second_go.asked(prompt)
+        was = await asyncio.to_thread(second_go.before, siris, conversation_id) if said is not None else None
+        if said is None or was is None:
+            return None
+        changed = [name for name, _, output in was.ran if self._changes(siris, name) and not _failed(output)]
+        if changed and said.kind == "wrong" and said.short and set(changed) <= {"set_reminder", "change_reminder", "calendar_create_event"}:   # "that's not right, I said 6"
+            return await self._quick(siris, conversation_id, f"actually, make that {said.more}")
+        if changed:   # it did something: only a home command that does no harm twice
+            if said.kind != "again" or set(changed) != {"home_assistant_call_service"} or re.search(r"\btoggle\b", json.dumps([a for _, a, _ in was.ran])):
+                return None
+            planned = await asyncio.to_thread(quick.plan, siris, was.request)
+            return await self._quick(siris, conversation_id, was.request) if isinstance(planned, quick.QuickPlan) else None
+        if said.kind == "wrong":
+            await asyncio.to_thread(stumbles.note, siris, was.request, "wrong")
+            if was.goes >= second_go.MOST:
+                self.timer.path = "quick"
+                text = second_go.enough(was)
+                siris.conversation.add_message(conversation_id, role="assistant", content=text)
+                await self._emit({"type": "content", "delta": text})
+                return CortexResult(conversation_id=conversation_id, response=text, model_role="instant")
+            if said.more:   # "no, I asked about the bathroom", "no, I asked how humid it is"
+                for whole in await asyncio.to_thread(second_go.instead, siris, was, said):
+                    found = await self._instant(siris, conversation_id, whole)
+                    if found is not None:
+                        return found
+            second_go.block(was)
+        else:
+            failed = second_go.failed(was)
+            if failed and (done := await self._quick(siris, conversation_id, was.request)) is not None:
+                return done
+            self._reworded = lambda text: second_go.compared(was, text)
+            try:
+                found = await self._instant(siris, conversation_id, was.request)
+            finally:
+                self._reworded = None
+            if found is not None:
+                return found
+            if not was.ran and not failed:   # "try again" after a joke: another joke
+                return None
+        self._doubted = (was, said)
+        return None
+
+    async def _note_stumble(self, siris: "SirisAI", conversation_id: str, said: str, result: CortexResult) -> None:
+        """Keeps what it couldn't do, and offers to learn the words when saying it another way worked (app/learning/stumbles.py)."""
+        easy = self.timer.path == "quick" and result.model_role != "clarify"
+        try:
+            ask = await asyncio.to_thread(stumbles.after, siris, conversation_id, said, result, easy)
+        except Exception:  # noqa: BLE001 - never in the way of an answer
+            logger.info("Noting what couldn't be done failed", exc_info=True)
+            return
+        if ask and result.response:
+            answer = result.response
+            result.response = f"{answer} {ask}"
+            siris.conversation.replace_answer(conversation_id, answer, result.response)
+            await self._emit({"type": "content", "delta": f" {ask}"})
+
     async def _misheard(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """"Turn of the launch lamp" (4.99.0, app/cortex/misheard.py)."""
         try:
@@ -682,13 +748,14 @@ class Cortex:
 
     async def _offered_yes(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """The answer to "Shall I turn them off?" (4.88.0, app/cortex/offer.py)."""
+        was_teaching = offer.teaching(siris, conversation_id)
         steps = await asyncio.to_thread(offer.answered, siris, conversation_id, prompt)
         if steps is None:
             return None
         self.timer.path = "quick"
         if steps:
             return await self._several(siris, conversation_id, later.Several(steps))
-        text = "Okay, I'll leave them."
+        text = "Okay, I won't." if was_teaching else "Okay, I'll leave them."
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant")
@@ -742,6 +809,8 @@ class Cortex:
                 await self._emit({"type": "tool_end", "name": name, "status": "ok" if any(r[0] == name for r in ran) else "error"})
         if text is None:
             return None
+        if self._reworded is not None:
+            text = self._reworded(text)
         if found.offer is not None:
             try:
                 steps, asks = await asyncio.to_thread(found.offer)
@@ -766,7 +835,7 @@ class Cortex:
     def _learn_quick(self, siris: "SirisAI", prompt: str, result: CortexResult) -> None:
         """A short request the model answered with one home action: count it
         towards a learned quick command (app/cortex/quick.py)."""
-        if self.timer.path == "quick" or result.error or result.pending_confirmation:
+        if self.timer.path == "quick" or result.error or result.pending_confirmation or self._doubted is not None:
             return
         outcomes = [o for o in [*result.plan, *( [result.tool_call] if result.tool_call else [])] if o.name in quick.LEARNABLE]
         if len(outcomes) != 1:
@@ -822,13 +891,18 @@ class Cortex:
             quick_result = await self._quick(siris, conversation_id, prompt)
             if quick_result is not None:
                 return quick_result
-            known = await self._instant(siris, conversation_id, prompt)
+            once_more = await self._second_go(siris, conversation_id, prompt)
+            if once_more is not None:
+                return once_more
+            known = await self._instant(siris, conversation_id, prompt) if self._doubted is None else None
             if known is not None:
                 return known
-            two = await self._mixed(siris, conversation_id, prompt)
+            if self._doubted is not None:   # "that's wrong": the model gets the question again, not those two words
+                as_said, prompt = as_said or prompt, second_go.question(*self._doubted)
+            two = await self._mixed(siris, conversation_id, prompt) if self._doubted is None else None
             if two is not None:
                 return two
-            put_right = await self._misheard(siris, conversation_id, prompt)
+            put_right = await self._misheard(siris, conversation_id, prompt) if self._doubted is None else None
             if put_right is not None:
                 return put_right
         messages = self._load_messages(siris, conversation_id)
@@ -839,10 +913,10 @@ class Cortex:
                     break
         # 4.57: "and tomorrow?" or "who watched it?" says little by itself: tools, memories and notes are looked up
         # with the question it follows on from.
-        about = follow_up.in_full(prompt, messages)
+        about = follow_up.in_full(prompt, messages) if self._doubted is None else prompt
         set_turn_question(about)
 
-        chatting = use_tools and not images and card_reply.current() is None and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
+        chatting = use_tools and not images and self._doubted is None and card_reply.current() is None and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
 
         # Choosing tools doesn't depend on the context, so it runs alongside
         # gathering it (4.6) instead of after.
@@ -894,6 +968,8 @@ class Cortex:
         else:
             messages = [*system_messages, *messages[:-1], *context_messages, *messages[-1:]]
 
+        if self._doubted is not None:
+            messages.append({"role": "system", "content": second_go.nudge(*self._doubted)})
         tools = await tools_task if tools_task is not None else None
         if chatting:
             tools = None
@@ -1115,7 +1191,7 @@ class Cortex:
                 return await self._ask_which(siris, conversation_id, settled.question)
             arguments = settled.arguments
         await self._emit({"type": "tool_start", "name": name, "arguments": arguments})
-        refused = None if confirmed else refusal(siris, name, messages, tools)
+        refused = None if confirmed else refusal(siris, name, messages, tools, arguments)
         if refused is not None:
             await self._emit({"type": "tool_end", "name": name, "status": "error"})
             return await self._recover(siris, conversation_id, name, arguments, refused, model_role=model_role,

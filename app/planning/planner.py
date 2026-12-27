@@ -173,7 +173,7 @@ class Planner:
                 if self.on_event is not None:
                     await self.on_event({"type": "tool_start", "name": call.name, "arguments": call.arguments})
                 # 4.48: a made-up tool, or a recording tool for a question, isn't run; the model reads why and goes on.
-                output: Any = None if trigger_template != _CHAT_TRIGGER else refusal(siris, call.name, working_messages, tools)
+                output: Any = None if trigger_template != _CHAT_TRIGGER else refusal(siris, call.name, working_messages, tools, call.arguments)
                 if output is not None:
                     await self._emit_tool_end(call.name, "error")
                 else:
