@@ -9,7 +9,7 @@ import pytest
 
 from app.core import guest, taint, undo
 from app.core.user_context import set_turn_role
-from app.cortex import clarify, dated, instant, quick, schedules
+from app.cortex import dated, instant, quick, schedules
 from app.cortex.clarify import Question
 from app.cortex.later import Several
 from app.plugins.builtin.reminders import ReminderToAppleTool
@@ -68,7 +68,7 @@ def say(os_: Any, said: str, conversation: str | None = None) -> Any:  # noqa: F
         return text
     out = []
     for step in plan.steps if isinstance(plan, Several) else [plan]:
-        got = siris.run_tool(step.tool, step.arguments, conversation_id=conversation)
+        got = siris.run_tool(step.tool, step.arguments, conversation_id=conversation, trigger="chat: quick command (no model needed)")
         if conversation:
             siris.conversation.add_message(conversation, role="tool", content=json.dumps(got), tool_name=step.tool, tool_arguments=step.arguments)
         out.append(quick.told(step.reply or got["message"], got))
@@ -174,26 +174,9 @@ def test_by_name(there: Any) -> None:
     there.has("Call the bank", day(1), "17:00")
     there.has("Call Sam", day(2), "09:00")
     assert say(there, "move the bank reminder to 6pm") == "Okay, moved to tomorrow at 6:00 pm: Call the bank."
-    asked = say(there, "cancel the bank reminder")
-    assert isinstance(asked, Question) and asked.text == f"{apple.CANT_DELETE} Shall I tick off \"Call the bank\" instead?"
-    assert asked.options[0].tool == "task_done" and len(there.tasks) == 2   # nothing done yet
 
 
-def test_cancel_that_asks_first(there: Any) -> None:
-    c = there.siris.conversation.create_conversation()
-    say(there, "remind me to call the bank tomorrow at 5pm", c)
-    asked = say(there, "cancel that", c)
-    assert isinstance(asked, Question) and there.left() == [("Call the bank", day(1), "17:00")]
-    clarify.ask(there.siris, c, asked)
-    options, _ = clarify.answered(there.siris, c, "yes")   # type: ignore[misc]
-    there.siris.run_tool(options[0].tool, options[0].arguments)
-    assert there.ticked == ["Call the bank"]
-
-
-def test_undo_says_where(there: Any) -> None:
-    c = there.siris.conversation.create_conversation()
-    say(there, "remind me to call the bank tomorrow at 5pm", c)
-    assert "Apple Reminders" in json.dumps(there.siris.state.get(undo.KEY)) and there.tasks
+def test_undo_keeps_yours_here() -> None:
     assert undo.reverse("cancel_reminder", {}, {"cancelled": True, "id": 3, "was": {"message": "Stretch", "due_at": "2026-12-09T01:00:00"}}, None)[1][0]["arguments"]["here"] is True  # type: ignore[index]
 
 

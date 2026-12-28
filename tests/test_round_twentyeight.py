@@ -14,7 +14,7 @@ from app.cortex.clarify import Question
 from app.cortex.later import Several
 from app.plugins.base import ConfirmationRequired, ToolPermission
 from app.plugins.builtin.sirisos import SirisOSFactsTool
-from app.plugins.builtin.tasks import TaskAddTool, TaskDoneTool, TaskMoveTool
+from app.plugins.builtin.tasks import TaskAddTool, TaskDeleteTool, TaskDoneTool, TaskMoveTool
 from app.sirisos.client import SirisOSClient, SirisOSError
 from tests.test_round_twenty import home as home  # noqa: F401 - the fixture
 
@@ -31,9 +31,10 @@ class SirisOS:
         self.ticked: list[str] = []
         self.calls: list[tuple[str, str, Any]] = []
         self.old = self.down = False
+        self.noted: set[str] = set()   # the ones with notes
 
     def has(self, title: str, due: str | None = None, time: str | None = None, repeat: str = "none") -> str:
-        self.tasks.append({"id": f"sirisos:{len(self.tasks):012x}", "title": title, "due": due, "time": time, "repeat": repeat, "area": "personal", "list": None})
+        self.tasks.append({"id": f"sirisos:{len(self.tasks) + len(self.calls):012x}", "title": title, "due": due, "time": time, "repeat": repeat, "area": "personal", "list": None})
         return str(self.tasks[-1]["id"])
 
     def group(self, t: dict[str, Any]) -> str:
@@ -49,7 +50,7 @@ class SirisOS:
         self.calls.append((request.method, path, body))
         if path == "/api/v1/facts":
             q = request.url.params.get("q", "").lower()
-            out: dict[str, Any] = {g: [t for t in self.tasks if self.group(t) == g and q in t["title"].lower()] for g in tasks.GROUPS}
+            out: dict[str, Any] = {g: [{**t, "plain": t["id"] not in self.noted} for t in self.tasks if self.group(t) == g and q in t["title"].lower()] for g in tasks.GROUPS}
             return httpx.Response(200, json={"topic": "tasks", "date": TODAY.isoformat(), **out, "done_today": self.ticked, "hidden_work": 0})
         if self.old:
             return httpx.Response(403, json={"detail": "The service key only opens SirisOS's read and compute routes."})
@@ -59,6 +60,9 @@ class SirisOS:
         one = next((t for t in self.tasks if t["id"] == path.split("/")[4]), None)
         if one is None:
             return httpx.Response(404, json={"detail": "No such task."})
+        if request.method == "DELETE":
+            self.tasks.remove(one)
+            return httpx.Response(200, json={"removed": True})
         if path.endswith("/done"):
             if one["repeat"] == "weekly":
                 one["due"] = (date.fromisoformat(one["due"]) + timedelta(days=7)).isoformat()
@@ -82,7 +86,7 @@ def os_(home: Any, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
     there = SirisOS()
     client = SirisOSClient("http://sirisos", "k" * 32, transport=httpx.MockTransport(there))
     monkeypatch.setattr(home, "_sirisos_client", client, raising=False)
-    for tool in (SirisOSFactsTool(client), TaskAddTool(home), TaskDoneTool(home), TaskMoveTool(home)):
+    for tool in (SirisOSFactsTool(client), TaskAddTool(home), TaskDeleteTool(home), TaskDoneTool(home), TaskMoveTool(home)):
         monkeypatch.setitem(home.tools._tools, tool.name, tool)  # noqa: SLF001
     taint.begin_turn("", "")
     there.siris = home   # type: ignore[attr-defined]
@@ -101,7 +105,7 @@ def say(os_: Any, said: str, conversation: str | None = None) -> Any:
         out = []
         for step in plan.steps if isinstance(plan, Several) else [plan]:
             assert step.tool.startswith("task_"), step
-            got = siris.run_tool(step.tool, step.arguments, conversation_id=conversation)
+            got = siris.run_tool(step.tool, step.arguments, conversation_id=conversation, trigger="chat: quick command (no model needed)")
             if conversation:
                 siris.conversation.add_message(conversation, role="tool", content=json.dumps(got), tool_name=step.tool, tool_arguments=step.arguments)
             out.append(step.reply or got["message"])
@@ -295,7 +299,9 @@ def test_undo(os_: Any) -> None:
     say(os_, "move call the bank to Friday")
     assert undo.undo_last(os_.siris)["undone"] and os_.left() == [("Call the bank", "2026-12-06", "09:00")]
     say(os_, "add a task to buy stamps")
-    assert "Delete it in SirisOS or Reminders" in str(undo.undo_last(os_.siris)) and len(os_.tasks) == 2
+    undo.undo_last(os_.siris)   # it takes back what it added itself
+    assert "Buy stamps" not in [t[0] for t in os_.left()]
+    say(os_, "add a task to buy stamps")
     say(os_, "tick off buy stamps")
     assert "I can't untick a task" in str(undo.undo_last(os_.siris))
 
@@ -317,7 +323,7 @@ def test_only_three_things_and_only_for_the_household(os_: Any) -> None:
         say(os_, said)
     changed = {(m, p.split("/")[-1]) for m, p, _ in os_.calls if m != "GET"}
     assert changed == {("POST", "tasks"), ("POST", "snooze"), ("POST", "done")}
-    assert not [n for n in os_.siris.tools._tools if n.startswith("task_") and n not in ("task_add", "task_done", "task_move")]  # noqa: SLF001
+    assert not [n for n in os_.siris.tools._tools if n.startswith("task_") and n not in ("task_add", "task_delete", "task_done", "task_move")]  # noqa: SLF001
     for name in ("task_add", "task_done", "task_move"):
         assert guest.is_personal_tool(name, "reminders") and os_.siris.tools.get(name).permission is ToolPermission.SAFE_ACTION
     assert "task_add" in taint.FREE_TEXT_WRITERS   # words lifted from an email or an event wait for an OK

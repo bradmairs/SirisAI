@@ -147,9 +147,9 @@ def _cancel(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
         return None
     timer, what = m.group("kind").lower() == "timer", (m.group("what") or m.group("what2") or "")
     rows = _named([r for r in siris.reminders.list_pending() if _is_timer(r) == timer], what)
-    if not rows and not timer and what:   # it's in Apple Reminders, where it can only be ticked off
+    if not rows and not timer and what:   # it's in Apple Reminders, where tasks.py deletes it
         there = _named(apple.rows(siris), what)
-        return change.cant_cancel(there[0]) if len(there) == 1 else None
+        return change.cancelled(siris, there[0]) if len(there) == 1 else None
     if not 1 <= len(rows) <= 5:
         return None
 

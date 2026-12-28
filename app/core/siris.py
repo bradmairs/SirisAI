@@ -351,7 +351,7 @@ from app.plugins.builtin.sirisos import (
     SirisOSAppsStatusTool,
     SirisOSFactsTool,
 )
-from app.plugins.builtin.tasks import TaskAddTool, TaskDoneTool, TaskMoveTool
+from app.plugins.builtin.tasks import TaskAddTool, TaskDeleteTool, TaskDoneTool, TaskMoveTool
 from app.sirisos.client import SirisOSClient
 from app.plugins.builtin.car_parcels import CarPreconditionTool, CarStatusTool, ParcelAddTool, ParcelDoneTool, ParcelListTool
 from app.plugins.builtin.health_data import HEALTH_TOOLS, HealthSummaryTool
@@ -504,7 +504,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "be_quiet": "notify",
     "lend": "things",
     "did_it": "things",
-    "task_add": "reminders", "task_done": "reminders", "task_move": "reminders", "reminder_to_apple": "reminders",
+    "task_add": "reminders", "task_delete": "reminders", "task_done": "reminders", "task_move": "reminders", "reminder_to_apple": "reminders",
     "when_last": "things",
     "lent_and_borrowed": "things",
     "returned": "things",
@@ -541,6 +541,10 @@ def _categorize_tool(tool: Tool) -> str:
         if tool.name.startswith(prefix):
             return category
     return _CATEGORY_NAMES.get(tool.name, "misc")
+
+
+# What run_tool is told when it was your words, understood without the model, and not the model's or a routine's idea.
+_YOU_ASKED = ("chat: quick command", "chat: you said which one you meant", "undo:")
 
 
 def _all_at_once(name: str, arguments: dict[str, Any]) -> bool:
@@ -1207,7 +1211,7 @@ class SirisAI:
             self.tools.register(CareerChartershipStatusTool(self._sirisos_client))
             self.tools.register(EngineeringCalcNoteTool(self._sirisos_client, brain=self.second_brain))
             self.tools.register(SirisOSFactsTool(self._sirisos_client))
-            for task_tool in (TaskAddTool, TaskDoneTool, TaskMoveTool, ReminderToAppleTool):   # 4.115.0
+            for task_tool in (TaskAddTool, TaskDeleteTool, TaskDoneTool, TaskMoveTool, ReminderToAppleTool):   # 4.115.0
                 self.tools.register(task_tool(self))
 
         if self.settings.frigate_base_url:
@@ -1699,7 +1703,9 @@ class SirisAI:
         # 4.105.2: everything of a kind at once ("all", or no device named) is never the model's own idea to act on. Asked to
         # leave the heater on, it turned off every light. What you say plainly ("turn off all the lights") doesn't come this way.
         at_once = not confirmed and not call_needs_confirmation and _all_at_once(name, arguments) and (trigger or "").startswith(("chat: model chose", "planner:"))
-        call_needs_confirmation = call_needs_confirmation or at_once
+        # NEXT_VERSION: a task is deleted straight away only when your own words named it. Anything else that thinks of it asks.
+        not_asked = not confirmed and name == "task_delete" and not (trigger or "").startswith(_YOU_ASKED)
+        call_needs_confirmation = call_needs_confirmation or at_once or not_asked
         role = get_turn_role()
         if role in ("child", "guest") and (
             call_needs_confirmation or guest.is_personal_tool(name, _categorize_tool(tool))
@@ -1716,6 +1722,8 @@ class SirisAI:
         policy = _describe_policy(tool, confirmed, call_needs_confirmation)
         if at_once:
             policy = "CONFIRM_REQUIRED: held for confirmation -- the model chose everything of a kind at once"
+        if not_asked:
+            policy = "SAFE_ACTION: held for confirmation -- deleting a task that wasn't asked for in plain words"
         if not confirmed and not call_needs_confirmation and tool.permission is ToolPermission.SAFE_ACTION:
             copied = taint.copied_from_context(name, arguments)
             if copied is not None:

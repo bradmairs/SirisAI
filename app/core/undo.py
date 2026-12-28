@@ -135,7 +135,10 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "home_assistant_call_service":
         return _reverse_several(arguments, result, prior) if isinstance(prior, list) else _reverse_service_call(arguments, result, prior)
     if name in ("set_reminder", "reminder_to_apple") and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):   # 4.116.0
-        return f"put a reminder in Apple Reminders: {result.get('title') or result.get('message', '')}"[:120], [{"unsafe": "I can't take one off Apple Reminders. Delete it there or in SirisOS."}]
+        title = str((result.get("title") if name == "reminder_to_apple" else None) or result.get("message") or "")
+        way: list[dict[str, Any]] = [{"tool": "task_delete", "arguments": {"task": title, "id": result["id"]}}] if result.get("added") and name == "set_reminder" else [
+            {"unsafe": "It was on your list before that, or came from me, so I won't delete it. Say \"delete the reminder\" with its name if you want it gone."}]
+        return f"put a reminder in Apple Reminders: {title}"[:120], way
     if name == "change_reminder" and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):
         was = result.get("was") or {}
         return (f"moved {was['message']}"[:120], [{"tool": "task_move", "arguments": {"task": was["message"], "id": result["id"], "due": was["due"], "time": was["time"], "back": True}}]) if was.get("due") and was.get("time") else None
@@ -156,9 +159,15 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         if name == "calendar_remove_event" and result.get("removed") and was.get("end"):
             return f"took {title} off your calendar"[:120], [{"tool": "calendar_create_event", "arguments": {k: v for k, v in was.items() if v}}]
         return None
-    if name in ("task_add", "task_done") and isinstance(result, dict) and not result.get("already"):   # 4.115.0: it can't delete a task or untick one
-        way = ("take a task off your list. Delete it in SirisOS or Reminders" if name == "task_add" else "untick a task. SirisOS can: it's on its Changes page, with Undo")
-        return f"{'added' if name == 'task_add' else 'ticked off'} {result.get('title', '')}"[:120], [{"unsafe": f"I can't {way}."}]
+    if name == "task_add" and isinstance(result, dict) and result.get("id") and not result.get("already"):
+        return f"added {result.get('title', '')}"[:120], [{"tool": "task_delete", "arguments": {"task": result["title"], "id": result["id"]}}]
+    if name == "task_done" and isinstance(result, dict):   # 4.115.0: it can't untick one
+        return f"ticked off {result.get('title', '')}"[:120], [{"unsafe": "I can't untick a task. SirisOS can: it's on its Changes page, with Undo."}]
+    if name == "task_delete" and isinstance(result, dict) and result.get("deleted"):   # NEXT_VERSION
+        if not result.get("plain"):   # notes, another list or an unusual repeat: adding it again would lose them
+            return f"deleted {result['title']}"[:120], [{"unsafe": "It had more to it than I can put back. SirisOS can: it's on its Changes page, with Undo."}]
+        kept = {k: v for k, v in (result.get("was") or {}).items() if v and v != "none"}
+        return f"deleted {result['title']}"[:120], [{"tool": "task_add", "arguments": {"title": result["title"], "due": "none", **kept, "back": True}}]
     if name == "task_move" and isinstance(result, dict) and isinstance(result.get("was"), dict):
         was = result["was"]
         if not was.get("due") or not was.get("time") and result.get("time"):

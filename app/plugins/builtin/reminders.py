@@ -94,7 +94,7 @@ class ListRemindersTool(Tool):
 
 class CancelReminderTool(Tool):
     name = "cancel_reminder"
-    description = "Cancel a pending reminder or timer by its id (from list_reminders). A repeating one stops for good. Not one in Apple Reminders: tick that off with task_done if it's done."
+    description = "Cancel a pending reminder or timer by its id (from list_reminders). A repeating one stops for good. Not one in Apple Reminders: that's task_delete."
     permission = ToolPermission.SAFE_ACTION
     parameters = {
         "type": "object",
@@ -107,7 +107,7 @@ class CancelReminderTool(Tool):
 
     def run(self, reminder_id: int = 0, **kwargs: Any) -> Any:
         if apple.is_one(reminder_id):
-            raise ValueError(apple.CANT_DELETE)
+            raise ValueError(apple.DELETE_IT)
         was = self._store.get(reminder_id)
         if not self._store.cancel(reminder_id):
             raise ValueError(f"No pending reminder with id {reminder_id}.")
