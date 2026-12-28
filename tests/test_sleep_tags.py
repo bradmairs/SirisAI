@@ -334,15 +334,14 @@ def test_the_two_new_tags_join_a_list_looked_over_this_week(siris) -> None:
     from app.health import overview
 
     kept = sleep_tags.the_list(siris)
-    new = {"sleepbuds", "woke_headache"}
+    new = {"no_sleepbuds", "woke_headache"}
     siris.state.set(sleep_tags._key(), {**kept, "active": [k for k in kept["active"] if k not in new]})  # noqa: SLF001 - a list from 4.105.0
     shown = {t["key"]: t for t in sleep_tags.for_day(siris, overview.today(siris) - timedelta(days=1))}
-    assert [(shown[k]["label"], shown[k]["front"], shown[k]["night"], shown[k]["on"]) for k in ("sleepbuds", "woke_headache")] == [
-        ("Sleepbuds", True, False, False), ("Woke with headache", True, True, False)]
+    assert [(shown[k]["label"], shown[k]["front"], shown[k]["night"], shown[k]["on"]) for k in ("no_sleepbuds", "woke_headache")] == [
+        ("No sleepbuds", True, False, False), ("Woke with headache", True, True, False)]
 
 
 @pytest.mark.parametrize(("said", "key"), [
-    ("I wore my sleepbuds last night", "sleepbuds"), ("I used sleep buds last night", "sleepbuds"), ("I slept with my Sleepbuds in last night", "sleepbuds"), ("tag last night with sleepbuds", "sleepbuds"),
     ("I woke up with a headache", "woke_headache"), ("I woke with a headache this morning", "woke_headache"), ("tag last night as woke with headache", "woke_headache"),
     ("I had a headache yesterday", None), ("I woke up with a great idea", None)])
 def test_they_can_be_said(siris, said: str, key: str | None) -> None:
@@ -352,13 +351,80 @@ def test_they_can_be_said(siris, said: str, key: str | None) -> None:
     assert (plan.arguments["tag"] if plan is not None and plan.tool == "health_sleep_tag" else None) == key
 
 
-def test_what_sleepbuds_do_is_weighed_by_the_nights_hours(siris) -> None:
+# -- NEXT_VERSION: "No sleepbuds", for the nights without them --------------------------------------------------------
+
+@pytest.mark.parametrize(("said", "on", "today"), [
+    ("I didn't wear my Sleepbuds last night", True, False), ("I did not use my sleep buds last night", True, False), ("I forgot my sleepbuds last night", True, False),
+    ("I forgot to put in my sleepbuds", True, False), ("no sleepbuds last night", True, False), ("I slept without my Sleepbuds last night", True, False),
+    ("I didn't have my sleepbuds in last night", True, False), ("tag last night as no sleepbuds", True, False), ("tag last night as without sleepbuds", True, False), ("I'm not wearing my sleepbuds tonight", True, True), ("I'm going to bed without my sleepbuds tonight", True, True), ("I'm wearing my sleepbuds tonight", False, True),
+    ("I wore my Sleepbuds last night", False, False), ("I used sleep buds last night", False, False), ("I slept with my Sleepbuds in last night", False, False), ("tag last night with sleepbuds", False, False)])
+def test_with_and_without_sleepbuds_said(siris, said: str, on: bool, today: bool) -> None:
+    from app.cortex import quick
+
+    plan = quick.plan(siris, said)
+    assert plan is not None and plan.tool == "health_sleep_tag" and plan.arguments["tag"] == "no_sleepbuds", plan
+    assert plan.arguments.get("on", True) is on and plan.arguments.get("today", False) is today
+    assert ("no sleepbuds" in plan.reply.lower()) is on
+
+
+@pytest.mark.parametrize("said", ["where are my sleepbuds", "remind me to charge my sleepbuds", "did I wear my sleepbuds last night", "should I use my sleepbuds tonight"])
+def test_sleepbuds_in_passing_tag_nothing(siris, said: str) -> None:
+    from app.cortex import quick
+
+    assert getattr(quick.plan(siris, said), "tool", None) != "health_sleep_tag"
+
+
+def test_the_tool_takes_either_way_of_saying_it(siris) -> None:
+    from app.health import overview
+
+    evening = (overview.today(siris) - timedelta(days=1)).isoformat()
+    for tag, on, kept in (("Sleepbuds", True, 0.0), ("sleepbuds", False, 1.0), ("No sleepbuds", True, 1.0), ("no sleepbuds", False, 0.0)):
+        siris.tools.get("health_sleep_tag").run(tag=tag, on=on)
+        assert siris.health.days(evening, evening)[evening]["tag_no_sleepbuds"] == kept
+
+
+def test_nights_tagged_before_the_change_read_the_other_way(siris) -> None:
+    from app.health import overview
+
+    today = overview.today(siris)
+    wore, without = today - timedelta(days=2), today - timedelta(days=3)
+    siris.health.record({"tag_sleepbuds": 1.0}, wore.isoformat())
+    siris.health.record({"tag_sleepbuds": 0.0}, without.isoformat())
+    kept = sleep_tags.the_list(siris)
+    siris.state.set(sleep_tags._key(), {**kept, "active": ["sleepbuds" if k == "no_sleepbuds" else k for k in kept["active"]],  # noqa: SLF001 - a list from 4.121.0
+                                        "since": {**{k: d for k, d in kept["since"].items() if k != "no_sleepbuds"}, "sleepbuds": "2026-01-01"}})
+    after = sleep_tags.the_list(siris)
+    assert "sleepbuds" not in after["active"] and after["active"].count("no_sleepbuds") == 1 and after["since"]["no_sleepbuds"] == today.isoformat() and after["size"] == kept["size"]
+    shown = [next(t for t in sleep_tags.for_day(siris, d) if t["key"] == "no_sleepbuds") for d in (wore, without)]
+    assert [(t["on"], t["source"]) for t in shown] == [(False, "you"), (True, "you")]
+    assert siris.health.days(wore.isoformat(), wore.isoformat())[wore.isoformat()] == {"tag_sleepbuds": 1.0}   # nothing rewritten
+    sleep_tags.save(siris, wore, {"sleepbuds": True})   # a page still open from before
+    assert sleep_tags.yours("no_sleepbuds", siris.health.days(wore.isoformat(), wore.isoformat())[wore.isoformat()]) == 0.0
+
+
+def test_a_night_left_alone_counts_as_with_them_only_since_the_change(siris) -> None:
+    kept = {"active": ["no_sleepbuds", "nap"], "since": {"no_sleepbuds": "2026-12-28", "nap": "2026-12-01"}}
+    assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-27", {"tag_nap": 1.0}, True) is None
+    assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-28", {"tag_nap": 1.0}, False) is False
+    assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-28", {}, True) is False
+    assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-28", {}, False) is None   # a morning you didn't look
+    assert sleep_tags.left_alone(kept, "nap", "2026-12-28", {}, True) is None
+
+
+@pytest.mark.parametrize("since_days", [40, 0])
+def test_nights_without_sleepbuds_are_weighed(siris, since_days: int) -> None:
     from app.health import overview, sleep_factors
 
     today = overview.today(siris)
     for i in range(1, 25):
-        wore = i % 2 == 0
-        siris.health.record({"tag_sleepbuds": float(wore)}, (today - timedelta(days=i)).isoformat())
-        siris.health.record({"sleep_hours": 8.0 if wore else 7.0}, (today - timedelta(days=i - 1)).isoformat())
-    found = next(f for f in sleep_factors.find(siris)["factors"] if f["factor"] == "going to bed with Sleepbuds in")
-    assert found["sleep_diff_h"] == 1.0 and not found["night"] and found["text"].startswith("After going to bed with Sleepbuds in")
+        without = i % 4 == 0
+        if without:
+            siris.health.record({"tag_no_sleepbuds": 1.0}, (today - timedelta(days=i)).isoformat())
+        siris.health.record({"sleep_hours": 7.0 if without else 8.0, "rested": 4.0}, (today - timedelta(days=i - 1)).isoformat())
+    kept = sleep_tags.the_list(siris)
+    siris.state.set(sleep_tags._key(), {**kept, "since": {**kept["since"], "no_sleepbuds": (today - timedelta(days=since_days)).isoformat()}})  # noqa: SLF001
+    found = [f for f in sleep_factors.find(siris)["factors"] if f["tag"] == "no_sleepbuds"]
+    if not since_days:
+        assert found == []   # untagged nights from before say nothing
+    else:
+        assert found[0]["sleep_diff_h"] == -1.0 and found[0]["text"].startswith("After going to bed without Sleepbuds")

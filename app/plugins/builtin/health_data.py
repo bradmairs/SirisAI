@@ -542,7 +542,7 @@ class HealthSleepTagTool(Tool):
     name = "health_sleep_tag"
     description = (
         "Tag last night's sleep or the evening before it, so SirisAI learns what goes with better or worse sleep: busy mind, blocked nose, sore or in pain, "
-        "disturbed by someone, sleep aid, Sleepbuds, woke with a headache, late meal, alcohol, stressed, feeling sick and more. For 'tag last night as busy mind', 'I had a blocked nose last night'."
+        "disturbed by someone, sleep aid, no Sleepbuds, woke with a headache, late meal, alcohol, stressed, feeling sick and more. For 'tag last night as busy mind', 'I had a blocked nose last night'."
     )
     permission = ToolPermission.SAFE_ACTION
     parameters = {
@@ -563,9 +563,10 @@ class HealthSleepTagTool(Tool):
 
         from app.health import overview, sleep_tags
 
-        key = sleep_tags.key_for(tag)
-        if key is None:
+        found = sleep_tags.meant(tag, bool(on))
+        if found is None:
             raise ValueError(f"There's no tag called {tag}. There are: {', '.join(sleep_tags.label(k) for k in sleep_tags.KEYS)}.")
+        key, on = found
         day = overview.today(self._siris) - timedelta(days=0 if today else 1)
         if key not in sleep_tags.the_list(self._siris)["active"]:
             sleep_tags.change_list(self._siris, key, "add")
