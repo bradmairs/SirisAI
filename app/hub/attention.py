@@ -135,15 +135,17 @@ class AttentionFeed:
         actions: list[dict[str, Any]] | None = None,
         payload: dict[str, Any] | None = None,
         reopen: bool = True,
+        again: timedelta | None = None,
         now: datetime | None = None,
     ) -> dict[str, Any] | None:
         """Open an item, or update the open one with the same key. With
         reopen=False a key the user already dismissed or finished stays
-        closed (synced sources: don't re-suggest what was declined)."""
+        closed (synced sources: don't re-suggest what was declined), or for
+        `again` when "not now" was the answer to something still broken."""
         with self._session_factory() as session:
             rows = session.scalars(select(AttentionItem).where(AttentionItem.key == key).order_by(AttentionItem.id.desc())).all()
             current = next((r for r in rows if r.status == "open"), None) or next((r for r in rows if r.status == QUIET), None)
-            if current is None and rows and not reopen:
+            if current is None and rows and not reopen and (again is None or rows[0].updated_at > _now() - again):
                 return None
             row = current or AttentionItem(key=key, created_at=now or _now())
             if now is not None and kind == "alert":   # 4.126.0: one of the synced ones, which know when they're over

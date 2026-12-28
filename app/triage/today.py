@@ -88,7 +88,11 @@ def gather(siris: "SirisAI", now: datetime) -> list[tuple[str, str]]:
         calendar = getattr(siris, "calendar", None)
         if calendar is None:
             return []
-        events = calendar.events_between(start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC))
+        try:
+            events = calendar.events_between(start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC))
+        except Exception:  # noqa: BLE001 - NEXT_VERSION: said, or the day looks empty
+            logger.info("The Today card couldn't read the calendar", exc_info=True)
+            return [("unread:calendar", "I couldn't read your calendar, so today's events aren't here")]
         lines = [(f"clash:{a}:{b}", f"Clash: {a} and {b}") for a, b in _overlaps(events)[:3]]
         for e in events[:8]:
             lines.append((f"event:{e.get('start')}:{e.get('summary')}", f"{_clock(e.get('start'), zone)}: {str(e.get('summary') or 'an event')[:100]}"))

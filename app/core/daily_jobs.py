@@ -412,6 +412,8 @@ def _tell(siris: "SirisAI", name: str, error: str | None) -> None:
 
 
 def run_due(siris: "SirisAI", now: datetime | None = None, jobs: list[DailyJob] | None = None) -> dict[str, Any]:
+    from app.core import scheduler
+
     now = now or datetime.now(UTC)
     local_now = now.astimezone(clock.get_zone(siris.settings.timezone))
     runs = last_runs(siris)
@@ -425,7 +427,8 @@ def run_due(siris: "SirisAI", now: datetime | None = None, jobs: list[DailyJob] 
         if waiting is not None and datetime.fromisoformat(waiting["next"]) > now:
             continue
         try:
-            results[job.name] = job.run(siris, now)
+            with scheduler.caught() as logged:   # NEXT_VERSION: a part of it that failed and was only logged
+                results[job.name] = job.run(siris, now)
         except Exception as exc:  # noqa: BLE001 - one job failing never stops the others
             logger.exception("Daily job %s failed", job.name)
             error = f"{type(exc).__name__}: {exc}"[:300]
@@ -437,7 +440,7 @@ def run_due(siris: "SirisAI", now: datetime | None = None, jobs: list[DailyJob] 
                 siris.state.set(RETRY_KEY, retry)
                 continue
         else:
-            _tell(siris, job.name, None)
+            _tell(siris, job.name, logged[0][:300] if logged else None)
         if retry.pop(job.name, None) is not None:
             siris.state.set(RETRY_KEY, retry)
         runs[job.name] = today

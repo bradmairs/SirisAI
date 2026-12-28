@@ -414,16 +414,19 @@ def _power(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _PLACE = r"(?:in|on|under|behind|beside|next to|inside|above|below|near|at|with|by)"
 _KEEP_NOTE = re.compile(rf"^(?:remember|note(?: down)?|make a note|don't forget|keep in mind)(?: that)? (?:(?P<whose>the|my|our) )?(?P<what>[\w' \-]+?) (?P<be>is|are|lives?) (?P<where>{_PLACE} .+)$|"
                         rf"^(?:(?:remember|note)(?: that)? )?(?:i|we)(?:'ve|'ve just| just)? (?:put|left|hid|stored|kept|stashed) (?P<whose2>the|my|our) (?P<what2>[\w' \-]+?) (?P<where2>{_PLACE} .+)$", re.I)
+# NEXT_VERSION: said by itself, only for somewhere things are kept: "the kids are in the garden" isn't worth remembering.
+_KEPT_IN = re.compile(r"^(?P<whose>the|my|our) (?P<what>(?!kids?\b|children\b|dogs?\b|cats?\b|cars?\b|light|washing\b|laundry\b|food\b|dinner\b)[\w' \-]{3,40}?) (?P<be>is|are|lives?) (?:kept |stored )?"
+                      r"(?P<where>(?:in|on|under|behind|inside|at the back of) (?:the |my |our |a )?(?:[\w'\-]+ ){0,3}(?:drawers?|cupboards?|shelf|shelves|box|cabinet|wardrobe|safe|shed|toolbox|closet|tub|basket|bookcase|suitcase))$", re.I)
 _WHERE = _rx(r"where(?:'s| is| are|'re| did (?:i|we) (?:put|leave|hide|store|stash)| do (?:i|we) keep| have (?:i|we) (?:put|left)) (?:the |my |our )(?P<name>[\w' \-]+?)(?: kept| again| now)?")
 
 
 def _keep_note(siris: "SirisAI", text: str) -> "QuickPlan | None":
     from app.cortex.quick import QuickPlan
 
-    m = _KEEP_NOTE.match(text)
+    m = _KEEP_NOTE.match(text) or _KEPT_IN.match(text)
     if m is None or siris.tools.get("remember") is None:
         return None
-    what, where, whose = (m.group("what") or m.group("what2")).strip(), (m.group("where") or m.group("where2")).strip(), (m.group("whose") or m.group("whose2") or "").lower()
+    what, where, whose = *(str(m.group(k) or m.groupdict().get(f"{k}2") or "").strip() for k in ("what", "where")), str(m.group("whose") or m.groupdict().get("whose2") or "").lower()
     if re.search(r"\b(?:birthday|appointment|meeting|flight|party|password|pin|code)\b", f"{what} {where}", re.I) or re.search(r"\bat \d|\bon (?:the \d|\w+day\b)", where, re.I):
         return None   # a date, or a secret
     be = (m.group("be") or ("are" if what.endswith("s") and not what.endswith("ss") else "is")).lower()

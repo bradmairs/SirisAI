@@ -70,4 +70,6 @@ class MealPlanTool(Tool):
         return self._siris.state.get(meals.PLAN_KEY) or {"plan": [], "note": "No meal plan saved yet."}
 
 
-MEAL_TOOLS = (MealContextTool, MealPlanSaveTool, MealPlanTool)
+from app.plugins.builtin.cook import CookTool  # noqa: E402
+
+MEAL_TOOLS = (CookTool, MealContextTool, MealPlanSaveTool, MealPlanTool)
