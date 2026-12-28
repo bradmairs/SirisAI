@@ -87,7 +87,7 @@ class ServerBackupTestTool(_SirisTool):
 class NetworkNameDeviceTool(_SirisTool):
     name = "network_name_device"
     description = (
-        "Give a device on the network a name SirisAI remembers, which also marks it as known so it doesn't alert "
+        "Give a device on the network a name, in UniFi too, which also marks it as known so it doesn't alert "
         "as new ('that Espressif thing is the kitchen plug'). device is its MAC, its current name or hostname, or "
         "its IP."
     )
@@ -102,7 +102,9 @@ class NetworkNameDeviceTool(_SirisTool):
     }
 
     def run(self, device: str = "", name: str = "", **kwargs: Any) -> Any:
-        return devices.name_device(self._siris, devices.find_mac(self._siris, device), name)
+        result = devices.name_device(self._siris, devices.find_mac(self._siris, device), name)
+        devices.named(self._siris, result["mac"])
+        return result
 
 
 class InternetOutagesTool(_SirisTool):

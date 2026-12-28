@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.114.0 — 2026-12-28
+
+- **Name it on a new device's card names it in UniFi.** It used to take the device's hostname or maker, tell only SirisAI, and close.
+- The card closes only once UniFi has the name, read back to be sure. If UniFi refuses, the card stays and says why. With no name it asks for one.
+- New: `POST /siris/hub/v1/network/{mac}/name`, so SirisOS's Network watch can name any device, including ones that were given a stand-in name before.
+- Naming a device from chat reaches UniFi too.
+- UniFi's API key needs an admin who can edit the network, the same as for blocking a device.
+
 ## 4.113.0 — 2026-12-28
 
 - **Who did that, and why.** "Why did the kitchen light come on?", "who turned off the heater?", "who opened the front door?". It checks its own log, then Home Assistant's: an automation and what set it off, a person, or (for a door) who got home at the time. A light worked at its own switch leaves no name, and it says so.

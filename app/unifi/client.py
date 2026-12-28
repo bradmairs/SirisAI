@@ -50,6 +50,10 @@ import time
 import httpx
 
 
+class RenameRefused(ValueError):
+    """UniFi didn't take a client's new name; the message says why, for a person."""
+
+
 class UniFiClient:
     def __init__(
         self,
@@ -217,6 +221,34 @@ class UniFiClient:
                                      json={"cmd": "block-sta" if blocked else "unblock-sta", "mac": mac.lower()})
         response.raise_for_status()
         return {"mac": mac.lower(), "blocked": blocked}
+
+    def rename_client(self, mac: str, name: str) -> dict:
+        """Set a client's name in UniFi, as its own app does: find its record by
+        MAC (stat/user, which also has clients that have left), then PUT the
+        name on it (rest/user). UniFi can answer ok without having changed
+        anything (a key whose admin can only view), so the name is read back."""
+        mac = mac.lower()
+        base = f"/proxy/network/api/s/{self._site}"
+
+        def record() -> dict | None:
+            response = self._client.get(f"{base}/stat/user/{mac}")
+            if response.status_code == 400:  # api.err.UnknownUser
+                return None
+            response.raise_for_status()
+            return next(iter(self._unwrap(response.json())), None)
+
+        found = record()
+        if not found or not found.get("_id"):
+            raise RenameRefused("UniFi doesn't know that device. It may have been forgotten there; try again when it's back on the network.")
+        response = self._client.put(f"{base}/rest/user/{found['_id']}", json={"_id": found["_id"], "name": name})
+        if response.status_code in (401, 403):
+            raise RenameRefused("UniFi won't let SirisAI rename devices: the admin its API key belongs to can only view the network.")
+        if response.status_code == 400:
+            raise RenameRefused(f"UniFi didn't accept the name '{name}'.")
+        response.raise_for_status()
+        if (record() or {}).get("name") != name:
+            raise RenameRefused("UniFi said yes but the name didn't change. Check that the admin its API key belongs to can edit the network.")
+        return {"mac": mac, "name": name}
 
     def traffic(self) -> dict:
         """Live traffic for SirisOS's house view (2.76): the gateway's WAN

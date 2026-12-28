@@ -36,6 +36,7 @@ screen, daily brief, search, inbox and controls on.
     GET  /siris/hub/v1/email/with?address=      latest emails from these people (meeting prep)
     GET  /siris/hub/v1/network                  UniFi gateway, switches, APs and clients with live rates (SirisOS house view)
     POST /siris/hub/v1/network/{mac}/block      {blocked}: block a client, or let it back in (SirisOS network alerts)
+    POST /siris/hub/v1/network/{mac}/name       {name}: name a client in UniFi (SirisOS network watch)
     GET  /siris/hub/v1/energy/usage             Home Assistant's power sensors and kWh meters (SirisOS house view)
     GET  /siris/hub/v1/controls                 lights, garage doors, locks and scenes (SirisOS Home)
     POST /siris/hub/v1/controls/{entity}        {action, confirmed}: one of them (garage/unlock ask first)
@@ -419,6 +420,16 @@ async def hub_network_block(mac: str, body: c.NetworkBlockRequest, request: Requ
     trigger = f"hub: the user {'blocked' if body.blocked else 'unblocked'} {mac} in {_client_name(request)}"
     try:
         return await asyncio.to_thread(compose.block, siris, mac, body.blocked, trigger)
+    except compose.ControlRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"UniFi didn't do it: {str(exc)[:200]}") from exc
+
+
+@router.post("/network/{mac}/name", response_model=c.NetworkNameResult)
+async def hub_network_name(mac: str, body: c.NetworkNameRequest, request: Request, siris: SirisAI = Depends(get_siris)) -> c.NetworkNameResult:
+    try:
+        return await asyncio.to_thread(compose.rename, siris, mac, body.name, f"hub: the user named {mac} in {_client_name(request)}")
     except compose.ControlRefused as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     except Exception as exc:

@@ -668,7 +668,7 @@ class AttentionList(_Model):
 
 class AttentionActRequest(_Model):
     action: str
-    body: str | None = Field(None, max_length=20000, description="For a triage reply's 'send': the reply as edited, instead of the draft. For a new device's 'name': the name to give it.")
+    body: str | None = Field(None, max_length=20000, description="For a triage reply's 'send': the reply as edited, instead of the draft. For a new device's 'name': the name to give it in UniFi (needed since 4.114.0).")
     pin: str | None = Field(
         None,
         max_length=32,
@@ -842,6 +842,15 @@ class ControlResult(_Model):
 
 class NetworkBlockRequest(_Model):
     blocked: bool = Field(description="True blocks the client; false lets it back in.")
+
+
+class NetworkNameRequest(_Model):
+    name: str = Field(max_length=80, description="4.114.0: the name to give the client in UniFi.")
+
+
+class NetworkNameResult(_Model):
+    id: str = Field(description="The client's MAC address.")
+    name: str = Field(description="Its name in UniFi now, read back.")
 
 
 class NetworkBlockResult(_Model):
@@ -1197,6 +1206,8 @@ ENDPOINTS: dict[str, type[BaseModel]] = {
     "network": Network,
     "network_block_request": NetworkBlockRequest,
     "network_block": NetworkBlockResult,
+    "network_name_request": NetworkNameRequest,
+    "network_name": NetworkNameResult,
     "energy_usage": EnergyUsage,
 }
 

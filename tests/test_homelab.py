@@ -379,6 +379,13 @@ class FakeUniFi:
     def __init__(self) -> None:
         self.clients = [{"mac": "aa:aa:aa:00:00:01", "name": "Brad's iPhone", "hostname": "iphone", "vendor": "Apple", "network": "Main", "ssid": "Home", "ip": "10.0.0.5", "wired": False}]
         self.blocked: list[str] = []
+        self.refuse: Exception | None = None
+
+    def rename_client(self, mac: str, name: str) -> dict[str, Any]:
+        if self.refuse:
+            raise self.refuse
+        next(c for c in self.clients if c["mac"] == mac)["name"] = name
+        return {"mac": mac, "name": name}
 
     def client_details(self) -> list[dict[str, Any]]:
         return list(self.clients)
@@ -416,6 +423,7 @@ def test_a_new_device_is_raised_after_the_baseline_with_name_and_block() -> None
 
     attention.act(siris, esp["id"], "name", body="Kitchen plug")
     assert devices.names(siris)["bb:bb:bb:00:00:02"] == "Kitchen plug"
+    assert fake.clients[1]["name"] == "Kitchen plug"  # in UniFi, not only here
     printer = items["New device: printer on Main"]
     closed, _ = attention.act(siris, printer["id"], "block")
     assert fake.blocked == ["cc:cc:cc:00:00:03"] and closed["outcome"] == "Blocked cc:cc:cc:00:00:03"
@@ -425,6 +433,52 @@ def test_a_new_device_is_raised_after_the_baseline_with_name_and_block() -> None
     assert devices.find_mac(siris, "10.0.0.5") == "aa:aa:aa:00:00:01"
     with_pin = SirisAI(settings=Settings(approval_pin="1234"))
     assert approvals.action_needs_pin(with_pin, printer, "block", {})
+
+
+def test_a_new_devices_card_stays_until_unifi_has_the_name() -> None:
+    import httpx
+
+    from app.hub import attention
+    from app.unifi.client import RenameRefused
+
+    siris, fake = _device_siris()
+    devices.check(siris, NOW)
+    mac = "bb:bb:bb:00:00:12"
+    fake.clients.append({"mac": mac, "name": None, "hostname": "esp-1", "vendor": "Espressif", "network": "IoT", "ssid": "IoT", "ip": "10.0.20.12", "wired": False})
+    devices.check(siris, NOW)
+    [card] = _items(siris, "devices").values()
+    for blank in (None, "  "):  # an older SirisOS sends no name: it used to close the card under the hostname
+        with pytest.raises(attention.UnknownAction, match="Type a name"):
+            attention.act(siris, card["id"], "name", body=blank)
+    for refused, said in ((RenameRefused("UniFi won't let SirisAI rename devices"), "won't let"), (httpx.ConnectError("no route"), "isn't answering")):
+        fake.refuse = refused
+        with pytest.raises(RenameRefused, match=said):
+            attention.act(siris, card["id"], "name", body="Heater plug")
+    assert mac not in devices.names(siris) and _items(siris, "devices")
+    fake.refuse = None
+    closed, result = attention.act(siris, card["id"], "name", body=" Heater  plug ")
+    assert result == {"mac": mac, "name": "Heater plug", "unifi": True} and closed["outcome"] == "Named it Heater plug in UniFi"
+    assert not _items(siris, "devices")
+    assert any(e["tool_name"] == "unifi_rename" for e in siris.audit.list_recent(limit=10))
+
+
+def test_naming_from_network_watch_reaches_unifi_and_closes_the_card() -> None:
+    from app.hub import compose
+    from app.unifi.client import RenameRefused
+
+    siris, fake = _device_siris()
+    devices.check(siris, NOW)
+    mac = "bb:bb:bb:00:00:13"
+    fake.clients.append({"mac": mac, "name": None, "hostname": "esp-2", "vendor": "Espressif", "network": "IoT", "ssid": "IoT", "ip": "10.0.20.13", "wired": False})
+    devices.check(siris, NOW)
+    assert compose.rename(siris, mac.upper(), "Porch light", "test").model_dump() == {"id": mac, "name": "Porch light"}
+    assert fake.clients[-1]["name"] == "Porch light" and not _items(siris, "devices")
+    fake.refuse = RenameRefused("UniFi won't let SirisAI rename devices")
+    with pytest.raises(compose.ControlRefused, match="won't let") as refused:
+        compose.rename(siris, mac, "Back light", "test")
+    assert refused.value.status == 409 and devices.names(siris)[mac] == "Porch light"
+    with pytest.raises(compose.ControlRefused, match="MAC"):
+        compose.rename(siris, "nonsense", "X", "test")
 
 
 def test_a_device_unifi_has_known_for_a_while_is_never_new() -> None:
