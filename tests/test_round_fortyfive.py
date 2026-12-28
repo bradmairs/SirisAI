@@ -195,6 +195,20 @@ def test_a_question_is_kept_and_answered_when_the_model_is_back(siris: Any, down
     assert siris.conversation.get_messages(conversation)[-1]["content"].endswith("About 330 metres.")
 
 
+def test_a_private_answer_is_not_put_in_the_push(siris: Any, down: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    pushed: list[str] = []
+    monkeypatch.setattr("app.cortex.whenever._say", lambda *_a, **_k: pytest.fail("the answer was pushed"))
+    monkeypatch.setattr(siris.tools, "get", lambda name, get=siris.tools.get: get(name) or (object() if name == "notify" else None))
+    monkeypatch.setattr(siris, "run_tool", lambda name, arguments, **_k: pushed.append(arguments["message"]))
+    ask_again.add(siris, "is my resting heart rate any good?")
+    down.well = True
+    assert len(ask_again.check(siris)) == 1
+    assert pushed == ["I've answered your question from earlier. Open SirisAI to read it."]
+    assert any("heart rate" in i["title"] and i["source"] == "later" for i in siris.attention.list("open"))
+    siris.conversation.add_message("asked-again-x", role="tool", content="{}", tool_name="health_summary", tool_arguments={})
+    assert ask_again._keeps_home(siris, "asked-again-x", "how did I go?") and not ask_again._keeps_home(siris, "asked-again-y", "how tall is it?")  # noqa: SLF001
+
+
 def test_it_only_reads_when_nobody_is_there(siris: Any, down: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from app.core.user_context import get_current_user_id, get_turn_role
 

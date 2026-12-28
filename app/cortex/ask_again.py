@@ -84,6 +84,19 @@ async def _well(siris: "SirisAI") -> bool:
     return bool((got.text or "").strip())
 
 
+def _keeps_home(siris: "SirisAI", conversation_id: str, text: str) -> bool:
+    """Whether the answer came from something that stays in the house: your health, money, notes and the like."""
+    from app.core import guest
+    from app.core.siris import _categorize_tool
+    from app.cortex.orchestrator import PRIVATE_TOOLS
+    from app.llm.cloud import _PRIVATE
+
+    if _PRIVATE.search(text):
+        return True
+    used = {m.get("tool_name") for m in siris.conversation.get_messages(conversation_id) if m.get("tool_name")}
+    return any(name in PRIVATE_TOOLS or guest.is_personal_tool(name, _categorize_tool(tool) if (tool := siris.tools.get(name)) else "misc") for name in used)
+
+
 async def _answer(siris: "SirisAI", e: dict[str, Any]) -> str | None:
     """Only reading is allowed: nobody is there to see what it does. In a task of its own, so who's asking stays in it."""
     from app.core.user_context import DEFAULT_USER_ID, set_current_user_id, set_turn_role
@@ -132,7 +145,15 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
                 siris.conversation.add_message(e["in"], role="assistant", content=f"You asked: {e['what']}\n\n{said}")
             except Exception:  # noqa: BLE001 - the conversation may be gone
                 logger.info("Couldn't add a late answer to its conversation", exc_info=True)
-        _say(siris, f"asked:{e['id']}", f"You asked: {e['what']}"[:200], said[:1500], severity="info")
+        if _keeps_home(siris, f"asked-again-{e['id']}", f"{e['what']} {said}"):   # a push goes through someone else's server
+            siris.attention.raise_item(f"asked:{e['id']}", "alert", f"You asked: {e['what']}"[:200], source="later", severity="info", body=said[:1500])
+            if siris.tools.get("notify") is not None:
+                try:
+                    siris.run_tool("notify", {"title": "SirisAI", "message": "I've answered your question from earlier. Open SirisAI to read it."}, trigger="later: you asked to be told")
+                except Exception:  # noqa: BLE001 - it's in the feed either way
+                    logger.info("Couldn't push that a question was answered", exc_info=True)
+        else:
+            _say(siris, f"asked:{e['id']}", f"You asked: {e['what']}"[:200], said[:1500], severity="info")
         done.append({"id": e["id"], "question": e["what"], "answer": said})
     return done
 
