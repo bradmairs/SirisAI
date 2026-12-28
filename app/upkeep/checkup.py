@@ -1,4 +1,4 @@
-"""One answer to "is anything wrong?" (NEXT_VERSION).
+"""One answer to "is anything wrong?" (4.118.0).
 
 "Any problems?" read the inbox, "is anything broken?" the server, "what isn't responding?" Home Assistant, so with Pi-hole
 stopped one said "nothing needs you" and another named it. This looks at all of it at once: what's waiting for you, the

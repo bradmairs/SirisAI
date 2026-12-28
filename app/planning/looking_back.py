@@ -1,4 +1,4 @@
-"""How a day or a week went (NEXT_VERSION).
+"""How a day or a week went (4.118.0).
 
 "How was my day?", "how did last week go?": what was in the calendar, what you ticked off, workouts and walks, steps,
 sleep and spending, and for a week how each compares with the week before. A week so far is set against the same days of

@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.118.0 — 2026-12-28
+
+- "Is anything wrong?", "any problems?", "is everything ok?" and "status report" now give one full answer. SirisAI looks at the internet, the server and its containers, your other servers, the services it uses, things in the house that aren't responding, the backups and the warnings in your inbox. Before, "any problems?" could say nothing needed you while a container was stopped.
+- It names what's wrong first and what's fine after. Anything it couldn't check is said to be unchecked, not fine. If one container has stopped, it tells you what to say to restart it.
+- "How was my day?", "how was yesterday?", "how did last week go?" and "weekly review" are answered straight away: your calendar, tasks ticked off, workouts, walks, steps, sleep and spending. A week is compared with the one before, and a week so far with the same days of last week.
+- Asked on a Monday, "how was my week?" is the week that just ended. Spending is left out when your bank's list hasn't reached that day yet.
+- "Pause the lounge TV" works when the TV has another name, such as Bravia, and so does "volume up in the kitchen".
+- Also understood now: "how's the wifi?", "how's Sonarr?", "forecast", "did I go to the gym this week?", "is a parcel coming?", "what's the IP address of the NAS?", "turn off all the lights upstairs" and "set a timer for the pasta 9 minutes".
+- "Did the backups run?" says so when no backups are set up to be checked.
+
 ## 4.117.0 — 2026-12-28
 
 - "Delete the bank task", "cancel the call Mum reminder", "take it off my list" or "cancel that" now deletes a task or reminder from Apple Reminders, through SirisOS. Needs SirisOS 12.99.0.

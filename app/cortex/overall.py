@@ -1,4 +1,4 @@
-"""How things are, and how they went, without the model (NEXT_VERSION).
+"""How things are, and how they went, without the model (4.118.0).
 
 "Is anything wrong?", "any problems?", "is everything ok?" and "status report" are one question with one answer
 (app/upkeep/checkup.py). "How was my day?", "how did last week go?" (app/planning/looking_back.py). And "what's the IP

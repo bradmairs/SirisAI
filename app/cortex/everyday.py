@@ -238,7 +238,7 @@ _HOW_IS = _rx(r"how(?:'s| is) (?:the )?(?P<name>[\w.+\-]+)(?: container)?(?: (?:
 
 
 def _how_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"How's Sonarr?" (NEXT_VERSION), when there's a container called that."""
+    """"How's Sonarr?" (4.118.0), when there's a container called that."""
     found = _running(siris, m) if _containers(siris, m.group("name")) else None
     if found is None:
         return None
@@ -283,7 +283,7 @@ def _space(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 def _net(siris: "SirisAI", m: re.Match[str]) -> Instant:
     asked_down = bool(_DOWN.search(m.group(0)))
-    how = m.group(0).lower().lstrip().startswith("how")   # NEXT_VERSION
+    how = m.group(0).lower().lstrip().startswith("how")   # 4.118.0
 
     def say(found: Any) -> str:
         if how and not found.get("down_now_since") and not found["drops"]:
@@ -541,7 +541,7 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _LINE = r"(?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network)"
 _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
-    # NEXT_VERSION, from here to the watching
+    # 4.118.0, from here to the watching
     (rf"^(?:any|(?:were|are|have) there(?: been)? any) (?:internet |nbn |wi-?fi |connection )?(?:drop ?outs?|outages)(?: (?:today|lately|recently|last night))?$", "has the internet dropped out"),
     (r"^(?:is|are) (?:there |my |the |any )?(?:a |any )?(?:parcels?|packages?|deliver(?:y|ies))(?: (?:coming|due|on (?:its|the|their) way))(?: today)?$|^(?:is|are) (?:there )?(?:a|any) (?:parcels?|packages?|deliver(?:y|ies))(?: today)?$", "any parcels"),
     (r"^(?:the )?(?:weather|forecast)$|^what(?:'s| is) the forecast$|^(?:the )?(?:weather|forecast) (?:for )?today$", "what's the weather today"),

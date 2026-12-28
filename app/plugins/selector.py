@@ -93,7 +93,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
         frozenset("remind reminder reminders snooze timer timers alarm minutes hours notify notification push alert".split()),
         ("set_reminder", "list_reminders", "cancel_reminder", "snooze_reminder", "change_reminder", "reminder_to_apple", "timer_control", "reminders_sent", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
     ),
-    (frozenset("wrong problem problems broken issue issues status check everything fine ok".split()), ("check_everything",)),   # NEXT_VERSION
+    (frozenset("wrong problem problems broken issue issues status check everything fine ok".split()), ("check_everything",)),   # 4.118.0
     (frozenset("day week today yesterday went recap review summary".split()), ("look_back",)),
     (frozenset("cron crontab scheduled schedule jobs".split()), ("cron_",)),
     (frozenset("weather forecast rain raining umbrella sunny cold hot wind".split()), ("weather_",)),

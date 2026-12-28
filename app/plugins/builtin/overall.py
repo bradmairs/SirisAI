@@ -1,4 +1,4 @@
-"""How things are, and how they went (NEXT_VERSION): app/upkeep/checkup.py and app/planning/looking_back.py."""
+"""How things are, and how they went (4.118.0): app/upkeep/checkup.py and app/planning/looking_back.py."""
 
 from typing import Any
 

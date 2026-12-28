@@ -162,7 +162,7 @@ def _player(siris: "SirisAI", name: str, states: tuple[str, ...] = ("playing",))
     if name:
         everything = players
         players = clarify.matching(players, name, ("media_player",))
-        if not players and (tv := _TV_NAME.match(name)):   # NEXT_VERSION: "the tv", when none is called that
+        if not players and (tv := _TV_NAME.match(name)):   # 4.118.0: "the tv", when none is called that
             from app.cortex import devices
 
             sets = devices._tvs(everything)  # noqa: SLF001

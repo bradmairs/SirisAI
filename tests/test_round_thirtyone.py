@@ -1,4 +1,4 @@
-"""NEXT_VERSION: one answer to "is anything wrong?", how your day and week went, and everyday words that went to the model."""
+"""4.118.0: one answer to "is anything wrong?", how your day and week went, and everyday words that went to the model."""
 
 import threading
 from datetime import UTC, date, datetime, timedelta
