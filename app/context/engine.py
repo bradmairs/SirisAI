@@ -104,6 +104,23 @@ def _earlier_chats(siris: "SirisAI", prompt: str, limit: int = 3) -> list[str]:
             for f in found if f.get("summary") and not str(f["conversation_id"]).startswith("self-test")][:limit]
 
 
+def _in_hand(siris: "SirisAI") -> list[str]:
+    """The recipe that's open, or the list being gone through (NEXT_VERSION): "can I use margarine?" is about it."""
+    try:
+        from app.household import cooking, own_lists
+
+        out = []
+        if (now := cooking.current(siris, timedelta(minutes=90))) is not None:
+            step = f"; on step {now['at']} of {len(now['steps'])}: {now['steps'][now['at'] - 1]}" if now["at"] else ""
+            out.append(sanitize_untrusted(f"Recipe being cooked now: {now['name']}. Ingredients: {'; '.join(cooking.lines(now))}{step}", 1500))
+        if (mine := own_lists.current(siris)) is not None:
+            row = own_lists.every(siris)[mine["id"]]
+            out.append(sanitize_untrusted(f"The user's own list just used (my_lists tool): {row['name']}, still to do: {', '.join(own_lists._left(row)) or 'nothing'}", 800))  # noqa: SLF001
+        return out
+    except Exception:  # noqa: BLE001 - background only
+        return []
+
+
 _COMMON = frozenset("what when where which about with that this from have does were your would could should tell think there their then them they "
                     "again know going just like".split())
 
@@ -185,6 +202,8 @@ class ContextEngine:
                 "facts that can change are true as of the date shown): "
                 + "; ".join(brain_notes)
             )
+
+        data_lines += _in_hand(siris)
 
         from app.cortex import card_reply
 

@@ -53,16 +53,20 @@ def _find_list(siris: "SirisAI", setting: str, words: tuple[str, ...]) -> str | 
     return next((l["entity_id"] for l in lists if any(w in l["name"] or w in l["entity_id"] for w in words)), None)
 
 
-def _items(siris: "SirisAI", entity_id: str | None) -> list[str]:
+def _items(siris: "SirisAI", entity_id: str | None, unread: list[str] | None = None) -> list[str]:
+    """What's on it. One that can't be read is named in `unread`, since that isn't an empty pantry (NEXT_VERSION)."""
     if not entity_id or _ha(siris) is None:
         return []
     try:
         return [str(i.get("summary") or "") for i in _ha(siris).get_todo_items(entity_id) if i.get("summary")]
     except Exception:
+        logger.info("Couldn't read %s", entity_id, exc_info=True)
+        if unread is not None:
+            unread.append(entity_id)
         return []
 
 
-def _week(siris: "SirisAI", today: date) -> list[dict[str, Any]]:
+def _week(siris: "SirisAI", today: date, unread: list[str] | None = None) -> list[dict[str, Any]]:
     days = [{"date": (today + timedelta(days=i)).isoformat(), "day": (today + timedelta(days=i)).strftime("%A")} for i in range(7)]
     if siris.tools.get("calendar_upcoming_events") is not None:
         try:
@@ -72,8 +76,9 @@ def _week(siris: "SirisAI", today: date) -> list[dict[str, Any]]:
                            if str(e.get("start", ""))[:10] == d["date"] and str(e.get("start", ""))[11:13] >= "17"]
                 if evening:
                     d["evening"] = evening
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - the meals can be planned without the evenings
+            if unread is not None:
+                unread.append("the calendar")
     return days
 
 
@@ -81,25 +86,28 @@ def context(siris: "SirisAI", have: str = "", now: datetime | None = None) -> di
     today = (now or datetime.now(UTC)).date()
     pantry = _find_list(siris, siris.settings.pantry_list, _PANTRY_WORDS)
     shopping = _find_list(siris, siris.settings.shopping_list, ("shopping", "groceries", "grocery"))
-    in_stock = _items(siris, pantry) + [h.strip() for h in have.split(",") if h.strip()]
+    unread: list[str] = []
+    in_stock = _items(siris, pantry, unread) + [h.strip() for h in have.split(",") if h.strip()]
     return {
         "have": in_stock,
         "pantry_list": pantry,
-        "already_on_shopping_list": _items(siris, shopping),
+        "already_on_shopping_list": _items(siris, shopping, unread),
         "shopping_list": shopping,
-        "week": _week(siris, today),
+        "week": _week(siris, today, unread),
         "preferences": siris.settings.meal_preferences or None,
         "recent_meals": [m["meal"] for m in (siris.state.get(HISTORY_KEY) or [])[-10:]],
-        "note": None if in_stock else "Nothing listed as in stock: ask what's in, or suggest from a typical pantry.",
+        **({"could_not_read": unread} if unread else {}),
+        "note": f"Couldn't read {', '.join(unread)}: say so, and don't take it as empty." if unread else None if in_stock else "Nothing listed as in stock: ask what's in, or suggest from a typical pantry.",
     }
 
 
 def save(siris: "SirisAI", plan: list[dict[str, Any]], add_missing: bool = True) -> dict[str, Any]:
     if not plan:
         raise ValueError("Give the plan as a list of {day, meal, ingredients}.")
-    have = {i.lower() for i in _items(siris, _find_list(siris, siris.settings.pantry_list, _PANTRY_WORDS))}
+    unread: list[str] = []
+    have = {i.lower() for i in _items(siris, _find_list(siris, siris.settings.pantry_list, _PANTRY_WORDS), unread)}
     shopping = _find_list(siris, siris.settings.shopping_list, ("shopping", "groceries", "grocery"))
-    listed = {i.lower() for i in _items(siris, shopping)}
+    listed = {i.lower() for i in _items(siris, shopping, unread)}
     clean = [{"day": str(p.get("day") or ""), "meal": str(p.get("meal") or "").strip(), "ingredients": [str(i).strip() for i in p.get("ingredients") or [] if str(i).strip()]}
              for p in plan if p.get("meal")]
     siris.state.set(PLAN_KEY, {"saved": datetime.now(UTC).date().isoformat(), "plan": clean})
@@ -115,7 +123,8 @@ def save(siris: "SirisAI", plan: list[dict[str, Any]], add_missing: bool = True)
                 added.append(item)
             except Exception:
                 logger.info("Couldn't add %s to the shopping list", item, exc_info=True)
-    return {"meals": len(clean), "added_to_shopping_list": added, "shopping_list": shopping}
+    return {"meals": len(clean), "added_to_shopping_list": added, "shopping_list": shopping,
+            **({"note": f"Couldn't read {', '.join(unread)}, so some of these may be there already. Say so."} if unread and added else {})}
 
 
 def tonight(siris: "SirisAI", now: datetime | None = None) -> str | None:

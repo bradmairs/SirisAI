@@ -46,6 +46,9 @@ def _client(siris: "SirisAI", kind: str) -> Any:
     return getattr(siris.tools.get("radarr_list_movies" if kind == "film" else "sonarr_list_series"), "_client", None)
 
 
+_unread: dict[tuple[int, str], float] = {}   # NEXT_VERSION: when it last didn't answer, so "not here" isn't said of a library nobody read
+
+
 def _library(siris: "SirisAI", kind: str) -> list[dict[str, Any]]:
     """What Radarr or Sonarr follows, asked at most once a minute; [] when it isn't set up or isn't answering."""
     client = _client(siris, kind)
@@ -57,7 +60,9 @@ def _library(siris: "SirisAI", kind: str) -> list[dict[str, Any]]:
     try:
         rows = client.list_movies() if kind == "film" else client.list_series()
     except Exception:  # noqa: BLE001 - the other one may still know it
+        _unread[key] = now
         return []
+    _unread.pop(key, None)
     _kept[key] = (now, rows)
     return rows
 
@@ -356,7 +361,7 @@ def _not_here(siris: "SirisAI", title: str, kind: str | None) -> Instant | None:
         found = _offered(siris, title, kind, False)
     except Exception:  # noqa: BLE001 - Radarr or Sonarr not answering: the model's, as before
         return None
-    if not found or any(_client(siris, k) is None for k in ("film", "show") if kind in (None, k)):
+    if not found or any((c := _client(siris, k)) is None or (id(c), k) in _unread for k in ("film", "show") if kind in (None, k)):
         return None
     row = found[-1]   # a show before a film of the same name
     return Instant([], lambda: f"No, {_called(row)} isn't on the server. Say \"download {row['title']}\" and I'll find it.")

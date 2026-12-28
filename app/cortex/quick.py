@@ -528,7 +528,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import anchored, around, carry_on, change, comforts, cooking, corrected, errands, everyday, followed, here, instant, jot, kept, later, learned, mine, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
+    from app.cortex import anchored, around, carry_on, change, comforts, cooking, corrected, errands, everyday, followed, here, instant, jot, kept, later, learned, mine, own_lists, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -544,6 +544,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     try:
         if (step := cooking.command(siris, text) or cooking.command(siris, spoken.tidy(text))) is not None:   # 4.127.0: "next", with a recipe open
             return step if not ({o.tool for o in step.options} if isinstance(step, Question) else {step.tool}) & excluded else None
+        if (listed := own_lists.command(siris, text) or own_lists.command(siris, spoken.tidy(text))) is not None:   # NEXT_VERSION: "add sunscreen to the packing list"
+            return listed if listed.tool not in excluded else None
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
         text = carry_on.first(siris, conversation_id, text) or text   # 4.119.0: "stop it", straight after a timer
         text = that.filled(siris, conversation_id, text)   # 4.101.0: "remind me about the second one tomorrow"
@@ -586,6 +588,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         if found is not None and conversation_id and said != tidy:   # 4.121.0: what "a bit dimmer" was, for "the kitchen too"
             carry_on.remember(siris, conversation_id, raw, spoken.command(said))
         found = found or _am_or_pm(tidy, lambda words: schedules.tell(siris, words) or whenever.plan(siris, words, commands) or commands(words))
+        if found is None and instant.match(siris, tidy) is None:
+            found = own_lists.told(siris, raw)   # "what goes on it?" was the question
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)
         if isinstance(found, Question):

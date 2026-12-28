@@ -170,12 +170,13 @@ HOUSE_LIST = [
 
 def plan(siris: "SirisAI", trip: dict[str, Any]) -> dict[str, Any]:
     start, end = date.fromisoformat(trip["start"][:10]), date.fromisoformat(trip["end"][:10])
+    unread = False
     try:
         weather = weather_for(siris, trip["destination"], start, end)
     except Exception:  # noqa: BLE001 - the trip is still worth planning without it
         logger.info("No forecast for %s", trip["destination"], exc_info=True)
-        weather = []
-    return {**trip, "weather": weather, "packing": packing_list(trip, weather), "house": HOUSE_LIST}
+        weather, unread = [], True
+    return {**trip, "weather": weather, **({"weather_unread": True} if unread else {}), "packing": packing_list(trip, weather), "house": HOUSE_LIST}
 
 
 def upcoming(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]:
@@ -212,7 +213,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
             "key": f"travel:{trip['key']}", "kind": "suggestion",
             "title": f"{trip['destination']} on {when}" + (f", {trip['nights']} night{'s' if trip['nights'] != 1 else ''}" if trip["nights"] else ""),
             "severity": "info",
-            "body": _describe_weather(planned["weather"]) + "Pack: " + ", ".join(planned["packing"]) + ". House: " + "; ".join(HOUSE_LIST) + ".",
+            "body": (_describe_weather(planned["weather"]) or ("I couldn't get the forecast there. " if planned.get("weather_unread") else "")) + "Pack: " + ", ".join(planned["packing"]) + ". House: " + "; ".join(HOUSE_LIST) + ".",
             "actions": [action("away", "Away while I'm gone", "primary"), action("pack", "Remind me to pack"), action("dismiss", "Not now")],
             "payload": {"trip": trip, "packing": planned["packing"]},
         })

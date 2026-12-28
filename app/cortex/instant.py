@@ -1144,6 +1144,7 @@ _ABILITIES = [
     (("did_it",), "When you last did it", ["I changed the water filter", "when did I last change the water filter?"]),
     (("set_manner",), "How I talk to you", ["bring Jarvis back", "talk plainly", "call me Alex"]),
     (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
+    (("my_lists",), "Your own lists", ["make a packing list", "add sunscreen to the packing list", "what's left to pack?", "go through my packing list"]),
     (("cook",), "Cooking", ["let's cook pancakes", "next", "make it for six", "add the ingredients to my list"]),
     (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights", "what couldn't you do this week?"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
@@ -1173,7 +1174,7 @@ def _planned(siris: "SirisAI", m: re.Match[str]) -> Instant:
     """"What's planned?" (4.95.0): once, when something happens, and every time (app/cortex/plans.py)."""
     from app.cortex import plans
 
-    return Instant([("planned_actions", {})], lambda _found: plans.said(plans.everything(siris)))
+    return Instant([("planned_actions", {})], lambda _found: plans.said_now(siris))
 
 
 _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [

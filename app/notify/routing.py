@@ -128,8 +128,11 @@ class RoutedNotifyClient:
             return   # heard
         try:
             self.inner.send(item["message"], title=item["title"] or None, priority=priority)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Pushing an unheard announcement failed", exc_info=True)
+            from app.notify import outbox
+
+            outbox.keep(self._siris, item["title"], item["message"], priority, str(exc))
 
     def pending(self) -> list[dict[str, Any]]:
         with self._lock:

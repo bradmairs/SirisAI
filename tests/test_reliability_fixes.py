@@ -54,11 +54,11 @@ def test_a_push_that_fails_lands_in_the_feed_and_clears_once_one_arrives() -> No
         base_url="https://ntfy.example", transport=httpx.MockTransport(lambda r: httpx.Response(status["code"])))
     with pytest.raises(httpx.HTTPStatusError):
         siris.run_tool("notify", {"title": "Bins", "message": "Put the bins out"})
-    item = next(i for i in siris.attention.list() if i["title"] == "A push notification didn't arrive")
+    item = next(i for i in siris.attention.list() if i["title"] == "1 alert couldn't reach your phone")
     assert "Put the bins out" in item["body"]
     status["code"] = 200
     siris.run_tool("notify", {"message": "ok"})
-    assert all(i["title"] != "A push notification didn't arrive" for i in siris.attention.list())
+    assert all(i["title"] != "1 alert couldn't reach your phone" for i in siris.attention.list())
 
 
 # -- presence through a gateway restart ----------------------------------------------------------
