@@ -1,0 +1,11 @@
+kind: feature
+- **It does the shopping with you.** Say "I'm at the shops" and the list is read one section at a time, in the order of the shop. Answer "got them", "got the milk", "they didn't have any bananas", "skip" or "stop", and it ticks things off as you go. What you didn't get stays on the list, and something added at home meanwhile is included.
+- **The list by section:** "what's on the shopping list by aisle", "what do I need from the freezer". Something in the wrong place: "hummus goes in the dairy section", and it's remembered. SirisOS gets the sections too.
+- **Sorting the list out:** "I got everything except the milk", "move the screws to the hardware list", "I don't need kale any more". Moved and removed things don't count as bought.
+- **What you bought:** "what did I buy last week", "when did we last go shopping". Buying in bulk now counts as lasting longer when it works out what's running low.
+- **No more doubles:** adding milk when it's on the list says so, and "2 litres of milk" updates it. Ticking off milk no longer ticks last week's by mistake.
+- **Saying what was really done.** If the model does one of two things you asked and says it did both, it's sent back to do the other, or tells you it didn't. A wrong weekday beside a date it looked up is put right, and a service that's down is named plainly instead of an error code.
+- "Skip tomorrow's alarm" leaves the other days alone, "remind me about that tomorrow" repeats the last reminder, and it works out "what time is it here when it's 5 pm in New York" and "how many days between 3 March and 9 June".
+
+## Milestone
+**Done** -- Shopping with you (NEXT_VERSION). A walk through the shopping list by section (`app/household/aisles.py`, `app/household/shop.py`, `app/cortex/shopping.py`, the `shopping_trip` tool), your own placements kept, moves and removals that aren't counted as bought, purchase history by day and bulk buys that last longer. Lists use Home Assistant's item ids, so a finished item of the same name is never touched. The hub's lists carry `section` and `sections`. `talk.unbacked` checks each kind of claim against the tools that ran, and `numbers.right_days` checks weekdays against the data. Verified with the full suite, a scripted model, runs near midnight and the six fault modes; not tried in a real shop or with a real speaker.

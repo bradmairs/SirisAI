@@ -944,7 +944,8 @@ class HomeAssistantGetTodoItemsTool(Tool):
         out = [] if list_name else [{"list": eid, "items": [], "error": "Home Assistant says this list is unavailable"} for eid in gone]
         for eid in entity_ids:
             try:
-                out.append({"list": eid, "items": self._client.get_todo_items(eid, status=status)})
+                items = self._client.get_todo_items(eid, status=status)
+                out.append({"list": eid, "items": [{k: v for k, v in i.items() if k != "uid"} if isinstance(i, dict) else i for i in items]})
             except httpx.HTTPStatusError as exc:
                 if list_name:
                     raise
@@ -957,7 +958,7 @@ class HomeAssistantAddTodoItemTool(Tool):
     name = "home_assistant_add_todo_item"
     description = (
         "Add an item to a Home Assistant to-do or shopping list, e.g. item='milk', list_name='shopping'. "
-        "If there is only one list it is used automatically."
+        "If there is only one list it is used automatically. `already_on_it` means it was there, and nothing was added."
     )
     permission = ToolPermission.SAFE_ACTION
     parameters = {
@@ -974,8 +975,9 @@ class HomeAssistantAddTodoItemTool(Tool):
 
     def run(self, item: str = "", list_name: str | None = None, **kwargs: Any) -> Any:
         entity_id = _resolve_entity_id(self._client, "todo", list_name, "to-do list")
-        self._client.add_todo_item(entity_id, item)
-        return {"added": item, "list": entity_id}
+        from app.household import shop
+
+        return shop.put_on(self._client, entity_id, item)   # NEXT_VERSION: what's on it already isn't added twice
 
 
 class HomeAssistantCompleteTodoItemTool(Tool):

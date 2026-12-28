@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 _N = r"(?:(?:my|the|our|his|her|their) )?(?P<{0}>[\w'’ \-]{{2,40}}?)"
 _FOR = r"(?: for (?:a |an |its |his |her )?(?P<{0}>[\w ]{{3,25}}?))?"
-_RUN_OUT = r"(?:expire|run out|need(?:s)? renewing|need(?:s)? (?:to be )?(?:renewed|replaced|serviced))"
+_RUN_OUT = r"(?:expire|renew|run out|need(?:s)? renewing|need(?:s)? (?:to be )?(?:renewed|replaced|serviced))"
 _WHEN = _rx(rf"(?:when|what (?:day|date))(?:'s| is| are) {_N.format('n')} (?:next )?(?:due|up)(?: next| again)?{_FOR.format('w')}(?: next| again)?"
             rf"|when (?:does|do|will) {_N.format('n2')} {_RUN_OUT}|when do (?:i|we) (?:need|have) to (?:renew|service|replace) {_N.format('n3')}(?: by| again| next)?"
             rf"|(?:is|are) {_N.format('n4')} due{_FOR.format('w4')}(?: (?:yet|soon|again|any time soon))")

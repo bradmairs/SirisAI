@@ -94,21 +94,26 @@ class ListRemindersTool(Tool):
 
 class CancelReminderTool(Tool):
     name = "cancel_reminder"
-    description = "Cancel a pending reminder or timer by its id (from list_reminders). A repeating one stops for good. Not one in Apple Reminders: that's task_delete."
+    description = "Cancel a pending reminder or timer by its id (from list_reminders). A repeating one stops for good, unless only_this_time is true: then just the next one is skipped. Not one in Apple Reminders: that's task_delete."
     permission = ToolPermission.SAFE_ACTION
     parameters = {
         "type": "object",
-        "properties": {"reminder_id": {"type": "integer", "description": "The reminder's id, from list_reminders."}},
+        "properties": {"reminder_id": {"type": "integer", "description": "The reminder's id, from list_reminders."},
+                       "only_this_time": {"type": "boolean", "description": "For a repeating one: skip the next one and keep the rest."}},
         "required": ["reminder_id"],
     }
 
     def __init__(self, store: ReminderStore) -> None:
         self._store = store
 
-    def run(self, reminder_id: int = 0, **kwargs: Any) -> Any:
+    def run(self, reminder_id: int = 0, only_this_time: bool = False, **kwargs: Any) -> Any:
         if apple.is_one(reminder_id):
             raise ValueError(apple.DELETE_IT)
         was = self._store.get(reminder_id)
+        if only_this_time and was and was.get("repeats"):
+            coming = self._store.skip(reminder_id)
+            if coming is not None:
+                return {"skipped": True, "id": reminder_id, "next_id": coming["id"], "next_due_at": coming["due_at"], "was": {k: was[k] for k in ("message", "due_at", "repeats") if k in was}}
         if not self._store.cancel(reminder_id):
             raise ValueError(f"No pending reminder with id {reminder_id}.")
         return {"cancelled": True, "id": reminder_id, **({"was": {k: was[k] for k in ("message", "due_at", "repeats") if k in was}} if was else {})}

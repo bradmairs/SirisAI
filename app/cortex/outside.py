@@ -261,7 +261,7 @@ def _good(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 _WILL_BE = _rx(rf"(?:will it be|is it going to be|is it gonna be|will it get|is it meant to be) (?:a |very |really |too )*(?P<how>hot|warm|cold|cool|chilly|freezing|windy|humid|sunny|nice)(?: day| night)?(?: {_W})?|"
                rf"how (?P<how2>hot|warm|cold|windy) (?:will it|is it going to) (?:get|be) (?P<when2>tonight|overnight|(?:this|tomorrow|{_DAY}) (?:morning|afternoon|evening|night))")
-_AT_TIME = _rx(rf"(?:what(?:'s| is|'ll| will)(?: the)? (?:temperature|weather)(?: going to)?(?: be)?(?: like)?|how (?:hot|cold|warm) (?:will it|is it going to) be)(?: (?P<day>{_DAY}))? at (?P<h>\d{{1,2}})(?::(?P<min>\d\d))? ?(?P<half>am|pm)?(?: (?P<day2>{_DAY}))?")
+_AT_TIME = _rx(rf"(?:what(?:'s| is|'ll| will)(?: the)? (?:temperature|weather)(?: going to)?(?: be)?(?: like)?|what will it be like|what(?:'s| is) it (?:going to be|gonna be) like|how (?:hot|cold|warm) (?:will it|is it going to) be)(?: (?P<day>{_DAY}))? at (?P<h>\d{{1,2}})(?::(?P<min>\d\d))? ?(?P<half>am|pm)?(?: (?P<day2>{_DAY}))?")
 
 
 def _will_be(siris: "SirisAI", m: re.Match[str]) -> Instant | None:

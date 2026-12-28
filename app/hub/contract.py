@@ -346,12 +346,14 @@ class ListItem(_Model):
     summary: str
     status: Literal["needs_action", "completed"] = "needs_action"
     due: str | None = None
+    section: str | None = Field(None, description="On the shopping list: the part of the shop it's in, one of the list's sections")
 
 
 class HomeList(_Model):
     entity_id: str = Field(description="Home Assistant's todo entity, e.g. todo.shopping_list")
     name: str
     items: list[ListItem] = Field(default_factory=list, description="What's still to do, then what was done recently")
+    sections: list[str] | None = Field(None, description="On the shopping list: the sections with something still to get, in the order of the shop. Missing on any other list")
 
 
 class OwnListItem(_Model):

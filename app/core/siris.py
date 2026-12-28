@@ -444,6 +444,7 @@ _CATEGORY_PREFIXES: list[tuple[str, str]] = [
 _CATEGORY_NAMES: dict[str, str] = {
     "my_lists": "things",
     "shopping_usuals": "things",
+    "shopping_trip": "things",
     "keep_count": "things",
     "counted": "things",
     "title_facts": "radarr",

@@ -198,6 +198,11 @@ def _build(siris: "SirisAI", got: dict[str, str], message: str, lead: str, tail:
                     text=f"{shown} in the morning or {shown} in the evening?")
 
 
+def nothing_said(what: str) -> bool:
+    """"Remind me about that tomorrow", with nothing here to say what that is: a reminder that says "That" is no use."""
+    return re.fullmatch(r"(?:it|that|this|them|those|these)(?: one)?", what.strip(" .!?"), re.I) is not None
+
+
 def _reminder(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | None":
     m = re.match(r"^(?:remind me|(?:set|make|create|add) (?:me )?a reminder) (?P<rest>.+)$", text, re.I)
     said = take(m.group("rest")) if m else None
@@ -207,6 +212,8 @@ def _reminder(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Questi
     if how is None:
         return None
     what, word = how.group("what").strip(), how.group(1).lower()
+    if nothing_said(what):
+        return None
     if _HANGING.search(what) or _LEFT_OVER.search(what):
         return None
     yours = re.sub(r"\bmy\b", "your", re.sub(r"\bi'm\b", "you're", what, flags=re.I), flags=re.I)
@@ -279,6 +286,49 @@ def _alarm(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question 
     return found
 
 
+_ALARM_AT = re.compile(r"^(?P<v>skip|cancel|delete|clear|remove|turn off|switch off|stop) (?:my |the )?(?:(?P<day>tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:'s)? )?(?:(?P<at>\d{1,2}(?:[:.][0-5]\d)? ?(?:[ap]\.?m\.?)?(?: o'?clock)?) )?(?:wake[- ]?up )?alarm"
+                       r"(?: (?:for |on )?(?P<day2>tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?)?(?: (?:at|for) (?P<at2>\d{1,2}(?:[:.][0-5]\d)? ?(?:[ap]\.?m\.?)?))?$", re.I)
+
+
+def _that_alarm(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | None":
+    """"Skip tomorrow's alarm", "turn off my 6 am alarm" (NEXT_VERSION). Skipping leaves the other days as they are."""
+    from app.cortex import jot
+    from app.cortex.quick import QuickPlan
+
+    m = _ALARM_AT.match(text)
+    if m is None or siris.tools.get("cancel_reminder") is None:
+        return None
+    zone, day, at = clock.get_zone(siris.settings.timezone), (m.group("day") or m.group("day2") or "").lower(), m.group("at") or m.group("at2")
+    skip = m.group("v").lower() == "skip" or bool(day)   # "cancel tomorrow's alarm" isn't every weekday's
+    if not skip and not at:
+        return None
+    rows = [(jot._due(r).astimezone(zone), r) for r in siris.reminders.list_pending() if r["message"] in ALARMS]  # noqa: SLF001
+    here = now.astimezone(zone)
+    if day:
+        on = here.date() if day == "today" else here.date() + timedelta(days=1) if day == "tomorrow" else None
+        rows = [(d, r) for d, r in rows if (d.date() == on if on else d.strftime("%A").lower() == day and (d.date() - here.date()).days < 7)]
+    if at and (t := re.match(r"(\d{1,2})(?:[:.](\d\d))? ?([ap])?", at.lower())):
+        h, half = int(t.group(1)), t.group(3)
+        rows = [(d, r) for d, r in rows if d.minute == int(t.group(2) or 0) and (d.hour == h % 12 + (12 if half == "p" else 0) if half else d.hour in (h, h + 12))]
+    rows = sorted(rows, key=lambda r: r[0])
+
+    def off(due: datetime, row: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        when = _said_at(due, now, zone)
+        if skip and row.get("repeats"):
+            return {"reminder_id": row["id"], "only_this_time": True}, f"Okay, I'll skip the alarm {when}. The rest carry on as usual."
+        also = f" It was {row['repeats']}, so none of them will go off now." if row.get("repeats") else ""
+        return {"reminder_id": row["id"]}, f"Okay, the alarm {when} is cancelled.{also}"
+
+    if not rows or len(rows) > 4:
+        return None
+    if len({d for d, _ in rows}) > 1 and (at or day):
+        said = [_said_at(d, now, zone) for d, _ in rows]
+        return Question([Option(f"{w} {w.replace(':', ' ')} {n}", "cancel_reminder", *off(d, r)) for (d, r), w, n in zip(rows, said, ("first one", "second one", "third one", "fourth one"), strict=False)],
+                        text=f"Which alarm: {', '.join(said[:-1])} or {said[-1]}?")
+    arguments, reply = off(*rows[0])
+    return QuickPlan("cancel_reminder", arguments, reply)
+
+
 def _stop_alarm(siris: "SirisAI", text: str) -> "QuickPlan | None":
     from app.cortex.quick import QuickPlan
 
@@ -330,7 +380,7 @@ def _snooze(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
 def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan | Question | None":
     """`text` as app/cortex/spoken.py's `tidy` leaves it."""
     now = now or datetime.now(UTC)
-    if found := _stop_alarm(siris, text) or _snooze(siris, text, now):
+    if found := (_that_alarm(siris, text, now) or _stop_alarm(siris, text)) or _snooze(siris, text, now):
         return found
     return (_through_the_day(siris, text, now) or _alarm(siris, text, now) or _reminder(siris, text, now)) if siris.tools.get("set_reminder") is not None else None
 

@@ -630,6 +630,12 @@ def _ha_lists(siris: SirisAI) -> c.HomeLists:
         entities = ha.list_states("todo")
     except Exception:  # noqa: BLE001 - Home Assistant down: say so, never a 500
         return c.HomeLists(guest_mode=False, available=False, lists=[])
+    from app.household import aisles, usuals
+
+    try:
+        shopping, mine = usuals._the_list(siris), aisles.own(siris)  # noqa: SLF001
+    except Exception:  # noqa: BLE001 - the lists are still worth showing
+        shopping, mine = None, {}
     out = []
     for e in entities:
         eid = e.get("entity_id", "")
@@ -642,9 +648,12 @@ def _ha_lists(siris: SirisAI) -> c.HomeLists:
             continue
         todo = [i for i in items if i.get("status") != "completed"]
         done = [i for i in items if i.get("status") == "completed"][:10]
+        shop = eid == shopping
         out.append(c.HomeList(entity_id=eid, name=name, items=[
-            c.ListItem(summary=str(i.get("summary") or ""), status="completed" if i.get("status") == "completed" else "needs_action", due=i.get("due"))
-            for i in [*todo, *done] if i.get("summary")]))
+            c.ListItem(summary=str(i.get("summary") or ""), status="completed" if i.get("status") == "completed" else "needs_action", due=i.get("due"),
+                       section=aisles.section(str(i["summary"]), mine) if shop else None)
+            for i in [*todo, *done] if i.get("summary")],
+            sections=[s for s, _ in aisles.sort([str(i["summary"]) for i in todo if i.get("summary")], mine)] if shop else None))
     return c.HomeLists(guest_mode=False, lists=out)
 
 
@@ -740,7 +749,9 @@ async def hub_list_add(entity_id: str, body: c.ListItemChange, siris: SirisAI = 
     ha = _ha(siris)
     if ha is None or not entity_id.startswith("todo."):
         raise HTTPException(status_code=404, detail="No such list.")
-    await asyncio.to_thread(ha.add_todo_item, entity_id, body.item.strip())
+    from app.household import shop
+
+    await asyncio.to_thread(shop.put_on, ha, entity_id, body.item.strip())   # NEXT_VERSION: not twice
     return await asyncio.to_thread(_home_lists, siris)
 
 
@@ -751,7 +762,8 @@ async def hub_list_done(entity_id: str, body: c.ListItemChange, siris: SirisAI =
     if ha is None or not entity_id.startswith("todo."):
         raise HTTPException(status_code=404, detail="No such list.")
     status = "completed" if body.done else "needs_action"
-    await asyncio.to_thread(ha.call_service, "todo", "update_item", entity_id=entity_id, item=body.item, status=status)
+    item = await asyncio.to_thread(ha.todo_ref, entity_id, body.item, "needs_action" if body.done else "completed")
+    await asyncio.to_thread(ha.call_service, "todo", "update_item", entity_id=entity_id, item=item, status=status)
     return await asyncio.to_thread(_home_lists, siris)
 
 

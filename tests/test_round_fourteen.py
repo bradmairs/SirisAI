@@ -262,8 +262,10 @@ def test_the_shopping_list(house: Any) -> None:
     undone: list[Any] = []
     label, steps = undo.reverse("home_assistant_add_todo_item", {"item": "Milk"}, {"added": "Milk", "list": "todo.shopping"}, None)
     assert label == "added Milk to the list" and steps == [{"tool": "home_assistant_complete_todo_item", "arguments": {"item": "Milk", "list_name": "todo.shopping"}}] and not undone
-    said = _say(siris, "add milk to the shopping list", "no, I meant oat milk", "actually, take that off")
-    assert said == ["Added milk to the Shopping List.", "Sorry. Added oat milk to the Shopping List.", "Okay, it's off the list."] and not siris.llm.sent
+    said = _say(siris, "add cream to the shopping list", "no, I meant oat milk", "actually, take that off")
+    assert said == ["Added cream to the Shopping List.", "Sorry. Added oat milk to the Shopping List.", "Okay, it's off the list."] and not siris.llm.sent
+    said = _say(siris, "add milk to the shopping list", "no, I meant almond milk")
+    assert said == ["Milk is on the Shopping List already.", "Sorry. Added almond milk to the Shopping List."] and not siris.llm.sent
 
 
 def test_a_timer_is_in_minutes_not_oclock(house: Any) -> None:

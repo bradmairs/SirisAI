@@ -414,8 +414,11 @@ class Cortex:
             return False   # what was found mustn't be sent again to a model that isn't on this machine
         lied = wanted and talk.claims(result.response) and not self._changed(siris, looked)
         broke = next((str(o.result["error"]) for o in reversed(looked) if self._changes(siris, o.name) and _failed(o.result)), "")
+        half = [] if lied or not wanted else talk.unbacked(result.response, self._did(siris, looked))   # NEXT_VERSION: two things asked for, one done, both claimed
         if lied or (not ran and talk.promises(result.response)):
             nudge = talk.FAILED if broke else talk.NOW
+        elif half:
+            nudge = talk.PARTLY.format(what=" or ".join(half))
         elif not ran and talk.gave_up(result.response) and talk.about_something(about):
             offered = [str((t.get("function") or t).get("name")) for t in tools]
             tools = await asyncio.to_thread(siris.other_tool_specs, about, offered)
@@ -447,6 +450,19 @@ class Cortex:
         finally:
             self.on_event = live
         did = self._tools_run(second)
+        if half:
+            now = self._did(siris, [*looked, *second.plan])
+            if not second.pending_confirmation and (not second.response or talk.unbacked(second.response, now)):   # still claiming it
+                if second.response:
+                    siris.conversation.drop_answer(conversation_id, second.response)
+                kept = talk.without(first, half)
+                result.response = f"{kept} I haven't done anything about {' or '.join(half)}: ask me for that by itself.".strip()
+                result.plan, result.tool_call = [*looked, *second.plan], None
+                siris.conversation.add_message(conversation_id, role="assistant", content=result.response)
+                return True
+            result.response, result.pending_confirmation = second.response, second.pending_confirmation
+            result.plan, result.tool_call, result.used_planner = [*looked, *second.plan], None, True
+            return True
         if second.pending_confirmation or second.response and (self._changed(siris, second.plan) if lied else did):
             result.response, result.pending_confirmation = second.response, second.pending_confirmation
             result.plan, result.tool_call, result.used_planner = [*looked, *second.plan], None, True
@@ -462,7 +478,10 @@ class Cortex:
 
     def _changed(self, siris: "SirisAI", outcomes: list[ToolCallOutcome]) -> bool:
         """Something that changes things ran, and didn't come back with an error."""
-        return any(self._changes(siris, o.name) and not _failed(o.result) for o in outcomes)
+        return bool(self._did(siris, outcomes))
+
+    def _did(self, siris: "SirisAI", outcomes: list[ToolCallOutcome]) -> list[str]:
+        return [o.name for o in outcomes if self._changes(siris, o.name) and not _failed(o.result)]
 
     @staticmethod
     def _changes(siris: "SirisAI", name: str) -> bool:
