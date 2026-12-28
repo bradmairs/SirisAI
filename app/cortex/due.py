@@ -194,7 +194,7 @@ def _old_reminder(siris: "SirisAI", old: list[str]) -> dict[str, Any] | None:
 
 
 def _replaced(siris: "SirisAI", name: str) -> list[tuple[str, dict[str, Any]]]:
-    """NEXT_VERSION: the calls that take away what it was told before, and the reminder made from it. Only a memory this
+    """4.132.0: the calls that take away what it was told before, and the reminder made from it. Only a memory this
     file wrote itself, about exactly this: one with more in it is somebody's own note."""
     from app.cortex import kept
     from app.cortex.mine import _asks
@@ -256,7 +256,7 @@ _ALL_DUE = _rx(r"what(?:(?: things)? (?:have i got|do i have))?(?:'s| is| are)? 
 
 
 def _all_due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """Everything it's been told is due or expires, the soonest first (NEXT_VERSION)."""
+    """Everything it's been told is due or expires, the soonest first (4.132.0)."""
     from app.cortex import kept
     from app.cortex.instant import _join
     from app.cortex.mine import _asks

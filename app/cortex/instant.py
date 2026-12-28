@@ -1330,7 +1330,7 @@ def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Insta
             continue
         try:
             found = build(siris, m)
-        except httpx.TransportError as exc:   # NEXT_VERSION: it needed the cameras to tell, say, and it may be one of the others
+        except httpx.TransportError as exc:   # 4.132.0: it needed the cameras to tell, say, and it may be one of the others
             from app.cortex import away
 
             if away._unreachable(siris, exc):  # noqa: SLF001 - the house: nothing after this would know better

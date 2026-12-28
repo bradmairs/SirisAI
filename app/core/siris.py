@@ -1311,7 +1311,7 @@ class SirisAI:
         self.tools.register(UndoHistoryTool(self))
         from app.plugins.builtin.follow_through import AnswerWhenBackTool
 
-        self.tools.register(AnswerWhenBackTool(self))   # NEXT_VERSION
+        self.tools.register(AnswerWhenBackTool(self))   # 4.132.0
         if getattr(self, "_home_assistant_client", None) is not None:
             from app.plugins.builtin.follow_through import FOLLOW_THROUGH_TOOLS
 

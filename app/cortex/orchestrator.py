@@ -608,7 +608,7 @@ class Cortex:
         return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
 
     async def _model_down(self, siris: "SirisAI", conversation_id: str, model_role: str, prompt: str) -> CortexResult:
-        """4.88.0: what's wrong and what still works. NEXT_VERSION: for a question, with an offer to answer it when the model is back."""
+        """4.88.0: what's wrong and what still works. 4.132.0: for a question, with an offer to answer it when the model is back."""
         if (joke := await asyncio.to_thread(without_model.instead, siris, prompt)) is not None:
             siris.conversation.add_message(conversation_id, role="assistant", content=joke)
             await self._emit({"type": "content", "delta": joke})
@@ -921,7 +921,7 @@ class Cortex:
             quiet = away.who_is_silent(siris)
             if quiet is None or "Home Assistant" in quiet or not is_question(prompt):   # that one's _house_away's
                 return None
-            told = away.cannot_tell(quiet)   # NEXT_VERSION
+            told = away.cannot_tell(quiet)   # 4.132.0
             found = instant.Instant([], lambda: told)
         if found is None:
             return None

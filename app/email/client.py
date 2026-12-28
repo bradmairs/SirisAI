@@ -258,7 +258,7 @@ class EmailClient:
         self._timeout = timeout
 
     def _imap(self) -> imaplib.IMAP4:
-        if (why := patience.silent(self)) is not None:   # NEXT_VERSION: once in a turn is enough
+        if (why := patience.silent(self)) is not None:   # 4.132.0: once in a turn is enough
             raise TimeoutError(why)
         try:
             conn = (imaplib.IMAP4_SSL if self._ssl else imaplib.IMAP4)(self._imap_host, self._imap_port, timeout=min(self._timeout, 10.0) if patience.waiting() else self._timeout)

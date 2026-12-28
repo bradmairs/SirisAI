@@ -1,4 +1,4 @@
-"""A question the model couldn't answer, answered when it's back (NEXT_VERSION).
+"""A question the model couldn't answer, answered when it's back (4.132.0).
 
 While the model is down, "My model isn't answering right now" was the end of it: you had to remember to ask again. For a
 question, SirisAI now offers to answer it later. It's kept for three hours. Once the model answers again the question is

@@ -74,7 +74,7 @@ _JOKES = (
 
 
 def instead(siris: "SirisAI", prompt: str) -> str | None:
-    """Something it can do without the model after all (NEXT_VERSION): a joke, each one once before any comes round again."""
+    """Something it can do without the model after all (4.132.0): a joke, each one once before any comes round again."""
     if not _JOKE.search(prompt) or len(prompt.split()) > 8:
         return None
     n = int(siris.state.get("jokes:told") or 0)

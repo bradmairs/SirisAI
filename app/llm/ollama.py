@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 # A machine that's off or cut off doesn't refuse, it says nothing: "my model isn't answering" took 90 seconds to
 # say. Loading a model is slow too, but that's after it has picked up.
 CONNECT_SECONDS = 5.0
-# NEXT_VERSION: once it has taken a question and never answered, the next ones in the following minutes aren't given as
+# 4.132.0: once it has taken a question and never answered, the next ones in the following minutes aren't given as
 # long: with the graphics card stuck, every question cost another minute or more. A long wait is allowed again after that,
 # since a big model can be slow to load.
 STUCK_FOR = 300.0

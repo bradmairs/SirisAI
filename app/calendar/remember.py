@@ -78,7 +78,7 @@ class RememberedCalendar:
             except Exception as exc:
                 self._failed = (self._clock(), exc)
                 if isinstance(exc, OSError):
-                    patience.did_not_answer(self, str(exc), "your calendar")   # NEXT_VERSION
+                    patience.did_not_answer(self, str(exc), "your calendar")   # 4.132.0
                 raise
             self._failed = None
             with self._lock:

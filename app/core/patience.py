@@ -4,7 +4,7 @@ A service that's down refuses at once. One that hangs is worse: every question p
 after the other, while somebody stands in the kitchen waiting for an answer. Within one turn, once a service hasn't
 answered, the rest of the turn fails at once for that service. Outside a turn (background jobs) nothing changes.
 
-NEXT_VERSION: every service, not only Home Assistant and SirisOS, and each is known by name, so the answer can say which.
+4.132.0: every service, not only Home Assistant and SirisOS, and each is known by name, so the answer can say which.
 """
 
 from __future__ import annotations
