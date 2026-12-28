@@ -121,5 +121,5 @@ def check(siris: "SirisAI", now: datetime | None = None) -> int:
         return 0
     now = now or datetime.now(UTC)
     wanted = problems(refresh(siris, now), now)
-    siris.attention.sync("cron", wanted, outcome="Ran as expected")
+    siris.attention.sync("cron", wanted, outcome="Ran as expected", now=now)
     return len(wanted)

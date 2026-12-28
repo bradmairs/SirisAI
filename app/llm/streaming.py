@@ -22,11 +22,16 @@ the words before it are shown. Otherwise the held text is sent as usual.
 """
 
 import json
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.llm.base import LLMResponse, ToolCall
+import httpx
+
+from app.llm.base import LLMChunk, LLMResponse, ToolCall
+
+logger = logging.getLogger(__name__)
 
 EventCallback = Callable[[dict[str, Any]], Awaitable[None]]
 _NAME = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
@@ -74,6 +79,23 @@ def _take_calls(response: LLMResponse) -> LLMResponse:
                        completion_tokens=response.completion_tokens)
 
 
+STOPPED = "(My model stopped there, so that isn't the whole answer. Ask me again and I'll have another go.)"
+WORTH_KEEPING = 60   # characters: less than that is no answer
+
+
+async def _whole_or_so_far(chunks: Any, sent: Callable[[], str], held: list[str]) -> Any:
+    """The stream, and when the model stops partway through an answer, what it had said with a line saying so
+    (NEXT_VERSION). It was thrown away for "my model isn't answering", after it had been on the screen."""
+    try:
+        async for chunk in chunks:
+            yield chunk
+    except httpx.TransportError:
+        if held or len(sent().strip()) < WORTH_KEEPING:   # half a tool call is nothing to keep
+            raise
+        logger.warning("The model stopped partway through an answer", exc_info=True)
+        yield LLMChunk(response=LLMResponse(text=f"{sent()}\n\n{STOPPED}", tool_calls=[]))
+
+
 async def generate_with_events(
     llm_client: Any, messages: list[dict[str, Any]], on_event: EventCallback | None, **kwargs: Any
 ) -> LLMResponse:
@@ -87,7 +109,7 @@ async def generate_with_events(
     final: LLMResponse | None = None
     sent = ""  # what's been shown so far
     held: list[str] = []  # from the first `{` or code fence on: shown only once it's known not to be a call
-    async for chunk in stream(messages, **kwargs):
+    async for chunk in _whole_or_so_far(stream(messages, **kwargs), lambda: sent, held):
         if chunk.thinking:
             await on_event({"type": "thinking", "delta": chunk.thinking})
         if chunk.content:

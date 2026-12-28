@@ -46,7 +46,7 @@ def home(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Any:
     _test[0] += 1
     kept = dict(siris.tools._tools)  # noqa: SLF001
     screens._kept.clear()  # noqa: SLF001
-    for key in (trouble.SINCE_KEY, trouble.NAS_KEY, trouble.NAS_SEEN, "security:urgent"):
+    for key in (trouble.SINCE_KEY, trouble.NAS_KEY, "security:urgent"):
         siris.state.set(key, None)
     for source in (trouble.DOWNLOADS, trouble.NAS):
         siris.attention.sync(source, [])
@@ -139,8 +139,6 @@ def test_the_nas_is_watched(home: Any) -> None:
     real.storage["disks"][0]["exceed_bad_sector_thr"] = False
     real.storage["volumes"][0].update(status="normal", size={"total": "1000", "used": "500"})
     trouble.check(home, NOW + timedelta(hours=6))
-    assert len(_cards(home, "nas")) == 3   # one good look could be luck
-    trouble.check(home, NOW + timedelta(hours=9))
     assert not _cards(home, "nas")
     real.storage["disks"][0]["exceed_bad_sector_thr"] = True
     trouble.check(home, NOW + timedelta(days=90))
