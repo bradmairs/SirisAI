@@ -95,6 +95,14 @@ class AuditLogStore:
             )
             return [self._serialize(row) for row in session.scalars(stmt).all()]
 
+    def between(self, start: datetime, end: datetime, tools: tuple[str, ...] = (), limit: int = 500) -> list[dict[str, Any]]:
+        """Entries recorded between the two (aware times), newest first; only those of `tools` when given."""
+        stmt = select(ToolExecution).where(ToolExecution.created_at >= start.astimezone(UTC).replace(tzinfo=None), ToolExecution.created_at <= end.astimezone(UTC).replace(tzinfo=None))
+        if tools:
+            stmt = stmt.where(ToolExecution.tool_name.in_(tools))
+        with self._session_factory() as session:
+            return [self._serialize(row) for row in session.scalars(stmt.order_by(ToolExecution.created_at.desc(), ToolExecution.id.desc()).limit(limit)).all()]
+
     def since(self, since: datetime, limit: int = 500) -> list[dict[str, Any]]:
         """Entries recorded at or after `since` (UTC), oldest first."""
         cutoff = since.astimezone(UTC).replace(tzinfo=None) if since.tzinfo else since

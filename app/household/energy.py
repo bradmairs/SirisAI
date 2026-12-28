@@ -178,6 +178,36 @@ def over(siris: "SirisAI", period: str, now: datetime | None = None) -> dict[str
     return out
 
 
+def against_usual(siris: "SirisAI", now: datetime | None = None, days: int = 7) -> dict[str, Any]:
+    """Today so far against the usual by this time of day (4.113.0): {kwh_now, kwh, days, devices: [{name, now, usual, more}]}.
+    A day counts only when there are readings from before it started, so a missing day isn't taken for a frugal one."""
+    now = now or datetime.now(UTC)
+    local = now.astimezone(clock.get_zone(siris.settings.timezone))
+    starts = [(local.replace(hour=12) - timedelta(days=n)).replace(hour=0, minute=0, second=0, microsecond=0) for n in range(days + 1)]
+    found, total_id = sensors(siris)["energy"], siris.settings.energy_meter_entity_id
+    history = siris._home_assistant_client.get_history_many([s["entity_id"] for s in found], starts[-1] - timedelta(hours=6), now)  # type: ignore[union-attr]
+    rows, whole = [], {}
+    for s in found:
+        points = _numbers(history.get(s["entity_id"], []))
+        used = {}
+        for n, start in enumerate(starts):
+            end = now if n == 0 else start.replace(hour=local.hour, minute=local.minute)
+            if points and points[0][0] <= start.astimezone(UTC) + timedelta(hours=1):
+                used[n] = sum(d for _, d in deltas(points, start.astimezone(UTC), end.astimezone(UTC))) * s["scale"]
+        before = [v for n, v in used.items() if n]
+        if 0 not in used or len(before) < 2:
+            continue
+        usual = statistics.median(before)
+        if s["entity_id"] == total_id:
+            whole = {"kwh_now": used[0], "kwh": usual, "days": len(before)}
+            continue
+        rows.append({"name": s["name"], "now": round(used[0], 2), "usual": round(usual, 2), "more": round(used[0] - usual, 2), "days": len(before)})
+    rows.sort(key=lambda r: -r["more"])
+    if not whole:
+        whole = {"kwh_now": sum(r["now"] for r in rows), "kwh": sum(r["usual"] for r in rows), "days": max((r["days"] for r in rows), default=0)}
+    return {"kwh_now": round(whole["kwh_now"], 2), "kwh": round(whole["kwh"], 2), "days": whole["days"], "devices": rows[:8]}
+
+
 def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     if getattr(siris, "_home_assistant_client", None) is None:

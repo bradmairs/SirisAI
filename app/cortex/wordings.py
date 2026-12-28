@@ -11,8 +11,10 @@ how windy is it|is it windy {day}|how hot will it get {day}|how hot will it get 
 should I hang the washing out|is it a good day for a run|when is sunset|when is sunrise|when is the best time to hang the washing out
 what's the temperature in the {room}|what's the temperature inside|which room is the warmest|which room is the coldest|is it warmer inside or outside|should I open the windows
 is anyone in the {room}|which rooms are empty|what's on in the {room}|what's still on|are any lights on|did I leave anything on|what can you do in the {room}
+why is the {room} so cold|why is the {room} so hot|how long does it take to heat the {room}|is the heater working|was anyone in the {room} {past}|when was the last movement in the {room}
+what changed in the last hour|what lights were on last night|who opened the front door|what was that notification|what notifications did you send me today
 are all the doors locked|is the house locked|is the garage door open|did anyone come to the door {past}|when did the front door last open
-how much power are we using|how much power did we use {past}|how much did we spend on power {past}|what's using the most power
+how much power are we using|how much power did we use {past}|how much did we spend on power {past}|what's using the most power|why is the power use so high today|why is plex buffering
 when did the washing machine finish|is the washing machine done|is the dishwasher done|is the dryer still going
 who's home|is {person} home|where is {person}|when did {person} get home|when will {person} be home|what do you know about {person}|when is {person}'s birthday
 where is my phone|did {person} email me|when did I last see {person}|what's the traffic like|how long to get to work

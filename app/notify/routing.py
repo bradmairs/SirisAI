@@ -81,6 +81,16 @@ class RoutedNotifyClient:
     def send(self, message: str, title: str | None = None, actions: list[dict[str, Any]] | None = None,
              priority: str | None = None, now: datetime | None = None) -> str:
         """Returns where it went: "pushed", "held" or "spoken"."""
+        from app.notify import sent
+
+        where = self._send(message, title, actions, priority, now)
+        try:
+            sent.note(self._siris, title, message, where)   # 4.113.0: "what was that notification?"
+        except Exception:  # noqa: BLE001 - it went, which is what matters
+            logger.warning("Noting a notification failed", exc_info=True)
+        return where
+
+    def _send(self, message: str, title: str | None, actions: list[dict[str, Any]] | None, priority: str | None, now: datetime | None) -> str:
         level = _ntfy_priority(priority) or 3
         siris = self._siris
         if level < 4 and not actions:

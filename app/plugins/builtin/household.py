@@ -22,16 +22,20 @@ class EnergyReportTool(Tool):
     parameters = {
         "type": "object",
         "properties": {"days": {"type": "integer", "description": "How many days (default 7, up to 30)."},
-                       "period": {"type": "string", "enum": list(energy.PERIODS), "description": "Instead of days: one of these, by the calendar."}},
+                       "period": {"type": "string", "enum": list(energy.PERIODS), "description": "Instead of days: one of these, by the calendar."},
+                       "against_usual": {"type": "boolean", "description": "With period 'today': set it, and each device, against what's usual by this time of day. For 'why is the power so high today'."}},
         "required": [],
     }
 
     def __init__(self, siris: "SirisAI") -> None:
         self._siris = siris
 
-    def run(self, days: int = 7, period: str | None = None, **kwargs: Any) -> Any:
+    def run(self, days: int = 7, period: str | None = None, against_usual: bool = False, **kwargs: Any) -> Any:
         if period in energy.PERIODS:
-            return energy.over(self._siris, str(period))
+            out = energy.over(self._siris, str(period))
+            if period == "today" and against_usual:
+                out["usual"] = energy.against_usual(self._siris)
+            return out
         return energy.report(self._siris, max(1, min(int(days or 7), 30)))
 
 

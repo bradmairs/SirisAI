@@ -13,6 +13,16 @@ from typing import Any
 import httpx
 
 
+def _working(s: dict[str, Any]) -> dict[str, Any]:
+    """What a stream asks of the server (4.113.0): converted or played as it is, how fast, on what, and from where."""
+    try:
+        speed: float | None = float(s.get("transcode_speed") or 0) or None
+    except (TypeError, ValueError):
+        speed = None
+    found = {"decision": s.get("transcode_decision"), "speed": speed, "player": s.get("player"), "where": s.get("location")}
+    return {k: v for k, v in found.items() if v}
+
+
 class TautulliClient:
     def __init__(
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
@@ -44,6 +54,7 @@ class TautulliClient:
                 "user_id": s.get("user_id"),
                 "state": s.get("state"),
                 "progress_percent": s.get("progress_percent"),
+                **_working(s),
             }
             for s in sessions
         ]
