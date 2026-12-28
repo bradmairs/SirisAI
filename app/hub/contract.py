@@ -878,8 +878,8 @@ class EnergyUsage(_Model):
     house_watts: float | None = Field(None, description="The whole house now: SIRISAI_ENERGY_GRID_ENTITY_ID, else none.")
     solar_watts: float | None = Field(None, description="SIRISAI_ENERGY_SOLAR_ENTITY_ID right now.")
     house_meter: str | None = Field(None, description="SIRISAI_ENERGY_METER_ENTITY_ID: the whole house's kWh meter, if set.")
-    house_power: str | None = Field(None, description="SIRISAI_ENERGY_GRID_ENTITY_ID: which power sensor is the whole house, if set (NEXT_VERSION).")
-    rate: float | None = Field(None, description="The electricity price per kWh from Settings, if set (NEXT_VERSION).")
+    house_power: str | None = Field(None, description="SIRISAI_ENERGY_GRID_ENTITY_ID: which power sensor is the whole house, if set (4.115.1).")
+    rate: float | None = Field(None, description="The electricity price per kWh from Settings, if set (4.115.1).")
     power: list[PowerSensor] = []
     meters: list[EnergyMeter] = []
 

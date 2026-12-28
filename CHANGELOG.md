@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.115.1 — 2026-12-28
+
+- Monday's energy card stays away when next to nothing was measured, and a percentage is only given when there's enough power to compare ("0 kWh, 367% more" said nothing)
+- The card says when it covers only your plugs and devices, not the whole house
+- Settings, Home has the whole-house kWh meter and power sensor, which could only be set on the server before
+- SmartThings' "energy saved" and "energy difference" no longer count as power used
+- SirisOS is told which sensor is the whole house, and your electricity price
+
 ## 4.115.0 — 2026-12-28
 
 - **SirisAI can change your task list now.** It's the one in SirisOS and Apple Reminders. It can add a task, tick one off and move one. It can't delete a task or change its words. Needs SirisOS 12.98.0 or later.

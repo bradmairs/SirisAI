@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 NOT_USE = ("solar", "export", "production", "return", "feed_in", "generation")
 UNITS = {"wh": 0.001, "kwh": 1.0, "mwh": 1000.0}
 POWER_UNITS = {"w": 1.0, "kw": 1000.0}
-WORTH_KWH = 1.0  # less than this before, or this much more or less, and a percentage says nothing (NEXT_VERSION)
+WORTH_KWH = 1.0  # less than this before, or this much more or less, and a percentage says nothing (4.115.1)
 # SmartThings' extra energy sensors: Home Assistant calls them totals, but they aren't what was used.
 _NOT_A_TOTAL = re.compile(r"\b(?:energy (?:saved|difference)|power energy|delta energy)$", re.I)
 
@@ -307,7 +307,7 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     found = report(siris, 7, now)
     if found["kwh"] < WORTH_KWH and not found["left_on_overnight"]:
-        return found  # next to nothing was measured: not worth a card (NEXT_VERSION)
+        return found  # next to nothing was measured: not worth a card (4.115.1)
     lines = [found["text"]]
     if not siris.settings.energy_meter_entity_id:
         lines.append("That's what your plugs and devices measure, not the whole house.")
