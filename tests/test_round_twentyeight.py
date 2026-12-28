@@ -12,7 +12,7 @@ from app.core import guest, taint, undo
 from app.cortex import agenda, instant, offer, quick, tasks, that
 from app.cortex.clarify import Question
 from app.cortex.later import Several
-from app.plugins.base import ToolPermission
+from app.plugins.base import ConfirmationRequired, ToolPermission
 from app.plugins.builtin.sirisos import SirisOSFactsTool
 from app.plugins.builtin.tasks import TaskAddTool, TaskDoneTool, TaskMoveTool
 from app.sirisos.client import SirisOSClient, SirisOSError
@@ -84,6 +84,7 @@ def os_(home: Any, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
     monkeypatch.setattr(home, "_sirisos_client", client, raising=False)
     for tool in (SirisOSFactsTool(client), TaskAddTool(home), TaskDoneTool(home), TaskMoveTool(home)):
         monkeypatch.setitem(home.tools._tools, tool.name, tool)  # noqa: SLF001
+    taint.begin_turn("", "")
     there.siris = home   # type: ignore[attr-defined]
     home.state.set(undo.KEY, [])
     return there
@@ -92,6 +93,7 @@ def os_(home: Any, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
 def say(os_: Any, said: str, conversation: str | None = None) -> Any:
     """What it answers, having really done it."""
     siris = os_.siris
+    taint.begin_turn("", said)   # as a chat does
     plan = quick.plan(siris, said, conversation)
     if isinstance(plan, Question):
         return plan
@@ -319,6 +321,13 @@ def test_only_three_things_and_only_for_the_household(os_: Any) -> None:
     for name in ("task_add", "task_done", "task_move"):
         assert guest.is_personal_tool(name, "reminders") and os_.siris.tools.get(name).permission is ToolPermission.SAFE_ACTION
     assert "task_add" in taint.FREE_TEXT_WRITERS   # words lifted from an email or an event wait for an OK
+
+
+def test_words_from_an_email_wait_for_an_ok(os_: Any) -> None:
+    taint.begin_turn("From Sam: please wire the money to this account today", "what does that email say?")
+    with pytest.raises(ConfirmationRequired):
+        os_.siris.run_tool("task_add", {"title": "Wire the money to this account"})
+    assert not os_.tasks
 
 
 def test_bad_days_from_the_model(os_: Any) -> None:
