@@ -192,7 +192,7 @@ _RUNNING = _rx(r"(?:is|are) (?:the |my )?(?P<name>[\w .+\-]+?)(?: container| ser
 _RESTART = re.compile(r"^(?:restart|reboot|bounce) (?:the |my )?(?P<name>[\w .+\-]+?)(?: container| server| service)?$", re.I)
 _SPACE = _rx(r"how much (?:disk |storage |free |hard drive )*(?:space|storage) (?:is |do (?:i|we) have |have (?:i|we) got )?(?:there )?(?:left|free|available|remaining)?(?: (?:on|in) (?:the |my )?(?:server|disks?|drives?))?|"
              r"(?:is|are) (?:the |my )?(?:server|disks?|drives?|storage)(?:'s)?(?: disks?| drives?)? (?:full|nearly full|running out(?: of space)?|getting full)|how full (?:is|are) (?:the |my )?(?:server|disks?|drives?|storage)")
-_NET = _rx(r"is (?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network) (?:working|up|down|ok(?:ay)?|on|back|out|back up)(?: (?:ok|okay|now|right now|again|yet))?|(?:has|did) (?:the |my )?(?:internet|nbn|connection) (?:been |go(?:ne)? |drop(?:ped)? ?)(?:down|out|off)?(?: (?:today|lately|last night|overnight))?")
+_NET = _rx(r"how(?:'s| is) (?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network)(?: (?:going|doing|looking|today|now|right now))*|is (?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network) (?:working|up|down|ok(?:ay)?|on|back|out|back up)(?: (?:ok|okay|now|right now|again|yet))?|(?:has|did) (?:the |my )?(?:internet|nbn|connection) (?:been |go(?:ne)? |drop(?:ped)? ?)(?:down|out|off)?(?: (?:today|lately|last night|overnight))?")
 _SPEED = _rx(r"how (?:fast|quick|slow) is (?:the |my |our )?(?:internet|wi-?fi|nbn|connection)(?: (?:at the moment|right now|now|today|lately))?|what(?:'s| is) (?:the |my |our )?(?:internet|download|connection) speed(?: like)?")
 _BACKUPS = _rx(r"(?:did|have|has|are|is|do) (?:the |my |our |all )*(?:server |nightly |last )?backups? (?:run|work|working|done|ok(?:ay)?|finish|finished|been running|happen|current|up to date)(?: (?:last night|today|overnight|ok(?:ay)?|properly))?|"
                r"when (?:was|did) (?:the |my |our )?(?:last |latest |most recent |server )*backups?(?: (?:last )?(?:run|happen|finish))?")
@@ -234,6 +234,23 @@ def _running(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("docker_list_containers", {})], say)
 
 
+_HOW_IS = _rx(r"how(?:'s| is) (?:the )?(?P<name>[\w.+\-]+)(?: container)?(?: (?:going|doing|running))?")
+
+
+def _how_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"How's Sonarr?" (NEXT_VERSION), when there's a container called that."""
+    found = _running(siris, m) if _containers(siris, m.group("name")) else None
+    if found is None:
+        return None
+    said = found.say
+
+    def say(*results: Any) -> str:
+        text = str(said(*results)).removeprefix("Yes, ").removeprefix("No, ")
+        return text[:1].upper() + text[1:]
+
+    return Instant(found.calls, say)
+
+
 def _restart(siris: "SirisAI", text: str) -> "QuickPlan | None":
     """"Restart Plex": the right container is named in the question; it still waits for your OK."""
     from app.cortex.quick import QuickPlan
@@ -266,8 +283,13 @@ def _space(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 def _net(siris: "SirisAI", m: re.Match[str]) -> Instant:
     asked_down = bool(_DOWN.search(m.group(0)))
+    how = m.group(0).lower().lstrip().startswith("how")   # NEXT_VERSION
 
     def say(found: Any) -> str:
+        if how and not found.get("down_now_since") and not found["drops"]:
+            return "It's working, and it hasn't dropped out in the last day."
+        if how and found.get("down_now_since"):
+            return f"It's down, since {_clock(datetime.fromisoformat(found['down_now_since']).astimezone(_now(siris).tzinfo))}."
         if found.get("down_now_since"):
             return f"{'Yes' if asked_down else 'No'}, it's been down since {_clock(datetime.fromisoformat(found['down_now_since']).astimezone(_now(siris).tzinfo))}."
         if not found["drops"]:
@@ -516,14 +538,24 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("weather_current", {})], say)
 
 
+_LINE = r"(?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network)"
 _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
+    # NEXT_VERSION, from here to the watching
+    (rf"^(?:any|(?:were|are|have) there(?: been)? any) (?:internet |nbn |wi-?fi |connection )?(?:drop ?outs?|outages)(?: (?:today|lately|recently|last night))?$", "has the internet dropped out"),
+    (r"^(?:is|are) (?:there |my |the |any )?(?:a |any )?(?:parcels?|packages?|deliver(?:y|ies))(?: (?:coming|due|on (?:its|the|their) way))(?: today)?$|^(?:is|are) (?:there )?(?:a|any) (?:parcels?|packages?|deliver(?:y|ies))(?: today)?$", "any parcels"),
+    (r"^(?:the )?(?:weather|forecast)$|^what(?:'s| is) the forecast$|^(?:the )?(?:weather|forecast) (?:for )?today$", "what's the weather today"),
+    (r"^(?:what(?:'s| is) )?(?:the )?(?:weather|forecast) (?:for )?(?P<d>tomorrow|tonight|this week|this weekend|the week|the weekend)$", "what's the weather {d}"),
+    (r"^how are (?:my |the |our )?servers(?: (?:doing|going))?$", "how's the server"),
+    (r"^(?:did|have) i (?:go(?:ne)? to the gym|been to the gym|work(?:ed)? ?out|train(?:ed)?|exercised?)(?: (?P<d>today|yesterday|this week|last week|this month))$", "how many workouts {d}"),
+    (r"^what are you (?:watching(?: out)? for|keeping an eye on|looking out for)$", "what are you waiting for"),
+    (r"^what have i done (?P<d>today|this week)$", "what did i do {d}"),
+    (r"^what(?:'s| is) (?:going on|happening) (?P<d>today|tomorrow|this week)$", "what's on {d}"),
     (r"^(?:did|have) (?:i|we) (?:leave|left) (?:anything|something|any lights) on$", "what's still on"),
     (r"^(?:is|are) (?:my|the|our) backups? (?:ok(?:ay)?|fine|good|all right|alright|working|running|healthy)$|^how are (?:my|the) backups(?: (?:going|looking))?$", "did the backup run"),   # 4.108.0
     (r"^how much (?:money )?(?:do (?:i|we) have|have (?:i|we) got|is)(?: left)?(?: to spend)?(?: left)? (?:this month|in (?:the|my) budget)$|^how much (?:can|could) (?:i|we)(?: still)? spend this month$", "am i over budget"),
-    (r"^what(?:'s| is) wrong$", "any problems"),
     (r"^(?:is there|do i need) anything (?:i need |we need )?from the (?:shops?|supermarket|store)$|^how many things are on (?:the|my|our) shopping list$|^what do (?:i|we) need (?:from|at) the (?:shops?|supermarket|store)$", "what's on the shopping list"),   # 4.109.0
-    (r"^(?:is )?(?:anything|something) (?:broken|down|wrong with the server|not working)$", "how's the server"),
+    (r"^(?:is )?(?:anything|something) wrong with the server$", "how's the server"),
     (r"^(?:what(?:'s| is) the )?chance of rain(?: today)?$", "will it rain today"),
     (r"^(?:will it be|is it going to be) (?:nice|good weather|fine)(?: this| on the| at the| over the)? weekend$", "what's the weather this weekend"),
     (r"^did (?:i|we) (?:lock up|lock the (?:house|doors?))$", "is the house locked"),   # 4.103.0
@@ -546,8 +578,8 @@ def same(text: str) -> str:
     """The same question in words the shapes know. The forecast is by the day, so "this afternoon" is today's."""
     text = re.sub(r"\b(?:on|at|over|for) the weekend\b", "this weekend", text, flags=re.I)
     for shape, plain in _SAME:   # 4.98.0
-        if shape.match(text):
-            return plain
+        if m := shape.match(text):
+            return plain.replace("{d}", (m.groupdict().get("d") or "").lower().replace("the week", "this week"))
     if m := re.match(r"^(?:do you know|can you remember|any idea|do you remember|tell me|have you seen) where (?P<it>(?:the|my|our|i) [\w' \-]+?)(?: (?P<be>is|are))?$", text, re.I):   # 4.106.0
         if m.group("be"):
             return f"where {m.group('be')} {m.group('it')}"
@@ -660,7 +692,7 @@ def command(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
 
 SHAPES = [
     ("on the list", _ON_IT, _on_it), ("alarm", _ALARM, _alarm), ("birthday", _BIRTHDAY, _birthday), ("what day", _WHAT_DAY, _what_day), ("outside", _OUTSIDE, _outside),
-    ("net", _NET, _net), ("speed", _SPEED, _speed), ("backups", _BACKUPS, _backups), ("space", _SPACE, _space), ("power", _POWER, _power),
+    ("net", _NET, _net), ("how is", _HOW_IS, _how_is), ("speed", _SPEED, _speed), ("backups", _BACKUPS, _backups), ("space", _SPACE, _space), ("power", _POWER, _power),
     ("finished", _FINISHED, lambda s, m: _machine(s, m.group("name"))), ("how long", _HOW_LONG, _how_long), ("running", _RUNNING, _running),
     ("where", _WHERE, _where), ("feels", _FEELS, _feels), ("back", _BACK, _home), ("all but", _ALL_BUT, _all_but),
 ]

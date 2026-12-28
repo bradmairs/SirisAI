@@ -24,7 +24,7 @@ _UP_DOWN = re.compile(rf"^(?:turn|bring|put) (?:{_NAME} (?P<way>up|down)|(?P<way
 _BRIGHTER = re.compile(rf"^(?:make {_NAME}{_BIT} (?P<way>brighter|dimmer|darker)|(?P<way2>brighten|dim)(?: up| down)? {_NAME.replace('<name>', '<name2>')}{_BIT.replace('<bit>', '<bit2>')})$", re.I)
 _WARMER = re.compile(rf"^make (?:it|{_NAME}|it in {_NAME.replace('<name>', '<name2>')}){_BIT} (?P<way>warmer|hotter|cooler|colder)(?: in (?:here|{_NAME.replace('<name>', '<name3>')}))?$", re.I)
 _VOLUME = re.compile(rf"^(?:(?:turn |put )?(?:the )?volume (?P<way>up|down)|(?:turn|put) (?P<way2>up|down) the volume|(?:make it |a bit |turn it )?(?P<way3>louder|quieter)){_BIT}"
-                     rf"(?: on {_NAME})?$|^(?:turn|put) (?P<way4>up|down) {_NAME.replace('<name>', '<name2>')} volume$|^(?:turn|put) {_NAME.replace('<name>', '<name3>')} volume (?P<way5>up|down)$", re.I)
+                     rf"(?: (?:on|in) {_NAME})?$|^(?:turn|put) (?P<way4>up|down) {_NAME.replace('<name>', '<name2>')} volume$|^(?:turn|put) {_NAME.replace('<name>', '<name3>')} volume (?P<way5>up|down)$", re.I)
 _VOLUME_TO = re.compile(rf"^(?:set |turn |put )?(?:the )?volume (?:(?:on|of) {_NAME} )?(?:to |at |down to |up to )?(?P<pct>\d{{1,3}}) ?(?:%|percent)?$", re.I)
 _PLAYER = re.compile(r"^(?P<action>pause|play|resume|stop|mute|unmute|next|skip|previous)(?: (?:it|this|that|the music|music|(?:this |the |the next )?episode|the song|this song|that song|song|track|this track|the next song))?$", re.I)
 _SKIP = re.compile(r"^(?:next|skip|previous)\b|\b(?:song|track)$", re.I)
@@ -150,6 +150,9 @@ def _temperature(siris: "SirisAI", name: str, *, to: float | None = None, by: fl
     return _call("climate", "set_temperature", [heater], {"temperature": to}, f"Done, the {clarify.label(heater)} is set to {to:g}°.")
 
 
+_TV_NAME = re.compile(r"^(?:the )?(?P<room>[\w' ]+ )?(?:tv|telly|television)$", re.I)
+
+
 def _player(siris: "SirisAI", name: str, states: tuple[str, ...] = ("playing",)) -> dict[str, Any] | None:
     """The named speaker or TV; with no name, the only one playing, or the only one there is."""
     from app.cortex import clarify
@@ -157,7 +160,14 @@ def _player(siris: "SirisAI", name: str, states: tuple[str, ...] = ("playing",))
 
     players = [s for s in _here(siris) if s["entity_id"].startswith("media_player.")]
     if name:
+        everything = players
         players = clarify.matching(players, name, ("media_player",))
+        if not players and (tv := _TV_NAME.match(name)):   # NEXT_VERSION: "the tv", when none is called that
+            from app.cortex import devices
+
+            sets = devices._tvs(everything)  # noqa: SLF001
+            where = (tv.group("room") or "").strip()
+            players = [s for s in clarify.matching(sets, where, ("media_player",))] if where else sets
         return players[0] if len(players) == 1 else None
     active = [p for p in players if p["state"] in states]
     if len(active) > 1 and rooms.room():   # 4.98.0: "turn the music down", said in the kitchen
@@ -254,13 +264,8 @@ def _part_way(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | Question | Non
 
 
 def _mute(siris: "SirisAI", m: re.Match[str]) -> "QuickPlan | None":
-    from app.cortex import devices
-
     name = m.group("name").lower()
     player = _player(siris, name)
-    if player is None and re.fullmatch(r"tv|telly|television", name):
-        sets = devices._tvs([s for s in _here(siris) if s["entity_id"].startswith("media_player.")])  # noqa: SLF001
-        player = sets[0] if len(sets) == 1 else None
     said = m.group("what").lower().replace("silence", "mute")
     return _control(siris, player, said, f"Done, the {{}} is {said}d.")
 

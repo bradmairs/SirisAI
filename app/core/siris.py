@@ -476,6 +476,8 @@ _CATEGORY_NAMES: dict[str, str] = {
     "timer_control": "reminders",
     "reminders_sent": "reminders",
     "day_plan": "calendar",
+    "look_back": "health",   # steps, sleep and spending
+    "check_everything": "system",
     "asked_lately": "memory",
     "notify": "notify",
     "list_pending_notifications": "notify",
@@ -1311,8 +1313,9 @@ class SirisAI:
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
         from app.plugins.builtin.days import DAY_TOOLS
         from app.plugins.builtin.done_log import DidItTool, WhenLastTool
+        from app.plugins.builtin.overall import OVERALL_TOOLS
 
-        for around_tool in (*AROUND_TOOLS, *DAY_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
+        for around_tool in (*AROUND_TOOLS, *DAY_TOOLS, *OVERALL_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
             self.tools.register(around_tool(self))
         if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:
             self.tools.register(AnnounceTool(self))

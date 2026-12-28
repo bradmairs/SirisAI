@@ -23,7 +23,7 @@ _THINGS = r"(?:devices?|lights?|lamps?|plugs?|switch(?:es)?|things?|bulbs?)"
 _MISSING = _rx(rf"(?:which|what) (?:of (?:the|my) )?{_THINGS} (?:keeps? (?:on )?(?:missing(?: commands)?|failing|dropping out|not (?:working|responding))|(?:is|are)(?:n't| not) (?:very )?reliable|(?:is|are|has been|have been) (?:the )?(?:least reliable|(?:most )?unreliable|playing up)|(?:don't|doesn't|do not) (?:always )?(?:do as (?:they're|it's) (?:told|asked)|work properly|listen))"
                rf"|what(?:'s| is| has been|'s been) (?:unreliable|playing up)|(?:is|are) (?:anything|any {_THINGS}) (?:unreliable|playing up)|how reliable are (?:my|the) {_THINGS}")
 _HOW_RELIABLE = _rx(r"(?:how reliable is|is) (?:the |my )?(?P<name>[\w' \-]+?)(?: (?:been )?(?:reliable|unreliable|playing up))?")
-_SILENT = _rx(rf"(?:which|what) {_THINGS} (?:is|are)(?:n't| not) (?:responding|answering|online|connected)|(?:which|what) {_THINGS} (?:is|are) (?:offline|unavailable|not responding|dead)|what(?:'s| is)(?:n't| not) responding|what isn't responding|(?:is|are) (?:anything|any {_THINGS}) (?:offline|unavailable|not responding|dead)")
+_SILENT = _rx(rf"(?:which|what) {_THINGS} (?:is|are)(?:n't| not) (?:responding|answering|online|connected|working)|(?:which|what) {_THINGS} (?:is|are) (?:offline|unavailable|not responding|dead)|what(?:'s| is)(?:n't| not) responding|what isn't responding|(?:is|are) (?:anything|any {_THINGS}) (?:offline|unavailable|not responding|dead)")
 _CONTROLLED = frozenset("light switch fan climate media_player cover lock vacuum humidifier valve alarm_control_panel camera".split())
 _SENT = ("home_assistant_call_service", "home_assistant_media_control")
 

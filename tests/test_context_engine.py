@@ -80,14 +80,14 @@ def test_chat_prepends_context_as_system_message_by_default(client: TestClient) 
     fake_siris.llm = fake_llm  # type: ignore[assignment]
     app.dependency_overrides[get_siris] = lambda: fake_siris
     try:
-        client.post("/siris/chat", json={"prompt": "how's everything looking?"})
+        client.post("/siris/chat", json={"prompt": "what do you make of the house lately?"})
     finally:
         app.dependency_overrides.pop(get_siris, None)
 
     sent_messages = fake_llm.calls[0]
     assert sent_messages[0]["role"] == "system"
     assert "Current system status" in sent_messages[0]["content"]
-    assert sent_messages[-1] == {"role": "user", "content": "how's everything looking?"}
+    assert sent_messages[-1] == {"role": "user", "content": "what do you make of the house lately?"}
 
 
 def test_chat_skips_context_when_use_context_false(client: TestClient) -> None:

@@ -268,13 +268,21 @@ def _scene(siris: "SirisAI", text: str) -> QuickPlan | None:
     return None
 
 
+def _by_kind(siris: "SirisAI", name: str) -> tuple[str, str] | None:
+    """"The living room tv" (NEXT_VERSION), when it's called something else."""
+    from app.cortex import adjust, clarify
+
+    player = adjust._player(siris, name.lower()) if re.search(r"\b(?:tv|telly|television)$", name, re.I) else None  # noqa: SLF001
+    return (player["entity_id"], clarify.label(player)) if player else None
+
+
 def _media(siris: "SirisAI", text: str) -> QuickPlan | None:
     if siris.tools.get("home_assistant_media_control") is None:
         return None
     m = _MEDIA.match(text)
     if m:
         action = {"resume": "play"}.get(m.group("action").lower(), m.group("action").lower())
-        found = _one(siris, "media_player", m.group("player"))
+        found = _one(siris, "media_player", m.group("player")) or _by_kind(siris, m.group("player"))
         if found:
             words = {"play": "playing", "pause": "paused", "stop": "stopped", "mute": "muted", "unmute": "unmuted"}[action]
             return QuickPlan("home_assistant_media_control", {"player": found[0], "action": action}, f"Done, the {found[1]} is {words}.")
@@ -474,6 +482,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     from app.cortex import around, comforts, devices, facts, here, phones, premises, screens
 
     text = re.sub(r"^(open|close|shut) all (?:of )?(?:the |my )?(?=[\w' ]*(?:blinds|curtains|shades|shutters)$)", r"\1 the ", text, flags=re.I)   # 4.109.0
+    text = re.sub(r"^((?:turn|switch|put) (?:on|off)) all (?:of )?(?:the |my )?(lights? (?:upstairs|downstairs))$", r"\1 the \2", text, flags=re.I)   # NEXT_VERSION
     text = re.sub(r"^(?:turn|switch) on (?P<n>.+?) (?:to|at) (?P<p>\d{1,3} ?(?:%|percent))$", r"set \g<n> to \g<p>", text, flags=re.I)   # 4.111.0
     for attempt in (_learned, _all_lights, _brief, _rest, _gym_last, here.room_lights, _device, _scene, _media, _climate, _adjust):
         if attempt not in (_learned, _all_lights) and _NOT_SIMPLE.search(text):

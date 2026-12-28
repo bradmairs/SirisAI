@@ -105,7 +105,7 @@ def test_anything_i_need_to_know(client: TestClient) -> None:
     siris, _ = _with()
     for i in siris.attention.list("open"):
         siris.attention.close(i["id"], "dismissed")
-    assert _say(siris, "any-0", "is everything ok?") == ["Nothing needs you right now."]
+    assert _say(siris, "any-0", "what needs my attention?") == ["Nothing needs you right now."]
     siris.attention.raise_item("t:1", "alert", "The disk is nearly full", source="test", severity="urgent")
     siris.attention.raise_item("t:2", "alert", "The car needs a service", source="test")
     assert quick.plan(siris, "dismiss the second one", "any-1") is None   # nothing was read out yet
