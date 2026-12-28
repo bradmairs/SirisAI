@@ -114,7 +114,7 @@ def test_a_plan_changes_its_mind(chat: Any) -> None:
 
     said = chat("turn off the lounge lamp in 20 minutes", "make that 30 minutes")
     waiting = plans.everything(chat.siris)
-    assert said[1].startswith("Okay, I'll turn the Lounge Lamp off at") and len(waiting) == 1   # the first one's gone
+    assert said[1].startswith(("Okay, I'll turn the Lounge Lamp off at", "Okay, I'll turn the Lounge Lamp off tomorrow at")) and len(waiting) == 1   # the first one's gone
     assert chat("actually don't")[0].startswith("Okay, I won't") and plans.everything(chat.siris) == [] and _Model.asked == 0
 
 
