@@ -29,7 +29,7 @@ stay or go like the rest. "Than usual" is against the middle of the USUAL_DAYS b
 4.105.1: two more he asked for by name. Sleepbuds is something done that evening, so the night's hours count toward what
 it does for you; woke with a headache belongs to the night. Both are his to tap, and get the same first MORNINGS days.
 
-NEXT_VERSION: Sleepbuds became "No sleepbuds" (he wears them most nights, so the tag is for the nights he doesn't). It means
+4.121.1: Sleepbuds became "No sleepbuds" (he wears them most nights, so the tag is for the nights he doesn't). It means
 the opposite, so nothing kept under the old name is rewritten: `yours` reads it the other way round. From the day the new
 tag joins your list, a night you left it alone counts as one with them in, if you used the tags or rated your sleep that
 morning; untagged nights before then still say nothing either way.
@@ -142,7 +142,7 @@ TAGS: list[tuple[str, str, str, Auto | None]] = [
     ("noisy_evening", "Noisy evening", "a noisy evening", _at_least("noise_evening_db", LOUD_DB)),
     ("sore", "Sore or in pain", "a day you were sore or in pain", None),
     ("sleep_aid", "Sleep aid", "a sleep aid", None),
-    ("no_sleepbuds", "No sleepbuds", "going to bed without Sleepbuds", None),   # NEXT_VERSION; "sleepbuds" since 4.105.1
+    ("no_sleepbuds", "No sleepbuds", "going to bed without Sleepbuds", None),   # 4.121.1; "sleepbuds" since 4.105.1
 ]
 
 
@@ -402,7 +402,7 @@ def the_list(siris: "SirisAI", today: date | None = None) -> dict[str, Any]:
     today = today or overview.today(siris)
     kept = siris.state.get(_key()) or {}
     for new, old in TURNED.items():
-        if old in kept.get("active", []) and new not in kept["active"]:   # NEXT_VERSION: in its place
+        if old in kept.get("active", []) and new not in kept["active"]:   # 4.121.1: in its place
             kept = {**kept, "active": [new if k == old else k for k in kept["active"]], "since": {**{k: d for k, d in kept["since"].items() if k != old}, new: today.isoformat()}}
             siris.state.set(_key(), kept)
     have = {*kept.get("active", []), *kept.get("removed", {}), *kept.get("declined", [])}

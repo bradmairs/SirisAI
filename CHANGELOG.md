@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.121.1 — 2026-12-28
+
+- **The Sleepbuds tag is now "No sleepbuds"**, for the nights you go without, since you wear them most nights.
+- **Earlier nights keep their meaning.** One tagged Sleepbuds reads as a night with them in, and one where you'd switched the tag off reads as a night without. A night you never tagged before this change still counts as neither.
+- **From now on, a night you leave untagged counts as one with them in**, as long as you tagged something else or rated your sleep that morning. That's what the nights without are compared against.
+- **By saying it:** "I didn't wear my Sleepbuds last night" and "I forgot my Sleepbuds" set the tag. "I wore my Sleepbuds last night" records that you had them in.
+
 ## 4.121.0 — 2026-12-28
 
 - **More of a conversation stays quick.** After a light: "no, just the kitchen", "the kitchen too", "half", "full brightness", and "no, I meant the office" after a short one like "too bright". After a timer: "and another for 5 minutes for the eggs", "how long on the oven?". After spending: "on what?", "and groceries?". After emails: "anything else?", "the important ones". After a meeting: "when does it finish?", "who's going?", "how long will it take to get there?". After steps or sleep: "is that normal?".

@@ -263,7 +263,7 @@ _TAG = re.compile(r"^(?:tag|mark) (?:last night|(?P<today>today|tonight)|yesterd
                   r"^i(?:'ve)? (?P<tag4>w[ao]ken?(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine))(?: (?:this morning|today|again))?$", re.I)   # 4.105.1
 _BUDS = re.compile(r"^(?:(?P<no>i (?:didn't|did not|haven't|forgot to|won't|will not|am not)(?: be)? (?:wear(?:ing)?|us(?:e|ing)|put(?:ting)?(?: in)?|have|sleep(?:ing)? with|go(?:ing)? to bed with)|"
                    r"i'm not (?:wearing|using|putting in|sleeping with|going to bed with)|i (?:slept|went to bed) without|i'm (?:sleeping|going to bed) without|i forgot|no)|"
-                   r"i (?:wore|used|had|slept with|put in)|i'm wearing)(?: (?:my|the|any))? (?:(?:bose|ozlo) )?sleep ?buds(?: in)?(?: (?:last night|yesterday|(?P<today>tonight)))?$", re.I)   # NEXT_VERSION
+                   r"i (?:wore|used|had|slept with|put in)|i'm wearing)(?: (?:my|the|any))? (?:(?:bose|ozlo) )?sleep ?buds(?: in)?(?: (?:last night|yesterday|(?P<today>tonight)))?$", re.I)   # 4.121.1
 
 
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":

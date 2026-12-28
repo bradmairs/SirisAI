@@ -351,7 +351,7 @@ def test_they_can_be_said(siris, said: str, key: str | None) -> None:
     assert (plan.arguments["tag"] if plan is not None and plan.tool == "health_sleep_tag" else None) == key
 
 
-# -- NEXT_VERSION: "No sleepbuds", for the nights without them --------------------------------------------------------
+# -- 4.121.1: "No sleepbuds", for the nights without them --------------------------------------------------------
 
 @pytest.mark.parametrize(("said", "on", "today"), [
     ("I didn't wear my Sleepbuds last night", True, False), ("I did not use my sleep buds last night", True, False), ("I forgot my sleepbuds last night", True, False),
