@@ -66,6 +66,30 @@ def _warmest(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([], lambda: f"The {a}, at {x:g}{unit}. " + (f"The {b} is the same." if x == y else f"Then the {b}, at {y:g}{unit}."))
 
 
+_COMPARE = _rx(rf"(?:is (?:it |the |my )?(?P<how>warmer|hotter|colder|cooler) in the (?P<a>[\w' ]+?) (?:or|than)(?: in)?(?: the)? (?P<b>[\w' ]+?)|is the (?P<a2>[\w' ]+?) (?P<how2>warmer|hotter|colder|cooler) than the (?P<b2>[\w' ]+?)"
+               rf"|(?:what(?:'s| is) the (?:temperature )?difference between|compare) the (?P<a3>[\w' ]+?) and (?:the )?(?P<b3>[\w' ]+?) temperatures?|(?:how much|how many degrees) (?P<how4>warmer|hotter|colder|cooler) is the (?P<a4>[\w' ]+?) than the (?P<b4>[\w' ]+?)){_NOW}")
+
+
+def _compare(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"Is the bedroom warmer than the lounge?" (NEXT_VERSION)."""
+    got = {k.rstrip("234"): v.lower() for k, v in m.groupdict().items() if v}
+    rooms = {n.lower().removesuffix(" room"): (n, v) for n, v, _ in _temperatures(siris)}
+    a, b = (rooms.get(got[k].removesuffix(" room")) for k in ("a", "b"))
+    if a is None or b is None or a == b:
+        return None
+    gap = round(a[1] - b[1], 1)
+    both = f"the {a[0]} is {a[1]:g} °C and the {b[0]} {b[1]:g}"
+    if abs(gap) < 0.3:
+        return Instant([], lambda: f"About the same: {both}.")
+    how = got.get("how")
+    if how is None or m.group("how4") or re.search(r"\bor\b", m.group(0), re.I):
+        hot = how in (None, "warmer", "hotter")
+        first = a if (gap > 0) == hot else b
+        return Instant([], lambda: f"The {first[0]} is {abs(gap):g} degrees {how or 'warmer'}: {both}.")
+    yes = (gap > 0) == (how in ("warmer", "hotter"))
+    return Instant([], lambda: f"{'Yes' if yes else 'No'}, by {abs(gap):g} degrees: {both}.")
+
+
 def _average(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     rooms = sorted(_temperatures(siris), key=lambda r: -r[1])
     if not rooms:
@@ -327,7 +351,7 @@ def _cover_later(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([], lambda: f"I always check with you before opening or closing those, so I can't leave it for later.{remind}")
 
 
-SHAPES = [("cover later", _COVER_LATER, _cover_later), ("warmest room", _WARMEST, _warmest), ("house temperature", _AVERAGE, _average), ("in or out", _INOUT, _in_or_out), ("draw", _DRAW, _draw), ("automations ran", _RAN, _ran), ("automations off", _AUTO_OFF, _auto_off),
+SHAPES = [("cover later", _COVER_LATER, _cover_later), ("warmest room", _WARMEST, _warmest), ("compare rooms", _COMPARE, _compare), ("house temperature", _AVERAGE, _average), ("in or out", _INOUT, _in_or_out), ("draw", _DRAW, _draw), ("automations ran", _RAN, _ran), ("automations off", _AUTO_OFF, _auto_off),
           ("about", _ABOUT, _about), ("person fact", _FACT, _fact), ("noted", _NOTED, _noted)]
 
 __all__ = ["SHAPES", "command"]

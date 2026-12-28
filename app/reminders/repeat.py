@@ -12,6 +12,17 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+# NEXT_VERSION: `mins:120@08:00-21:00` is every two hours in the day, and `mins:30@10:15-18:00!2026-12-28` is only that day.
+_MINS = re.compile(r"mins:(\d{1,3})@(\d\d):(\d\d)-(\d\d):(\d\d)(?:!(\d{4}-\d\d-\d\d))?")
+_MINS_SAID = re.compile(r"(?:(\d{1,3}|two|three|four|six) )?(minutes?|mins?|hours?)(?: from (\d\d):(\d\d) to (\d\d):(\d\d))?(?: only on (\d{4} \d\d \d\d))?|hourly")
+WAKING = ("08:00", "21:00")
+LEAST = 15   # minutes
+
+
+class Finished(ValueError):
+    """It was only until then, and that's past."""
+
+
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _SHORT = {"mon": 0, "tue": 1, "tues": 1, "wed": 2, "weds": 2, "thu": 3, "thur": 3, "thurs": 3, "fri": 4, "sat": 5, "sun": 6}
 DAY = r"(?:mon|tues?|wed(?:nes|s)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?s?"
@@ -36,6 +47,16 @@ def rule(text: str, first: datetime) -> str:
     at = f"@{first:%H:%M}"
     if said in ("day", "daily", "days", "1 day", "everyday"):
         return f"daily{at}"
+    said = re.sub(r"(minutes?|mins?|hours?),? (?:from )?(\d{1,2}(?::\d\d)? [ap]m) to (\d{1,2}(?::\d\d)? [ap]m)$", lambda h: f"{h.group(1)} from {_day_time(h.group(2))} to {_day_time(h.group(3))}", said)   # as `words` says it
+    if m := _MINS_SAID.fullmatch(said):
+        n = {None: 1, "two": 2, "three": 3, "four": 4, "six": 6}.get(m.group(1)) or int(m.group(1))
+        n = n if (m.group(2) or "h").startswith("m") else n * 60
+        if not LEAST <= n <= 720:
+            raise ValueError(f"I can't repeat '{text}': through the day it's from every {LEAST} minutes to every 12 hours.")
+        begin, end = (f"{m.group(3)}:{m.group(4)}", f"{m.group(5)}:{m.group(6)}") if m.group(3) else WAKING
+        if end <= begin:
+            raise ValueError("That has to start and end on the same day.")
+        return f"mins:{n}@{begin}-{end}{'!' + m.group(7).replace(' ', '-') if m.group(7) else ''}"
     if said in ("weekday", "weekdays", "work day", "workday", "workdays"):
         return f"weekly:0,1,2,3,4{at}"
     if said in ("weekend", "weekends"):
@@ -88,6 +109,8 @@ def _fits(kind: str, days: list[int], every: int, day: date, start: date) -> boo
 
 def following(kept: str, after: datetime, zone: Any, start: datetime | None = None) -> datetime:
     """The first time (UTC) the rule fits that's later than `after`. `start`: one it fell on, which says which weeks count."""
+    if m := _MINS.fullmatch(kept):
+        return _within(m, after, zone, start)
     kind, days, every, hour, minute = _read(kept)
     day = after.astimezone(zone).date()
     began = start.astimezone(zone).date() if start else None
@@ -100,8 +123,40 @@ def following(kept: str, after: datetime, zone: Any, start: datetime | None = No
     raise ValueError(f"No next time for {kept}")
 
 
+def _within(m: re.Match[str], after: datetime, zone: Any, start: datetime | None) -> datetime:
+    """The next one in the day's hours, counted from the last one that day. With no last one, the first moment there is."""
+    step = timedelta(minutes=int(m.group(1)))
+    day = after.astimezone(zone).date()
+    for d in (day, day + timedelta(days=1)):
+        if m.group(6) and d.isoformat() != m.group(6):
+            continue
+        begin, end = (datetime(d.year, d.month, d.day, int(h), int(mm), tzinfo=zone).astimezone(UTC) for h, mm in ((m.group(2), m.group(3)), (m.group(4), m.group(5))))
+        if start is None:
+            at = max(after + timedelta(seconds=61), begin)
+        else:
+            at = start if start.astimezone(zone).date() == d and start >= begin else begin
+            if at <= after:
+                at += step * ((after - at) // step + 1)
+        if at <= end:
+            return at
+    raise Finished(f"No more of {m.group(0)}")
+
+
+def _day_time(said: str) -> str:
+    m = re.fullmatch(r"(\d{1,2})(?::(\d\d))? ([ap])m", said)
+    assert m is not None
+    return f"{int(m.group(1)) % 12 + (12 if m.group(3) == 'p' else 0):02d}:{m.group(2) or '00'}"
+
+
+def _clock(h: str, minute: str) -> str:
+    n = int(h)
+    return f"{n % 12 or 12}{'' if minute == '00' else f':{minute}'} {'am' if n < 12 else 'pm'}"
+
+
 def moved(kept: str, to: datetime) -> str:
     """The rule once it falls at `to` (local) from now on. ValueError when that doesn't say which days it means."""
+    if _MINS.fullmatch(kept):
+        return kept   # it's counted from the last one anyway
     kind, days, _, _, _ = _read(kept)
     rule_, _, _ = kept.partition("@")
     if kind == "weekly" and to.weekday() not in days:
@@ -119,6 +174,10 @@ def nth(n: int) -> str:
 
 def words(kept: str) -> str:
     """"every second Tuesday"."""
+    if m := _MINS.fullmatch(kept):
+        n = int(m.group(1))
+        often = f"every {n} minutes" if n % 60 else "every hour" if n == 60 else f"every {n // 60} hours"
+        return f"{often} until {_clock(m.group(4), m.group(5))}" if m.group(6) else f"{often}, {_clock(m.group(2), m.group(3))} to {_clock(m.group(4), m.group(5))}"
     kind, days, every, _, _ = _read(kept)
     if kind == "daily":
         return "every day"
@@ -135,4 +194,4 @@ def words(kept: str) -> str:
     return f"every {'' if every == 1 else {2: 'second ', 3: 'third ', 4: 'fourth '}.get(every, f'{nth(every)} ')}{listed}"
 
 
-__all__ = ["DAY", "DAYS", "following", "moved", "nth", "rule", "weekday", "words"]
+__all__ = ["DAY", "DAYS", "Finished", "following", "moved", "nth", "rule", "weekday", "words"]

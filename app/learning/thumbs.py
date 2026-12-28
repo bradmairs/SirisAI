@@ -64,6 +64,9 @@ def record(siris: "SirisAI", conversation_id: str, note: str = "", right_tool: s
         "right_tool": right,
         "case": None,
     }
+    from app.cortex import reworded
+
+    reworded.forget(siris, turn["request"])   # NEXT_VERSION: it may have been taken for another question
     subject = turn["tools"][0] if turn["tools"] else "chat"
     siris.outcomes.record(subject, "corrected", source="thumbs", detail=entry, ref=f"thumbs:{turn['message_id']}")
 

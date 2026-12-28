@@ -97,6 +97,7 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "listenarr_base_url": ("Connections", "Listenarr address", "Set when a service moves (the feed offers it); keys stay in .env", True),
     "cleanuparr_base_url": ("Connections", "Cleanuparr address", "Set when a service moves (the feed offers it); keys stay in .env", True),
     "quick_commands": ("Speed", "Instant home commands", "Plain light/switch/fan commands without the model", False),
+    "understand_rewordings": ("Speed", "Understand other wordings", "The model picks which everyday question you meant. Used once it has passed its test (the checks page)", False),
     "ollama_num_ctx": ("Speed", "Model context (tokens)", "-1: match Ollama's own (recommended); a number forces one; 0: send none. Applies on restart", True),
     "history_keep_messages": ("Speed", "Conversation kept word for word (messages)", "Older ones are summarised", False),
     "ollama_keep_alive": ("Speed", "Keep the model loaded for", "e.g. 30m; -1 always; blank: Ollama's 5 minutes", True),

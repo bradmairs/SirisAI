@@ -31,7 +31,7 @@ class SetReminderTool(Tool):
             "message": {"type": "string", "description": "What to remind about, e.g. 'take the bins out'. For a plain timer, 'Timer finished'."},
             "in_minutes": {"type": "number", "description": "Fire this many minutes from now. Use this or `at`, not both."},
             "at": {"type": "string", "description": "When to fire: '19:00', '7:30pm' (next occurrence) or an ISO date-time."},
-            "repeat": {"type": "string", "description": "Only for a repeating reminder: 'daily', 'weekdays', 'weekends', 'tuesday', 'monday and thursday', 'every 2 weeks', 'every 3 days', 'monthly', 'every 6 months', 'yearly'."},
+            "repeat": {"type": "string", "description": "Only for a repeating reminder: 'daily', 'weekdays', 'weekends', 'tuesday', 'monday and thursday', 'every 2 weeks', 'every 3 days', 'monthly', 'every 6 months', 'yearly', 'every 2 hours' (8 am to 9 pm unless given as 'every 2 hours from 09:00 to 17:00')."},
         },
         "required": ["message"],
     }

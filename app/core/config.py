@@ -649,6 +649,9 @@ class Settings(BaseSettings):
     # no confirmation is needed (app/cortex/quick.py). Anything else, or
     # anything unclear, goes to the model as before.
     quick_commands: bool = True
+    # An everyday question in words SirisAI doesn't know: the local model picks which known one it is (app/cortex/reworded.py).
+    # Only once that model has passed a test here.
+    understand_rewordings: bool = True
     # Also match tools by meaning when an embedding model is configured
     # (SIRISAI_EMBEDDING_PROVIDER=ollama) -- see app/plugins/selector.py.
     tool_selection_semantic: bool = True

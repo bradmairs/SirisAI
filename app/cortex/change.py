@@ -156,7 +156,7 @@ def _step(siris: "SirisAI", r: dict[str, Any], at: datetime, now: datetime, once
         return QuickPlan("change_reminder", arguments, f"Okay, {jot.spoken(at - now)} left{'' if name == 'Timer' else f' on the {name.lower()}'}, until {when.removeprefix('at ')}.")
     if not r.get("repeat"):
         return QuickPlan("change_reminder", arguments, f"Okay, moved to {when.removeprefix('at ').removeprefix('on ')}: {name}.")
-    if once:
+    if once or str(r["repeat"]).startswith("mins"):
         return QuickPlan("change_reminder", {**arguments, "only_this_time": True}, f"Okay, just this time, {when}: {name}. It's {r['repeats']} after that.")
     try:
         rule = repeat.moved(str(r["repeat"]), at.astimezone(zone))

@@ -74,7 +74,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import away, card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, second_go, talk, taught, timings, trial, why, without_model
+from app.cortex import away, card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.home_assistant import came_true
 from app.learning import from_chat, stumbles, to_model
@@ -719,6 +719,7 @@ class Cortex:
             return await self._quick(siris, conversation_id, was.request) if isinstance(planned, quick.QuickPlan) else None
         if said.kind == "wrong":
             await asyncio.to_thread(stumbles.note, siris, was.request, "wrong")
+            await asyncio.to_thread(reworded.forget, siris, was.request)
             if was.goes >= second_go.MOST:
                 self.timer.path = "quick"
                 text = second_go.enough(was)
@@ -774,6 +775,29 @@ class Cortex:
             return await self._ask_which(siris, conversation_id, meant)
         return await self._quick(siris, conversation_id, meant) or await self._instant(siris, conversation_id, meant)
 
+    async def _other_words(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"How toasty is the study?" (NEXT_VERSION, app/cortex/reworded.py)."""
+        try:
+            with self.timer.stage("wording"):
+                found = await reworded.meant(siris, prompt, conversation_id)
+            if found is None:
+                return None
+            if found.does and not found.known:
+                planned = await asyncio.to_thread(quick.plan, siris, found.text, conversation_id)
+                if not isinstance(planned, quick.QuickPlan):
+                    return None
+                await asyncio.to_thread(reworded.asking, siris, conversation_id, found)
+                return await self._ask_which(siris, conversation_id, clarify.Question(
+                    [clarify.Option(found.text, planned.tool, planned.arguments, planned.reply)], text=f"Do you mean \"{found.text}\"?"))
+            answer = await self._quick(siris, conversation_id, found.text) if found.does else None
+            answer = answer or await self._instant(siris, conversation_id, found.text) or await self._quick(siris, conversation_id, found.text)
+        except Exception:  # noqa: BLE001 - the ordinary way, then
+            logger.info("Working out another wording failed", exc_info=True)
+            return None
+        if answer is not None and not answer.error and not answer.pending_confirmation:
+            await asyncio.to_thread(reworded.keep, siris, found.said, found.line)
+        return answer
+
     async def _ask_which(self, siris: "SirisAI", conversation_id: str, question: clarify.Question) -> CortexResult:
         """"Did you mean the Lounge Lamp or the Lounge Strip?" (4.67, app/cortex/clarify.py)."""
         self.timer.path = "quick"
@@ -803,6 +827,7 @@ class Cortex:
             return None
         self.timer.path = "quick"
         options, phrase = chosen
+        await asyncio.to_thread(reworded.settled, siris, conversation_id, bool(options))
         said: list[str] = []
         ran: list[ToolCallOutcome] = []
         for option in options:
@@ -956,6 +981,11 @@ class Cortex:
         set_turn_question(about)
 
         chatting = use_tools and not images and self._doubted is None and card_reply.current() is None and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
+
+        if use_tools and not images and not chatting and self._doubted is None and card_reply.current() is None and about == prompt:   # NEXT_VERSION
+            other_words = await self._other_words(siris, conversation_id, prompt)
+            if other_words is not None:
+                return other_words
 
         # Choosing tools doesn't depend on the context, so it runs alongside
         # gathering it (4.6) instead of after.
