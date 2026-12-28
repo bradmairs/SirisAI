@@ -479,15 +479,25 @@ class SleepFactorsTool(_HealthTool):
     """6.58: what goes with better or worse sleep."""
 
     name = "health_sleep_factors"
-    description = ("What goes with better or worse sleep and readiness over the last 6 weeks: drinks, caffeine, late workouts and "
-                   "screen time, with the two clearest differences. For 'what's hurting my sleep', 'does drinking affect my sleep'.")
+    description = ("What goes with better or worse sleep and readiness: drinks, caffeine, stress, a late meal and the user's other sleep tags, "
+                   "with the clearest differences. For 'what's hurting my sleep', 'does drinking affect my sleep' (give `tag`), "
+                   "'why did I sleep badly last night' (`about` last_night), 'how often do I have a busy mind' (`tag`, and `about` how_often).")
     permission = ToolPermission.READ
-    parameters = {"type": "object", "properties": {}, "required": []}
+    parameters = {"type": "object", "properties": {
+        "tag": {"type": "string", "description": "One tag, in a few words. Leave out for everything."},
+        "about": {"type": "string", "enum": ["effect", "how_often", "last_night"], "description": "What to say. Defaults to effect."}}, "required": []}
 
-    def run(self, **kwargs: Any) -> Any:
-        from app.health import sleep_factors
+    def run(self, tag: str | None = None, about: str = "effect", **kwargs: Any) -> Any:
+        from app.health import sleep_factors, sleep_tags, tag_lessons
 
-        return sleep_factors.find(self._siris)
+        if about == "last_night":
+            return tag_lessons.last_night(self._siris)
+        if not tag:
+            return sleep_factors.find(self._siris)
+        found = sleep_tags.meant(tag)
+        if found is None:
+            raise ValueError(f"There's no tag called {tag}. There are: {', '.join(sleep_tags.label(k) for k in sleep_tags.KEYS)}.")
+        return tag_lessons.evenings(self._siris, found[0]) if about == "how_often" else tag_lessons.one(self._siris, found[0])
 
 
 class GymRestTimerTool(_HealthTool):

@@ -32,7 +32,7 @@ it does for you; woke with a headache belongs to the night. Both are his to tap,
 4.121.1: Sleepbuds became "No sleepbuds" (he wears them most nights, so the tag is for the nights he doesn't). It means
 the opposite, so nothing kept under the old name is rewritten: `yours` reads it the other way round. From the day the new
 tag joins your list, a night you left it alone counts as one with them in, if you used the tags or rated your sleep that
-morning; untagged nights before then still say nothing either way.
+morning; untagged nights before then still say nothing either way. NEXT_VERSION: the same goes for every tag (`left_alone`).
 
 Kept per person in state, `health_tags_list:<user>`.
 """
@@ -223,8 +223,13 @@ def yours(key: str, m: dict[str, float]) -> float | None:
 
 
 def left_alone(kept: dict[str, Any], key: str, day: str, m: dict[str, float], rated: bool) -> bool | None:
-    """An exception you didn't tag: "no" once it's been on your list to tag, on a day you looked. Otherwise not known."""
-    since = kept["since"].get(key) if key in TURNED and key in kept["active"] else None
+    """A tag you could have tapped and didn't: "no", from the day it joined your list, on a day you looked. One Apple Health
+    fills in isn't guessed at: nothing from it means not known.
+
+    Every tag since NEXT_VERSION (No sleepbuds first, 4.121.1). SirisOS sends a tap as yes and nothing for the rest, so the
+    ones only you can tap had no evenings without them, and were never weighed at all."""
+    theirs = _BY_KEY[key][3] is not None and key in kept.get("known", [])
+    since = kept["since"].get(key) if key in kept["active"] and not theirs else None
     return False if since and day >= since and (rated or any(name.startswith("tag_") for name in m)) else None
 
 
@@ -317,17 +322,17 @@ _CALLED: dict[str, str] = {
     "disturbed": r"disturbed|disturbed by (?:someone|something|noise|the \w+)|woken up|woken by .{2,30}",
     "sleep_aid": r"sleep(?:ing)? (?:aid|tablets?|pills?)|melatonin|magnesium|melatonin and magnesium|magnesium and melatonin",
     "no_sleepbuds": rf"(?:no|without|not? wearing|forgot|forgetting|skipped)(?: (?:my|the|any))? {_BUDS}",
-    "woke_headache": r"(?:woke|waking|woken)(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine)|morning headache|headache (?:this morning|on waking|when i woke(?: up)?)",
+    "woke_headache": r"(?:w[ao]ke|waking|woken)(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine)|morning headache|headache (?:this morning|on waking|when i woke(?: up)?)",
     "alcohol": r"alcohol|drinks?|drinking|wine|beers?",
     "late_caffeine": r"late (?:caffeine|coffee)|coffee late",
     "late_meal": r"late (?:meal|dinner)|ate late|eating late",
     "late_screen": r"late screens?(?: time)?|screens? (?:late|in bed)|phone in bed",
-    "stressed": r"stressed?(?: out)?|stressful day",
+    "stressed": r"stress(?:ed)?(?: out)?|(?:a )?stressful days?",
     "sick": r"(?:feeling |felt )?(?:sick|unwell|ill)",
     "travel": r"travel(?:led|ling)?",
     "warm_room": r"(?:warm|hot) (?:bed)?room|too hot|hot night",
     "wind_down": r"w(?:ou|i)nd(?:ed|ing)? down(?: first)?|reading in bed",
-    "worked_late": r"work(?:ed|ing) late|late work",
+    "worked_late": r"work(?:ed|ing)? late|late work",
     "nap": r"nap(?:ped)?",
     "noisy_evening": r"noisy(?: evening| night)?|loud (?:evening|night)",
     "barely_moved": r"barely moved|lazy day",
