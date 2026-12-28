@@ -180,7 +180,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return (f"set a reminder: {result.get('message', '')}"[:120], [{"tool": "cancel_reminder", "arguments": {"reminder_id": result["id"]}}, *back])
     if name in ("cancel_reminder", "change_reminder") and isinstance(result, dict) and isinstance(result.get("was"), dict):   # 4.90.0
         was = result["was"]
-        ends = [{"tool": "cancel_reminder", "arguments": {"reminder_id": i}} for i in (result.get("id"), result.get("next_id")) if i and name == "change_reminder"]
+        ends = [{"tool": "cancel_reminder", "arguments": {"reminder_id": i}} for i in (result.get("id"), result.get("next_id")) if i and (name == "change_reminder" or i == result.get("next_id"))]
         return (f"{'cancelled' if name == 'cancel_reminder' else 'changed'} a reminder: {was['message']}"[:120],
                 [{"tool": "set_reminder", "arguments": {"message": was["message"], "at": f"{was['due_at']}+00:00", "here": True, **({"repeat": was["repeats"]} if was.get("repeats") else {})}}, *ends])
     if name.startswith("calendar_") and isinstance(result, dict):   # 4.91.0
@@ -249,9 +249,15 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "be_quiet" and isinstance(result, dict) and result.get("until"):
         return "went quiet for a while", [{"tool": "be_quiet", "arguments": {"minutes": 0}}]
     if name == "home_assistant_add_todo_item" and arguments.get("item") and isinstance(result, dict) and result.get("list"):   # 4.99.0
+        if result.get("already_on_it"):
+            return None
+        if result.get("changed"):   # not the thing before it, which "undo that" would reach otherwise
+            return f"changed {result['was']} on the list"[:120], [{"unsafe": f"I can't change that back by myself: it was {result['was']}, and it's {result['changed']} now."[:200]}]
         return f"added {arguments['item']} to the list"[:120], [{"tool": "home_assistant_complete_todo_item", "arguments": {"item": arguments["item"], "list_name": result["list"]}}]
     if name == "home_assistant_complete_todo_item" and isinstance(result, dict) and result.get("completed"):   # 4.119.0
         return f"ticked off {result['completed']}"[:120], [{"tool": "home_assistant_add_todo_item", "arguments": {"item": result["completed"], "list_name": result["list"]}}]
+    if name == "shopping_trip" and isinstance(result, dict) and result.get("list") and (gone := result.get("ticked") or result.get("removed")):   # NEXT_VERSION
+        return f"took {len(gone)} thing{'s' if len(gone) != 1 else ''} off the shopping list", [{"tool": "home_assistant_add_todo_item", "arguments": {"item": i, "list_name": result["list"]}} for i in gone]
     if name == "home_assistant_clear_todo_list" and isinstance(result, dict) and result.get("ticked_off"):
         return f"cleared {len(result['ticked_off'])} things off the list", [{"tool": "home_assistant_add_todo_item", "arguments": {"item": i, "list_name": result["list"]}} for i in result["ticked_off"]]
     if name == "home_assistant_media_control":

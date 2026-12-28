@@ -107,7 +107,7 @@ def _earlier_chats(siris: "SirisAI", prompt: str, limit: int = 3) -> list[str]:
 def _in_hand(siris: "SirisAI") -> list[str]:
     """The recipe that's open, or the list being gone through (4.128.0): "can I use margarine?" is about it."""
     try:
-        from app.household import cooking, own_lists
+        from app.household import cooking, own_lists, shop
 
         out = []
         if (now := cooking.current(siris, timedelta(minutes=90))) is not None:
@@ -116,6 +116,8 @@ def _in_hand(siris: "SirisAI") -> list[str]:
         if (mine := own_lists.current(siris)) is not None:
             row = own_lists.every(siris)[mine["id"]]
             out.append(sanitize_untrusted(f"The user's own list just used (my_lists tool): {row['name']}, still to do: {', '.join(own_lists._left(row)) or 'nothing'}", 800))  # noqa: SLF001
+        if (trip := shop.on_a_trip(siris)) is not None:
+            out.append(sanitize_untrusted(trip, 600))
         return out
     except Exception:  # noqa: BLE001 - background only
         return []

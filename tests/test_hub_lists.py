@@ -28,6 +28,9 @@ class FakeHA:
     def add_todo_item(self, entity_id: str, item: str) -> None:
         self.items[entity_id].append({"summary": item, "status": "needs_action"})
 
+    def todo_ref(self, entity_id: str, item: str, status: str = "needs_action") -> str:
+        return item
+
     def call_service(self, domain: str, service: str, entity_id: str | None = None, **data: Any) -> None:
         self.calls.append((domain, service, entity_id, data))
         for i in self.items[entity_id]:
@@ -43,6 +46,7 @@ def test_lists_add_and_tick(client: TestClient) -> None:
         got = client.get("/siris/hub/v1/lists", headers=H).json()
         assert got["available"] and got["lists"][0]["name"] == "Shopping List"
         assert [(i["summary"], i["status"]) for i in got["lists"][0]["items"]] == [("Milk", "needs_action"), ("Eggs", "completed")]
+        assert got["lists"][0]["sections"] == ["Fridge"] and {i["section"] for i in got["lists"][0]["items"]} == {"Fridge"}
         got = client.post("/siris/hub/v1/lists/todo.shopping_list/items", headers=H, json={"item": "Bread"}).json()
         assert "Bread" in [i["summary"] for i in got["lists"][0]["items"]]
         got = client.post("/siris/hub/v1/lists/todo.shopping_list/items/done", headers=H, json={"item": "Milk", "done": True}).json()

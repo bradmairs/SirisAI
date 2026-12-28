@@ -83,10 +83,13 @@ def test_adding_without_a_list_when_there_are_several_asks_which() -> None:
 
 def test_add_and_complete_call_the_todo_services() -> None:
     calls: list[tuple[str, dict]] = []
+    there: list[dict[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/states":
             return httpx.Response(200, json=[_TODO_LISTS[0]])
+        if request.url.path == "/api/services/todo/get_items":
+            return httpx.Response(200, json={"service_response": {"todo.shopping_list": {"items": there}}})
         calls.append((request.url.path, json.loads(request.content)))
         return httpx.Response(200, json=[])
 
@@ -94,7 +97,15 @@ def test_add_and_complete_call_the_todo_services() -> None:
     assert HomeAssistantAddTodoItemTool(client).run(item="milk") == {"added": "milk", "list": "todo.shopping_list"}
     HomeAssistantCompleteTodoItemTool(client).run(item="milk")
     assert calls[0] == ("/api/services/todo/add_item", {"entity_id": "todo.shopping_list", "item": "milk"})
-    assert calls[1][0] == "/api/services/todo/update_item" and calls[1][1]["status"] == "completed"
+    assert calls[1][0] == "/api/services/todo/update_item" and calls[1][1]["status"] == "completed" and calls[1][1]["item"] == "milk"
+
+    # Last week's milk is on the list too, ticked: by its name alone, Home Assistant would tick that one again.
+    there += [{"uid": "old", "summary": "milk", "status": "completed"}, {"uid": "new", "summary": "milk", "status": "needs_action"}]
+    HomeAssistantCompleteTodoItemTool(client).run(item="milk")
+    assert calls[-1][1]["item"] == "new"
+    assert HomeAssistantAddTodoItemTool(client).run(item="Milk") == {"already_on_it": "milk", "list": "todo.shopping_list"} and len(calls) == 3
+    assert HomeAssistantAddTodoItemTool(client).run(item="2 litres of milk") == {"changed": "2 litres of milk", "was": "milk", "list": "todo.shopping_list"}
+    assert calls[-1] == ("/api/services/todo/update_item", {"entity_id": "todo.shopping_list", "item": "new", "rename": "2 litres of milk"})
 
 
 def test_no_todo_lists_gives_a_clear_error() -> None:

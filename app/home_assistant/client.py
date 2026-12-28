@@ -191,7 +191,7 @@ class HomeAssistantClient:
         body = response.json()
         items = ((body.get("service_response") or {}).get(entity_id) or {}).get("items") or []
         return [
-            {"summary": i.get("summary"), "status": i.get("status"), "due": i.get("due"), "description": i.get("description")}
+            {"summary": i.get("summary"), "status": i.get("status"), "due": i.get("due"), "description": i.get("description"), **({"uid": i["uid"]} if i.get("uid") else {})}
             for i in items
         ]
 
@@ -205,7 +205,24 @@ class HomeAssistantClient:
         self.call_service("todo", "add_item", entity_id=entity_id, item=item)
 
     def complete_todo_item(self, entity_id: str, item: str) -> None:
-        self.call_service("todo", "update_item", entity_id=entity_id, item=item, status="completed")
+        self.call_service("todo", "update_item", entity_id=entity_id, item=self.todo_ref(entity_id, item), status="completed")
+
+    def todo_ref(self, entity_id: str, item: str, status: str = "needs_action") -> str:
+        """The id of the item that's still to do (NEXT_VERSION). By its name, Home Assistant takes the first one called that,
+        which can be last week's milk, ticked already."""
+        try:
+            rows = self.get_todo_items(entity_id, status=None)
+        except Exception:  # noqa: BLE001 - its name will do
+            return item
+        if any(r.get("uid") == item for r in rows):
+            return item
+        return next((str(r["uid"]) for r in rows if r.get("uid") and r.get("summary") == item and (r.get("status") or "needs_action") == status), item)
+
+    def rename_todo_item(self, entity_id: str, item: str, name: str) -> None:
+        self.call_service("todo", "update_item", entity_id=entity_id, item=self.todo_ref(entity_id, item), rename=name)
+
+    def remove_todo_item(self, entity_id: str, item: str) -> None:
+        self.call_service("todo", "remove_item", entity_id=entity_id, item=self.todo_ref(entity_id, item))
 
     def list_calendars(self) -> list[dict]:
         response = self._client.get("/api/calendars")

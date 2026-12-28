@@ -100,6 +100,8 @@ def _remind(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
     local = when.at.astimezone(zone)
     if when.kind == "at" and local.hour < 6 and not re.search(r"\d ?[ap]\.?m|midnight|0\d:|tonight|morning", time_said, re.I):
         return None   # "at 3", said in the evening: which one?
+    if dated.nothing_said(when.rest):
+        return None
     what = when.rest[0].upper() + when.rest[1:]
     yours = re.sub(r"\bmy\b", "your", re.sub(r"\bi'm\b", "you're", when.rest, flags=re.I), flags=re.I)
     arguments: dict[str, Any] = {"message": what}
@@ -209,7 +211,7 @@ def items(text: str) -> list[str]:
             else:
                 out.append(halves[i])
                 i += 1
-    return [re.sub(r"^(?:some|a|an|the|more) (?=\w)", "", i.strip(), flags=re.I) for piece in out for i in _run_together(piece) if i.strip()]
+    return [re.sub(r"^(?:some|a|an|the|more) (?=\w)(?!(?:dozen|couple|few|kilo|bit)\b)", "", i.strip(), flags=re.I) for piece in out for i in _run_together(piece) if i.strip()]
 
 
 def the_list(siris: "SirisAI", name: str | None) -> tuple[str, str] | None:
@@ -219,6 +221,10 @@ def the_list(siris: "SirisAI", name: str | None) -> tuple[str, str] | None:
     lists = [s for s in clarify.states(siris) if s["entity_id"].startswith("todo.") and s.get("state") != "unavailable"]
     if name:
         lists = clarify.matching(lists, re.sub(r"^(?:grocery|groceries)$", "shopping", name.strip(), flags=re.I), ("todo",)) or clarify.matching(lists, name, ("todo",))
+    if len(lists) > 1 and name and re.fullmatch(r"(?:the |my |our )?(?:shopping|grocery|groceries)(?: list)?", name.strip(), re.I):
+        from app.household import usuals
+
+        lists = [s for s in lists if s["entity_id"] == usuals._the_list(siris)]   # NEXT_VERSION: two shopping lists: the one it's set to use  # noqa: SLF001
     return (lists[0]["entity_id"], clarify.label(lists[0])) if len(lists) == 1 else None
 
 
@@ -235,10 +241,34 @@ def _add(siris: "SirisAI", text: str) -> "later.Several | QuickPlan | None":
     where, wanted = the_list(siris, m.group("name")), items(m.group("items"))
     if where is None or not 1 <= len(wanted) <= 12 or {w.lower() for w in wanted} & {"it", "that", "this", "them", "those", "these"}:
         return None
-    steps = [QuickPlan("home_assistant_add_todo_item", {"item": w[0].upper() + w[1:], "list_name": where[0]}, f"Added {w} to {_on_list(where[1])}.") for w in wanted]
+    said = _will_add(siris, where, wanted)
+    steps = [QuickPlan("home_assistant_add_todo_item", {"item": w[0].upper() + w[1:], "list_name": where[0]}, said) for w in wanted]
     if len(steps) == 1:
         return steps[0]
-    return later.Several(steps, f"Added {', '.join(wanted[:-1])} and {wanted[-1]} to {_on_list(where[1])}.")
+    return later.Several(steps, said)
+
+
+def _will_add(siris: "SirisAI", where: tuple[str, str], wanted: list[str]) -> str:
+    """What adding them will come to: some may be on it already, and "2 litres of milk" changes "milk" (NEXT_VERSION)."""
+    from app.household import shop, usuals
+
+    client = getattr(siris.tools.get("home_assistant_add_todo_item"), "_client", None)
+    new, there, more = [], [], []
+    for w in wanted:
+        found = shop.already(client, where[0], w) if client is not None else None
+        if found is None:
+            new.append(w)
+        elif usuals.many(w) in (usuals.many(str(found["summary"])), (1.0, "")):
+            there.append(str(found["summary"]))
+        else:
+            more.append(f"{shop._small(str(found['summary']).strip())} {'are' if shop.many(str(found['summary'])) else 'is'} now {w}")  # noqa: SLF001
+    the = _on_list(where[1])
+    said = [f"Added {shop.join(new)} to {the}"] if new else []
+    if there:
+        are = "is" if len(there) == 1 and not shop.many(there[0]) else "are"
+        said.append(f"{shop.join(there)} {are} on it already" if new else f"{shop.join(there)} {are} on {the} already")
+    said += more
+    return ". ".join(s[0].upper() + s[1:] for s in said) + "."
 
 
 def _tick(siris: "SirisAI", text: str) -> "QuickPlan | None":

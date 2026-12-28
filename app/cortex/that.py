@@ -412,6 +412,27 @@ _BEFORE = re.compile(r"^(?:remind me|give me a (?:nudge|heads up)|let me know)(?
 _REFERS = re.compile(rf"\b(?P<lead>remind me (?:about|of|to (?:reply to|answer|read|deal with|look at|go to|do|get))) (?P<which>{WHICH})(?= |$)", re.I)
 
 
+_ONCE_MORE = re.compile(r"^remind me (?:(?:about|of) )?(?:it|that|this)(?: one)?(?: again)? (?P<when>.+)$", re.I)
+
+
+def _once_more(siris: "SirisAI", conversation_id: str | None, when: str, now: datetime) -> "QuickPlan | None":
+    """"Remind me about that tomorrow as well", straight after a reminder (NEXT_VERSION): the same words, another time."""
+    from app.cortex import dated, jot
+    from app.cortex.quick import QuickPlan
+
+    had = told(siris, conversation_id, now)
+    if had is None or had.kind != "reminder" or not had.fresh:
+        return None
+    found = pick(siris, had, "that")
+    if len(found) != 1:
+        return None
+    message, when = str(found[0]["message"]), re.sub(r" (?:as well|too|again)$", "", when, flags=re.I)
+    plan = jot._remind(siris, f"remind me about qqq {when}", now) or dated._reminder(siris, f"remind me about qqq {when}", now)  # noqa: SLF001
+    if not isinstance(plan, QuickPlan) or plan.arguments.get("message", "").lower() != "qqq":
+        return None
+    return QuickPlan(plan.tool, {**plan.arguments, "message": message}, f"{(plan.reply or '').replace('remind you about qqq', 'remind you again').rstrip('.')}: {message}.")
+
+
 def label(siris: "SirisAI", kind: str, item: dict[str, Any]) -> str:
     if kind == "email":
         return f"{str(item.get('who') or _person(item)).split(' <')[0]}'s email, {item.get('subject') or 'no subject'}"
@@ -513,6 +534,8 @@ def command(siris: "SirisAI", conversation_id: str | None, text: str, as_said: s
     from app.cortex.quick import QuickPlan
 
     now = now or datetime.now(UTC)
+    if (m := _ONCE_MORE.match(text)) and (said := _once_more(siris, conversation_id, m.group("when"), now)) is not None:
+        return said
     if m := _BEFORE.match(text):
         return _before(siris, conversation_id, m, now)
     if m := _REPLY.match(as_said.strip()) or _REPLY.match(text):

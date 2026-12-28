@@ -221,6 +221,16 @@ def known(text: str, today: date, south: bool = True) -> str | None:
         first = today.replace(day=1)
         month = first if m.group(1) == "this month" else (first + timedelta(days=32)).replace(day=1) if m.group(1) == "next month" else date(int(m.group(2)) if m.group(2) else today.year + (_MONTHS.index(m.group(1)) + 1 < today.month), _MONTHS.index(m.group(1)) + 1, 1)
         return f"{((month + timedelta(days=32)).replace(day=1) - month).days} in {month:%B %Y}."
+    if m := re.fullmatch(r"how (?:many (days|weeks)|long)(?: (?:are|is) (?:there|it))?(?: in)? (?:between|from) (.+?) (?:and|to|until|till) (.+)", said):   # NEXT_VERSION
+        first, last = (today if w in ("now", "today") else _the_day(w, today) for w in (m.group(2), m.group(3)))
+        if first is None or last is None:
+            return None
+        if last < first and not re.search(r"\d{4}", m.group(3)):   # "3 November to 9 June": the June after
+            last = _the_day(m.group(3), first) or last
+        n = abs((last - first).days)
+        weeks, over = divmod(n, 7)
+        in_weeks = f"{weeks} week{'s' if weeks != 1 else ''}{f' and {over} day' + ('s' if over != 1 else '') if over else ''}"
+        return f"{in_weeks if m.group(1) == 'weeks' else f'{n:,} day' + ('s' if n != 1 else '') + (f' ({in_weeks})' if n >= 14 else '')}, from {_said(first, today)} to {_said(last, today)}."
     names = ("summer", "autumn", "winter", "spring") if south else ("winter", "spring", "summer", "autumn")
     if re.fullmatch(r"what season (?:is it|are we in)(?: now)?|what(?:'s| is) the season", said):
         ends = date(today.year + (today.month == 12), (today.month % 12 // 3 + 1) * 3 % 12 or 12, 1)

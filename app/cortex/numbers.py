@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -148,13 +148,51 @@ def wrong_times(reply: str, results: list[Any], zone: tzinfo, prompt: str = "", 
     return [text for text, means in said if not any(min(abs(a - b), 1440 - abs(a - b)) <= _CLOSE for a in means for b in known)]
 
 
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_M = rf"(?P<m>{'|'.join(f'{m[:3]}(?:{m[3:]})?' if m[3:] else m for m in _MONTH_NAMES)}|sept)"
+_DAY_AND_DATE = [re.compile(rf"\b(?P<w>{'|'.join(_WEEKDAYS)}|mon|tues?|wed|thur?s?|fri|sat|sun)(?P<gap>,? (?:the )?){date_}(?:,? (?P<y>20\d\d))?\b(?!:)", re.I)
+                 for date_ in (rf"(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_M}", rf"{_M} (?P<d>\d{{1,2}})(?:st|nd|rd|th)?")]
+_ISO = re.compile(r"\b(20\d\d-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?")
+
+
+def right_days(reply: str, results: list[Any], zone: tzinfo, now: datetime | None = None) -> str:
+    """"Wednesday 1 January", when the first is a Friday (NEXT_VERSION): a model reads the date out of the data and guesses the
+    weekday. The date stays and the weekday is put right, but only for a date that is in the data."""
+    today = (now or datetime.now(zone)).astimezone(zone).date()
+    known: set[date] = set()
+    for whole, time in _ISO.findall(json.dumps(results, default=str)):
+        try:
+            known.add(date.fromisoformat(whole))
+            if time:
+                at = datetime.fromisoformat((whole + time).replace("Z", "+00:00"))
+                known.add((at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(zone).date())
+        except ValueError:
+            continue
+
+    def put(m: re.Match[str]) -> str:
+        month, day = next(i for i, n in enumerate(_MONTH_NAMES, 1) if n.startswith(m.group("m")[:3].lower())), int(m.group("d"))
+        years = [int(m.group("y"))] if m.group("y") else [today.year, today.year + 1, today.year - 1]
+        said = next(i for i, n in enumerate(_WEEKDAYS) if n.startswith(m.group("w")[:3].lower()))
+        fits = [d for d in known if d.month == month and d.day == day and d.year in years]
+        if len(fits) != 1 or fits[0].weekday() == said:
+            return m.group(0)
+        right = _WEEKDAYS[fits[0].weekday()]
+        word = right if m.group("w").lower() in _WEEKDAYS else right[:3]
+        return (word.title() if m.group("w")[0].isupper() else word) + m.group(0)[len(m.group("w")):]
+
+    for shape in _DAY_AND_DATE:
+        reply = shape.sub(put, reply)
+    return reply
+
+
 def _fmt(n: float) -> str:
     return f"{n:g}"
 
 
 async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
     """Add a correction to `result.response` when its numbers aren't in the data."""
-    if not siris.settings.check_numbers or result.error or not result.response or siris.llm is None:
+    if not siris.settings.check_numbers or result.error or not result.response:
         return
     outcomes = list(result.plan) + ([result.tool_call] if result.tool_call is not None else [])
     results = [o.result for o in outcomes if o.result is not None]
@@ -164,9 +202,13 @@ async def check(siris: "SirisAI", result: Any, prompt: str) -> None:
     from app.cortex import reading
 
     zone = get_zone(siris.settings.timezone)
+    try:
+        result.response = right_days(result.response, results, zone)
+    except Exception:  # noqa: BLE001 - the answer stands as it was
+        logger.info("Checking the weekdays failed", exc_info=True)
     missing = unsupported(result.response, results, prompt)
     times = wrong_times(result.response, results, zone, prompt)
-    if not missing and not times:
+    if not missing and not times or siris.llm is None:
         return
     data = json.dumps([reading.for_turn(siris, r) for r in results], default=str)[:6000]
     # 4.48: the answer is rewritten from the data rather than given a "Correction: ..." tail. The tail made

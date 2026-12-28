@@ -131,9 +131,18 @@ def failed(output: Any) -> bool:
     return isinstance(output, dict) and bool(output.get("error")) and output.get("found") is not True
 
 
+_NO_ANSWER = re.compile(r"\[Errno|connection (?:refused|reset|aborted)|timed? ?out|name or service not known|no route to host|network is unreachable|temporary failure in name|all connection attempts failed|server disconnected", re.I)
+_SERVICE = (("email_", "your email"), ("calendar_", "your calendar"), ("home_assistant_", "Home Assistant"), ("shopping_", "Home Assistant"), ("music_", "Home Assistant"), ("plex_", "Plex"), ("tautulli_", "Tautulli"),
+            ("radarr_", "Radarr"), ("sonarr_", "Sonarr"), ("bazarr_", "Bazarr"), ("listenarr_", "Listenarr"), ("docker_", "Docker"), ("unifi_", "UniFi"), ("synology_", "the NAS"), ("frigate_", "Frigate"),
+            ("weather_", "the weather service"), ("sirisos_", "SirisOS"), ("task_", "SirisOS"), ("web_", "the internet"), ("hermes_", "Hermes"), ("ssh_", "that server"), ("obsidian_", "Obsidian"))
+
+
 def fallback_answer(name: str, error: Any) -> str:
     """Plain words when the model couldn't write an answer after a failed tool, so the chat never stays empty."""
     detail = " ".join(str(error or "").split())[:200]
+    if _NO_ANSWER.search(detail):   # NEXT_VERSION: "[Errno 111] Connection refused" is no answer
+        who = next((says for start, says in _SERVICE if name.startswith(start)), "")
+        return f"I couldn't do that: {who} isn't answering just now. Try again in a few minutes." if who else "I couldn't do that: what I need for it isn't answering just now. Try again in a few minutes."
     return f"I couldn't get that: {detail}" if detail else f"I couldn't get that ({name.replace('_', ' ')} failed)."
 
 

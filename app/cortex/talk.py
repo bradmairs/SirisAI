@@ -175,6 +175,35 @@ def promises(text: str | None) -> bool:
     return any(_PROMISES.search(p) and not re.search(r"\b(?:let me know|if you|once you|when you|as soon as)\b", p, re.I) for p in last)
 
 
+# NEXT_VERSION: "I've turned off the lamp and added milk to your list", with only the lamp done. What each kind of claim
+# needs to have run; a tool that can do several kinds of thing backs them all.
+_KINDS = (
+    ("the list", re.compile(rf"\b(?:added|put|ticked|crossed|removed|taken|moved)\b[^.!?;]{{0,80}}\blist\b", re.I), re.compile(r"todo|my_lists|task_|shopping|watch_?list|radarr_|sonarr_|listenarr_|price_|home_assistant_call_service|obsidian_|brain_")),
+    ("the reminder", re.compile(r"\b(?:set|created|added|scheduled|made|cancell?ed|moved)\b[^.!?;,]{0,50}\b(?:reminder|alarm|timer)s?\b|\bi(?:'ll| will) remind you\b", re.I), re.compile(r"remind|timer|snooze|task_|calendar_|goal|cron_|watch|expir")),
+    ("the house", re.compile(r"\b(?:turned|switched) (?:(?:on|off)\b|[^.!?;,]{1,40}\b(?:on|off)\b)|\b(?:dimmed|brightened|locked|unlocked) (?:the|your|all)\b", re.I), re.compile(r"home_assistant_|music_|phone_|be_quiet|guest|enabled|unifi_|lights|room|heat|vacuum|docker_|briefing|settings?")),
+    ("the message", re.compile(r"\b(?:emailed|messaged|texted|sent)\b[^.!?;]{0,40}\b(?:email|message|text|reply|him|her|them|to [A-Z])", re.I), re.compile(r"email|message|notify|hermes_|phone_")),
+    ("the calendar", re.compile(r"\b(?:added|put|booked|moved|scheduled|created)\b[^.!?;]{0,80}\bcalendar\b", re.I), re.compile(r"calendar")),
+)
+_DOES_ANYTHING = re.compile(r"routine|protocol|scene|later|when_happens|schedule|hermes|script|undo|rollback|taught|planned|errand|goal|openapi|ssh_|look_into")
+
+
+def unbacked(text: str | None, did: list[str]) -> list[str]:
+    """What the answer says was done that nothing in `did`, the tools that changed something, could have."""
+    if not did or any(_DOES_ANYTHING.search(name) or not any(tools.search(name) for _, _, tools in _KINDS) for name in did):
+        return []   # nothing ran, which is looked at elsewhere, or something that could have done any of it
+    said = (text or "").replace("\u2019", "'")
+    parts = [p for p in re.split(r"(?<=[.!?])\s+", said) if claims(p)]
+    return [kind for kind, shape, tools in _KINDS if any(shape.search(p) for p in parts) and not any(tools.search(name) for name in did)]
+
+
+def without(text: str, kinds: list[str]) -> str:
+    """The answer without the sentences that claim those."""
+    shapes = [shape for kind, shape, _ in _KINDS if kind in kinds]
+    return " ".join(p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if not any(s.search(p.replace("\u2019", "'")) for s in shapes))
+
+
+PARTLY = ("Only part of that was done: nothing was called for {what}. Call the right tool for that now, then say in one or two sentences everything that's done. "
+          "If no tool can do it, say plainly what is done and what isn't.")
 NOW = ("You said that, but no tool was called, so nothing has been done or looked up. Call the right tool now. If none of them can do it, or "
        "something is missing, say so plainly in one sentence, or ask for what's missing. Never say something was done unless a tool did it.")
 FAILED = ("You said it was done, but the tool above came back with an error, so it wasn't. Read the error: try again with it put right, or say plainly "

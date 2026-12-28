@@ -237,7 +237,7 @@ def test_a_stalled_import_is_raised_and_clears() -> None:
     age = round((at - datetime.fromisoformat(last)).total_seconds() / 3600)
     assert overview.check_stale(siris, at)
     assert any(k.startswith("Health data hasn't arrived for") for k in _items(siris, "health-import")) and age > 36
-    assert overview.check_stale(siris, datetime.now(UTC)) is None and not _items(siris, "health-import")
+    assert overview.check_stale(siris, _local_noon_plus(siris, 0)) is None and not _items(siris, "health-import")
 
 
 def test_quiet_overnight_and_says_when_today_never_arrives() -> None:
