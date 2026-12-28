@@ -1038,10 +1038,35 @@
       renderMarkdown(answer, text);
       const speakBtn = attachSpeakButton(div, text);
       if (autoSpeakEnabled && ttsEnabled) speak(plainText(text), speakBtn);
+      if (/\b(?:Shall|Should) I [^.?!]{2,}\?\s*$/.test(text)) div.appendChild(yesOrNo());
     }
     div.classList.remove("live");
     scroll();
     return finalResponse;
+  }
+
+  // "Shall I answer it when it's back?" (NEXT_VERSION): two buttons that say it for you. Anything else you send takes them away.
+  function yesOrNo() {
+    const row = document.createElement("div");
+    row.className = "confirm-actions yes-no";
+    for (const [label, said] of [["Yes", "yes"], ["No", "no"]]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "confirm-no";
+      btn.textContent = label;
+      btn.addEventListener("click", () => {
+        if (running) return;
+        const draft = chatInput.value, images = pendingImages;   // what's half written stays where it is
+        pendingImages = [];
+        chatInput.value = said;
+        chatForm.requestSubmit();
+        chatInput.value = draft;
+        pendingImages = images;
+        renderAttachments();
+      });
+      row.appendChild(btn);
+    }
+    return row;
   }
 
   function addConfirmationPrompt(name, args, usePlanner, description) {
@@ -1387,6 +1412,7 @@
     const images = pendingImages;
     const prompt = chatInput.value.trim() || (images.length ? "What's in this picture?" : "");
     if (!prompt) return;
+    for (const row of document.querySelectorAll(".yes-no")) row.remove();
     const userBubble = addMessage(prompt, "user");
     for (const src of images) {
       const img = document.createElement("img");

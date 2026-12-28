@@ -103,6 +103,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("todo todos to-do task tasks overdue due tick ticked reminders list done finished".split()), ("task_", "sirisos_facts")),
     (frozenset("todo todos to-do shopping groceries list tasks task".split()), ("home_assistant_get_todo_items", "home_assistant_add_todo_item", "home_assistant_complete_todo_item", "home_assistant_clear_todo_list")),
     (frozenset("list lists checklist pack packing packed ideas presents gifts items".split()), ("my_lists",)),   # 4.128.0
+    (frozenset("gift gifts present presents birthday christmas idea ideas anniversary".split()), ("people_",)),
+    (frozenset("usual usually buy bought low shopping groceries run running".split()), ("shopping_usuals",)),
     (frozenset("search web google news latest lookup online website article".split()), ("web_search", "web_fetch")),
     (frozenset("forget remember memory memories know saved earlier previously conversation conversations discussed talked".split()), ("search_conversations", "recent_conversations", "asked_lately")),
     (frozenset("why explain undo rollback trust audit activity did".split()), ("explain_recent_action", "rollback_last_action", "trust_ledger")),

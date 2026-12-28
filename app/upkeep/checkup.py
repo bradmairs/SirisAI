@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-LONGEST = 12.0   # seconds, for all of them together
+LONGEST = 9.0   # seconds, for all of them together
 Found = tuple[list[str], str]   # (what's wrong, what to say when nothing is)
 _STOPPED = re.compile(r"^Container '(?P<name>[^']+)' is (?P<how>\w+)")
 

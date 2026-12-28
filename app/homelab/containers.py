@@ -57,6 +57,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from app.core import together
 from app.docker.client import DockerClient
 from app.hub.attention import action, register_action
 
@@ -97,27 +98,30 @@ def check(siris: "SirisAI", now: datetime | None = None, raise_feed: bool = True
     updates: list[dict[str, Any]] = []
     up_to_date: list[str] = []
     skipped: dict[str, str] = {}
-    remote_cache: dict[str, str | None] = {}
-    for summary in client.list_containers(all_containers=False):
-        name = (summary.get("names") or [summary["id"]])[0]
-        try:
-            info = client.inspect_container(summary["id"])
-            reason = _skip_reason(info, name, excluded)
-            if reason:
-                skipped[name] = reason
-                continue
-            ref = info["Config"]["Image"]
-            local = client.inspect_image(info["Image"])
-            pulled_as = {d.split("@", 1)[1] for d in local.get("RepoDigests") or [] if "@" in d}
-            if not pulled_as:
-                skipped[name] = "built locally"
-                continue
-            if ref not in remote_cache:
-                remote_cache[ref] = client.remote_digest(ref)
-            remote = remote_cache[ref]
-        except Exception as exc:  # noqa: BLE001 - one registry being down shouldn't stop the rest
-            skipped[name] = f"couldn't check: {str(exc)[:150]}"
+    listed = [((c.get("names") or [c["id"]])[0], c["id"]) for c in client.list_containers(all_containers=False)]
+
+    def here(row: tuple[str, str]) -> Any:
+        """Why it's skipped, or what it runs: (image reference, the image, the digests it was pulled as)."""
+        info = client.inspect_container(row[1])
+        if reason := _skip_reason(info, row[0], excluded):
+            return reason
+        local = client.inspect_image(info["Image"])
+        pulled_as = {d.split("@", 1)[1] for d in local.get("RepoDigests") or [] if "@" in d}
+        return (info["Config"]["Image"], local, pulled_as) if pulled_as else "built locally"
+
+    # Together (NEXT_VERSION): thirty containers asked one by one, each through its registry, took the best part of a minute.
+    running = together.each(listed, here)
+    refs = list(dict.fromkeys(r[0] for r in running if isinstance(r, tuple)))
+    remotes = dict(zip(refs, together.each(refs, client.remote_digest), strict=True))
+    for (name, _), found in zip(listed, running, strict=True):
+        if isinstance(found, str):
+            skipped[name] = found
             continue
+        trouble = found if isinstance(found, Exception) else remotes[found[0]]
+        if isinstance(trouble, Exception):   # one registry being down shouldn't stop the rest
+            skipped[name] = f"couldn't check: {str(trouble)[:150]}"
+            continue
+        (ref, local, pulled_as), remote = found, trouble
         if remote is None:
             skipped[name] = "the registry gave no digest"
         elif remote in pulled_as:

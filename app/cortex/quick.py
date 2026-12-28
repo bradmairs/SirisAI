@@ -528,7 +528,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import anchored, around, carry_on, change, comforts, cooking, corrected, errands, everyday, followed, here, instant, jot, kept, later, learned, mine, own_lists, owing, places, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
+    from app.cortex import anchored, around, carry_on, change, comforts, cooking, corrected, errands, everyday, followed, here, instant, jot, kept, later, learned, mine, own_lists, owing, places, plans, presents, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -544,6 +544,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     try:
         if (step := cooking.command(siris, text) or cooking.command(siris, spoken.tidy(text))) is not None:   # 4.127.0: "next", with a recipe open
             return step if not ({o.tool for o in step.options} if isinstance(step, Question) else {step.tool}) & excluded else None
+        if (present := presents.command(siris, text)) is not None:   # NEXT_VERSION: "gift idea for Jo: a cookbook", "add the usual"
+            return present if all(_allowed(siris, s, excluded) for s in (present.steps if isinstance(present, later.Several) else [present])) else None
         if (listed := own_lists.command(siris, text, conversation_id) or own_lists.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.128.0: "add sunscreen to the packing list"
             return listed if listed.tool not in excluded else None
         if (saved := places.command(siris, spoken.tidy(text))) is not None:   # 4.129.0: "the gym is in Geelong"

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -50,13 +51,26 @@ def add(siris: "SirisAI", question: str, conversation_id: str | None = None, now
     if not question:
         raise ValueError("Say what to answer once the model is back.")
     with later._lock:  # noqa: SLF001
-        items = [e for e in waiting(siris) if e["what"].lower() != question.lower()]
+        items = [e for e in waiting(siris) if e["what"].lower() != question.lower() or e.get("user") != get_current_user_id()]
         if len(items) >= MOST:
             raise ValueError(f"There are already {MOST} questions waiting for the model.")
-        entry = {"id": (siris.state.get(f"{later.KEY}:last") or 0) + 1, "what": question, "asked": now.isoformat(), "user": get_current_user_id(), "in": conversation_id, "tries": 0}
+        entry = {"id": (siris.state.get(f"{later.KEY}:last") or 0) + 1, "what": question, "asked": now.isoformat(), "user": get_current_user_id(), "in": conversation_id, "tries": 0, "after": _before(siris, conversation_id, question)}
         siris.state.set(f"{later.KEY}:last", entry["id"])
         siris.state.set(KEY, [*items, entry])
     return {"id": entry["id"], "question": question, "message": "Okay, I'll answer that when my model is back, if that's within three hours, and send it to you."}
+
+
+# "What about tomorrow?", "is it any good?": it means nothing without what came before it.
+_LEANS = re.compile(r"^(?:and|but|so|or|also|then|what about|how about|why(?: not)?\b.{0,12}$)|\b(?:it|its|that|this|them|they|their|those|these|he|she|him|her|his|the (?:first|second|third|last|other|next) one|ones?)\b", re.I)
+
+
+def _before(siris: "SirisAI", conversation_id: str | None, question: str) -> list[list[str]]:
+    """The two messages before a question that leans on them, to be asked again with it."""
+    if not conversation_id or not _LEANS.search(question):
+        return []
+    rows = [m for m in siris.conversation.get_messages(conversation_id) if m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()]
+    at = max((i for i, m in enumerate(rows) if m["role"] == "user" and " ".join(str(m["content"]).split())[:500] == question), default=0)
+    return [[m["role"], str(m["content"])[:1500]] for m in rows[max(0, at - 2):at]]
 
 
 def cancel(siris: "SirisAI", meant: Any) -> list[dict[str, Any]]:
@@ -105,6 +119,9 @@ async def _answer(siris: "SirisAI", e: dict[str, Any]) -> str | None:
     async def ask() -> str | None:
         set_current_user_id(e.get("user") or DEFAULT_USER_ID)
         set_turn_role("self_test")
+        if not e["tries"]:
+            for role, said in e.get("after") or []:
+                siris.conversation.add_message(f"asked-again-{e['id']}", role=role, content=said)
         result = await Cortex().process(siris, f"asked-again-{e['id']}", e["what"], use_planner=siris.settings.default_use_planner)
         return None if result.error or result.model_down or result.pending_confirmation else (result.response or "").strip() or None
 
@@ -145,7 +162,8 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
                 siris.conversation.add_message(e["in"], role="assistant", content=f"You asked: {e['what']}\n\n{said}")
             except Exception:  # noqa: BLE001 - the conversation may be gone
                 logger.info("Couldn't add a late answer to its conversation", exc_info=True)
-        if _keeps_home(siris, f"asked-again-{e['id']}", f"{e['what']} {said}"):   # a push goes through someone else's server
+        # What came before it may have been private too, and the answer may repeat it.
+        if e.get("after") or _keeps_home(siris, f"asked-again-{e['id']}", f"{e['what']} {said}"):   # a push goes through someone else's server
             siris.attention.raise_item(f"asked:{e['id']}", "alert", f"You asked: {e['what']}"[:200], source="later", severity="info", body=said[:1500])
             if siris.tools.get("notify") is not None:
                 try:

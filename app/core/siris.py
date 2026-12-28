@@ -443,6 +443,7 @@ _CATEGORY_PREFIXES: list[tuple[str, str]] = [
 ]
 _CATEGORY_NAMES: dict[str, str] = {
     "my_lists": "things",
+    "shopping_usuals": "things",
     "remember": "memory",
     "delete_memory": "memory",
     "recall": "memory",
