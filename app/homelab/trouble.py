@@ -1,4 +1,4 @@
-"""Downloads that stay stuck, and a NAS that isn't well, told without being asked (NEXT_VERSION).
+"""Downloads that stay stuck, and a NAS that isn't well, told without being asked (4.125.0).
 
 Looked at every half hour. A stalled download often starts again by itself, so it gets three hours before it's a card,
 and one card is all it gets: say "Got it" and that download isn't raised again. More than three stuck at once is one card, because

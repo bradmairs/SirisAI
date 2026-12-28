@@ -106,7 +106,7 @@ class HomeAssistantClient:
         return str((response.json() or {}).get("state") or "RUNNING").upper() == "RUNNING"
 
     def call_service(self, domain: str, service: str, entity_id: str | None = None, **service_data: object) -> object:
-        """NEXT_VERSION, from its own source: it answers only when the service has finished, and carries on when nobody
+        """4.125.0, from its own source: it answers only when the service has finished, and carries on when nobody
         waits. A script with a pause in it "took too long", though it was running, so scripts are started without waiting
         and anything else that's slow is said to be still going. It says why it refuses, and that's passed on."""
         payload = dict(service_data)

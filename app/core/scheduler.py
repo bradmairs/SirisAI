@@ -201,7 +201,7 @@ def run_security_watch(siris: "SirisAI") -> dict | None:
         _failed("Scheduled security check failed")
         return None
     trigger = "security watch: automated schedule"
-    # NEXT_VERSION: once a day for each thing. This runs every six hours, and a backup that failed on Friday was pushed
+    # 4.125.0: once a day for each thing. This runs every six hours, and a backup that failed on Friday was pushed
     # as urgent four times a day until somebody was home to fix it.
     now = datetime.now(UTC)
     told = {line: at for line, at in (siris.state.get("security:urgent") or {}).items() if now - datetime.fromisoformat(at) < timedelta(hours=23)}
@@ -649,7 +649,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("today", lambda s: _quiet(s, "app.triage.today", "check"), lambda _s: 600),  # 4.85.0
         Job("email_events", lambda s: _quiet(s, "app.calendar.from_email", "check") if s.settings.email_events_minutes > 0 else None, _settings_every("email_events_minutes", 60)),
         Job("leave_by", lambda s: _quiet(s, "app.meetings.leave", "check") if s.settings.leave_by != "off" else None, lambda _s: 300),
-        Job("trouble", lambda s: _quiet(s, "app.homelab.trouble", "check"), lambda _s: 1800, at_boot=False),   # NEXT_VERSION: stuck downloads, the NAS
+        Job("trouble", lambda s: _quiet(s, "app.homelab.trouble", "check"), lambda _s: 1800, at_boot=False),   # 4.125.0: stuck downloads, the NAS
         Job("devices", lambda s: run_device_watch(s), _settings_every("network_device_watch_minutes", 60)),
         Job("camera_digest", lambda s: run_camera_digest(s), every_tick),
         Job("health_checks", lambda s: run_health_checks(s), lambda _s: 300),

@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.125.0 — 2026-12-28
+
+- **It speaks up about downloads and the NAS by itself.** A download that has been stuck for three hours becomes one card, with a button to remove it and look for another copy. More than three at once is one card, because that's one cause. The NAS is looked at every three hours: a drive that's failing or wearing out, a volume over 90% full or not healthy, and running too hot. Cards go away when the trouble does, and "Got it" means that download isn't raised again. Both are in "is anything wrong?", "check everything" and the briefing.
+- **No more repeated urgent alerts.** The security check runs every six hours and sent the same failed backup as urgent each time. Now it's once a day.
+- **Your own Home Assistant scripts and automations, by name.** "Run the goodnight script", "trigger the porch automation", "turn off the hall motion automation", "what scripts do I have?".
+- **Home Assistant's reasons.** When it refuses, its own reason is passed on ("Accepted range is 7 to 35"). A long script or automation is no longer called a failure because it took more than ten seconds.
+- **Web search says when it couldn't search**, instead of "nothing found", and uses SearXNG's direct answers.
+- **A model that stops partway** (out of memory, say) is no longer an empty answer: another machine is tried if nothing had been said, and otherwise it says so.
+- **Parcels:** a number 17TRACK won't take is said at once, the carrier has its name, and more than 40 parcels work.
+- **Weather** has words for freezing rain and snow showers, and a notification never has more buttons than ntfy accepts.
+
 ## 4.124.0 — 2026-12-28
 
 - **What's stuck?** Ask "what's stuck?" or "why isn't X downloaded yet?" and SirisAI says why in plain words: nobody is sharing it, there's nothing usable in it, it needs importing by hand. "Clear the stuck download" removes it and looks for another copy, after a yes.

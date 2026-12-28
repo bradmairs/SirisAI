@@ -224,7 +224,7 @@ class OllamaClient(LLMClient):
                         if not line.strip():
                             continue
                         body = json.loads(line)
-                        if body.get("error"):   # NEXT_VERSION: it says so in the middle, with the 200 already sent
+                        if body.get("error"):   # 4.125.0: it says so in the middle, with the 200 already sent
                             raise ModelStopped(f"The model stopped: {str(body['error'])[:200]}")
                         message = body.get("message") or {}
                         thinking = message.get("thinking") or ""

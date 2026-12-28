@@ -1,4 +1,4 @@
-"""Home Assistant's own scripts and automations, by name (NEXT_VERSION).
+"""Home Assistant's own scripts and automations, by name (4.125.0).
 
 "Run the goodnight script", "trigger the porch automation", "turn off the hall motion automation", "what scripts do I
 have?". The ones SirisAI made are app/cortex/schedules.py's and plans.py's, which are asked

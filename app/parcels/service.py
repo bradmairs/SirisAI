@@ -42,7 +42,7 @@ class SeventeenTrackClient:
     def register(self, number: str) -> None:
         response = self._client.post("/track/v2.2/register", json=[{"number": number}])
         response.raise_for_status()
-        # NEXT_VERSION: it answers 200 to a number it won't take, with why. Until now nobody was told, and the parcel
+        # 4.125.0: it answers 200 to a number it won't take, with why. Until now nobody was told, and the parcel
         # sat there "not found yet".
         for refused in (response.json().get("data") or {}).get("rejected") or []:
             error = refused.get("error") or {}
