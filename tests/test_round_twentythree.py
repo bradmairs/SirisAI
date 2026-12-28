@@ -72,8 +72,8 @@ def ask(home: Any, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
 def test_a_stretch_of_sleep(ask: Any) -> None:
     ask.health.fill("sleep_hours", {0: 7.0, 1: 6.5, 2: 8.25, **{n: 7.0 for n in range(3, 40)}})
     assert ask("how did I sleep this week?") == "This week you averaged 7 h 15 min a night, from 6 h 30 min (Monday night) to 8 h 15 min (Sunday night). Your usual is 7 h."
-    assert ask("what was my best sleep this week?") == "8 h 15 min, 2 days ago, on Monday 7 December. That's the best this week."
-    assert ask("what was my worst sleep this month?") == "6 h 30 min, the night before yesterday. That's the worst this month."
+    assert ask("what was my best sleep this week?") == "8 h 15 min, Sunday night. That's the best this week."
+    assert ask("what was my worst sleep this month?") == "6 h 30 min, Monday night. That's the worst this month."
     assert ask("how many nights did I sleep less than 7 hours this month?") == "1 night this month with under 7 hours' sleep, out of the 9 I have."
 
 

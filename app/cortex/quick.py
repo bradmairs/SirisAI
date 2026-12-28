@@ -533,7 +533,7 @@ def _just_did(siris: "SirisAI", conversation_id: str | None) -> bool:
     from app.cortex.instant import _last_said
 
     entry, said = undo.last(siris), _last_said(siris, conversation_id)
-    if not (entry and said and conversation_id) or said.rstrip().endswith("?"):
+    if not (entry and said and conversation_id) or said.rstrip().endswith("?") or entry["label"].startswith("planned to"):   # a plan is called off in its own words
         return False
     asked = [m for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == "user"]   # the last is this one, once it's kept
     was = asked[-2 if len(asked) > 1 and _NOT_THAT.match(str(asked[-1].get("content") or "").strip()) else -1] if asked else None
@@ -543,6 +543,15 @@ def _just_did(siris: "SirisAI", conversation_id: str | None) -> bool:
 
 
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
+    """What to do for `text`, a question back, or None for the model. "Actually, no" that nothing else has a use for puts back
+    what was just done (NEXT_VERSION)."""
+    found = _plan(siris, text, conversation_id)
+    if found is None and siris.settings.quick_commands and _NOT_THAT.match(text.strip()) and siris.tools.get("undo_last") is not None and _just_did(siris, conversation_id):
+        return QuickPlan("undo_last", {}, None)
+    return found
+
+
+def _plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
     from app.cortex import anchored, around, carry_on, change, comforts, cooking, corrected, counting, errands, everyday, followed, here, instant, jot, kept, later, learned, mine, odds, own_lists, owing, places, plans, presents, rooms, schedules, shopping, spaces, spoken, tasks, taught, that, warming, whenever
@@ -555,7 +564,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         return lesson if _allowed(siris, lesson, hidden) else None   # 4.98.0: "when I say movie time, ..."
     if not text or len(text) > 160:
         return None
-    if _UNDO.match(text) or _NOT_THAT.match(text) and _just_did(siris, conversation_id):
+    if _UNDO.match(text):
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
