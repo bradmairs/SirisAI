@@ -240,7 +240,7 @@ from app.plugins.builtin.conversations import RecentConversationsTool, SearchCon
 from app.plugins.builtin.currency import CurrencyConvertTool
 from app.plugins.builtin.phones import PhoneBatteryTool, PhoneMessageTool, PhoneRingTool, TripTimeTool
 from app.plugins.builtin.weather import WeatherCurrentTool, WeatherElsewhereTool, WeatherForecastTool, WeatherHoursTool
-from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, SetReminderTool, SnoozeReminderTool
+from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, ReminderToAppleTool, SetReminderTool, SnoozeReminderTool
 from app.plugins.builtin.integration_health import IntegrationHealthTool
 from app.core.scheduler_state import SchedulerStateStore
 from app.reminders.service import ReminderStore
@@ -504,7 +504,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "be_quiet": "notify",
     "lend": "things",
     "did_it": "things",
-    "task_add": "reminders", "task_done": "reminders", "task_move": "reminders",
+    "task_add": "reminders", "task_done": "reminders", "task_move": "reminders", "reminder_to_apple": "reminders",
     "when_last": "things",
     "lent_and_borrowed": "things",
     "returned": "things",
@@ -808,11 +808,11 @@ class SirisAI:
         self.tools.register(GetCurrentTimeTool(self.settings.timezone))
         self.tools.register(BriefMeTool(self))
         self.reminders.timezone = self.settings.timezone
-        self.tools.register(SetReminderTool(self.reminders, self.settings.timezone))
-        self.tools.register(ListRemindersTool(self.reminders, self.settings.timezone))
+        self.tools.register(SetReminderTool(self.reminders, self.settings.timezone, self))
+        self.tools.register(ListRemindersTool(self.reminders, self.settings.timezone, self))
         self.tools.register(CancelReminderTool(self.reminders))
         self.tools.register(SnoozeReminderTool(self.reminders, self.settings.timezone))
-        self.tools.register(ChangeReminderTool(self.reminders, self.settings.timezone))
+        self.tools.register(ChangeReminderTool(self.reminders, self.settings.timezone, self))
         self.tools.register(IntegrationHealthTool(self))
         self.tools.register(SearchConversationsTool(self.conversation, self.settings.timezone, self))
         self.tools.register(RecentConversationsTool(self.conversation, self.settings.timezone))
@@ -1207,7 +1207,7 @@ class SirisAI:
             self.tools.register(CareerChartershipStatusTool(self._sirisos_client))
             self.tools.register(EngineeringCalcNoteTool(self._sirisos_client, brain=self.second_brain))
             self.tools.register(SirisOSFactsTool(self._sirisos_client))
-            for task_tool in (TaskAddTool, TaskDoneTool, TaskMoveTool):   # 4.115.0
+            for task_tool in (TaskAddTool, TaskDoneTool, TaskMoveTool, ReminderToAppleTool):   # 4.115.0
                 self.tools.register(task_tool(self))
 
         if self.settings.frigate_base_url:

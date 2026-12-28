@@ -91,7 +91,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("routine routines every nightly daily weekday weekdays weekend".split()), ("create_routine", "list_routines", "set_routine_enabled")),
     (
         frozenset("remind reminder reminders snooze timer timers alarm minutes hours notify notification push alert".split()),
-        ("set_reminder", "list_reminders", "cancel_reminder", "snooze_reminder", "change_reminder", "timer_control", "reminders_sent", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
+        ("set_reminder", "list_reminders", "cancel_reminder", "snooze_reminder", "change_reminder", "reminder_to_apple", "timer_control", "reminders_sent", "create_geofence_reminder", "list_geofence_reminders", "set_geofence_reminder_enabled", "notify", "list_pending_notifications"),
     ),
     (frozenset("cron crontab scheduled schedule jobs".split()), ("cron_",)),
     (frozenset("weather forecast rain raining umbrella sunny cold hot wind".split()), ("weather_",)),

@@ -151,7 +151,7 @@ def _alarm(siris: "SirisAI", m: re.Match[str]) -> Instant:
         times = [later.said_when(jot._due(r), now.astimezone(UTC), now.tzinfo).removeprefix("at ") + (f", {r['repeats']}" if r.get("repeats") else "") for r in mine[:4]]  # noqa: SLF001
         return f"Your alarm's set for {_join(times)}."
 
-    return Instant([("list_reminders", {})], say)
+    return Instant([("list_reminders", {"only_here": True})], say)
 
 
 # ---- again ----

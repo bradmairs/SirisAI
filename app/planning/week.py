@@ -124,7 +124,9 @@ def look(siris: "SirisAI", first: date | None = None, days: int = 7, now: dateti
                     also((today + timedelta(days=p[key])).isoformat(), f"{p['name']}'s {word}")
 
     def reminders() -> None:
-        for r in siris.reminders.list_pending():
+        from app.reminders import apple
+
+        for r in apple.every(siris):
             at = datetime.fromisoformat(str(r["due_at"]))
             local = (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(zone)
             also(local.date().isoformat(), f"reminder at {_said(local)}: {str(r['message'])[:100].rstrip('.')}")

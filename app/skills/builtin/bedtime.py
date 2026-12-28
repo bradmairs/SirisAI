@@ -147,8 +147,9 @@ class BedtimeCheckSkill(Skill):
         try:
             end = datetime.combine(tomorrow, datetime.min.time(), tzinfo=zone).replace(hour=10).astimezone(UTC)
             from app.cortex import jot
+            from app.reminders import apple
 
-            due = [r for r in siris.reminders.list_pending() if not jot._is_timer(r) and datetime.fromisoformat(r["due_at"]).replace(tzinfo=UTC) <= end]
+            due = [r for r in apple.every(siris) if not jot._is_timer(r) and datetime.fromisoformat(r["due_at"]).replace(tzinfo=UTC) <= end]
             out["reminders"] = [r["message"] for r in due][:5]
         except Exception:  # noqa: BLE001
             logger.info("The bedtime check couldn't read the reminders", exc_info=True)
