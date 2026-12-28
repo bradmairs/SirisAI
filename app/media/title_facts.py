@@ -1,4 +1,4 @@
-"""A film or show's facts (NEXT_VERSION): how long it runs, what it's about, how it's rated and who's in it.
+"""A film or show's facts (4.134.0): how long it runs, what it's about, how it's rated and who's in it.
 
 Radarr and Sonarr keep these for everything in the library, so no website and no model is needed. The list tools leave them
 out: nine hundred plots would fill the model's reading.

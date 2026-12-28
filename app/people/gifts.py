@@ -44,7 +44,7 @@ def _words(text: str) -> set[str]:
 
 def of(siris: "SirisAI", name: str) -> dict[str, Any]:
     rows = _theirs(_rows(siris), name)
-    several = len({r["to"].lower() for r in rows if " " in r["to"]}) > 1   # NEXT_VERSION: two people called that, so say whose each is
+    several = len({r["to"].lower() for r in rows if " " in r["to"]}) > 1   # 4.134.0: two people called that, so say whose each is
 
     def named(r: dict[str, Any]) -> str:
         return f"{r['what']} (for {r['to']})" if several and " " in r["to"] else r["what"]

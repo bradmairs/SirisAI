@@ -168,7 +168,7 @@ def _blocked(siris: "SirisAI", m: re.Match[str]) -> Instant:
 def _nas_backups(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if siris.tools.get("synology_get_status") is None:
         return None
-    asked_when = m.group(0).lower().startswith("when")   # NEXT_VERSION: "when" was answered with "Yes"
+    asked_when = m.group(0).lower().startswith("when")   # 4.134.0: "when" was answered with "Yes"
 
     def say(found: Any) -> str:
         from app.security import backups

@@ -285,7 +285,7 @@ def _stop_alarm(siris: "SirisAI", text: str) -> "QuickPlan | None":
     if not _STOP_ALARM.match(text) or siris.tools.get("cancel_reminder") is None:
         return None
     mine = [r for r in siris.reminders.list_pending() if r["message"] in ALARMS]
-    if 2 <= len(mine) <= 4:   # NEXT_VERSION: it went to the model, which picked one or said it had
+    if 2 <= len(mine) <= 4:   # 4.134.0: it went to the model, which picked one or said it had
         from app.cortex import jot
 
         zone, now = clock.get_zone(siris.settings.timezone), datetime.now(UTC)

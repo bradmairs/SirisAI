@@ -1,4 +1,4 @@
-"""Keeping count, without the model (NEXT_VERSION, app/household/tally.py): "I did 30 push ups", "make that 20", "how many push
+"""Keeping count, without the model (4.134.0, app/household/tally.py): "I did 30 push ups", "make that 20", "how many push
 ups this week?", "I practised guitar for half an hour", "I want to read 100 pages a week", "what are you counting?".
 """
 

@@ -1,4 +1,4 @@
-"""A film or show's facts, without the model (NEXT_VERSION): "how long is Dune?", "who's in Heat?", "is Andor any good?",
+"""A film or show's facts, without the model (4.134.0): "how long is Dune?", "who's in Heat?", "is Andor any good?",
 "what's Severance about?". "How long is the drive?" and "who's in the kitchen?" look the same, so a title has to be in the
 library, or be called a film or a show.
 """

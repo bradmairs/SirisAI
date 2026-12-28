@@ -1,4 +1,4 @@
-"""Small questions that went to the model for no reason (NEXT_VERSION): your own age and birthday, feet and inches, a time in
+"""Small questions that went to the model for no reason (4.134.0): your own age and birthday, feet and inches, a time in
 another city, and picking one of several.
 """
 

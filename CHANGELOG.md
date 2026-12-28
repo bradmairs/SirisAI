@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.134.0 — 2026-12-28
+
+- **Keep count of anything.** Say "I did 30 push ups", "I read 20 pages" or "I practised guitar for half an hour", and ask "how many push ups this week?" any time. "Make that 20" corrects the last one, "I want to do 100 push ups a week" sets a target and says how many are left, and "undo that" works on all of it. Steps, water, coffee, weight, the gym and money stay where they were.
+- **Ask about a film or show you have.** "How long is Dune?", "who's in it", "is it any good?", "what's it about?" and "how many seasons of Andor are there?" are answered from Radarr and Sonarr, with no model.
+- "My birthday is 5 March 1990" is remembered, and "how old am I?" and "how long until my birthday?" use it.
+- Answered straight away now: the time in another city when it's 3 pm here, time differences, daylight saving, feet and inches, parts of a number, days in a month, the season, "who should do the dishes, me or Sam?", public holidays by weekday, the hot weekend, and more.
+- "Cancel my alarm" with two alarms set asks which one. It went to the model before.
+- "Mark call the bank as done" ticks the task even when a reminder has the same name.
+- "When was the last backup?" no longer starts with "Yes", and ideas for two people with the same first name say whose each one is.
+
 ## 4.133.0 — 2026-12-28
 
 - Presents: say "gift idea for Jo: a cookbook" and it's kept, comes up when you ask "what can I get Jo?" and on the card before their birthday. "I gave Jo a scarf for Christmas" is kept too, so "what did I give Jo last year?" has an answer. Nobody else in the house is told

@@ -227,7 +227,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return f"forgot \"{was['phrase']}\""[:120], [{"tool": "teach_phrase", "arguments": {"phrase": was["phrase"], "means": was["means"], "is_name": was["name"]}}]
     if name == "keep_count" and isinstance(result, dict) and result.get("forgot"):
         return f"cleared the count of {result['forgot']}"[:120], [{"tool": name, "arguments": {"action": "restore"}}]
-    if name == "keep_count" and isinstance(result, dict) and result.get("id"):   # NEXT_VERSION
+    if name == "keep_count" and isinstance(result, dict) and result.get("id"):   # 4.134.0
         if arguments.get("action") == "change":
             return "changed a count", [{"tool": name, "arguments": {"action": "change", "number": result["was"]}}]
         return f"counted {result['n']:g} {result['what']}"[:120], [{"tool": name, "arguments": {"action": "remove", "id": result["id"]}}]

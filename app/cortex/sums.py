@@ -94,7 +94,7 @@ def _convert(text: str) -> str | None:
         return None
     shown = {"inches": "inch", "feet": "foot"}.get(one[2], one[2].removesuffix("s")) if n == 1 else one[2]
     said = f"{_show(n)} {shown} is {_show(n * one[1] / other[1])} {other[2]}"
-    if other[2] == "feet" and one[2] in ("cm", "m") and .5 <= n * one[1] <= 2.6:   # NEXT_VERSION: somebody's height
+    if other[2] == "feet" and one[2] in ("cm", "m") and .5 <= n * one[1] <= 2.6:   # 4.134.0: somebody's height
         inches = round(n * one[1] / .0254)
         return f"{said}, or {inches // 12} ft {inches % 12}."
     return f"{said}."
@@ -205,7 +205,7 @@ _SPANS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800}
 
 
 def known(text: str, today: date, south: bool = True) -> str | None:
-    """Parts of a number, one length of time in another, a month's days and the season (NEXT_VERSION). `south`: which half of the world."""
+    """Parts of a number, one length of time in another, a month's days and the season (4.134.0). `south`: which half of the world."""
     said = text.strip(" ?.!").lower()
     if m := re.fullmatch(rf"(?:what(?:'s| is) |how much is )?({'|'.join(_PARTS)})(?: of)? (\$?)({_N})(?: (dollars|bucks))?", said):
         over, under = _PARTS[m.group(1)]
@@ -240,7 +240,7 @@ def known(text: str, today: date, south: bool = True) -> str | None:
 
 def clock_left(text: str, now: datetime) -> str | None:
     """"How long until 5pm?" (4.91.0): the next one."""
-    if bare := re.fullmatch(r"(how (?:long|many (?:hours|minutes))(?: is it)? (?:until|till|to|before)) (\d{1,2})(?: o'?clock)?", text.strip(" ?"), re.I):   # NEXT_VERSION: "until 5" is the next one
+    if bare := re.fullmatch(r"(how (?:long|many (?:hours|minutes))(?: is it)? (?:until|till|to|before)) (\d{1,2})(?: o'?clock)?", text.strip(" ?"), re.I):   # 4.134.0: "until 5" is the next one
         if not 1 <= int(bare.group(2)) <= 12:
             return None
         text = f"{bare.group(1)} {bare.group(2)}{'am' if now.hour < int(bare.group(2)) % 12 or now.hour >= int(bare.group(2)) % 12 + 12 else 'pm'}"

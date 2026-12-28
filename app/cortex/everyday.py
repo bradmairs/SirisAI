@@ -589,7 +589,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^who was (?:the )?last (?:person|one|visitor)?(?: to (?:come|be))? ?(?:at|to) the (?:front )?door$|^who (?:last came|came last) to the (?:front )?door$", "when did someone last come to the door"),
     (r"^did (?:the |my |last night's )*backups? (?:work|run|finish|go through|succeed)(?: ok(?:ay)?)?(?: last night| overnight)?$", "did the backup run"),
     (r"^(?:what(?:'s| is)|how(?:'s| is)) the weekend(?: weather)?(?: (?:look|looking|like))*$|^what(?:'s| is) the weather(?: like)? (?:on|at|over|for) the weekend$", "what's the weather this weekend"),
-    # NEXT_VERSION
+    # 4.134.0
     (r"^(?:how much|what)(?:'s| is) the (?P<d>(?!server|nas|box|most\b)[\w' ]{3,30}?) using(?: (?:now|right now|at the moment))?$", "how much power is the {d} using"),
     (r"^(?:which|what) rooms? (?:are|is) (?:the )?(?:cold|cool|freezing|chilly)$", "which room is the coldest"),
     (r"^(?:which|what) rooms? (?:are|is) (?:the )?(?:hot|warm|stuffy)$", "which room is the warmest"),

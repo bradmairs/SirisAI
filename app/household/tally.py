@@ -1,4 +1,4 @@
-"""Keeping count of anything (NEXT_VERSION): push ups, pages, loads of washing, minutes of guitar.
+"""Keeping count of anything (4.134.0): push ups, pages, loads of washing, minutes of guitar.
 
 "I did 30 push ups" adds to the day, "how many this week?" adds them up, and "I want to do 100 push ups a week" says how many
 are left. Steps, water, weight, coffee and the gym have places of their own, and money is SirisOS's.
