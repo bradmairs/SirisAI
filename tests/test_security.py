@@ -23,6 +23,7 @@ from app.core.siris import SirisAI
 from app.cron.client import CronHost, CronHostsClient
 from app.security import backups, checks
 from app.synology.client import SynologyClient
+from tests.real_services import Synology
 
 
 def _tls_server(tmp_path: Path, days: int) -> tuple[int, threading.Event]:
@@ -126,24 +127,34 @@ def test_backup_evaluation_flags_failed_stale_and_missing() -> None:
     assert result["Running now"]["ok"] is True
 
 
-def _synology(tasks: list[dict[str, Any]], statuses: dict[int, dict[str, Any]]) -> SynologyClient:
-    def handler(request: httpx.Request) -> httpx.Response:
-        params = request.url.params
-        if params.get("method") == "list":
-            return httpx.Response(200, json={"success": True, "data": {"tasks": tasks}})
-        if params.get("method") == "status":
-            return httpx.Response(200, json={"success": True, "data": statuses[int(params["task_id"])]})
-        return httpx.Response(200, json={"success": False})
+def _synology(tasks: list[dict[str, Any]], **kw: Any) -> SynologyClient:
+    return SynologyClient(base_url="http://nas", username="u", password="p", transport=Synology(tasks=tasks, **kw).transport())
 
-    return SynologyClient(base_url="http://nas", username="u", password="p", transport=httpx.MockTransport(handler))
+
+def test_a_weekly_backup_is_not_late_the_next_day() -> None:
+    zone, now = ZoneInfo("Australia/Melbourne"), datetime(2026, 12, 24, 9, 0, tzinfo=ZoneInfo("Australia/Melbourne"))
+    weekly = {"name": "Weekly", "last_bkp_result": "done", "last_bkp_time": "2026/12/20 03:00", "next_bkp_time": "2026/12/27 03:00"}
+    daily = {**weekly, "name": "Daily", "next_bkp_time": "2026/12/25 03:00"}
+    assert [t["ok"] for t in backups.evaluate([weekly, daily], now, 26, zone)] == [True, False]
+    assert backups.evaluate([weekly], now + timedelta(days=5), 26, zone)[0]["ok"] is False
+    assert backups.evaluate([{"name": "New", "last_bkp_result": "none"}], now, 26, zone)[0]["problem"] == "no successful run on record"
+
+
+def test_backups_it_may_not_see_are_said_and_not_called_fine(client: TestClient) -> None:
+    from app.skills.builtin.security import run_backup_check
+
+    siris = SirisAI(settings=Settings(timezone="UTC"))
+    siris._synology_client = _synology([], admin=False)
+    found = run_backup_check(siris)
+    assert found["available"] is False and "isn't an administrator" in found["unread"]
+    assert any("isn't an administrator" in w for w in siris.run_tool("security_briefing", {})["warnings"])
 
 
 def test_backup_check_and_security_briefing_through_the_tools(client: TestClient) -> None:
     siris = SirisAI(settings=Settings(timezone="UTC"))
     siris._synology_client = _synology(
-        [{"task_id": 1, "name": "Photos"}, {"task_id": 2, "name": "Docs"}],
-        {1: {"last_bkp_result": "done", "last_bkp_success_time": (datetime.now(UTC) - timedelta(hours=3)).strftime("%Y/%m/%d %H:%M")},
-         2: {"last_bkp_result": "failed"}},
+        [{"task_id": 1, "name": "Photos", "last_bkp_result": "done", "last_bkp_time": (datetime.now(UTC) - timedelta(hours=3)).strftime("%Y/%m/%d %H:%M")},
+         {"task_id": 2, "name": "Docs", "last_bkp_result": "failed"}],
     )
     from app.skills.base import SkillTool
     from app.skills.builtin.security import BackupCheckSkill
@@ -160,7 +171,7 @@ def test_security_watch_pushes_urgent_and_queues_the_rest(client: TestClient, tm
     port, stop = _tls_server(tmp_path, days=20)
     try:
         siris = SirisAI(settings=Settings(security_cert_hosts=f"127.0.0.1:{port}", security_cert_warn_days=30, ntfy_topic="t"))
-        siris._synology_client = _synology([{"task_id": 1, "name": "VMs"}], {1: {"last_bkp_result": "failed"}})
+        siris._synology_client = _synology([{"task_id": 1, "name": "VMs", "last_bkp_result": "failed"}])
         sent: list[dict[str, Any]] = []
 
         class Pushes:

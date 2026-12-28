@@ -1,21 +1,5 @@
-"""Thin client for Listenarr -- an audiobook/podcast manager.
-
-THE LEAST CONFIDENTLY VERIFIED INTEGRATION IN THIS CODEBASE, more so even
-than UniFi (app/unifi/client.py's own docstring holds the previous title).
-Listenarr shares the Servarr family's general API convention -- an
-X-Api-Key header, /api/v1/* REST resources, the same shape Sonarr/Radarr/
-Lidarr/Readarr/Prowlarr all use -- but there was no live instance and no
-solid reference documentation available to confirm Listenarr's specific
-resource model against (what a library item is called, its exact fields).
-
-Deliberately scoped to only the two endpoints that are near-universal
-across every Servarr-family app regardless of what they manage --
-system/status and queue -- rather than guessing at a library-listing
-endpoint's resource name and risking a plausible-looking but fabricated
-integration. Extend this file once it's been checked against a real
-Listenarr instance (or consider POST /siris/integrations, milestone 32's
-OpenAPI discovery, if Listenarr publishes a spec -- likely, given its
-apparent ASP.NET Core heritage).
+"""Client for Listenarr, the audiobook manager. Checked against its source (listenarr.api/Features, December 2026): it
+isn't one of the *arr family's servers, so there's no system/status or queue where those keep them.
 """
 
 import httpx
@@ -29,15 +13,44 @@ class ListenarrClient:
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"X-Api-Key": api_key}, transport=transport
         )
 
-    def system_status(self) -> dict:
-        response = self._client.get("/api/v1/system/status")
+    def _get(self, path: str) -> object:
+        response = self._client.get(f"/api/v1/{path}")
         response.raise_for_status()
         return response.json()
 
+    def system_status(self) -> dict:
+        info = self._get("system/info")
+        info = info if isinstance(info, dict) else {}
+        return {"version": info.get("version"), "uptime": info.get("uptime"), "started": info.get("startTime")}
+
     def queue(self) -> list[dict]:
-        response = self._client.get("/api/v1/queue")
-        response.raise_for_status()
-        return (response.json().get("records") or [])
+        found = self._get("download/queue")
+        return [
+            {
+                "title": r.get("title"),
+                "author": r.get("author"),
+                "status": r.get("status"),
+                "progress_percent": r.get("progress"),
+                "seconds_left": r.get("eta"),
+                "problem": r.get("errorMessage") or None,
+            }
+            for r in ((found.get("items") if isinstance(found, dict) else None) or [])
+        ]
+
+    def library(self) -> list[dict]:
+        """Every audiobook on the list, and whether it's here."""
+        found = self._get("library")
+        return [
+            {
+                "title": b.get("title"),
+                "authors": b.get("authors") or [],
+                "series": b.get("series"),
+                "here": bool(b.get("fileCount") or b.get("filePath")),
+                "wanted": bool(b.get("wanted")),
+                "added": b.get("added"),
+            }
+            for b in (found if isinstance(found, list) else [])
+        ]
 
     def close(self) -> None:
         self._client.close()

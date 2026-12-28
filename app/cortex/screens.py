@@ -226,6 +226,26 @@ def _done(queued: dict[str, Any]) -> int | None:
     return max(0, min(100, round(100 - 100 * float(left) / float(size)))) if size and left is not None else None
 
 
+def loads(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The downloads, one row each, with what they're `called`. A season is one download with a row for each episode."""
+    out: dict[str, dict[str, Any]] = {}
+    for i, r in enumerate(rows):
+        key = str(r.get("download_id") or f"row {i}")
+        if key in out:
+            out[key]["episodes"].add(r.get("episode"))
+            out[key]["problem"] = out[key].get("problem") or r.get("problem")
+        else:
+            out[key] = {**r, "episodes": {r.get("episode")}}
+    for r in out.values():
+        show = r.get("show")
+        if show and r.get("season") is not None:
+            one = len(r["episodes"]) == 1 and r.get("episode") is not None
+            r["called"] = f"{show} season {r['season']}" + (f" episode {r['episode']}" if one else "")
+        else:
+            r["called"] = str(show or r.get("name") or r.get("title") or "something")
+    return list(out.values())
+
+
 def _going(rows: list[dict[str, Any]]) -> str:
     """"60% done, about 20 minutes left", over all of these."""
     from app.cortex.everyday import _length
@@ -266,7 +286,11 @@ def _here_yet(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     row = owned[0]
 
     def say(queue: Any) -> str:
-        going = _going(_queued(_rows(queue), row))
+        mine = _queued(_rows(queue), row)
+        going = _going(mine)
+        why = next((r["problem"] for r in mine if r.get("problem")), None)
+        if why:
+            return f"Not yet: {row['title']} is stuck, because {why}."
         if going:
             return f"{'Not yet' if row['kind'] == 'film' else 'Some of it is on its way'}: {row['title']} is {going}." if "%" in going else f"{row['title']} is in the queue: {going}."
         if row["kind"] == "film":
@@ -289,13 +313,13 @@ def _so_far(siris: "SirisAI", show: dict[str, Any]) -> str:
 
 def _all_going(siris: "SirisAI", m: re.Match[str]) -> Instant:
     def say(films: Any, shows: Any) -> str:
-        rows = [r for part in (films, shows) if part is not None for r in _rows(part)]
+        rows = loads([r for part in (films, shows) if part is not None for r in _rows(part)])
         if films is None and shows is None:
             raise _Miss
         if not rows:
             return "Nothing's downloading. It's all done."
-        stuck = [r for r in rows if str(r.get("status") or "").lower() in ("warning", "failed", "paused", "error")]
-        return f"{_count(len(rows), 'download')}, {_going(rows)}." + (f" {_count(len(stuck), 'is', 'are')} stuck: {_some([str(r['title']) for r in stuck], 2)}." if stuck else "")
+        stuck = [r for r in rows if r.get("problem") or str(r.get("status") or "").lower() in ("warning", "failed", "paused", "error")]
+        return f"{_count(len(rows), 'download')}, {_going(rows)}." + (f" {_count(len(stuck), 'is', 'are')} stuck: {_some([r['called'] for r in stuck], 2)}. Ask \"what's stuck?\" for why." if stuck else "")
 
     return Instant([("radarr_queue", {}), ("sonarr_queue", {})], say, optional=True)
 

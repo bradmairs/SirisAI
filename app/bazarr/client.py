@@ -18,6 +18,13 @@ on its "search wanted" button.
 import httpx
 
 
+SEARCHES = {"wanted_search_missing_subtitles_series": "shows", "wanted_search_missing_subtitles_movies": "films"}
+
+
+def _languages(row: dict) -> list[str]:
+    return [str(s.get("name") or s.get("code2")) if isinstance(s, dict) else str(s) for s in row.get("missing_subtitles") or []]
+
+
 class BazarrClient:
     def __init__(
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
@@ -30,7 +37,7 @@ class BazarrClient:
         response = self._client.get("/api/movies/wanted")
         response.raise_for_status()
         return [
-            {"title": r.get("title"), "missing_subtitles": r.get("missing_subtitles")}
+            {"title": r.get("title"), "missing_subtitles": _languages(r)}
             for r in (response.json().get("data") or [])
         ]
 
@@ -40,20 +47,25 @@ class BazarrClient:
         return [
             {
                 "series_title": r.get("seriesTitle"),
-                "episode_title": r.get("episode_title") or r.get("title"),
-                "missing_subtitles": r.get("missing_subtitles"),
+                "episode": r.get("episode_number"),   # "2x5"
+                "episode_title": r.get("episodeTitle"),
+                "missing_subtitles": _languages(r),
             }
             for r in (response.json().get("data") or [])
         ]
 
     def search_wanted_subtitles(self) -> dict:
-        """Triggers Bazarr's built-in "search wanted subtitles" scheduled
-        task for the whole library -- fire-and-forget, same "queued, not
-        run synchronously" shape as Radarr's search_movie()/Sonarr's
-        search_series()."""
-        response = self._client.post("/api/system/tasks", params={"taskid": "search_wanted_subtitles"})
+        """Bazarr's own "search for missing subtitles" tasks, one for episodes and one for films. It says yes to any task
+        name, one that doesn't exist included, so the ones it has are read first."""
+        response = self._client.get("/api/system/tasks")
         response.raise_for_status()
-        return {"triggered": True}
+        has = {t.get("job_id") for t in response.json().get("data") or []}
+        started = [name for name in SEARCHES if name in has]
+        if not started:
+            raise ValueError("Bazarr has no search for missing subtitles. Check that Sonarr or Radarr is connected in Bazarr.")
+        for name in started:
+            self._client.post("/api/system/tasks", params={"taskid": name}).raise_for_status()
+        return {"triggered": True, "for": [SEARCHES[name] for name in started]}
 
     def close(self) -> None:
         self._client.close()

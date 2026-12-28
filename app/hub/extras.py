@@ -9,6 +9,7 @@ import threading
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from app.core import clock
 from app.hub import compose
 from app.hub import contract as c
 
@@ -75,10 +76,12 @@ def watch(siris: "SirisAI", days: int = 7) -> c.Watch:
     if radarr is not None:
         try:
             movies = []
+            today = datetime.now(clock.get_zone(siris.settings.timezone)).date().isoformat()
             for m in radarr.calendar(days):
-                kind, when = next(((k, m.get(f)) for k, f in (("digital", "digital_release"), ("physical", "physical_release"), ("cinema", "in_cinemas"))
-                                   if m.get(f)), (None, None))
-                movies.append(c.UpcomingMovie(title=m.get("title"), release=(when or "")[:10] or None, kind=kind))
+                # the next of its dates: one that's been in cinemas has that behind it, and is listed for the disc
+                dates = sorted((str(m[f])[:10], k) for k, f in (("digital", "digital_release"), ("physical", "physical_release"), ("cinema", "in_cinemas")) if m.get(f))
+                when, kind = next((d for d in dates if d[0] >= today), dates[-1] if dates else (None, None))
+                movies.append(c.UpcomingMovie(title=m.get("title"), release=when, kind=kind))
             out.movies = movies
         except Exception as exc:  # noqa: BLE001
             logger.warning("Radarr unavailable for watch: %s", exc)

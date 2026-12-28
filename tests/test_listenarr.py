@@ -1,37 +1,22 @@
-"""Listenarr client/tool tests -- deliberately only cover the two
-endpoints app/listenarr/client.py's docstring flags as near-universal
-across the Servarr family; see that docstring for why nothing beyond
-system/status and queue is built (or tested) here.
-"""
-
-import httpx
+"""Listenarr, against a pretend one with the addresses the real one has (tests/real_services.py)."""
 
 from app.listenarr.client import ListenarrClient
-from app.plugins.builtin.listenarr import ListenarrQueueTool, ListenarrSystemStatusTool
+from app.plugins.builtin.listenarr import ListenarrLibraryTool, ListenarrQueueTool, ListenarrSystemStatusTool
+from tests.real_services import Listenarr
 
 
-def _mock_client(handler) -> ListenarrClient:
-    return ListenarrClient(base_url="http://listenarr.local:8787", api_key="test-key", transport=httpx.MockTransport(handler))
+def _client(real: Listenarr) -> ListenarrClient:
+    return ListenarrClient(base_url="http://listenarr.local:8787", api_key="test-key", transport=real.transport())
 
 
-def test_system_status_hits_correct_path_and_sends_api_key_header() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/system/status"
-        assert request.headers["x-api-key"] == "test-key"
-        return httpx.Response(200, json={"version": "1.0.0"})
-
-    client = _mock_client(handler)
-    result = ListenarrSystemStatusTool(client).run()
-    assert result == {"version": "1.0.0"}
-    client.close()
-
-
-def test_queue_maps_records() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/queue"
-        return httpx.Response(200, json={"records": [{"title": "Some Audiobook", "status": "downloading"}]})
-
-    client = _mock_client(handler)
-    result = ListenarrQueueTool(client).run()
-    assert result == [{"title": "Some Audiobook", "status": "downloading"}]
+def test_the_status_queue_and_library() -> None:
+    real = Listenarr(items=[{"title": "Dune", "author": "Frank Herbert", "status": "Downloading", "progress": 41.6}, {"title": "Emma", "status": "Failed", "errorMessage": "No seeds"}],
+                     library=[{"title": "Dune", "authors": ["Frank Herbert"], "fileCount": 3, "added": "2026-12-01T00:00:00Z"}, {"title": "Emma", "authors": ["Jane Austen"], "fileCount": 0, "wanted": True, "added": "2026-12-20T00:00:00Z"}])
+    client = _client(real)
+    assert ListenarrSystemStatusTool(client).run()["version"] == "0.4.1"
+    first, second = ListenarrQueueTool(client).run()
+    assert first["title"] == "Dune" and first["progress_percent"] == 41.6 and not first["problem"] and second["problem"] == "No seeds"
+    found = ListenarrLibraryTool(client).run()
+    assert found["count"] == 2 and [(b["title"], b["here"]) for b in found["books"]] == [("Emma", False), ("Dune", True)]   # newest first
+    assert ListenarrLibraryTool(client).run(search="herbert")["count"] == 1
     client.close()

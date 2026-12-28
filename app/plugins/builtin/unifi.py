@@ -64,15 +64,17 @@ class UniFiListClientsTool(Tool):
     name = "unifi_list_clients"
     description = (
         "List devices currently connected to the UniFi network. With new_days, only the ones UniFi first saw in that "
-        "many days, with their maker ('any strange devices on the Wi-Fi?')."
+        "many days, with their maker ('any strange devices on the Wi-Fi?'). With blocked, the ones kept off it instead."
     )
     permission = ToolPermission.READ
-    parameters = {"type": "object", "properties": {"new_days": {"type": "integer", "description": "Optional: only devices first seen in this many days."}}, "required": []}
+    parameters = {"type": "object", "properties": {"new_days": {"type": "integer", "description": "Optional: only devices first seen in this many days."}, "blocked": {"type": "boolean", "description": "Optional: only the blocked devices."}}, "required": []}
 
     def __init__(self, client: UniFiClient) -> None:
         self._client = client
 
-    def run(self, new_days: int | None = None, **kwargs: Any) -> Any:
+    def run(self, new_days: int | None = None, blocked: bool = False, **kwargs: Any) -> Any:
+        if blocked:
+            return self._client.blocked_clients()
         if not new_days:
             return self._client.list_clients()
         since = time.time() - max(1, int(new_days)) * 86400
@@ -107,7 +109,7 @@ class UniFiResolveClientTool(Tool):
         needle_words = name_hint.lower().split()
         matches = [
             client
-            for client in self._client.list_clients()
+            for client in [*self._client.list_clients(), *self._blocked()]
             if all(
                 word
                 in f"{client.get('name') or ''} {client.get('ip_address') or ''}".lower()
@@ -115,6 +117,13 @@ class UniFiResolveClientTool(Tool):
             )
         ]
         return {"matches": matches, "ambiguous": len(matches) > 1}
+
+    def _blocked(self) -> list[dict]:
+        """Also the blocked ones, to let back on. They're not on the network to be listed."""
+        try:
+            return self._client.blocked_clients()
+        except Exception:  # noqa: BLE001 - the key may not reach that part of UniFi
+            return []
 
 
 class UniFiBlockClientTool(Tool):
@@ -143,48 +152,23 @@ class UniFiBlockClientTool(Tool):
         return self._client.block_client(client_id)
 
     def verify(self, arguments: dict[str, Any], result: Any) -> ToolVerification:
-        """Same "the API call not raising doesn't prove it happened" gap
-        this codebase's other verify()s close -- re-lists clients and
-        checks the `blocked` flag on this one. If the client no longer
-        appears in the list at all, that's genuinely ambiguous rather
-        than a clear success or failure: it's consistent with having
-        been disconnected by the block, but could just as easily mean
-        it was already offline before this call and the "clients"
-        endpoint only ever lists currently-connected devices -- there's
-        no real controller available to confirm which (see
-        app/unifi/client.py's module docstring), so this honestly raises
-        NotImplementedError for that case rather than guessing either
-        way."""
-        client_id = arguments.get("client_id")
-        if not client_id:
-            raise NotImplementedError(
-                f"{self.name} does not support verify without a client_id"
-            )
+        return _blocked(self._client, self.name, result, True)
 
-        match = next(
-            (c for c in self._client.list_clients() if c.get("id") == client_id), None
-        )
-        if match is None:
-            raise NotImplementedError(
-                f"{self.name} cannot verify: client {client_id} no longer appears in "
-                "unifi_list_clients, which is ambiguous (could mean blocked-and-"
-                "disconnected, or just already offline) without a real controller to "
-                "confirm against"
-            )
-        if match.get("blocked") is True:
-            return ToolVerification(
-                verified=True, detail=f"Client {client_id} confirmed blocked."
-            )
-        return ToolVerification(
-            verified=False, detail=f"Client {client_id} does not appear blocked."
-        )
+
+def _blocked(client: UniFiClient, tool: str, result: Any, wanted: bool) -> ToolVerification:
+    """UniFi keeps a list of the ones it blocks, whether they're about or not."""
+    mac = result.get("mac") if isinstance(result, dict) else None
+    if not mac:
+        raise NotImplementedError(f"{tool} does not support verify without a MAC address")
+    now = any(c["mac"] == mac for c in client.blocked_clients())
+    return ToolVerification(verified=now is wanted, detail=f"UniFi says {mac} is {'blocked' if now else 'not blocked'}.")
 
 
 class UniFiUnblockClientTool(Tool):
     name = "unifi_unblock_client"
     description = (
         "Unblock a previously-blocked device on the UniFi network, using its id from "
-        "unifi_list_clients, restoring its ability to connect."
+        "unifi_list_clients with blocked, restoring its ability to connect."
     )
     permission = ToolPermission.CONFIRM_REQUIRED
     parameters = {
@@ -206,28 +190,7 @@ class UniFiUnblockClientTool(Tool):
         return self._client.unblock_client(client_id)
 
     def verify(self, arguments: dict[str, Any], result: Any) -> ToolVerification:
-        """Mirror of UniFiBlockClientTool.verify() -- unlike blocking, an
-        unblocked client not appearing in the list is unambiguous: it
-        just means nothing has reconnected yet, which doesn't
-        contradict a successful unblock, so there's still nothing to
-        confirm from that case. Only a client found with `blocked` still
-        true is a clear failure signal."""
-        client_id = arguments.get("client_id")
-        if not client_id:
-            raise NotImplementedError(
-                f"{self.name} does not support verify without a client_id"
-            )
-
-        match = next(
-            (c for c in self._client.list_clients() if c.get("id") == client_id), None
-        )
-        if match is None or match.get("blocked") is not True:
-            return ToolVerification(
-                verified=True, detail=f"Client {client_id} confirmed not blocked."
-            )
-        return ToolVerification(
-            verified=False, detail=f"Client {client_id} still appears blocked."
-        )
+        return _blocked(self._client, self.name, result, False)
 
 
 class UniFiReconnectClientTool(Tool):

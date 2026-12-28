@@ -34,6 +34,10 @@ from typing import Any
 import httpx
 
 
+_LIGHT = {"include_thumbnails": 0}   # a picture inside every event otherwise
+_PAGE = 300
+
+
 class FrigateClient:
     def __init__(
         self,
@@ -70,7 +74,7 @@ class FrigateClient:
         link straight to the image/video instead of having to know
         Frigate's URL shape itself; None when that particular event has
         neither."""
-        params: dict[str, Any] = {"limit": limit}
+        params: dict[str, Any] = {"limit": limit, **_LIGHT}
         if camera:
             params["camera"] = camera
         if label:
@@ -83,7 +87,7 @@ class FrigateClient:
                 "camera": event.get("camera"),
                 "label": event.get("label"),
                 "zones": (event.get("zones") or []),
-                "top_score": event.get("top_score"),
+                "top_score": event.get("top_score") or (event.get("data") or {}).get("top_score") or (event.get("data") or {}).get("score"),   # it moved to data in 0.13
                 "start_time": _to_iso(event.get("start_time")),
                 "end_time": _to_iso(event.get("end_time")),
                 "snapshot_url": (
@@ -100,15 +104,27 @@ class FrigateClient:
             for event in response.json()
         ]
 
-    def events_since(self, after: datetime, limit: int = 300) -> list[dict]:
+    def events_since(self, after: datetime, most: int = 3000) -> list[dict]:
         """Every detection event since `after`, oldest first, for the camera
         digest (app/household/cameras.py): what was seen, where, any
         sub-label (a recognised face, a courier from Frigate+), and Frigate's
-        own description when generative AI is on."""
-        response = self._client.get("/api/events", params={"after": int(after.timestamp()), "limit": limit})
-        response.raise_for_status()
+        own description when generative AI is on. Frigate gives the newest
+        first, so a busy day is read back a page at a time."""
+        rows: list[dict] = []
+        params: dict[str, Any] = {"after": after.timestamp(), "limit": _PAGE, **_LIGHT}
+        while len(rows) < most:
+            response = self._client.get("/api/events", params=params)
+            response.raise_for_status()
+            page = response.json()
+            seen = {r.get("id") for r in rows}
+            new = [e for e in page if e.get("id") not in seen]
+            rows += new
+            starts = [e["start_time"] for e in page if e.get("start_time")]
+            if len(page) < _PAGE or not new or not starts:
+                break
+            params["before"] = min(starts) + 0.001   # one that started at the same moment isn't lost
         out = []
-        for event in response.json():
+        for event in rows:
             sub = event.get("sub_label")
             out.append(
                 {
@@ -125,7 +141,7 @@ class FrigateClient:
 
     def latest_snapshot(self, camera: str, height: int = 720) -> bytes:
         """The camera's current frame as a JPEG (Frigate's /api/<camera>/latest.jpg)."""
-        response = self._client.get(f"/api/{camera}/latest.jpg", params={"h": height})
+        response = self._client.get(f"/api/{camera}/latest.jpg", params={"h": height, "height": height})
         response.raise_for_status()
         return response.content
 

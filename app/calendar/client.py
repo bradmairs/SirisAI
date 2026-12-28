@@ -21,7 +21,7 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 import caldav
-from app.calendar.ics import attendees
+from app.calendar.ics import attendees, ends
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +75,10 @@ class CalendarClient:
         events: list[dict[str, Any]] = []
         for event in cal.search(start=start, end=end, event=True, expand=True):
             for component in event.icalendar_instance.walk("VEVENT"):
+                if str(component.get("status", "")).upper() == "CANCELLED":
+                    continue   # an invitation that was called off stays in the calendar
                 dtstart = component.get("dtstart")
-                dtend = component.get("dtend")
+                dtend = ends(component)
                 location = component.get("location")
                 events.append(
                     {

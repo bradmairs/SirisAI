@@ -17,6 +17,7 @@ SIRISAI_INTRUDER_COOLDOWN_MINUTES.
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from app.household import seen
 from app.skills.base import Skill
 
 if TYPE_CHECKING:
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
 CURSOR_KEY = "intruder_cursor"
 LAST_ALERT_KEY = "intruder_last_alert"
+STALE = timedelta(minutes=30)
 
 
 class IntruderCheckSkill(Skill):
@@ -43,14 +45,11 @@ class IntruderCheckSkill(Skill):
             return {"checked": 0, "alerts": []}
         now = now or datetime.now(UTC)
         events = client.recent_events(label="person", limit=25)
-        cursor = siris.state.get(CURSOR_KEY)
-        newest = max((e["start_time"] for e in events if e.get("start_time")), default=cursor)
-        if cursor is None:
-            siris.state.set(CURSOR_KEY, newest or now.isoformat())
+        fresh = seen.new(siris, CURSOR_KEY, events, now)
+        if fresh is None:
             return {"checked": len(events), "alerts": [], "baseline": True}
-        fresh = [e for e in events if e.get("start_time") and e["start_time"] > cursor]
-        if newest:
-            siris.state.set(CURSOR_KEY, newest)
+        # Catching up after being off: who's home now says nothing about then.
+        fresh = [e for e in fresh if now - seen.when(e) <= STALE]
 
         cameras = siris.settings.intruder_camera_list()
         fresh = [e for e in fresh if not cameras or e.get("camera") in cameras]

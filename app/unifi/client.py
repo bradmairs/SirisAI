@@ -20,16 +20,8 @@ name/reference SIRISAI_UNIFI_SITE is configured with (default "default")
 
 This was kept read-only through milestone 57 for exactly that reason --
 exact paths can shift across controller/UniFi OS versions, and there was
-no real controller available to re-verify a write action against. It
-stays the least-verified integration in this tool library; block/
-unblock/reconnect_client (later milestones, at explicit user request to
-extend this integration despite that unresolved gap) model the
-Integration API's action-endpoint shape from its published docs
-(developer.ui.com/network/integration) rather than a live-tested one --
-a path or payload mismatch still fails loudly (404/401/400) rather than
-doing anything destructive, same as every read call here already did,
-but "loudly" is the only real safety net until someone can point this
-at a real controller and confirm the actual wire behavior.
+no real controller available to re-verify a write action against. Block, unblock and reconnect go through the classic stamgr command, as the
+UniFi app does: the Integration API has no such actions.
 
 restart_device() (a further milestone, again at explicit user request
 after the same blast-radius warning was raised twice) is the highest-
@@ -45,9 +37,13 @@ for how that's reflected in its permission tier and its deliberate lack
 of `verify()`.
 """
 
+import re
 import time
+from datetime import UTC, datetime
 
 import httpx
+
+_MAC = re.compile(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}")
 
 
 class RenameRefused(ValueError):
@@ -66,6 +62,7 @@ class UniFiClient:
     ) -> None:
         self._site = site
         self._site_id: str | None = None
+        self._macs: dict[str, str] = {}   # by client id, kept: a blocked client drops off the list
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"),
             timeout=timeout,
@@ -121,6 +118,7 @@ class UniFiClient:
 
     def list_clients(self) -> list[dict]:
         items = self._all("clients")
+        self._macs.update({i["id"]: i["macAddress"].lower() for i in items if i.get("id") and i.get("macAddress")})
         return [
             {
                 "id": item.get("id"),  # needed by block_client()/unblock_client()
@@ -128,52 +126,49 @@ class UniFiClient:
                 "name": item.get("name") or item.get("hostname"),
                 "ip_address": item.get("ipAddress") or item.get("ip"),
                 "connected_at": item.get("connectedAt"),
-                "blocked": item.get("blocked"),
             }
             for item in items
         ]
 
+    def _mac(self, client_id: str) -> str:
+        """A client's MAC, from its id here (or its MAC, which is what a blocked one is known by). The Integration API
+        can't block: its only client actions are for guests. The command the UniFi app itself uses goes by MAC."""
+        if _MAC.fullmatch(client_id):
+            return client_id.lower()
+        if client_id not in self._macs:
+            self.list_clients()
+        if client_id not in self._macs:
+            raise ValueError("UniFi can't see that device now, so it can't be told apart. Look for it with unifi_list_clients again.")
+        return self._macs[client_id]
+
     def block_client(self, client_id: str) -> dict:
-        """Disconnects a client and prevents it reconnecting, via the
-        Integration API's action endpoint (POST .../clients/{id}/actions
-        with {"action": "BLOCK"}) -- the same action-based shape
-        developer.ui.com/network/integration documents for device
-        actions (e.g. restart), applied here to clients. Not live-tested
-        against a real controller (see this module's docstring)."""
-        site_id = self._resolve_site_id()
-        response = self._client.post(
-            f"/proxy/network/integration/v1/sites/{site_id}/clients/{client_id}/actions",
-            json={"action": "BLOCK"},
-        )
-        response.raise_for_status()
-        return {"blocked": True, "client_id": client_id}
+        """Disconnects a client and keeps it off until unblocked."""
+        return {**self.set_blocked(self._mac(client_id), True), "client_id": client_id}
 
     def unblock_client(self, client_id: str) -> dict:
-        """Inverse of block_client() -- {"action": "UNBLOCK"} to the same
-        endpoint."""
-        site_id = self._resolve_site_id()
-        response = self._client.post(
-            f"/proxy/network/integration/v1/sites/{site_id}/clients/{client_id}/actions",
-            json={"action": "UNBLOCK"},
-        )
-        response.raise_for_status()
-        return {"blocked": False, "client_id": client_id}
+        return {**self.set_blocked(self._mac(client_id), False), "client_id": client_id}
 
     def reconnect_client(self, client_id: str) -> dict:
-        """Forces a client to disconnect and immediately re-associate --
-        {"action": "RECONNECT"} to the same action endpoint as block/
-        unblock. Lower-consequence than block_client(): the client is
-        never left unable to connect, just cycled, the same kind of
-        thing unplugging and replugging a device's WiFi would do -- for
-        troubleshooting a flaky connection rather than restricting
-        access. Same not-live-tested caveat as block/unblock_client()."""
-        site_id = self._resolve_site_id()
-        response = self._client.post(
-            f"/proxy/network/integration/v1/sites/{site_id}/clients/{client_id}/actions",
-            json={"action": "RECONNECT"},
-        )
+        """Drops a client so it joins again, for a flaky connection. It's never left unable to."""
+        mac = self._mac(client_id)
+        self._command("kick-sta", mac)
+        return {"reconnected": True, "client_id": client_id, "mac": mac}
+
+    def blocked_clients(self) -> list[dict]:
+        """The devices kept off the network. They aren't connected, so list_clients() never has them."""
+        response = self._client.get(f"/proxy/network/api/s/{self._site}/rest/user")
         response.raise_for_status()
-        return {"reconnected": True, "client_id": client_id}
+        return [
+            {"id": c["mac"].lower(), "mac": c["mac"].lower(), "name": c.get("name") or c.get("hostname"), "vendor": c.get("oui"), "blocked": True}
+            for c in self._unwrap(response.json())
+            if c.get("blocked") and c.get("mac")
+        ]
+
+    def _command(self, cmd: str, mac: str) -> None:
+        response = self._client.post(f"/proxy/network/api/s/{self._site}/cmd/stamgr", json={"cmd": cmd, "mac": mac.lower()})
+        if response.status_code in (401, 403):
+            raise RenameRefused("UniFi won't let SirisAI do that: the admin its API key belongs to can only view the network.")
+        response.raise_for_status()
 
     def restart_device(self, device_id: str) -> dict:
         """Reboots a UniFi device -- {"action": "RESTART"} to the
@@ -190,15 +185,12 @@ class UniFiClient:
         return {"restarted": True, "device_id": device_id}
 
     def ips_events(self, hours: int = 24) -> list[dict]:
-        """Intrusion detection/prevention alerts from the controller's classic
-        API (the Integration API has none). Works where the controller
-        accepts the API key there too (UniFi OS); raises otherwise, and the
-        security briefing reports it as unavailable."""
+        """Intrusion alerts, from the classic API; Network 11 took that away, and has them in its system log."""
         end = int(time.time() * 1000)
-        response = self._client.post(
-            f"/proxy/network/api/s/{self._site}/stat/ips/event",
-            json={"start": end - hours * 3600 * 1000, "end": end, "_limit": 200},
-        )
+        start = end - hours * 3600 * 1000
+        response = self._client.post(f"/proxy/network/api/s/{self._site}/stat/ips/event", json={"start": start, "end": end, "_limit": 200})
+        if response.status_code in (400, 404):
+            return self._threats(start, end)
         response.raise_for_status()
         return [
             {
@@ -212,14 +204,37 @@ class UniFiClient:
             for e in self._unwrap(response.json())
         ]
 
+    def _threats(self, start: int, end: int) -> list[dict]:
+        response = self._client.post(
+            f"/proxy/network/v2/api/site/{self._site}/system-log/threat-alert",
+            json={"pageNumber": 0, "pageSize": 200, "timestampFrom": start, "timestampTo": end, "threatTypes": ["HONEYPOT", "THREAT"]},
+        )
+        response.raise_for_status()
+
+        def filled(e: dict) -> str | None:
+            """The message with its {PLACES} filled in from the parameters."""
+            text = e.get("message_raw") or e.get("title_raw") or e.get("message")
+            named = {k: str((v or {}).get("name") or (v or {}).get("id") or "") for k, v in (e.get("parameters") or {}).items() if isinstance(v, dict)}
+            return re.sub(r"\{(\w+)\}", lambda m: named.get(m.group(1)) or m.group(1).replace("_", " ").lower(), str(text)) if text else None
+
+        return [
+            {
+                "time": datetime.fromtimestamp(e["timestamp"] / 1000, UTC).isoformat() if isinstance(e.get("timestamp"), (int, float)) else None,
+                "signature": filled(e),
+                "category": str(e.get("key") or e.get("category") or "threat").replace("_", " ").lower(),
+                "source": None,
+                "destination": None,
+                "action": None,
+            }
+            for e in self._unwrap(response.json())
+        ]
+
     def set_blocked(self, mac: str, blocked: bool) -> dict:
         """Block or unblock a client by MAC through the classic stamgr command
         (SirisOS 5.3's network alerts). Unlike the Integration API's actions,
         it works for a client that isn't connected right now, so a device
         blocked earlier can be let back in."""
-        response = self._client.post(f"/proxy/network/api/s/{self._site}/cmd/stamgr",
-                                     json={"cmd": "block-sta" if blocked else "unblock-sta", "mac": mac.lower()})
-        response.raise_for_status()
+        self._command("block-sta" if blocked else "unblock-sta", mac)
         return {"mac": mac.lower(), "blocked": blocked}
 
     def rename_client(self, mac: str, name: str) -> dict:

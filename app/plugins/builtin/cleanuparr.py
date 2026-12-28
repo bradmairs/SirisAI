@@ -1,8 +1,4 @@
-"""Cleanuparr tools -- see app/cleanuparr/client.py's docstring: the
-least-verified integration here, deliberately limited to a status check.
-Registered only when SIRISAI_CLEANUPARR_BASE_URL and
-SIRISAI_CLEANUPARR_API_KEY are both set.
-"""
+"""Cleanuparr tools. Registered only when SIRISAI_CLEANUPARR_BASE_URL and SIRISAI_CLEANUPARR_API_KEY are both set."""
 
 from typing import Any
 
@@ -21,3 +17,16 @@ class CleanuparrStatusTool(Tool):
 
     def run(self, **kwargs: Any) -> Any:
         return self._client.health()
+
+
+class CleanuparrReportTool(Tool):
+    name = "cleanuparr_report"
+    description = "What Cleanuparr has done lately: stalled or bad downloads it removed and why, and the replacements it found."
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {"days": {"type": "integer", "description": "How many days back. Defaults to 7."}}, "required": []}
+
+    def __init__(self, client: CleanuparrClient) -> None:
+        self._client = client
+
+    def run(self, days: int = 7, **kwargs: Any) -> Any:
+        return self._client.done(int(days))

@@ -16,6 +16,7 @@ from app.radarr.client import RadarrClient
 from app.skills.builtin.rollback import RollbackLastActionSkill
 from app.sonarr.client import SonarrClient
 from app.unifi.client import UniFiClient
+from tests.real_services import Unifi
 
 
 def _siris() -> SirisAI:
@@ -148,47 +149,19 @@ def test_rollback_calls_the_opposite_home_assistant_service() -> None:
 
 
 def test_rollback_reverses_a_unifi_block_client() -> None:
-    calls: list[tuple[str, str]] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(
-                200,
-                json={
-                    "data": [
-                        {
-                            "id": "site-1",
-                            "internalReference": "default",
-                            "name": "Default",
-                        }
-                    ]
-                },
-            )
-        calls.append((request.method, request.url.path))
-        if request.url.path.endswith("/actions"):
-            return httpx.Response(200, json={})
-        return httpx.Response(200, json={"data": []})
-
-    client = UniFiClient(
-        base_url="http://unifi.local",
-        api_key="key",
-        transport=httpx.MockTransport(handler),
-    )
+    real = Unifi([{"id": "client-1", "macAddress": "AA:BB:CC:DD:EE:01", "name": "kid-phone"}])
+    client = UniFiClient(base_url="http://unifi.local", api_key="key", transport=real.transport())
     siris = _siris()
     siris.tools.register(UniFiBlockClientTool(client))
     siris.tools.register(UniFiUnblockClientTool(client))
 
     siris.run_tool("unifi_block_client", {"client_id": "client-1"}, confirmed=True)
-
+    assert real.blocked
     result = RollbackLastActionSkill().run(siris, tool_name="unifi_block_client")
 
     assert result["rolled_back"] is True
     assert result["undo_tool"] == "unifi_unblock_client"
-    assert result["undo_arguments"] == {"client_id": "client-1"}
-    assert (
-        "POST",
-        "/proxy/network/integration/v1/sites/site-1/clients/client-1/actions",
-    ) in calls
+    assert not real.blocked   # it's no longer connected by then, so it has to be undone by its address
     client.close()
 
 

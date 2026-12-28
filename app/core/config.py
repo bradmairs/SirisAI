@@ -856,30 +856,13 @@ class Settings(BaseSettings):
     bazarr_base_url: str = ""
     bazarr_api_key: str = ""
 
-    # Listenarr (app/listenarr/, app/plugins/builtin/listenarr.py) --
-    # audiobook/podcast manager. The least-confidently-verified
-    # integration in this codebase, more so even than UniFi
-    # (app/unifi/client.py's own docstring): built from the shared
-    # Servarr-family API convention (X-Api-Key header, /api/v1/*) that
-    # Sonarr/Radarr/Lidarr/Readarr/Prowlarr all share, but without a live
-    # instance -- or solid reference documentation for Listenarr
-    # specifically -- to confirm its exact resource model against.
-    # Deliberately scoped to just system/status and queue, the two
-    # endpoints near-universal across every Servarr-family app; a
-    # library-listing tool needs the real API confirmed first (see
-    # app/listenarr/client.py's docstring). Both must be set.
+    # Listenarr (app/listenarr/) -- audiobooks: what's downloading and what's in
+    # the library. Both must be set.
     listenarr_base_url: str = ""
     listenarr_api_key: str = ""
 
-    # Cleanuparr (app/cleanuparr/, app/plugins/builtin/cleanuparr.py) --
-    # stalled/failed download cleanup for *arr apps + download clients.
-    # Even less confidently verified than Listenarr -- no solid reference
-    # documentation for its API was available to build against, so only
-    # a status check against a near-universal ASP.NET Core health-check
-    # path is implemented; consider onboarding the rest via
-    # POST /siris/integrations (milestone 32's OpenAPI discovery) once
-    # you can point it at a real running instance's spec, rather than
-    # more hand-guessed endpoints here. Both must be set.
+    # Cleanuparr (app/cleanuparr/) -- clears up stalled and failed downloads.
+    # Its status, and what it has done lately. Both must be set.
     cleanuparr_base_url: str = ""
     cleanuparr_api_key: str = ""
 
@@ -981,7 +964,8 @@ class Settings(BaseSettings):
     # Web API for system status, storage health, disk SMART, and backup tasks.
     # Uses session-based auth (SYNO.API.Auth) with a local DSM user account.
     # All three must be set for the synology_get_status tool to be registered.
-    # Create a DSM user with read-only access to the relevant APIs if desired.
+    # The user must be an administrator (DSM shows storage and backups to nobody
+    # else), without 2-step sign-in. SirisAI only reads.
     # Verify SSL can be false for self-signed certs on self-hosted DSM.
     synology_base_url: str = ""
     synology_username: str = ""

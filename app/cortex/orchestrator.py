@@ -910,6 +910,7 @@ class Cortex:
             except Exception:  # noqa: BLE001 - the answer stands without the offer
                 logger.info("Offering to turn things off failed", exc_info=True)
         text = text if found.as_is else voiced.put(siris.settings, text)
+        set_turn_question(prompt)   # "Cleanuparr removed 3" answers a question: it isn't SirisAI saying it did something
         self.timer.path = "quick"
         # Health and money aren't kept in the conversation when a later question could send it to a hosted model
         # (as _private_answer does for the model's own answers).
