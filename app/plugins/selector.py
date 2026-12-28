@@ -164,7 +164,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("voice voices recognise recognize".split()), ("list_voiceprints", "delete_voiceprint")),
     # 7.6: meals (app/household/meals.py)
     (frozenset("cook cooking dinner lunch breakfast meal meals recipe recipes fridge pantry eat eating ingredients".split()),
-     ("meal_", "meal_context", "home_assistant_get_todo_items")),
+     ("cook", "meal_", "meal_context", "home_assistant_get_todo_items")),
     # 4.85.0: once, later (app/cortex/later.py)
     (frozenset("minutes hour hours later timer planned tonight".split()), ("do_later", "planned_actions", "cancel_planned_action", "when_happens")),
     (frozenset("schedule schedules pause resume skip automation automations every weekday".split()), ("planned_actions", "schedule_change", "schedule_move")),

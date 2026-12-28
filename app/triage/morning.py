@@ -89,6 +89,7 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
             unread = [m for m in unread_tool.run(important_only=True, since_days=1)][: siris.settings.triage_max_drafts]
         except Exception:
             logger.exception("Listing unread email failed")
+            out["could_not_read"] = [*out.get("could_not_read", []), "your email"]
             unread = []
         for summary in unread:
             try:
@@ -129,6 +130,7 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
             events = calendar._client.events_between(start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC))  # type: ignore[attr-defined]
         except Exception:
             logger.exception("Reading today's calendar failed")
+            out["could_not_read"] = [*out.get("could_not_read", []), "your calendar"]
             events = []
         out["events"] = [{"summary": e.get("summary"), "start": e.get("start"), "end": e.get("end")} for e in events]
         out["clashes"] = [f"{a} and {b}" for a, b in _overlaps(events)]
@@ -137,7 +139,7 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         from app.triage import today
 
         out["summary"] = today.check(siris, now, start=True)
-    elif out["replies"] or out["events"]:
+    elif out["replies"] or out["events"] or out.get("could_not_read"):
         lines = []
         if out["replies"]:
             drafted = sum(1 for r in out["replies"] if r["drafted"])
@@ -147,6 +149,8 @@ def run(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
             lines.append(f"Today: {times}.")
         if out["clashes"]:
             lines.append(f"Clashes: {'; '.join(out['clashes'][:3])}.")
+        if out.get("could_not_read"):
+            lines.append(f"I couldn't read {' or '.join(out['could_not_read'])}.")
         siris.attention.raise_item(
             f"triage:{day}", "notice", "This morning", source=SOURCE, severity="attention" if out["clashes"] else "info", body=" ".join(lines)
         )

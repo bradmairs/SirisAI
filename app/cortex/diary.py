@@ -31,6 +31,7 @@ _DROP = re.compile(r"^(?:cancel|delete|remove|take|clear|scrap) (?P<what>.+?)(?:
 _NOT_EVENTS = re.compile(r"\b(?:reminder|alarm|timer|light|lights|lamp|list|order|subscription|automation|routine|download|email|scene|protocol|heater|volume|temperature)s?\b", re.I)
 _SOCIAL = re.compile(r"\b(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|appointment|meeting|party|haircut|dentist|doctor|physio|vet|interview|inspection|golf|tennis|football|movies|bbq|barbecue|wedding|birthday)\b", re.I)
 _WITH = re.compile(r"^(?:an? |the )?(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|meeting|golf|tennis) with \w", re.I)
+_SEEN_BY = re.compile(r"^(?:an? |the |my )?(?:haircut|dentist|doctor|physio|vet|gp|massage|optometrist|car service|check[- ]?up)\b", re.I)   # NEXT_VERSION
 _IT = re.compile(r"^(?:it|that|this|that one|that (?:appointment|meeting|event))$", re.I)
 SOON = timedelta(days=180)
 
@@ -59,7 +60,8 @@ def _add(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | 
     event = _EVENT.match(rest)
     if not said_calendar and (verb in ("add", "put in", "put", "schedule", "pencil in") or verb == "book" and _WITH.match(rest)) and (not event or verb == "book") and _SOCIAL.search(rest) and (looks := dated.take(rest)) is not None and {"time", "day"} <= set(looks.got):
         said_calendar = True   # 4.106.0: "add lunch with Jo on Friday at 12"
-    if not said_calendar and verb != "book in" and not (event and verb not in ("book", "make", "set up")):   # "make an appointment": with them, not just in the calendar
+    with_them = not said_calendar and verb == "book" and not event and _SEEN_BY.match(rest) is not None and (looks := dated.take(rest)) is not None and {"time", "day"} <= set(looks.got)
+    if not said_calendar and not with_them and verb != "book in" and not (event and verb not in ("book", "make", "set up")):   # "make an appointment": with them, not just in the calendar
         return None
     if event and not event.group("kept"):
         rest = rest[event.end():].strip()
@@ -117,7 +119,7 @@ def _add(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | 
         lasts = "" if ends is None else f", for {jot.spoken(span)}"
         plans.append((f"{there:%A} {there.day} {there:%B}" if next_one else f"{there:%-I:%M %p}".replace(":00", ""), QuickPlan(
             "calendar_create_event", {"summary": title, "start": there.isoformat(), "end": (there + span).isoformat()},
-            f"Okay, {title} is in your calendar {_at(at, now, zone)}{lasts}.{_clash(siris, at, at + span)}")))
+            f"Okay, {title} is in your calendar {_at(at, now, zone)}{lasts}.{_clash(siris, at, at + span)}{' That part is all I can do: book it with them yourself.' if with_them else ''}")))
     if len(plans) == 1:
         return plans[0][1]
     if len(plans) != 2:

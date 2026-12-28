@@ -622,7 +622,8 @@ class Cortex:
             reply = quick.told(reply, result.tool_call.result)
             if (check := outcome.take(planned.tool)) is not None:   # 4.107.0: not "Done" when it isn't
                 reply = f"{outcome.instead(reply, check)} {outcome.promise(self._again(siris, planned.tool, planned.arguments))}"
-            reply = voiced.put(siris.settings, reply)
+            if not (isinstance(result.tool_call.result, dict) and result.tool_call.result.get("as_is")):   # a recipe's words are the cook's
+                reply = voiced.put(siris.settings, reply)
             result.response = reply
             hidden = planned.tool in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
             siris.conversation.add_message(conversation_id, role="assistant", content="[Logged in Health; kept local.]" if hidden else reply)

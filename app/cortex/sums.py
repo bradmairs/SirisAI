@@ -214,6 +214,9 @@ def answer(text: str, today: date) -> str | None:
     """`text` as app/cortex/spoken.py's `tidy` leaves it."""
     asked = text.strip()
     text = _ASK.sub("", asked).strip(" ?=")
+    text = re.sub(r"(?<![\d.,$])(\d[\d,]*(?:\.\d+)?) (?:dollars|bucks)\b", r"$\1", text, flags=re.I)   # NEXT_VERSION: "split 86 dollars between 4" is $21.50
+    if m := re.fullmatch(rf"add (?:up )?(\$?{_N}(?:(?:,| and|, and|,? \+) \$?{_N})+)", text, re.I):
+        text = re.sub(r",? and |, (?=\$?\d)", " + ", m.group(1))
     if text == asked and re.fullmatch(r"[\d.,]+-[\d.,-]+", text):   # "2026-2027" is a range
         return None
     try:
@@ -244,6 +247,8 @@ def answer(text: str, today: date) -> str | None:
         if (found := _convert(text) or _until(text, today)) is not None:
             return found
         found = _sum(text)
+        if found and "$" not in found and re.fullmatch(r"\d+\.\d\d(?: *[+-] *\d+\.\d\d)+", text) and re.search(r"\.\d$", found):
+            found += "0"   # 12.50 + 7.30 is 19.80
         return f"{text} is {found}." if found else None
     except (ValueError, ZeroDivisionError, OverflowError, SyntaxError, RecursionError):
         return None

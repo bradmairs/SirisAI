@@ -17,6 +17,7 @@ not included -- no maps integration here.
 """
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +26,9 @@ from app.skills.base import Skill
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+
+logger = logging.getLogger(__name__)
+_NOTHING_ON = "nothing's coming up soon"
 
 
 def _left_open(siris: "SirisAI") -> list[str]:
@@ -55,14 +59,15 @@ def _left_open(siris: "SirisAI") -> list[str]:
     return found
 
 
-def _next_event(siris: "SirisAI", now: datetime) -> str | None:
+def _next_event(siris: "SirisAI", now: datetime, missed: list[str]) -> str | None:
     window = timedelta(hours=siris.settings.departure_event_window_hours)
     events: list[dict[str, Any]] = []
     if siris.tools.get("calendar_upcoming_events") is not None:
         try:
             events = siris.tools.get("calendar_upcoming_events").run(days_ahead=1)  # type: ignore[union-attr]
-        except Exception:
-            events = []
+        except Exception:  # noqa: BLE001 - said, not taken for an empty calendar
+            logger.info("The departure check couldn't read the calendar", exc_info=True)
+            missed.append("your calendar")
     upcoming = []
     for event in events:
         start = event.get("start")
@@ -81,13 +86,15 @@ def _next_event(siris: "SirisAI", now: datetime) -> str | None:
     return f"'{summary}' at {local} starts in {minutes} min"
 
 
-def _rain(siris: "SirisAI") -> str | None:
+def _rain(siris: "SirisAI", missed: list[str]) -> str | None:
     tool = siris.tools.get("weather_forecast")
     if tool is None:
         return None
     try:
         today = tool.run(days=1)[0]
-    except Exception:
+    except Exception:  # noqa: BLE001
+        logger.info("The departure check couldn't read the forecast", exc_info=True)
+        missed.append("the forecast")
         return None
     chance = today.get("rain_chance_percent")
     if chance is not None and chance >= 50:
@@ -110,8 +117,9 @@ class DepartureCheckSkill(Skill):
     def run(self, siris: "SirisAI", notify: bool = False, now: datetime | None = None, **kwargs: Any) -> Any:
         now = now or datetime.now(UTC)
         left_open = _left_open(siris)
-        event = _next_event(siris, now)
-        rain = _rain(siris)
+        missed: list[str] = []
+        event = _next_event(siris, now, missed)
+        rain = _rain(siris, missed)
         car_line = None
         if siris.tools.get("car_status") is not None:
             try:
@@ -131,8 +139,10 @@ class DepartureCheckSkill(Skill):
             parts.append(car_line + ".")
         shuts = parts or siris._home_assistant_client is None or any(   # 4.90.2: nothing to ask isn't closed up
             s["entity_id"].startswith(("lock.", "cover.")) for s in siris._home_assistant_client.list_states())
-        summary = " ".join(parts) or (f"All good -- {'everything' if shuts else 'nothing'}'s {'closed up' if shuts else 'left on'} and nothing's coming up soon." if siris._home_assistant_client is not None
+        summary = " ".join(parts) or (f"All good -- {'everything' if shuts else 'nothing'}'s {'closed up' if shuts else 'left on'} and {_NOTHING_ON}." if siris._home_assistant_client is not None
                                       else "Nothing's coming up soon. I can't see the house: Home Assistant isn't set up.")
+        if missed:   # NEXT_VERSION: nothing read isn't nothing on
+            summary = f"{summary.replace(f' and {_NOTHING_ON}', '') if 'your calendar' in missed else summary} I couldn't check {' or '.join(missed)}."
         result = {"summary": summary, "left_open": left_open, "next_event": event, "rain": rain, "car": car_line, "notified": False}
 
         if notify and siris.tools.get("notify") is not None:

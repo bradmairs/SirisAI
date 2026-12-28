@@ -310,7 +310,25 @@ def _paid(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("sirisos_facts", {"topic": "budget"})], say)
 
 
+_CLASH = _rx(r"(?:does|do|is|are|have i got|do i have|will)(?: there)? (?:any(?:thing|one)?|my|any of my|the)?(?: (?:events?|meetings?|appointments?|calendar))?(?: (?:on|in) (?:the|my) calendar)?(?: that)? ?(?:clash(?:es|ing)?|overlap(?:s|ping)?|double[- ]booked)(?: (?:on|in) (?:the|my) calendar)?(?: (?P<when>this week|next week))?"
+             r"|am i double[- ]booked(?: (?P<when2>this week|next week))?")
+
+
+def _clashes(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    """NEXT_VERSION: "does anything clash this week?"."""
+    after = (m.group("when") or m.group("when2") or "").lower() == "next week"
+
+    def say(found: Any) -> str:
+        if not isinstance(found, dict) or "clashes" not in found:
+            raise _Miss
+        rows, when = found["clashes"], "next week" if after else "in the next seven days"
+        unread = " I couldn't read all your calendars, though." if any("alendar" in str(x) or x == "the calendar" for x in found.get("could_not_read") or []) else ""
+        return f"Yes, {when}: {'; '.join(rows)}.{unread}" if rows else f"No, nothing overlaps {when}.{unread}"
+
+    return Instant([("week_ahead", {"next_week": True} if after else {})], say)
+
+
 SHAPES = [("overdue", _LATE, _late), ("next task", _NEXT, _next), ("tasks", _MANY, _many), ("due", _DUE, _due), ("cant tick", _TICK, _cant),
-          ("meetings", _MEETINGS, _meetings), ("who meeting", _WHO, _who), ("free time", _FREE, _free), ("pay day", _PAID, _paid)]
+          ("meetings", _MEETINGS, _meetings), ("who meeting", _WHO, _who), ("free time", _FREE, _free), ("clashes", _CLASH, _clashes), ("pay day", _PAID, _paid)]
 
 __all__ = ["SHAPES"]

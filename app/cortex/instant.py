@@ -682,7 +682,7 @@ def _date(siris: "SirisAI", m: re.Match[str]) -> Instant:
 _NEXT = _rx(r"(?:when|what)(?:'s| is) (?:my |the )?next (?:appointment|meeting|event|thing(?: on my calendar| on)?)|what(?:'s| is) (?:next|coming up) (?:in|on) my calendar")
 _HOT = _rx(rf"how (?:hot|cold|warm) (?:will|is) it (?:get|be|going to (?:get|be))(?: {_WHEN})?|what(?:'s| is) the (?:high|top|maximum)(?: temperature)? {_WHEN.replace('<when>', '<when2>')}")
 _JACKET = _rx(r"(?:do|will|should) i (?:need|take|wear|bring) (?:a |my )?(?:jacket|coat|jumper)(?: today| tonight)?")
-_ON_LIST = _rx(r"(?:what(?:'s| is)|show me|read(?: me)?|what do (?:i|we) have)(?: (?:on|what's on))? (?:the |my |our )(?:(?P<name>[\w' \-]+?) )?list|what do (?:i|we) need (?:from|at) the (?P<shop>shops?|supermarket)")
+_ON_LIST = _rx(r"(?:what(?:'s| is)|show me|read(?: me)?|what do (?:i|we) have)(?: (?:on|what's on))? (?:the |my |our )(?:(?P<name>[\w' \-]+?) )?list|what do (?:i|we) need (?:from|at) the (?P<shop>shops?|supermarket)|(?:i'm|we're|i am|we are) (?:now )?(?:at|in) the (?P<shop2>shops?|supermarket)(?: now)?")
 _TIMER_LEFT = _rx(r"how (?:long|much time)(?:'s| is| has| have)?(?: i got)?(?: left| to go)(?: (?:on|for) (?:the |my )?(?P<what>.+?)(?: timers?)?)?|(?:cancel|stop) (?:the|my) timer")
 _INSIDE = _rx(r"(?:what(?:'s| is) the temperature|how (?:hot|cold|warm) is it) (?:inside|indoors|in (?:here|the house)|in (?:the |my )?(?P<room>[\w' ]+?))(?: (?:right now|now))?")
 _SET_TO = _rx(r"what(?:'s| is) (?:the |my )?(?P<name>[\w' ]*?(?:heater|heating|thermostat|aircon|air con|ac)) (?:set to|on)")
@@ -879,8 +879,12 @@ def _when_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("calendar_find_event", {"name": m.group("name")})], say)
 
 
+_WEAR = _rx(r"what should i wear(?: today)?|what(?:'s| is) (?:it like|the weather like) to wear|how should i dress(?: today)?")
+
+
 def _jacket(siris: "SirisAI", m: re.Match[str]) -> Instant:
     today = _now(siris).date().isoformat()
+    wear = "jacket" not in m.group(0).lower() and _WEAR.match(m.group(0)) is not None
 
     def say(found: Any) -> str:
         d = next(d for d in [*_rows(found), {}] if not d or d.get("date") == today)
@@ -888,6 +892,10 @@ def _jacket(siris: "SirisAI", m: re.Match[str]) -> Instant:
             raise _Miss
         high, low, chance = round(d["high_c"]), d.get("low_c"), d.get("rain_chance_percent") or 0
         why = f"a high of {high} °C" + (f" and a low of {round(low)}" if low is not None else "") + (f", {chance}% chance of rain" if chance >= 30 else "")
+        if wear:
+            what = "Something light" if high >= 27 else "Short sleeves" if high >= 21 else "Long sleeves" if high >= 16 else "Something warm"
+            also = [w for w, yes in (("a jacket for later", high >= 16 and low is not None and low < 13), ("a coat that takes the rain" if high < 16 else "an umbrella", chance >= 50)) if yes]
+            return f"{what}{', with ' + _join(also) if also else ''}: {why} today."
         need = "Yes" if high < 18 or chance >= 60 else "Maybe for later" if low is not None and low < 13 else "Probably not"
         return f"{need}: {why} today."
 
@@ -897,7 +905,7 @@ def _jacket(siris: "SirisAI", m: re.Match[str]) -> Instant:
 def _on_list(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import jot
 
-    where = jot.the_list(siris, "shopping" if m.group("shop") else m.group("name"))
+    where = jot.the_list(siris, "shopping" if m.group("shop") or m.group("shop2") else m.group("name"))
     if where is None:
         return None
 
@@ -989,7 +997,7 @@ def _steps(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 
 _NIGHT = re.compile(r"^(?:good ?night|night night|nighty night|sleep well|i'm (?:going|off|heading) to (?:bed|sleep)|i'm (?:turning in|hitting the (?:hay|sack))|(?:it's )?(?:bed ?time|time for bed)|heading to bed)(?:,? (?:siris|mate|all))?$", re.I)
-_OUT = re.compile(r"^(?:i'm |we're )?(?:(?:heading|going|popping|off) out|leaving(?: (?:home|the house))?(?: now)?|off to (?:work|the shops?|the gym)|heading (?:off|to (?:work|the shops?|the gym)))(?: now)?$", re.I)
+_OUT = re.compile(r"^(?:i'm |we're )?(?:(?:heading|going|popping|off) out|leaving(?: (?:home|the house))?(?: now)?|off to (?:work|the shops?|the gym)|leaving for (?:work|the (?:shops?|gym|day))|heading (?:off|to (?:work|the shops?|the gym)))(?: now)?$", re.I)
 _ALL_OFF = re.compile(r"^(?:(?:turn|switch|shut) (?:everything|it all) off|(?:turn|switch|shut) off everything|everything off)$", re.I)
 _ANYTHING = _rx(r"(?:is there )?any(?:thing| news)(?: else)? (?:i (?:need to|should) know(?: about)?|(?:that )?needs? (?:me|my attention|doing|attention))|what(?:'s| is) (?:going on|happening)(?: at home)?|what did i miss|"
                 r"is everything (?:ok(?:ay)?|all right|alright|fine|good)|(?:are there )?any (?:alerts|problems|issues|warnings)|what needs (?:my attention|doing|me)")
@@ -1136,6 +1144,7 @@ _ABILITIES = [
     (("did_it",), "When you last did it", ["I changed the water filter", "when did I last change the water filter?"]),
     (("set_manner",), "How I talk to you", ["bring Jarvis back", "talk plainly", "call me Alex"]),
     (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
+    (("cook",), "Cooking", ["let's cook pancakes", "next", "make it for six", "add the ingredients to my list"]),
     (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights", "what couldn't you do this week?"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
     (("docker_list_containers", "ssh_server_health"), "Your servers", ["is everything ok with the server?", "which containers are down?", "why is the server slow?", "did the backups run?"]),
@@ -1196,7 +1205,7 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("parcels", _PARCELS, _parcels),
     ("next", _NEXT, _next),
     ("hot", _HOT, lambda s, m: _forecast(s, m.group("when") or m.group("when2") or "today", False)),
-    ("jacket", _JACKET, _jacket),
+    ("jacket", _JACKET, _jacket), ("what to wear", _WEAR, _jacket),
     ("list", _ON_LIST, _on_list),
     ("timer", _TIMER_LEFT, _timer_left),
     ("set to", _SET_TO, _set_to),
@@ -1295,9 +1304,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import agenda, anchored, scripts, shelf, around, back_then, cause, comforts, day, devices, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, owing, phones, premises, recap, rooms, screens, spaces, tagged, tasks, taught, trends, warming, worked
+    from app.cortex import agenda, anchored, cooking, scripts, shelf, around, back_then, cause, comforts, day, devices, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, owing, phones, premises, recap, rooms, screens, spaces, tagged, tasks, taught, trends, warming, worked
 
-    return [*taught.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *scripts.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST]
+    return [*taught.SHAPES, *cooking.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *scripts.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

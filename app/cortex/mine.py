@@ -292,6 +292,9 @@ def _last(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
                 raise _Miss
             return f"{_on(found['last'], today)[0].upper()}{_on(found['last'], today)[1:]}: {found.get('what') or 'you caught up'}."
         return Instant([("people_last_seen", {"name": who.group("who")})], seen)
+    if (rang := re.match(r"^(?:call(?:ed)?|r[aiu]ng|phoned?) (?P<who>(?:my )?[\w' -]+)$", what, re.I)) and _asks(siris, "when_last", "did_it"):
+        whom = re.sub(r"^my ", "your ", rang.group("who"), flags=re.I)
+        return Instant([], lambda: f"You haven't told me of a call to {whom}. Say \"I called {rang.group('who')}\" when you do, and I'll keep track.")
     if not _asks(siris, "sirisos_facts") or _NOT_JOBS.match(what):
         return None
     q = re.sub(r"^(?:go(?:ne)? to|been to|(?:go(?:ne)?|been|went) (?:for|on)|went to|do(?:ne)?|did|have|had|eat|cook(?:ed)?|make|made|train(?:ed)?|walk(?:ed)?(?: (?:to|up|around|at|in))?|hike[d]?(?: (?:to|up))?|shop(?:ped)? at|buy(?: from| at)?|bought(?: from| at)?|play(?:ed)?|visit(?:ed)?|climb(?:ed)?)\s+", "", what, flags=re.I)
@@ -522,7 +525,7 @@ _SYMPTOM = re.compile(r"^(?:log|note|record)(?: that i have| i have| i've got)? 
 _CHORE = (r"(?:changed|replaced|cleaned|descaled|serviced|mowed|vacuumed|mopped|swept|fertili[sz]ed|flushed|emptied|washed|defrosted|deep cleaned|pumped up|topped up|refilled|rotated|oiled|sharpened|trimmed|"
           r"pruned|weeded|dusted|wormed|treated|bathed|scrubbed|wiped down|backed up|sprayed|drained|polished|sealed|repainted|unblocked|tidied|steamed|flipped|turned over|calibrated)")
 _CHORED = re.compile(rf"^(?:i|we)(?:'ve| have)? (?:just )?(?P<what>{_CHORE} (?:the |my |our |all |some )?[\w' -]{{3,50}}|(?:took|put) (?:the |our )?(?:bins?|rubbish|recycling|garbage|trash) out|(?:took|put) out (?:the |our )?(?:bins?|rubbish|recycling|garbage|trash)"
-                      r"|vacuumed|mopped|mowed|dusted)$", re.I)   # 4.105.0: the bins, and a job that needs no object
+                      r"|vacuumed|mopped|mowed|dusted|(?:called|rang|phoned|visited) (?!it\b|in\b|off\b|out\b|back\b|you\b|them\b|him\b|her\b|the\b|an?\b|for\b|about\b)(?:my )?[a-z][\w'-]+(?: [a-z][\w'-]+)?(?: (?:today|yesterday|last night|this morning|on \w+day|\d+ days ago))?)$", re.I)   # 4.105.0: the bins, and a job that needs no object
 _NOT_CHORES = re.compile(r"\b(?:my mind|(?:my|the|his|her|their) (?:\w+ )?(?:hands?|face|hair|teeth|clothes|shirt|shoes|subject|lights?|settings?|password|time|channel|plans?|words?|topic|song|music)|myself|word|but|because|if|so|and then)\b", re.I)
 _TELL = re.compile(r"^(?:log|note(?: down)?|record|keep track)(?: that)? (?:i|we)(?:'ve| have)? (?:just )?(?P<what>[a-z]+(?:ed|t|ew|an|ook|id|ut|ade|ave|ent) .{3,60})$", re.I)
 _AGO = re.compile(rf"^(?P<what>.+?),? (?P<when>today|yesterday|this morning|last night|just now|(?:on |last ){_DAY}|(?P<n>\d{{1,3}}|a|two|three) (?P<unit>day|week|month)s? ago|(?:on )?the (?P<d>\d{{1,2}})(?:st|nd|rd|th))$", re.I)

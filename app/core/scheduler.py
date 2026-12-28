@@ -11,8 +11,9 @@ import re
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -49,12 +50,47 @@ def _failed(message: str, *args: object) -> None:
         problems.append(repr(sys.exc_info()[1]))
 
 
+class _Logged(logging.Handler):
+    """What a job's own parts caught and only logged (NEXT_VERSION): "Reading today's calendar failed" was in the log, and
+    the job itself looked fine everywhere else. Only errors with an exception behind them, on the job's own thread."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        logged = getattr(_running, "logged", None)
+        if logged is not None and record.exc_info and record.exc_info[1] is not None:
+            what = str(record.msg) % record.args if record.args else str(record.msg)
+            logged.append(f"{what[:120]}: {record.exc_info[1]!r}")
+
+
+logging.getLogger("app").addHandler(_Logged(level=logging.ERROR))
+
+
+@contextmanager
+def caught() -> Iterator[list[str]]:
+    """The errors logged by whatever runs inside, on this thread. One within another keeps its own."""
+    before = getattr(_running, "logged", None)
+    _running.logged = mine = []
+    try:
+        yield mine
+    finally:
+        _running.logged = before
+
+
+class Caught(list[str]):
+    """What a job caught. `whole`: the job said it had failed, so it's worth another go soon; a part of it that didn't
+    work is told, but the rest was done, and isn't done again for it."""
+
+    whole = True
+
+
 def _run_job(job: "Job", siris: "SirisAI") -> list[str]:
     """Run it, and return what it caught along the way."""
     _running.problems = []
     try:
-        job.call(siris)
-        return list(_running.problems)
+        with caught() as logged:
+            job.call(siris)
+        out = Caught(_running.problems or logged)
+        out.whole = bool(_running.problems)
+        return out
     finally:
         _running.problems = None
 
@@ -781,10 +817,10 @@ async def _job_loop(siris: "SirisAI", job: Job, tick_seconds: float) -> None:
             status["runs"] = int(status.get("runs") or 0) + 1  # type: ignore[call-overload]
             status["last_seconds"] = round(time.monotonic() - float(status["started_monotonic"]), 2)  # type: ignore[arg-type]
             error = running.exception() if not running.cancelled() else None
-            caught = running.result() if error is None and not running.cancelled() and not job.is_async else None
-            wrong = repr(error) if error else caught[0] if caught else None
+            found = running.result() if error is None and not running.cancelled() and not job.is_async else None
+            wrong = repr(error) if error else found[0] if found else None
             status["last_error"] = wrong
-            status["failed_in_a_row"] = int(status.get("failed_in_a_row") or 0) + 1 if wrong else 0  # type: ignore[call-overload]
+            status["failed_in_a_row"] = int(status.get("failed_in_a_row") or 0) + 1 if wrong and getattr(found, "whole", True) else 0  # type: ignore[call-overload]
             if error is not None:
                 logger.error("Scheduled job %s failed", job.name, exc_info=error)
             if wrong:
