@@ -589,6 +589,16 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^who was (?:the )?last (?:person|one|visitor)?(?: to (?:come|be))? ?(?:at|to) the (?:front )?door$|^who (?:last came|came last) to the (?:front )?door$", "when did someone last come to the door"),
     (r"^did (?:the |my |last night's )*backups? (?:work|run|finish|go through|succeed)(?: ok(?:ay)?)?(?: last night| overnight)?$", "did the backup run"),
     (r"^(?:what(?:'s| is)|how(?:'s| is)) the weekend(?: weather)?(?: (?:look|looking|like))*$|^what(?:'s| is) the weather(?: like)? (?:on|at|over|for) the weekend$", "what's the weather this weekend"),
+    # NEXT_VERSION
+    (r"^(?:how much|what)(?:'s| is) the (?P<d>(?!server|nas|box|most\b)[\w' ]{3,30}?) using(?: (?:now|right now|at the moment))?$", "how much power is the {d} using"),
+    (r"^(?:which|what) rooms? (?:are|is) (?:the )?(?:cold|cool|freezing|chilly)$", "which room is the coldest"),
+    (r"^(?:which|what) rooms? (?:are|is) (?:the )?(?:hot|warm|stuffy)$", "which room is the warmest"),
+    (r"^(?:how many people|how many|who all) (?:are|is) watching plex(?: (?:now|right now))?$", "who's watching plex"),
+    (r"^what(?:'s| is) new (?:this week|lately|recently) on plex$|^what(?:'s| is) new on plex (?:this week|lately|recently)$", "what's new on plex"),
+    (r"^what did i (?:last )?(?:train|work on|do at the gym)(?: last)?(?: time)?$", "what was my last workout"),
+    (r"^(?:when|what time|what day) (?:does|will|is|do|are) (?:my |the )(?:parcels?|packages?|deliver(?:y|ies)|order) (?:arrive|come|coming|arriving|due|get here|getting here|be here)(?: today)?$", "where are my parcels"),
+    (r"^when(?:'s| is) the next (?P<d>(?!new\b|big\b)[\w' :&!\-]{2,40}?) episode(?: (?:out|on|airing|coming))?$", "when is the next episode of {d}"),
+    (r"^(?:is it going to|will it) be (?:hot|warm|cold|cool|sunny|wet|windy|dry)(?: this| on the| at the| over the)? weekend$", "what's the weather this weekend"),
 )]
 
 

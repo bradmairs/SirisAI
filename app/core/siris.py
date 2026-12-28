@@ -444,6 +444,9 @@ _CATEGORY_PREFIXES: list[tuple[str, str]] = [
 _CATEGORY_NAMES: dict[str, str] = {
     "my_lists": "things",
     "shopping_usuals": "things",
+    "keep_count": "things",
+    "counted": "things",
+    "title_facts": "radarr",
     "remember": "memory",
     "delete_memory": "memory",
     "recall": "memory",
@@ -1330,9 +1333,11 @@ class SirisAI:
         from app.plugins.builtin.days import DAY_TOOLS
         from app.plugins.builtin.done_log import DidItTool, WhenLastTool
         from app.plugins.builtin.overall import OVERALL_TOOLS
+        from app.plugins.builtin.tally import CountedTool, KeepCountTool
+        from app.plugins.builtin.title_facts import TitleFactsTool
 
         self.tools.register(LearningStatusTool(self))   # 4.123.0
-        for around_tool in (*AROUND_TOOLS, *DAY_TOOLS, *OVERALL_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
+        for around_tool in (*AROUND_TOOLS, *DAY_TOOLS, *OVERALL_TOOLS, DidItTool, WhenLastTool, CountedTool, KeepCountTool, *((TitleFactsTool,) if getattr(self, "_radarr_client", None) or getattr(self, "_sonarr_client", None) else ())):   # 4.98.0: phrases you teach it, quiet, who has what
             self.tools.register(around_tool(self))
         if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:
             self.tools.register(AnnounceTool(self))

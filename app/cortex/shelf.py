@@ -168,6 +168,7 @@ def _blocked(siris: "SirisAI", m: re.Match[str]) -> Instant:
 def _nas_backups(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if siris.tools.get("synology_get_status") is None:
         return None
+    asked_when = m.group(0).lower().startswith("when")   # NEXT_VERSION: "when" was answered with "Yes"
 
     def say(found: Any) -> str:
         from app.security import backups
@@ -183,7 +184,7 @@ def _nas_backups(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             return "Something needs a look: " + "; ".join(f"{r['name']}, {r['problem']}" for r in bad[:4]) + "."
         last = max((datetime.fromisoformat(r["last_run"]).astimezone(now.tzinfo) for r in rows if r["last_run"]), default=None)
         when = f" The last one finished {_day(last.date(), now.date())} at {last:%H:%M}." if last else ""
-        return (f"Yes, {rows[0]['name']} is up to date." if len(rows) == 1 else f"Yes, all {len(rows)} NAS backups are up to date.") + when
+        return (f"Yes, {rows[0]['name']} is up to date." if len(rows) == 1 else f"Yes, all {len(rows)} NAS backups are up to date.").removeprefix("Yes, " if asked_when else "").replace("all ", "All ", asked_when) + when
 
     return Instant([("synology_get_status", {})], say)
 

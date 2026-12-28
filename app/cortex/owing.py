@@ -56,7 +56,7 @@ def _one(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         today = _now(siris).date()
         rows = [b for b in service.upcoming(siris, include_closed=True) if b["kind"] != "price_rise" and _fits(b, _words(name))]
         if not rows:
-            return f"I haven't seen a {name} bill in your email."
+            return f"I haven't seen {'an' if name[:1].lower() in 'aeiou' else 'a'} {name} bill in your email."
         coming = [b for b in rows if (b["due_date"] or "") >= today.isoformat()]
         gone = [b for b in rows if (b["due_date"] or "") < today.isoformat()]
         b = coming[0] if coming else gone[-1]
@@ -216,7 +216,7 @@ def _did(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         today = _now(siris).date()
         still, done = named(siris, name), named(siris, name, closed=True)
         if not still and not done:
-            return f"I haven't seen a {name} bill in your email, so I can't tell."
+            return f"I haven't seen {'an' if name[:1].lower() in 'aeiou' else 'a'} {name} bill in your email, so I can't tell."
         if still:
             b = still[0]
             due = _due(b, today)

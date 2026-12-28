@@ -39,7 +39,7 @@ _UNTIL = re.compile(r"^(?:how (?:many days|long)(?: is it| are there| to go)?(?:
 
 
 _WEEKS = re.compile(r"^how many weeks (?:is it |are there |to go )?(?:until|till|to|before) (?P<when>.+)$", re.I)
-_WHAT_DAY = re.compile(r"^(?:what|which) (?:day|date)(?: of the week)? (?:is|does) (?P<when>.+?)(?: (?:on|fall on|fall))?$|^when(?:'s| is) (?P<when2>.+)$|^what(?:'s| is) the date (?:on |for |next )?(?P<when3>.+)$|^what(?:'s| is) (?P<when4>tomorrow)'?s date$", re.I)
+_WHAT_DAY = re.compile(r"^(?:what|which) (?:day|date)(?: of the week)? (?:is|does|was|will) (?P<when>.+?)(?: (?:on|fall on|fall|be))?$|^when(?:'s| is) (?P<when2>.+)$|^what(?:'s| is) the date (?:on |for |next )?(?P<when3>.+)$|^what(?:'s| is) (?P<when4>tomorrow)'?s date$", re.I)
 _ROOT = re.compile(rf"^(?:the )?(?P<which>square|cube) root of (?P<n>{_N})$|^(?P<n2>{_N}) (?P<which2>squared|cubed)$", re.I)
 _SPLIT = re.compile(rf"^(?:split|divide) (?P<money>\$?)(?P<n>{_N})(?: dollars)? (?:between|by|among|amongst|\d+ ways) ?(?P<by>\d{{1,3}})?(?: people| of us| ways)?$", re.I)
 _TIP = re.compile(rf"^(?:an? )?(?P<p>{_N}) ?(?:%|percent) tip (?:on|for) \$?(?P<n>{_N})$", re.I)
@@ -93,7 +93,11 @@ def _convert(text: str) -> str | None:
     if one is None or other is None or one[0] != other[0] or one == other:
         return None
     shown = {"inches": "inch", "feet": "foot"}.get(one[2], one[2].removesuffix("s")) if n == 1 else one[2]
-    return f"{_show(n)} {shown} is {_show(n * one[1] / other[1])} {other[2]}."
+    said = f"{_show(n)} {shown} is {_show(n * one[1] / other[1])} {other[2]}"
+    if other[2] == "feet" and one[2] in ("cm", "m") and .5 <= n * one[1] <= 2.6:   # NEXT_VERSION: somebody's height
+        inches = round(n * one[1] / .0254)
+        return f"{said}, or {inches // 12} ft {inches % 12}."
+    return f"{said}."
 
 
 def _easter(year: int) -> date:
@@ -161,6 +165,8 @@ def _dates(text: str, today: date) -> str | None:
     day = _the_day(said, today) if said else None
     if day and said.lower().removeprefix("next ").removeprefix("this ") == f"{day:%A}".lower():
         return f"{_said(day, today)}."   # not "Friday is Friday 1 January"
+    if day and re.search(r"\d{4}$", said):   # "what day was 5 March 1990"
+        return f"{day.day} {day:%B %Y} {'was' if day < today else 'is'} a {day:%A}."
     return f"{said[0].upper()}{said[1:]} is {_said(day, today)}." if day else None
 
 
@@ -194,8 +200,50 @@ def chance(text: str) -> str | None:
     return None
 
 
+_PARTS = {"half": (1, 2), "a half": (1, 2), "a third": (1, 3), "one third": (1, 3), "two thirds": (2, 3), "a quarter": (1, 4), "one quarter": (1, 4), "three quarters": (3, 4), "a fifth": (1, 5), "a tenth": (1, 10), "twice": (2, 1), "double": (2, 1), "triple": (3, 1)}
+_SPANS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800}
+
+
+def known(text: str, today: date, south: bool = True) -> str | None:
+    """Parts of a number, one length of time in another, a month's days and the season (NEXT_VERSION). `south`: which half of the world."""
+    said = text.strip(" ?.!").lower()
+    if m := re.fullmatch(rf"(?:what(?:'s| is) |how much is )?({'|'.join(_PARTS)})(?: of)? (\$?)({_N})(?: (dollars|bucks))?", said):
+        over, under = _PARTS[m.group(1)]
+        money = "$" if m.group(2) or m.group(4) else ""
+        return f"{m.group(1)[0].upper()}{m.group(1)[1:]}{' of' if under > 1 else ''} {money}{m.group(3)} is {_show(_num(m.group(3)) * over / under, money)}."
+    if m := re.fullmatch(r"how many (second|minute|hour|day)s (?:are )?(?:there )?in (?:an?|one|(\d{1,4})) (minute|hour|day|week|year)s?", said):
+        n, size = int(m.group(2) or 1), _SPANS.get(m.group(3), 365 * 86400)
+        if size <= _SPANS[m.group(1)]:
+            return None
+        leap = ", or a day more in a leap year" if m.group(3) == "year" and m.group(1) == "day" and n == 1 else ""
+        return f"{n * size // _SPANS[m.group(1)]:,}{leap}."
+    if m := re.fullmatch(rf"how many days (?:are )?(?:there )?(?:in|does) ({'|'.join(_MONTHS)}|this month|next month)(?: have)?(?: (\d{{4}}))?", said):
+        first = today.replace(day=1)
+        month = first if m.group(1) == "this month" else (first + timedelta(days=32)).replace(day=1) if m.group(1) == "next month" else date(int(m.group(2)) if m.group(2) else today.year + (_MONTHS.index(m.group(1)) + 1 < today.month), _MONTHS.index(m.group(1)) + 1, 1)
+        return f"{((month + timedelta(days=32)).replace(day=1) - month).days} in {month:%B %Y}."
+    names = ("summer", "autumn", "winter", "spring") if south else ("winter", "spring", "summer", "autumn")
+    if re.fullmatch(r"what season (?:is it|are we in)(?: now)?|what(?:'s| is) the season", said):
+        ends = date(today.year + (today.month == 12), (today.month % 12 // 3 + 1) * 3 % 12 or 12, 1)
+        return f"It's {names[today.month % 12 // 3]}, until the end of {ends - timedelta(days=1):%B}."
+    if m := re.fullmatch(r"when (?:does|is|do|will) (?:the )?(?:(first|last) day of )?(summer|autumn|fall|winter|spring) ?(start|begin|end|finish|over)?s?|how long (?:until|till) (summer|autumn|fall|winter|spring)", said):
+        i = names.index((m.group(2) or m.group(4)).replace("fall", "autumn"))
+        ending = m.group(3) in ("end", "finish", "over") or m.group(1) == "last"
+        start = date(today.year, i * 3 or 12, 1)
+        on = (start + timedelta(days=95)).replace(day=1) - timedelta(days=1) if ending else start
+        if ending and i == 0 and today.month < 3:
+            on = date(today.year, 3, 1) - timedelta(days=1)
+        if on < today:
+            on = date(on.year + 1, on.month, 1) if not ending else (date(on.year + 1, on.month, 1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        return f"{_said(on, today)}, in {(on - today).days} days." if on != today else "Today."
+    return None
+
+
 def clock_left(text: str, now: datetime) -> str | None:
     """"How long until 5pm?" (4.91.0): the next one."""
+    if bare := re.fullmatch(r"(how (?:long|many (?:hours|minutes))(?: is it)? (?:until|till|to|before)) (\d{1,2})(?: o'?clock)?", text.strip(" ?"), re.I):   # NEXT_VERSION: "until 5" is the next one
+        if not 1 <= int(bare.group(2)) <= 12:
+            return None
+        text = f"{bare.group(1)} {bare.group(2)}{'am' if now.hour < int(bare.group(2)) % 12 or now.hour >= int(bare.group(2)) % 12 + 12 else 'pm'}"
     m = re.fullmatch(r"how (?:long|many (?:hours|minutes))(?: is it)? (?:until|till|to|before) (?:(\d{1,2})(?:[:.](\d\d))? ?([ap])\.?m\.?|(midday|noon|midnight))", text.strip(" ?"), re.I)
     if m is None or m.group(1) and not 1 <= int(m.group(1)) <= 12:
         return None

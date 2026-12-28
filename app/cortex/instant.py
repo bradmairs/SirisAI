@@ -1090,6 +1090,11 @@ _HOW_YOU = re.compile(r"^(?:(?:hi|hello|hey)[, ]+)?how(?:'s it going| are you(?:
 _WHO_YOU = re.compile(r"^(?:who are you|what are you|what(?:'s| is) your name|are you (?:jarvis|siris|a robot|an ai|real))$", re.I)
 
 
+def _south(siris: "SirisAI") -> bool:
+    where = getattr(siris.settings, "weather_latitude", None)
+    return float(where) < 0 if where else siris.settings.timezone.startswith(("Australia/", "Pacific/Auckland", "Africa/Johannesburg", "America/Sao_Paulo", "America/Argentina", "America/Santiago"))
+
+
 def _small_talk(siris: "SirisAI", text: str) -> str | None:
     """4.121.0: "hello", without waking the model for it."""
     hour = _now(siris).hour
@@ -1100,6 +1105,10 @@ def _small_talk(siris: "SirisAI", text: str) -> str | None:
         return f"Good {'morning' if 4 <= hour < 12 else 'afternoon' if 12 <= hour < 17 else 'evening'}. What can I do for you?"
     if _HOW_YOU.match(text):
         return "All in order here, thank you. What can I do for you?"
+    if re.match(r"^(?:are you (?:there|listening|awake|still there|around|on|up)|(?:can|do) you hear me|you there)$", text, re.I):
+        return "I'm here. What can I do for you?"
+    if re.match(r"^who (?:made|built|created|wrote|programmed) you$", text, re.I):
+        return "I was built for this house: a program that runs on your own server, with a language model to help."
     if _WHO_YOU.match(text):
         return "I'm SirisAI, your assistant. I look after the house, the servers and your day. Ask \"what can you do?\" for some of it."
     return None
@@ -1293,7 +1302,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
         return Instant([], lambda: last, as_is=True)
     if _WHAT_HEARD.match(text) and (before := _last_said(siris, conversation_id, "user")):   # 4.99.0
         return Instant([], lambda: f"I heard: \"{before}\".")
-    if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
+    if (worked := sums.answer(text, _now(siris).date()) or sums.known(text, _now(siris).date(), _south(siris)) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0
         return Instant([], lambda: worked)
     if m := re.match(r"^(?:tell me|let me know|check|see) (?:if|whether) (?P<name>(?:the |my )?.+?) (?P<be>is|are) (?P<state>on|off|open|closed|shut|locked|unlocked)$", text, re.I):
         text = f"{m.group('be')} {m.group('name')} {m.group('state')}"   # 4.94.0: they want to know now
@@ -1314,9 +1323,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import agenda, anchored, cooking, scripts, shelf, around, back_then, cause, comforts, day, devices, due, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, own_lists, owing, phones, presents, places, holidays, watched, premises, recap, rooms, screens, spaces, tagged, tasks, taught, told_before, trends, warming, worked
+    from app.cortex import agenda, anchored, cooking, counting, films, odds, scripts, shelf, around, back_then, cause, comforts, day, devices, due, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, own_lists, owing, phones, presents, places, holidays, watched, premises, recap, rooms, screens, spaces, tagged, tasks, taught, told_before, trends, warming, worked
 
-    return [*taught.SHAPES, *due.SHAPES, *presents.SHAPES, *places.SHAPES, *holidays.SHAPES, *watched.SHAPES, *cooking.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *scripts.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST, *told_before.SHAPES, *own_lists.SHAPES]
+    return [*taught.SHAPES, *due.SHAPES, *odds.SHAPES, *presents.SHAPES, *counting.SHAPES, *places.SHAPES, *holidays.SHAPES, *watched.SHAPES, *cooking.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *scripts.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST, *told_before.SHAPES, *own_lists.SHAPES, *films.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:
