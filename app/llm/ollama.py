@@ -93,6 +93,12 @@ def text_tool_call(text: str | None, tools: list[dict[str, Any]] | None) -> Tool
         return None
     return ToolCall(name=data["name"], arguments=arguments)
 
+
+
+class ModelStopped(httpx.RemoteProtocolError):
+    """It ran out of memory, say, or was unloaded, partway. Like a dropped connection: another machine may do it."""
+
+
 class OllamaClient(LLMClient):
     def __init__(
         self,
@@ -210,7 +216,7 @@ class OllamaClient(LLMClient):
         completion_tokens: int | None = None
 
         for i, client in enumerate(self._clients):
-            started = False
+            started = finished = False
             try:
                 async with client.stream("POST", "/api/chat", json=payload) as response:
                     response.raise_for_status()
@@ -218,6 +224,8 @@ class OllamaClient(LLMClient):
                         if not line.strip():
                             continue
                         body = json.loads(line)
+                        if body.get("error"):   # NEXT_VERSION: it says so in the middle, with the 200 already sent
+                            raise ModelStopped(f"The model stopped: {str(body['error'])[:200]}")
                         message = body.get("message") or {}
                         thinking = message.get("thinking") or ""
                         content = message.get("content") or ""
@@ -232,8 +240,11 @@ class OllamaClient(LLMClient):
                             started = True
                             yield LLMChunk(thinking=thinking, content=content)
                         if body.get("done"):
+                            finished = True
                             prompt_tokens = body.get("prompt_eval_count")
                             completion_tokens = body.get("eval_count")
+                if not finished and not started:
+                    raise ModelStopped("The model stopped before it said anything.")
                 break
             except Exception as exc:
                 # Switch machines only before anything was said: never half an answer from each.

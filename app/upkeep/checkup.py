@@ -13,7 +13,7 @@ import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
@@ -105,6 +105,30 @@ def _backups(siris: "SirisAI") -> Found:
     return wrong, "the backups" if found else ""
 
 
+def _nas(siris: "SirisAI") -> Found:
+    from app.homelab import trouble
+    from app.security import backups
+
+    found = siris.tools.get("synology_get_status").run()   # type: ignore[union-attr]
+    wrong = [f"on the NAS, {w['said']}" for w in trouble.nas_wrong(found)]
+    zone = clock.get_zone(siris.settings.timezone)
+    rows = backups.evaluate(found.get("backup_tasks") or [], datetime.now(zone), siris.settings.backup_max_age_hours, zone)
+    wrong += [f"the NAS backup {r['name']} needs a look ({r['problem']})" for r in rows if not r["ok"]]
+    if found.get("backups_unread"):
+        wrong.append("I can't see the NAS's backups")
+    return wrong, "the NAS" + (" and its backups" if rows else "")
+
+
+def _downloads(siris: "SirisAI") -> Found:
+    from app.homelab import trouble
+
+    rows, heard = trouble._queues(siris)  # noqa: SLF001
+    late = trouble.overdue(siris, rows, datetime.now(UTC))
+    if len(late) > trouble.MANY:
+        return [f"{len(late)} downloads are stuck"], ""
+    return [f"the download of {r['called']} is stuck ({r['problem']})" for r in late], "the downloads" if heard and rows else ""
+
+
 def _waiting(siris: "SirisAI") -> list[str]:
     """What's in the inbox as a warning, not as something to read."""
     return [str(i["title"]).rstrip(". ") for i in siris.attention.list("open", limit=100) if i.get("kind") != "progress" and i.get("severity") in ("attention", "urgent")]
@@ -123,6 +147,11 @@ def look(siris: "SirisAI", longest: float = LONGEST) -> dict[str, Any]:
         parts.append(("the house", _things))
     if siris.settings.server_backups and _allowed(siris, "server_backups_check", hidden):
         parts.append(("the backups", _backups))
+
+    if _allowed(siris, "synology_get_status", hidden):
+        parts.append(("the NAS", _nas))
+    if _allowed(siris, "radarr_queue", hidden) or _allowed(siris, "sonarr_queue", hidden):
+        parts.append(("the downloads", _downloads))
 
     pool = ThreadPoolExecutor(max_workers=len(parts), thread_name_prefix="checkup")
     began = time.monotonic()
@@ -147,7 +176,7 @@ def look(siris: "SirisAI", longest: float = LONGEST) -> dict[str, Any]:
     return out
 
 
-_PLAIN = frozenset("container server servers internet stopped running house things backup backups isn't responding restarting exited unhealthy percent usage memory about after since there these which would could still every".split())
+_PLAIN = frozenset("container server servers download downloads stuck internet stopped running house things backup backups isn't responding restarting exited unhealthy percent usage memory about after since there these which would could still every".split())
 
 
 __all__ = ["look"]

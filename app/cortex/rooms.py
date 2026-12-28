@@ -204,7 +204,7 @@ def _auto_off(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         return None
     off, broken = ([clarify.label(s) for s in every if s.get("state") == state] for state in ("off", "unavailable"))
     parts = [f"{_some(broken, 5)} can't run: something in {'it' if len(broken) == 1 else 'them'} is wrong or missing" if broken else "", f"{_some(off, 6)} {'is' if len(off) == 1 else 'are'} turned off" if off else ""]
-    return Instant([], lambda: f"{'. '.join(p for p in parts if p)}." if broken or off else f"No: all {len(every)} are on.")
+    return Instant([], lambda: f"{'. '.join(p for p in parts if p)}." if broken or off else (f"No: all {len(every)} are on." if len(every) > 1 else f"No: {clarify.label(every[0])} is on."))
 
 
 # ---- people ----

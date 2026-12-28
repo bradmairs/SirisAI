@@ -12,6 +12,7 @@ point SirisAI at the router, Home Assistant or any other LAN service. Redirects
 are followed by hand so every hop is checked.
 """
 
+import html
 import ipaddress
 import re
 import socket
@@ -78,9 +79,9 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
-def html_to_text(html: str) -> tuple[str, str]:
+def html_to_text(page: str) -> tuple[str, str]:
     parser = _TextExtractor()
-    parser.feed(html)
+    parser.feed(page)
     text = re.sub(r"[ \t\r\f\v]+", " ", "".join(parser.parts))
     text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
     return " ".join(parser.title.split()), text
@@ -100,14 +101,16 @@ class WebSearchClient:
         with self._client() as client:
             if self._searx:
                 response = client.get(f"{self._searx}/search", params={"q": query, "format": "json"})
+                if response.status_code == 403:
+                    raise WebAccessError("SearXNG won't answer SirisAI: add json to the formats under search in its settings.yml, then restart it.")
                 response.raise_for_status()
-                return [
-                    {"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", "")}
-                    for r in (response.json().get("results") or [])[:limit]
-                ]
+                return _from_searx(response.json(), limit)
             response = client.post("https://html.duckduckgo.com/html/", data={"q": query})
             response.raise_for_status()
-            return _parse_duckduckgo(response.text)[:limit]
+            found = _parse_duckduckgo(response.text)[:limit]
+            if not found and "anomaly" in response.text:   # it wants proof there's a person: that isn't "nothing found"
+                raise WebAccessError("DuckDuckGo is refusing searches from here for now. Try again later, or set up SearXNG.")
+            return found
 
     def _get(self, url: str) -> tuple[str, str, str]:
         """(where it ended up, its content type, its text), with every hop checked."""
@@ -155,8 +158,20 @@ _RESULT_RE = re.compile(r'<a[^>]+class="result__a"[^>]+href="(?P<href>[^"]+)"[^>
 _SNIPPET_RE = re.compile(r'<a[^>]+class="result__snippet"[^>]*>(?P<snippet>.*?)</a>', re.S)
 
 
+def _from_searx(found: dict[str, Any], limit: int) -> list[dict[str, str]]:
+    """Its direct answers first (a conversion, a definition, the first lines of the encyclopedia), then the results. When
+    every search engine it asked refused it, that's what's said: "nothing found" sent the model back to its memory."""
+    out = [{"title": "Direct answer", "url": str(a.get("url") or ""), "snippet": str(a["answer"])} for a in found.get("answers") or [] if isinstance(a, dict) and a.get("answer")]
+    out += [{"title": str(b.get("infobox") or ""), "url": str(next((u.get("url") for u in b.get("urls") or [] if u.get("url")), "") or b.get("id") or ""), "snippet": str(b["content"])[:600]}
+            for b in found.get("infoboxes") or [] if isinstance(b, dict) and b.get("content")][:1]
+    rows = [{"title": r.get("title") or "", "url": r.get("url") or "", "snippet": r.get("content") or ""} for r in found.get("results") or []]
+    if not out and not rows and (silent := [e for e in found.get("unresponsive_engines") or [] if isinstance(e, (list, tuple)) and len(e) >= 2]):
+        raise WebAccessError(f"None of the search engines answered SearXNG ({'; '.join(f'{e[0]}: {e[1]}' for e in silent[:3])}).")
+    return [*out[:2], *rows[:limit]]
+
+
 def _strip_tags(fragment: str) -> str:
-    return " ".join(re.sub(r"<[^>]+>", "", fragment).replace("&amp;", "&").replace("&#x27;", "'").replace("&quot;", '"').split())
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", fragment)).split())
 
 
 def _unwrap(href: str) -> str:

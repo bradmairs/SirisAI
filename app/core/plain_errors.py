@@ -21,6 +21,10 @@ def say(exc: BaseException, tool: str = "") -> str:
 
     service = _service(tool) if tool else "The service"
     service = service[:1].upper() + service[1:]
+    from app.home_assistant.client import HomeAssistantRefused
+
+    if isinstance(exc, HomeAssistantRefused):
+        return str(exc)   # its own reason
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
         if code in (401, 403):

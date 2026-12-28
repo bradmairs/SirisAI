@@ -674,12 +674,10 @@ def _nas_ok(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         disks = [*(found["storage"].get("volumes") or []), *(found["storage"].get("disks") or [])]
         if not disks:
             raise _Miss
-        bad = [f"{d.get('name') or str(d.get('id')).replace('_', ' ')} says {d.get('status')}" for d in disks if d.get("status") and str(d["status"]).lower() not in ("normal", "healthy", "ok")]
-        bad += [f"{d.get('name') or d.get('id')} {'has too many bad sectors' if d.get('bad_sectors') else 'is nearly worn out'}" for d in disks if d.get("bad_sectors") or d.get("worn_out")]
-        bad += ["it's running too hot"] if (found.get("system") or {}).get("too_hot") else []
-        full = [str(v.get("id") or "").replace("_", " ") for v in found["storage"].get("volumes") or [] if (v.get("size") or {}).get("total") and float(v["size"]["used"]) / float(v["size"]["total"]) > 0.9]
+        from app.homelab import trouble
+
         failed = [str(t.get("name")) for t in found.get("backup_tasks") or [] if str(t.get("last_bkp_result") or "").lower() in ("error", "failed", "fail")]
-        wrong = [*bad, *(f"{v} is over 90% full" for v in full), *(f"the backup {t} failed last time" for t in failed)]
+        wrong = [*(w["said"] for w in trouble.nas_wrong(found)), *(f"the backup {t} failed last time" for t in failed)]
         return f"Something needs a look: {_join(wrong)}." if wrong else f"Yes, it's healthy: {_count(len(found['storage'].get('disks') or []), 'drive')} fine, and room to spare."
 
     return Instant([("synology_get_status", {})], say)

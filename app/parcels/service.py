@@ -30,6 +30,8 @@ STATUS_WORDS = {
     "Exception": "has a problem",
     "Unknown": "status unknown",
 }
+MOST = 40   # numbers in one question
+ALREADY = -18019901   # it's being tracked: fine
 NOTIFY_ON = {"OutForDelivery", "Delivered", "DeliveryFailure", "AvailableForPickup", "Exception"}
 
 
@@ -40,8 +42,20 @@ class SeventeenTrackClient:
     def register(self, number: str) -> None:
         response = self._client.post("/track/v2.2/register", json=[{"number": number}])
         response.raise_for_status()
+        # NEXT_VERSION: it answers 200 to a number it won't take, with why. Until now nobody was told, and the parcel
+        # sat there "not found yet".
+        for refused in (response.json().get("data") or {}).get("rejected") or []:
+            error = refused.get("error") or {}
+            if error.get("code") != ALREADY:
+                raise ValueError(f"17TRACK won't track {number}: {str(error.get('message') or 'it gave no reason').rstrip('.')}.")
 
     def track(self, numbers: list[str]) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        for i in range(0, len(numbers), MOST):
+            out |= self._track(numbers[i:i + MOST])
+        return out
+
+    def _track(self, numbers: list[str]) -> dict[str, dict[str, Any]]:
         response = self._client.post("/track/v2.2/gettrackinfo", json=[{"number": n} for n in numbers])
         response.raise_for_status()
         out = {}
@@ -54,7 +68,7 @@ class SeventeenTrackClient:
                 "status": latest,
                 "last_event": " -- ".join(p for p in (event.get("time_iso"), event.get("description"), event.get("location")) if p) or None,
                 "eta": eta,
-                "carrier": str(item.get("carrier") or ""),
+                "carrier": next((str(p["provider"]["name"]) for p in (info.get("tracking") or {}).get("providers") or [] if (p.get("provider") or {}).get("name")), ""),   # `carrier` itself is a number
             }
         return out
 

@@ -30,6 +30,24 @@ import httpx
 CONNECT_RETRIES = 3
 
 
+class HomeAssistantRefused(httpx.HTTPStatusError):
+    """It said why: "Provided temperature 40 is not valid. Accepted range is 7 to 35"."""
+
+
+def _said(response: httpx.Response) -> str:
+    try:
+        found = response.json()
+    except ValueError:
+        return ""
+    return str(found.get("message") or "").strip() if isinstance(found, dict) else ""
+
+
+def _check(response: httpx.Response) -> None:
+    if response.status_code in (400, 500) and (why := _said(response)):
+        raise HomeAssistantRefused(f"Home Assistant said no: {why[:300]}", request=response.request, response=response)
+    response.raise_for_status()
+
+
 class HomeAssistantClient:
     def __init__(self, base_url: str, token: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None) -> None:
         # 4.31.0: a connection that can't be made is tried again (up to 3 more
@@ -88,11 +106,25 @@ class HomeAssistantClient:
         return str((response.json() or {}).get("state") or "RUNNING").upper() == "RUNNING"
 
     def call_service(self, domain: str, service: str, entity_id: str | None = None, **service_data: object) -> object:
+        """NEXT_VERSION, from its own source: it answers only when the service has finished, and carries on when nobody
+        waits. A script with a pause in it "took too long", though it was running, so scripts are started without waiting
+        and anything else that's slow is said to be still going. It says why it refuses, and that's passed on."""
         payload = dict(service_data)
+        if domain == "script" and service not in ("turn_on", "turn_off", "toggle", "reload"):   # script.goodnight waits for its end
+            payload = {"entity_id": f"script.{service}", **({"variables": payload} if payload else {})}
+            service, entity_id = "turn_on", None
         if entity_id:
             payload["entity_id"] = entity_id
-        response = self._client.post(f"/api/services/{domain}/{service}", json=payload)
-        response.raise_for_status()
+        path = f"/api/services/{domain}/{service}"
+        try:
+            response = self._client.post(path, json=payload)
+        except httpx.ReadTimeout:   # it was sent: asking again would do it twice
+            return {"still_running": True}
+        if response.status_code == 400 and "requires response" in _said(response):   # one that only answers a question
+            response = self._client.post(path, params={"return_response": "true"}, json=payload)
+            _check(response)
+            return response.json().get("service_response") or {}
+        _check(response)
         return response.json()
 
     def get_todo_items(self, entity_id: str, status: str | None = "needs_action") -> list[dict]:
@@ -113,7 +145,7 @@ class HomeAssistantClient:
     def ask_service(self, domain: str, service: str, data: dict[str, Any], timeout: float = 40.0) -> dict[str, Any]:
         """A service that answers instead of acting (4.85.0, "when to leave")."""
         response = self._client.post(f"/api/services/{domain}/{service}", params={"return_response": "true"}, json=data, timeout=timeout)
-        response.raise_for_status()
+        _check(response)
         return response.json().get("service_response") or {}
 
     def add_todo_item(self, entity_id: str, item: str) -> None:
