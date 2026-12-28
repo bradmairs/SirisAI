@@ -472,7 +472,7 @@ def _attention(siris: "SirisAI", conversation_id: str | None, text: str) -> Quic
 def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     """One thing in the house that needs an OK (4.87.0): the right one is named and the question asked, without
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
-    return found.tool in ("home_assistant_call_service", "schedule_for_cheap_energy", "home_assistant_clear_todo_list", "home_assistant_create_automation", "home_assistant_delete_automation", "schedule_move",
+    return found.tool in ("home_assistant_call_service", "schedule_for_cheap_energy", "home_assistant_clear_todo_list", "home_assistant_create_automation", "accept_habit_suggestion", "home_assistant_delete_automation", "schedule_move",
                           "docker_restart_container",
                           "docker_update_containers", "radarr_add_movie", "sonarr_add_series", "unifi_block_client", "unifi_unblock_client", "phone_message") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
@@ -528,7 +528,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import anchored, around, carry_on, change, comforts, corrected, errands, everyday, followed, here, instant, jot, kept, later, mine, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
+    from app.cortex import anchored, around, carry_on, change, comforts, corrected, errands, everyday, followed, here, instant, jot, kept, later, learned, mine, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -578,7 +578,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         found = _learned(siris, text) or here.all_but(siris, tidy) or here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy) or _attention(siris, conversation_id, tidy) or _lock_up(siris, tidy) or house_history.room_off(siris, tidy)
         for words in dict.fromkeys((spoken.command(said), said, text)):
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
-        found = found or schedules.tell(siris, tidy)   # 4.103.0: "tell me the weather every weekday at 7"
+        found = learned.command(siris, tidy) or found or schedules.tell(siris, tidy)   # 4.103.0: "tell me the weather every weekday at 7"
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
         found = found or anchored.shift(siris, tidy) or anchored.remind(siris, tidy) or anchored.plan(siris, tidy, commands) or warming.command(siris, tidy) or spaces.command(siris, tidy) or owing.command(siris, tidy) or tasks.command(siris, tidy, conversation_id) or kept.command(siris, tidy) or mine.command(siris, tidy, conversation_id) or comforts.timers(siris, tidy) or rooms.command(siris, tidy) or jot.plan(siris, tidy) or tasks.remind(siris, tidy) or comforts.when_cheap(siris, tidy, commands) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
         if found is not None and conversation_id and said != tidy:   # 4.121.0: what "a bit dimmer" was, for "the kitchen too"

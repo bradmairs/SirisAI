@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 DAYS = 90
 MIN_PAIRS = 8
 MIN_EACH = 3
+# NEXT_VERSION: what it takes to say more than "so far": a target to change, or which score to go by.
+SURE_MORNINGS, SURE_RESTED, SURE_GAP = 20, 8, 0.25
 
 
 def pearson(xs: list[float], ys: list[float]) -> float | None:
@@ -47,6 +49,8 @@ def strength(r: float | None) -> str | None:
 
 def learn(days: dict[str, dict[str, float]], readiness: dict[str, float], target_h: float) -> dict[str, Any]:
     """From each day's figures (`rested` 1-5, `sleep_hours`) and the kept readiness by day."""
+    from app.health.sleep_factors import clear_of_chance
+
     rated = sorted((d, float(m["rested"])) for d, m in days.items() if (m or {}).get("rested") is not None)
     with_ready = [(r, readiness[d]) for d, r in rated if d in readiness]
     with_sleep = [(r, float(days[d]["sleep_hours"])) for d, r in rated if (days.get(d) or {}).get("sleep_hours") is not None]
@@ -59,7 +63,7 @@ def learn(days: dict[str, dict[str, float]], readiness: dict[str, float], target
     rested_h = round(median(good_sleep), 2) if len(good_sleep) >= MIN_EACH else None
     tired_h = round(median(bad_sleep), 2) if len(bad_sleep) >= MIN_EACH else None
     suggested = None
-    if rested_h is not None and abs(round(rested_h * 4) / 4 - target_h) >= 0.25:
+    if rested_h is not None and len(good_sleep) >= SURE_RESTED and clear_of_chance(good_sleep, [h for r, h in with_sleep if r < 4]) and abs(round(rested_h * 4) / 4 - target_h) >= 0.25:
         suggested = max(6.5, min(9.0, round(rested_h * 4) / 4))
     out = {
         "mornings": len(rated), "days": DAYS,
@@ -71,7 +75,7 @@ def learn(days: dict[str, dict[str, float]], readiness: dict[str, float], target
         "target_h": target_h, "suggested_target_h": suggested,
         "better_guide": None,
     }
-    if r_ready is not None and r_sleep is not None and abs(r_ready - r_sleep) >= 0.15:
+    if r_ready is not None and r_sleep is not None and min(len(with_ready), len(with_sleep)) >= SURE_MORNINGS and abs(r_ready - r_sleep) >= SURE_GAP:
         out["better_guide"] = "readiness" if r_ready > r_sleep else "sleep"
     out["text"] = _text(out)
     return out

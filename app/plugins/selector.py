@@ -159,6 +159,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("security secure certificate certificates ssl tls cert vulnerability vulnerabilities cve intrusion hacked snooping".split()), ("security_briefing", "security_scan_images")),
     (frozenset("backup backups".split()), ("backup_check",)),
     (frozenset("habit habits automate automatically routine suggestion suggestions".split()), ("habit_suggestions", "accept_habit_suggestion")),
+    (frozenset("learn learned learnt learning noticed".split()), ("learning_status", "habit_suggestions")),
     (frozenset("yourself own autonomously today fixed".split()), ("what_did_you_do", "remediation_status")),
     (frozenset("voice voices recognise recognize".split()), ("list_voiceprints", "delete_voiceprint")),
     # 7.6: meals (app/household/meals.py)

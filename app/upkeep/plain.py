@@ -45,7 +45,7 @@ JOBS: dict[str, str] = {
     "health_checks": "Checking services are up", "speed_test": "The internet speed test", "daily_jobs": "The daily jobs", "brain_watch": "Watching Siris", "house_watch": "The house watch",
     "backup": "SirisAI's own backup", "restore_drill": "The monthly test of the backup", "housekeeping": "The nightly tidy", "morning_triage": "The morning triage",
     "server_updates": "The server update check", "server_disks": "The disk check", "container_updates": "The container update check", "server_backups": "The backup check",
-    "server_backup_test": "The backup restore test", "internet_weekly": "The weekly internet report", "energy_weekly": "The weekly energy report", "things_warranties": "The warranty check",
+    "server_backup_test": "The backup restore test", "internet_weekly": "The weekly internet report", "energy_weekly": "The weekly energy report", "energy_days": "Keeping each day's power use", "things_warranties": "The warranty check",
     "people": "The birthday check", "house_health": "The monthly house check", "watching": "Checking for new episodes", "memory_tidy": "Tidying memories", "house_batteries": "The battery check",
     "reliability_weekly": "The weekly reliability report", "bills": "Finding bills in email", "week_ahead": "The week ahead", "email_waiting": "Finding unanswered email",
     "things_from_email": "Finding receipts in email", "travel": "Finding trips in email", "price_watch": "The price watch", "health_check": "The morning health check",

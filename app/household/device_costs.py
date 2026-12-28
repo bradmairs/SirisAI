@@ -1,8 +1,8 @@
 """What each device costs (6.58): energy_by_device.
 
 From Home Assistant's energy sensors (the ones the weekly energy report
-uses): each device's kWh over the last N days (30) and what that comes to
-a month, at the price sensor's average over the period or
+uses): each device's kWh over the last N days (30, or as many as there are
+readings for: `days` says) and what that comes to a month, at the price sensor's average over the period or
 SIRISAI_ENERGY_FLAT_RATE. From the power sensors: what each draws overnight
 (its standby, as a monthly cost) and what it drew while everyone was out
 (from away mode's record of when the house was empty), so things left on
@@ -42,7 +42,7 @@ def _average(points: list[tuple[datetime, float]], start: datetime, end: datetim
 
 
 def report(siris: "SirisAI", days: int = 30, now: datetime | None = None) -> dict[str, Any]:
-    from app.household import away
+    from app.household import away, energy_days
 
     now = now or datetime.now(UTC)
     if getattr(siris, "_home_assistant_client", None) is None:
@@ -55,14 +55,17 @@ def report(siris: "SirisAI", days: int = 30, now: datetime | None = None) -> dic
     series = {k: energy._numbers(v) for k, v in history.items()}
     prices = [v for t, v in series.get(price_id, []) if t >= start] if price_id else []
     rate = statistics.mean(prices) if prices else (siris.settings.energy_flat_rate or None)
-    month = 30 / max(days, 1)
+    used = energy_days.usage(siris, found["energy"], series, start, now)
+    # NEXT_VERSION: ten days of readings were shown as thirty, so a month came to a third of what it costs.
+    covered_days = (now - used["since"]).total_seconds() / 86400 if used["since"] else 0
+    known, month = max(1, round(covered_days)), 30 / max(covered_days, 1)
     cur = siris.settings.energy_currency
 
     devices = []
     for s in found["energy"]:
         if s["entity_id"] == siris.settings.energy_meter_entity_id:
             continue
-        kwh = sum(d for _, d in energy.deltas(series.get(s["entity_id"], []), start, now)) * s["scale"]
+        kwh = used["by"].get(s["entity_id"], 0)
         if kwh > 0:
             devices.append({"entity_id": s["entity_id"], "name": s["name"], "kwh": round(kwh, 2),
                             "kwh_month": round(kwh * month, 1), "cost_month": round(kwh * month * rate, 2) if rate else None})
@@ -95,7 +98,7 @@ def report(siris: "SirisAI", days: int = 30, now: datetime | None = None) -> dic
 
     parts = []
     if devices:
-        parts.append(f"Over the last {days} days, by device: " + ", ".join(
+        parts.append(f"Over the last {known} day{'s' if known != 1 else ''}, by device: " + ", ".join(
             f"{d['name']} {d['kwh']:g} kWh" + (f", about {cur}{d['cost_month']:,.2f} a month" if d["cost_month"] is not None else "")
             for d in devices[:6]) + ".")
     if while_away:
@@ -109,4 +112,4 @@ def report(siris: "SirisAI", days: int = 30, now: datetime | None = None) -> dic
         parts.append("No per-device energy or power sensors with data in Home Assistant.")
     if rate is None:
         parts.append("Set SIRISAI_ENERGY_FLAT_RATE (or a price sensor) to see costs.")
-    return {"days": days, "rate": rate, "devices": devices, "while_away": while_away, "standby": standby, "text": " ".join(parts)}
+    return {"days": known if devices else days, "rate": rate, "devices": devices, "while_away": while_away, "standby": standby, "text": " ".join(parts)}

@@ -21,6 +21,7 @@ a card of its own two hours earlier), what it learned, and how it ran.
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -31,6 +32,8 @@ from app.core import clock
 
 from app.db.models import MetricSample, ToolExecution
 from app.upkeep import plain
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -149,6 +152,12 @@ def build(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict[
             f"Spoken replies typically start after {out['voice']['p50_ms'] / 1000:.1f} s (target "
             f"{out['voice']['target_ms'] / 1000:.1f} s); {out['voice']['within_target_percent']}% were on time."
         )
+    try:   # NEXT_VERSION: learning that has nothing to go by looks just like learning that found nothing
+        from app.learning import learners
+
+        out["problems"] += learners.stuck(siris, now)
+    except Exception:  # noqa: BLE001
+        logger.warning("Couldn't check what's being learned", exc_info=True)
     out["ok"] = not out["problems"]
     return out
 

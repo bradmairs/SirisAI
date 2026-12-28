@@ -138,14 +138,18 @@ class HomeAssistantClient:
         """Human-readable "what happened and why" -- state changes AND
         the automation/context that caused them, where Home Assistant
         knows one -- not just current state (`get_state`). `since` omitted
-        defaults, per Home Assistant's own API, to the last day."""
+        defaults, per Home Assistant's own API, to the last day. `entity_id`
+        can be several, with commas between.
+
+        NEXT_VERSION: given a start and no end, Home Assistant answers with
+        one day from the start, not everything since. "Now" is always sent."""
         path = "/api/logbook"
         if since is not None:
             path = f"{path}/{since.isoformat()}"
         params = {"entity": entity_id} if entity_id else {}
-        if until is not None:   # 4.113.0
-            params["end_time"] = until.isoformat()
-        response = self._client.get(path, params=params or None)
+        if since is not None or until is not None:   # 4.113.0
+            params["end_time"] = (until or datetime.now(UTC)).isoformat()
+        response = self._client.get(path, params=params or None, timeout=60.0)
         response.raise_for_status()
         return response.json()
 
@@ -203,7 +207,9 @@ class HomeAssistantClient:
         discrete named events and their cause, not a raw value series."""
         since = datetime.now(UTC) - timedelta(hours=hours)
         response = self._client.get(
-            f"/api/history/period/{since.isoformat()}", params={"filter_entity_id": entity_id}
+            f"/api/history/period/{since.isoformat()}",
+            params={"filter_entity_id": entity_id, "end_time": datetime.now(UTC).isoformat()},   # NEXT_VERSION: without it, one day from the start
+            timeout=60.0,
         )
         response.raise_for_status()
         series = response.json()
@@ -211,13 +217,12 @@ class HomeAssistantClient:
         return [{"state": e.get("state"), "last_changed": e.get("last_changed")} for e in entries]
 
     def get_history_many(self, entity_ids: list[str], start: datetime, end: datetime | None = None) -> dict[str, list[tuple[datetime, str]]]:
-        """Each entity's (time, state) series between start and end, in one
+        """Each entity's (time, state) series between start and end (now, when it's left out), in one
         request (the energy report, app/household/energy.py)."""
         if not entity_ids:
             return {}
-        params = {"filter_entity_id": ",".join(entity_ids), "minimal_response": "", "no_attributes": ""}
-        if end is not None:
-            params["end_time"] = end.isoformat()
+        params = {"filter_entity_id": ",".join(entity_ids), "minimal_response": "", "no_attributes": "",
+                  "end_time": (end or datetime.now(UTC)).isoformat()}   # NEXT_VERSION: left out, Home Assistant gives one day from the start
         response = self._client.get(f"/api/history/period/{start.isoformat()}", params=params, timeout=60.0)
         response.raise_for_status()
         out: dict[str, list[tuple[datetime, str]]] = {}

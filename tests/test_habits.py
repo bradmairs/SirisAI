@@ -79,7 +79,9 @@ def _siris(logbook: list[dict[str, Any]], created: list[dict[str, Any]]) -> Siri
 
 @pytest.fixture(autouse=True)
 def _reset(client: TestClient) -> None:
-    SirisAI(settings=Settings()).state.delete(habits.STATE_KEY)
+    store = SirisAI(settings=Settings()).state
+    store.delete(habits.STATE_KEY)
+    store.delete(habits.SEEN_KEY)
 
 
 def test_suggest_accept_and_dismiss_through_the_tools() -> None:

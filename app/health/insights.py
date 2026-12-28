@@ -189,36 +189,105 @@ def _nightly(siris: "SirisAI", on: date, nights: int) -> dict[str, dict[str, Any
     return out
 
 
-def _ha_factors(siris: "SirisAI", out: dict[str, dict[str, Any]], zone: Any) -> None:
-    ha = getattr(siris, "_home_assistant_client", None)
-    temp_id, screen_id = siris.settings.health_bedroom_temperature_entity, siris.settings.health_screen_entity
-    if ha is None or not (temp_id or screen_id):
-        return
-    first = datetime.combine(date.fromisoformat(min(out)), time(12), zone)
+HOUSE_KEY = "health_house_nights"   # :<user> -> {"temperature": id, "screens": [ids], "nights": {evening: {"warm": bool, "screen": bool}}}
+HOUSE_BACK = 14                     # Home Assistant forgets after ten days, unless it's been told otherwise
+WARM_C = 22.0
+
+
+def _house_sensors(siris: "SirisAI") -> tuple[str, list[str]]:
+    """The bedroom's temperature and the TVs: the ones set, or else the sensor "What woke you" goes by and every TV there is."""
+    from app.health import woke
+
+    temp, screen = siris.settings.health_bedroom_temperature_entity, siris.settings.health_screen_entity
+    if temp and screen:
+        return temp, [screen]
     try:
-        history = ha.get_history_many([x for x in (temp_id, screen_id) if x], first.astimezone(UTC))
-    except Exception:  # noqa: BLE001
-        logger.exception("Reading Home Assistant history for sleep insights failed")
+        if not temp:
+            chosen = woke._load(siris)["sensors"] or woke._guess(siris, woke.choices(siris))  # noqa: SLF001
+            temp = (chosen.get("temperature") or [""])[0]
+        screens = [screen] if screen else sorted(
+            s["entity_id"] for s in siris._home_assistant_client.list_states()  # type: ignore[union-attr]  # noqa: SLF001
+            if s["entity_id"].startswith("media_player.") and (s.get("attributes") or {}).get("device_class") == "tv")
+    except Exception:  # noqa: BLE001 - Home Assistant is away: what's been kept still counts
+        logger.info("Couldn't look for the bedroom's sensors", exc_info=True)
+        return temp, [screen] if screen else []
+    return temp, screens
+
+
+def _read_house(history: dict[str, list[tuple[datetime, str]]], temp_id: str, screens: list[str], evening: date, zone: Any) -> dict[str, bool]:
+    """{"warm", "screen"} for one night; one there were no readings for is left out."""
+    out: dict[str, bool] = {}
+    lo, hi = datetime.combine(evening, time(22), zone), datetime.combine(evening + timedelta(days=1), time(6), zone)
+    before: list[float] = []
+    during: list[float] = []
+    for when, value in history.get(temp_id, []) if temp_id else []:
+        try:
+            degrees = float(value)
+        except ValueError:
+            continue
+        if when < lo:
+            before = [degrees]
+        elif when <= hi:
+            during.append(degrees)
+    if temps := [*before, *during]:
+        out["warm"] = mean(temps) > WARM_C
+    late = datetime.combine(evening + timedelta(days=1), time(3), zone)
+    on = known = False
+    for screen in screens:
+        states = [(w, v) for w, v in history.get(screen, []) if w <= late]
+        earlier = [v for w, v in states if w <= lo]
+        known = known or bool(earlier)
+        on = on or (bool(earlier) and earlier[-1] in ("on", "playing")) or any(w > lo and v in ("on", "playing") for w, v in states)
+    if on or known:
+        out["screen"] = on
+    return out
+
+
+def _ha_factors(siris: "SirisAI", out: dict[str, dict[str, Any]], zone: Any) -> None:
+    """A warm bedroom and a late TV. NEXT_VERSION: each night's is kept, as Home Assistant has only the last ten days or
+    so; and a night it has nothing for counts as neither, not as a cool room with the TV off."""
+    from app.core.user_context import get_current_user_id
+    from app.health import woke
+
+    for n in out.values():
+        n["unknown"] = {"warm_bedroom", "late_screen"}
+    ha = getattr(siris, "_home_assistant_client", None)
+    if ha is None:
         return
-    for night in out:
-        evening = date.fromisoformat(night)
-        if temp_id:
-            lo, hi = datetime.combine(evening, time(22), zone), datetime.combine(evening + timedelta(days=1), time(6), zone)
-            temps = []
-            for when, value in history.get(temp_id, []):
-                try:
-                    if lo <= when <= hi:
-                        temps.append(float(value))
-                except ValueError:
-                    continue
-            if temps and mean(temps) > 22:
-                out[night]["factors"].add("warm_bedroom")
-        if screen_id:
-            lo, hi = datetime.combine(evening, time(22), zone), datetime.combine(evening + timedelta(days=1), time(3), zone)
-            states = history.get(screen_id, [])
-            before = [v for w, v in states if w <= lo]
-            if (before and before[-1] in ("on", "playing")) or any(lo <= w <= hi and v in ("on", "playing") for w, v in states):
-                out[night]["factors"].add("late_screen")
+    temp_id, screens = _house_sensors(siris)
+    key = f"{HOUSE_KEY}:{get_current_user_id()}"
+    kept = siris.state.get(key) or {}
+    nights: dict[str, dict[str, bool]] = kept.get("nights") or {}
+    if temp_id and kept.get("temperature") not in (None, "", temp_id):
+        nights = {d: {k: v for k, v in n.items() if k != "warm"} for d, n in nights.items()}   # another sensor's nights don't compare
+    last = date.fromisoformat(max(out))
+    wanted = [d for d in out if len(nights.get(d) or {}) < bool(temp_id) + bool(screens) and (last - date.fromisoformat(d)).days < HOUSE_BACK]
+    if wanted and (temp_id or screens):
+        first = datetime.combine(date.fromisoformat(min(wanted)), time(12), zone)
+        until = datetime.combine(last + timedelta(days=1), time(6), zone)
+        try:
+            history = ha.get_history_many([x for x in (temp_id, *screens) if x], first.astimezone(UTC), until.astimezone(UTC))
+        except Exception:  # noqa: BLE001
+            logger.exception("Reading Home Assistant history for sleep insights failed")
+            history = {}
+        for night in wanted:
+            if read := _read_house(history, temp_id, screens, date.fromisoformat(night), zone):
+                nights[night] = {**read, **(nights.get(night) or {})}
+        siris.state.set(key, {"temperature": temp_id or kept.get("temperature"), "screens": screens or kept.get("screens"), "nights": {d: nights[d] for d in sorted(nights)[-400:]}})
+    try:   # the nights "What woke you" had already read
+        slept = {d: (n.get("read") or {}).get("temperature") for d, n in woke._load(siris)["nights"].items()}  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        slept = {}
+    for night, entry in out.items():
+        read = dict(nights.get(night) or {})
+        room = slept.get((date.fromisoformat(night) + timedelta(days=1)).isoformat())
+        if "warm" not in read and room and room.get("mean") is not None:
+            read["warm"] = room["mean"] > WARM_C
+        for word, factor in (("warm", "warm_bedroom"), ("screen", "late_screen")):
+            if word in read:
+                entry["unknown"].discard(factor)
+                if read[word]:
+                    entry["factors"].add(factor)
 
 
 FACTOR_TEXT = {
@@ -243,7 +312,7 @@ def _recovery(nightly: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     for factor, text in FACTOR_TEXT.items():
         for metric, label in (("hrv", "HRV"), ("rhr", "resting heart rate")):
             yes = [n[metric] for n in nightly.values() if factor in n["factors"] and n.get(metric)]
-            no = [n[metric] for n in nightly.values() if factor not in n["factors"] and n.get(metric)]
+            no = [n[metric] for n in nightly.values() if factor not in n["factors"] and factor not in n["unknown"] and n.get(metric)]
             if len(yes) < MIN_NIGHTS or len(no) < MIN_NIGHTS or not clear_of_chance(yes, no):
                 continue
             a, b = mean(yes), mean(no)
@@ -264,14 +333,16 @@ def _recovery(nightly: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
 def _trends(siris: "SirisAI", on: date) -> list[dict[str, Any]]:
     """The last four weeks against the four before: resting heart rate, HRV, sleep and steps."""
     data = overview.days(siris, on, 57)
-    def avg(metric: str, start: int, end: int, *alts: str) -> tuple[float | None, int]:
+    from app.health.sleep_factors import clear_of_chance
+
+    def values(metric: str, start: int, end: int, *alts: str) -> list[float]:
         vals = []
         for i in range(start, end):
             m = data.get((on - timedelta(days=i)).isoformat()) or {}
             v = next((m.get(k) for k in (metric, *alts) if m.get(k)), None)
             if v:
                 vals.append(float(v))
-        return (mean(vals) if len(vals) >= 10 else None), len(vals)
+        return vals
     out = []
     checks = [
         ("resting_heart_rate", "Your resting heart rate", 2.0, "bpm", False, ()),
@@ -280,10 +351,11 @@ def _trends(siris: "SirisAI", on: date) -> list[dict[str, Any]]:
         ("steps", "Your daily steps", 0.15, "%", True, ()),
     ]
     for metric, label, threshold, unit, up_is_good, alts in checks:
-        now, _ = avg(metric, 1, 29, *alts)
-        before, _ = avg(metric, 29, 57, *alts)
-        if now is None or before is None or not before:
+        lately, earlier = values(metric, 1, 29, *alts), values(metric, 29, 57, *alts)
+        # NEXT_VERSION: and more than two months of the same thing differ by anyway
+        if min(len(lately), len(earlier)) < 10 or not (before := mean(earlier)) or not clear_of_chance(lately, earlier):
             continue
+        now = mean(lately)
         change = now - before
         if unit == "%":
             share = change / before
@@ -309,7 +381,7 @@ def compute(siris: "SirisAI", now: datetime | None = None, nights: int = 60) -> 
     found = []
     for factor, text in FACTOR_TEXT.items():
         yes = [n["sleep"] for n in nightly.values() if factor in n["factors"]]
-        no = [n["sleep"] for n in nightly.values() if factor not in n["factors"]]
+        no = [n["sleep"] for n in nightly.values() if factor not in n["factors"] and factor not in n["unknown"]]
         if len(yes) < MIN_NIGHTS or len(no) < MIN_NIGHTS:
             continue
         diff = round((mean(yes) - mean(no)) * 60)
@@ -714,6 +786,9 @@ def explain(siris: "SirisAI", on: date | None = None, days: int = 7) -> dict[str
     for m in low:
         for f in m["evening_before"]:
             common[f] = common.get(f, 0) + 1
+    fine = [(evenings.get((date.fromisoformat(m["date"]) - timedelta(days=1)).isoformat()) or {}).get("factors") or set() for m in mornings if "why" not in m]
+    # NEXT_VERSION: not what came before the good mornings as often
+    common = {f: n for f, n in common.items() if not fine or f not in FACTOR_TEXT.values() or n / len(low) > sum(f in {FACTOR_TEXT[x] for x in had} for had in fine) / len(fine)}
     if (top := max(common.items(), key=lambda t: t[1], default=None)) and top[1] >= 2:
         lines.append(f"{top[0][0].upper() + top[0][1:]} came before {top[1]} of the low mornings.")
     return {"text": " ".join(lines) or "Not enough readiness history yet.", "mornings": mornings}

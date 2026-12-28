@@ -6,6 +6,7 @@ Each outcome carries a `ref` naming what it came from, so running twice
 never counts anything twice.
 """
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -18,6 +19,8 @@ from app.learning.feedback import action_key
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+
+logger = logging.getLogger(__name__)
 
 UNDO_WINDOW = timedelta(minutes=15)
 PROTOCOL_UNDO_WINDOW = timedelta(minutes=60)
@@ -59,6 +62,31 @@ def _entities(arguments: dict[str, Any]) -> set[str]:
     return {str(entity)} if entity else set()
 
 
+# What Home Assistant shows when each has been put back. Not locks (they lock themselves) or players (a film ends).
+_PUT_BACK = {"turn_on": "off", "turn_off": "on", "open_cover": "closed", "close_cover": "open"}
+MOST_LOOKED_UP = 60
+
+
+def _put_back_by_hand(siris: "SirisAI", entry: dict[str, Any], at: datetime) -> datetime | None:
+    """When somebody put it back at the switch or in another app within UNDO_WINDOW (NEXT_VERSION): that isn't in SirisAI's
+    own log, so a light you turned off at the wall every time was counted as one you wanted on. Raises when Home
+    Assistant can't say."""
+    from app.anticipation import habits
+
+    client = getattr(siris, "_home_assistant_client", None)
+    args = entry["arguments"] or {}
+    back, entities = _PUT_BACK.get(str(args.get("service"))), sorted(e for e in _entities(args) if "." in e)
+    if client is None or back is None or not entities:
+        return None
+    for row in client.get_logbook(",".join(entities), at, at + UNDO_WINDOW):
+        if row.get("state") != back or not row.get("when") or habits._automated(row):  # noqa: SLF001
+            continue
+        when = _parse(str(row["when"]).replace("Z", "+00:00"))
+        if when > at + timedelta(seconds=5):   # not the state it was in when the change was sent
+            return when
+    return None
+
+
 def undos(siris: "SirisAI", now: datetime | None = None, lookback: timedelta = timedelta(days=2)) -> list[dict[str, Any]]:
     """Judge each autonomous device change and protocol run old enough to
     have been undone: `undone` if the user reversed it within the window,
@@ -66,6 +94,7 @@ def undos(siris: "SirisAI", now: datetime | None = None, lookback: timedelta = t
     now = now or datetime.now(UTC)
     entries = siris.audit.since(now - lookback, limit=5000)
     recorded = []
+    looked_up = 0
     for i, entry in enumerate(entries):
         if entry["error"] or entry["confirmation_required"] or not is_autonomous(entry.get("trigger")):
             continue
@@ -107,10 +136,20 @@ def undos(siris: "SirisAI", now: datetime | None = None, lookback: timedelta = t
             continue
         if undo is None and now - at < window:
             continue  # too soon to say it was kept
-        signal = "undone" if undo is not None else "kept"
+        by_hand = None
+        if undo is None and tool == "home_assistant_call_service" and looked_up < MOST_LOOKED_UP and not siris.outcomes.seen(f"audit:{entry['id']}"):
+            looked_up += 1
+            try:
+                by_hand = _put_back_by_hand(siris, entry, at)
+            except Exception:  # noqa: BLE001 - Home Assistant is away: ask again tomorrow, rather than call it kept
+                logger.info("Couldn't check whether that was put back by hand", exc_info=True)
+                continue
+        signal = "undone" if undo is not None or by_hand is not None else "kept"
         detail = {"trigger": entry.get("trigger"), "arguments": args, "at": entry["created_at"]}
         if undo is not None:
             detail["undone_at"] = undo["created_at"]
+        elif by_hand is not None:
+            detail |= {"undone_at": by_hand.isoformat(), "by_hand": True}
         if siris.outcomes.record(tool, signal, key=action_key(tool, args), source="audit", detail=detail, ref=f"audit:{entry['id']}"):
             recorded.append({"tool": tool, "key": action_key(tool, args), "signal": signal})
     return recorded
