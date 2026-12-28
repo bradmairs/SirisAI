@@ -1,4 +1,4 @@
-"""Public holidays, without the model (NEXT_VERSION, app/planning/holidays.py): "when's the next public holiday?", "is Monday a
+"""Public holidays, without the model (4.129.0, app/planning/holidays.py): "when's the next public holiday?", "is Monday a
 public holiday?", "any public holidays in March?", "when's Labour Day?"."""
 
 from __future__ import annotations

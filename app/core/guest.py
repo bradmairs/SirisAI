@@ -50,7 +50,7 @@ _PERSONAL_TOOLS = {
     "task_add", "task_delete", "task_done", "task_move",  # 4.115.0
     "reminder_to_apple",
     "habit_suggestions", "learning_status",  # 4.123.0: what you do and when, and how you sleep
-    "tautulli_watched", "tautulli_recent_history", "tautulli_home_stats", "tautulli_get_users",  # NEXT_VERSION: who watched what, and when
+    "tautulli_watched", "tautulli_recent_history", "tautulli_home_stats", "tautulli_get_users",  # 4.129.0: who watched what, and when
     "sirisos_facts",  # 4.100.0: spending, goals, where you've been
 }
 

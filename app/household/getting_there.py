@@ -62,7 +62,7 @@ def place(states: list[dict[str, Any]], said: str) -> dict[str, Any] | None:
 
 
 def anywhere(siris: "SirisAI", states: list[dict[str, Any]], said: str) -> dict[str, Any] | None:
-    """{label, at, entity, send} for a zone, a place you've told it about, or a town (NEXT_VERSION, app/household/places.py)."""
+    """{label, at, entity, send} for a zone, a place you've told it about, or a town (4.129.0, app/household/places.py)."""
     from app.household import places
 
     if (zone := place(states, said)) is not None:

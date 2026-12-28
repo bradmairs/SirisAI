@@ -1,4 +1,4 @@
-"""Places you go (NEXT_VERSION): "the airport is at Tullamarine", then "when should I leave to get to the airport by 5?".
+"""Places you go (4.129.0): "the airport is at Tullamarine", then "when should I leave to get to the airport by 5?".
 
 A place is a zone saved in Home Assistant, one you've told SirisAI, or a town by its name. Towns are found with Open-Meteo,
 which the weather comes from already: it's given the town's name and nothing else. As in app/meetings/leave.py, Waze is only

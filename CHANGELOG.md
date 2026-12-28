@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.129.0 — 2026-12-28
+
+- **Getting anywhere.** "When should I leave to get to the airport by 5?", "what time will I get to Geelong if I leave at 3?", "how far is Ballarat?". It used to know only the places saved in Home Assistant. Any town works now, and so does a place you've told it: "the gym is in Geelong", "the airport is at 12 Airport Drive, Tullamarine". Ask about one it doesn't know and it asks where it is, then remembers. With "When to leave" set to waze, the time includes the traffic; otherwise it says it's a rough guess
+- **What you've watched.** "Have I seen Dune?", "when did I last watch The Office?", "what episode am I up to in The Office?", "has Sam seen it?" by name, "what was I watching last night?" and "what haven't I finished?", from Tautulli's record. It says when something isn't in that record, not that you never saw it
+- **Public holidays.** "When's the next public holiday?", "is Monday a public holiday?", "any public holidays in March?", "when's Labour Day?", for your own state, told from your time zone. Worked out on your server from a maintained calendar, so a model doesn't guess
+- "Note to self: the ladder is at the back" and "note: …" are kept without the model
+- With guest mode on, a guest can no longer ask what anyone has watched on Plex
+- Going through a list: "yes" only ticks the thing you were just asked about, not the answer to something else in between or in another room. "Continue the list" picks it up again
+- "The list" is Home Assistant's when it has one, unless you've used one of your own in the last five minutes
+- Alerts waiting for your phone: over a long outage the ordinary ones make way for the pressing ones, and one that had buttons says where to answer it
+
 ## 4.128.0 — 2026-12-28
 
 - **Your own lists.** "Make a packing list for Bali", "make a camping checklist", "add sunscreen to it", "tick off the torch", "what's left to pack?", "I've packed the keys", "delete the camping list" and "bring it back". SirisAI keeps them itself, so they work with Home Assistant or the model off. Shopping and to-do lists stay where they are

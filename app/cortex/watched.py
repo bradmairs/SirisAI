@@ -1,4 +1,4 @@
-"""What you've watched, without the model (NEXT_VERSION): "have I seen Dune?", "when did I last watch The Office?", "what was I
+"""What you've watched, without the model (4.129.0): "have I seen Dune?", "when did I last watch The Office?", "what was I
 watching last night?", "what haven't I finished?". From Tautulli's record of what was played on Plex."""
 
 from __future__ import annotations

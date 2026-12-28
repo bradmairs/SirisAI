@@ -84,7 +84,7 @@ class TautulliClient:
         return out
 
     def plays_of(self, title: str, user_ids: list[int] | None = None, length: int = 500) -> list[dict]:
-        """Every play of one film or show, newest first (NEXT_VERSION). Tautulli's search also looks at the player and
+        """Every play of one film or show, newest first (4.129.0). Tautulli's search also looks at the player and
         the person, and finds the words anywhere, so the title is held to what was asked for here."""
         def plain(text: Any) -> str:
             return re.sub(r"^(?:the|a|an) ", "", " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower().replace("'", "").replace("&", " and "))))

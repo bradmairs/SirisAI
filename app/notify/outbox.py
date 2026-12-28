@@ -28,7 +28,7 @@ _lock = threading.RLock()
 
 
 def _fewer(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Over a long outage the ordinary ones go before the pressing ones, the oldest first (NEXT_VERSION)."""
+    """Over a long outage the ordinary ones go before the pressing ones, the oldest first (4.129.0)."""
     while len(rows) > MOST:
         low = min(r["level"] for r in rows)
         rows.remove(next(r for r in rows if r["level"] == low))

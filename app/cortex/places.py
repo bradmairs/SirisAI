@@ -1,4 +1,4 @@
-"""Saying where places are, and when to leave for them (NEXT_VERSION, app/household/places.py): "the airport is at Tullamarine",
+"""Saying where places are, and when to leave for them (4.129.0, app/household/places.py): "the airport is at Tullamarine",
 "when should I leave to get to the airport by 5?", "what time will I get to Geelong if I leave at 3?"."""
 
 from __future__ import annotations

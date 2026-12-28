@@ -1,4 +1,4 @@
-"""Public holidays where you are (NEXT_VERSION), from the `holidays` package: worked out here, with nothing sent anywhere.
+"""Public holidays where you are (4.129.0), from the `holidays` package: worked out here, with nothing sent anywhere.
 
 Which country's is told by the time zone, and in Australia which state's: Melbourne and Sydney don't share them all.
 """

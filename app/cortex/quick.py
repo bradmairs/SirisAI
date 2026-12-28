@@ -546,7 +546,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             return step if not ({o.tool for o in step.options} if isinstance(step, Question) else {step.tool}) & excluded else None
         if (listed := own_lists.command(siris, text, conversation_id) or own_lists.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.128.0: "add sunscreen to the packing list"
             return listed if listed.tool not in excluded else None
-        if (saved := places.command(siris, spoken.tidy(text))) is not None:   # NEXT_VERSION: "the gym is in Geelong"
+        if (saved := places.command(siris, spoken.tidy(text))) is not None:   # 4.129.0: "the gym is in Geelong"
             return saved if saved.tool not in excluded else None
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
         text = carry_on.first(siris, conversation_id, text) or text   # 4.119.0: "stop it", straight after a timer

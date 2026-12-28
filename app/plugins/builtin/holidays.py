@@ -1,4 +1,4 @@
-"""The `public_holidays` tool (NEXT_VERSION) -- see app/planning/holidays.py."""
+"""The `public_holidays` tool (4.129.0) -- see app/planning/holidays.py."""
 
 from __future__ import annotations
 
