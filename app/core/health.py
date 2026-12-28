@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from app.core import together
+
 if TYPE_CHECKING:
     from app.core.config import Settings
     from app.core.siris import SirisAI
@@ -81,14 +83,17 @@ def check_integrations(
 ) -> list[dict[str, Any]]:
     """Reachability of every configured integration: any HTTP response (even
     401/404) means the service is up; a connection error means it's down."""
-    results: list[dict[str, Any]] = []
-    for name, url in _integration_targets(settings):
+    def reach(target: tuple[str, str]) -> dict[str, Any]:
+        name, url = target
         started = time.perf_counter()
         try:
             httpx.get(url, timeout=timeout, verify=False, follow_redirects=False)
-            results.append({"name": name, "ok": True, "detail": "reachable", "ms": round((time.perf_counter() - started) * 1000)})
+            return {"name": name, "ok": True, "detail": "reachable", "ms": round((time.perf_counter() - started) * 1000)}
         except Exception as exc:  # noqa: BLE001 - any failure to connect is the finding
-            results.append({"name": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}"[:160], "ms": None})
+            return {"name": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}"[:160], "ms": None}
+
+    # Together (NEXT_VERSION): several that hang cost one wait, not one each.
+    results: list[dict[str, Any]] = together.each(_integration_targets(settings), reach, workers=16)
 
     docker_url = settings.docker_base_url
     if docker_url.startswith("unix://"):

@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -28,6 +29,8 @@ from app.db.models import Person
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+
+logger = logging.getLogger(__name__)
 
 FIELDS = ("name", "relation", "birthday", "anniversary", "notes", "last_contact", "keep_in_touch_days")
 _BIRTHDAY = re.compile(r"^(?:(?P<a>.+?)['’]s? (?:birthday|bday)|(?:birthday|bday)[: -]+(?P<b>.+?))(?: 🎂)?$", re.I)
@@ -171,6 +174,12 @@ def gift_ideas(siris: "SirisAI", name: str, limit: int = 4) -> list[str]:
         return []
     first = name.split()[0]
     try:
+        from app.people import gifts
+
+        ideas += gifts.of(siris, name)["ideas"]
+    except Exception:  # noqa: BLE001
+        logger.info("Couldn't read the gift ideas", exc_info=True)
+    try:
         for m in siris.memory.recall(query=f"{first} likes wants gift", limit=10):
             text = m.get("content") or ""
             if first.lower() in text.lower() and _GIFTY.search(text):
@@ -241,7 +250,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
                 "key": f"people:{kind}:{person['id']}:{person[f'next_{kind}']}", "kind": "notice",
                 "severity": "attention" if days <= 1 else "info",
                 "title": f"{person['name']}'s {label} is {when}{turning}",
-                "body": ("Gift ideas from your notes: " + "; ".join(ideas) + "." if ideas else
+                "body": ("Gift ideas: " + "; ".join(ideas) + "." if ideas else
                          "Nothing in your notes about what they'd like: tell me and I'll remember for next time.") if days > 0 else "Say happy birthday!" if kind == "birthday" else "Happy anniversary!",
             })
     # Keep in touch: past the gap, mentioned on Sundays only.
