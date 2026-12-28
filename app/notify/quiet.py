@@ -60,10 +60,32 @@ def check(siris: "SirisAI", now: datetime | None = None) -> str | None:
         siris.run_tool("notify", {"title": "While it was quiet", "message": text}, trigger="quiet time ended")
     except Exception:  # noqa: BLE001 - kept for the briefing instead
         logger.info("Couldn't send what was held", exc_info=True)
+        from app.notify import outbox
+
+        if any(r["message"] == text for r in outbox.waiting(siris)):   # NEXT_VERSION: it's tried again from there
+            return None
         for h in held:
             siris.pending_notifications.queue(h["message"], h["severity"], CATEGORY)
         return None
     return text
 
 
-__all__ = ["CATEGORY", "KEY", "check", "start", "stop", "until"]
+def overnight(siris: "SirisAI", now: datetime | None = None) -> str | None:
+    """With no morning briefing to read them out, what was held overnight is sent when the quiet hours end
+    (NEXT_VERSION). It used to wait for a briefing that never came."""
+    from app.notify import routing
+
+    if siris.settings.briefing_hour_local is not None or siris.tools.get("notify") is None or routing.in_quiet_hours(siris, now) or until(siris, now) is not None:
+        return None
+    held = [*siris.pending_notifications.take("quiet hours"), *siris.pending_notifications.take(CATEGORY)]
+    if not held:
+        return None
+    text = "\n".join(f"- {h['message']}" for h in held[:15]) + (f"\nand {len(held) - 15} more" if len(held) > 15 else "")
+    try:
+        siris.run_tool("notify", {"title": "Overnight", "message": text}, trigger="quiet hours ended")
+    except Exception:  # noqa: BLE001 - kept in the outbox (app/notify/outbox.py)
+        logger.info("Couldn't send what was held overnight", exc_info=True)
+    return text
+
+
+__all__ = ["CATEGORY", "KEY", "check", "overnight", "start", "stop", "until"]

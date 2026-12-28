@@ -113,6 +113,18 @@ def said(rows: list[dict[str, Any]]) -> str:
     return " ".join(out)
 
 
+def said_now(siris: "SirisAI") -> str:
+    """And when Home Assistant can't be asked, that the standing ones are missing from it (NEXT_VERSION)."""
+    rows = everything(siris)
+    if _made(siris) and not any(r["kind"] == "every" for r in rows):
+        client = getattr(siris.tools.get("home_assistant_create_automation"), "_client", None)
+        try:
+            client.list_states()   # type: ignore[union-attr]
+        except Exception:  # noqa: BLE001
+            return f"{said(rows) + ' ' if rows else ''}Home Assistant isn't answering, so I can't see {'the things it does every time' if rows else 'what is set up there'}."
+    return said(rows)
+
+
 def remove(siris: "SirisAI", which: str, trigger: str) -> dict[str, Any] | None:
     """Take one off by its id here, as tapped in SirisOS. None when it's gone already."""
     from app.cortex import schedules

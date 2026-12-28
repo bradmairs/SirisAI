@@ -441,6 +441,7 @@ _CATEGORY_PREFIXES: list[tuple[str, str]] = [
     ("parcel_", "parcels"),
 ]
 _CATEGORY_NAMES: dict[str, str] = {
+    "my_lists": "things",
     "remember": "memory",
     "delete_memory": "memory",
     "recall": "memory",

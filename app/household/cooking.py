@@ -50,7 +50,10 @@ def current(siris: "SirisAI", within: timedelta = KEPT_FOR) -> dict[str, Any] | 
 
 
 def _keep(siris: "SirisAI", now: dict[str, Any]) -> None:
-    siris.state.set(NOW_KEY, {**now, "touched": datetime.now(UTC).isoformat()})
+    from app.cortex import here
+
+    room = here.room() or now.get("room")   # NEXT_VERSION: where it's being cooked, so "next" in another room isn't about it
+    siris.state.set(NOW_KEY, {**now, "touched": datetime.now(UTC).isoformat(), **({"room": room} if room else {})})
 
 
 def _clean(found: dict[str, Any]) -> dict[str, Any]:
@@ -164,13 +167,46 @@ def _long(minutes: int) -> str:
     return " ".join(p for p in (f"{h} hour{'s' if h != 1 else ''}" if h else "", f"{m} minutes" if m else "") if p)
 
 
-def _needs(now: dict[str, Any]) -> str:
+AT_ONCE = 5   # ingredients said at a time, out loud
+
+
+def _needs(now: dict[str, Any], start: int = 0) -> str:
+    """All of them to read; a few at a time to listen to (NEXT_VERSION)."""
+    from app.cortex import here
+
+    rows = lines(now)
+    if here.aloud() and len(rows) > AT_ONCE + 2:
+        some = rows[start:start + AT_ONCE] if len(rows) - start > AT_ONCE + 2 else rows[start:]
+        told = start + len(some)
+        left = len(rows) - told
+        now["told"] = told if left else None
+        return ("You'll need:\n" if not start else "") + "\n".join(f"- {i}" for i in some) + (f"\n\nThat's {told} of {len(rows)}. Say \"go on\" for more." if left else "\n\nThat's all of them." if start else "")
+    now["told"] = None
     return "You'll need:\n" + "\n".join(f"- {i}" for i in lines(now))
 
 
+def needs(siris: "SirisAI") -> dict[str, Any]:
+    now = _need(siris)
+    said = _needs(now)
+    _keep(siris, now)
+    return {"message": said}
+
+
+def more(siris: "SirisAI") -> dict[str, Any]:
+    """The next few ingredients."""
+    now = _need(siris)
+    said = _needs(now, int(now.get("told") or 0))
+    _keep(siris, now)
+    return {"message": said}
+
+
 def _opening(now: dict[str, Any]) -> str:
+    from app.cortex import here
+
     facts = ", ".join(p for p in (_serves(now), f"about {_long(now['minutes'])} in all" if now.get("minutes") else "", f"{len(now['steps'])} step{'s' if len(now['steps']) != 1 else ''}") if p)
     where = f", from {now['site']}" if now.get("site") else ""
+    if here.aloud() and len(now["ingredients"]) > AT_ONCE + 2:
+        return f"{now['name']}{where}: {facts}, {len(now['ingredients'])} ingredients.\n\nSay \"ingredients\" to hear them, \"next\" for the first step, or \"add the ingredients to my list\"."
     return f"{now['name']}{where}: {facts}.\n\n{_needs(now)}\n\nSay \"next\" for the first step, or \"add the ingredients to my list\"."
 
 
@@ -228,7 +264,7 @@ def go(siris: "SirisAI", to: int | None = None, by: int = 0) -> dict[str, Any]:
         _to_book(siris, now)
         siris.state.set(NOW_KEY, None)
         return {"finished": True, "message": "That was the last step. Enjoy it. I'll keep the recipe, for the next time you make it."}
-    now["at"] = max(1, n)
+    now["at"], now["told"] = max(1, n), None
     _keep(siris, now)
     if now["at"] == 1 and by > 0:
         _to_book(siris, now)
@@ -246,9 +282,9 @@ def amounts(siris: "SirisAI", people: int | None = None, times: str | None = Non
         if not Fraction(1, 10) <= by <= 20:
             return {"message": "That's further than the recipe will stretch."}
     now["by"] = str(by)
+    said, needs = _serves(now), _needs(now)
     _keep(siris, now)
-    said = _serves(now)
-    return {"message": f"Now it {said}. {_needs(now)}" if said.startswith("serves") else f"That's {said or 'the recipe as it was written'}. {_needs(now)}"}
+    return {"message": f"Now it {said}. {needs}" if said.startswith("serves") else f"That's {said or 'the recipe as it was written'}. {needs}"}
 
 
 def of(siris: "SirisAI", what: str) -> dict[str, Any] | None:
@@ -270,7 +306,8 @@ def shop(siris: "SirisAI") -> dict[str, Any]:
     client, to = meals._ha(siris), meals._find_list(siris, siris.settings.shopping_list, ("shopping", "groceries", "grocery"))  # noqa: SLF001
     if client is None or not to:
         raise ValueError("There's no shopping list in Home Assistant to add them to.")
-    have = [_stems(i) for i in meals._items(siris, meals._find_list(siris, siris.settings.pantry_list, meals._PANTRY_WORDS))]  # noqa: SLF001
+    unread: list[str] = []
+    have = [_stems(i) for i in meals._items(siris, meals._find_list(siris, siris.settings.pantry_list, meals._PANTRY_WORDS), unread)]  # noqa: SLF001
     listed = [_stems(str(i.get("summary") or "")) for i in client.get_todo_items(to)]
     added, had = [], []
     for item in recipe.to_buy(now["ingredients"]):
@@ -284,7 +321,7 @@ def shop(siris: "SirisAI") -> dict[str, Any]:
     if not added:
         return {"added": [], "message": "You have it all, or it's on the list already."}
     left = f" Already there or in the pantry: {', '.join(h.lower() for h in had)}." if had else ""
-    return {"added": added, "message": f"Added {len(added)} thing{'s' if len(added) != 1 else ''} to the shopping list: {', '.join(a.lower() for a in added)}.{left} Take off what you have."}
+    return {"added": added, "message": f"Added {len(added)} thing{'s' if len(added) != 1 else ''} to the shopping list: {', '.join(a.lower() for a in added)}.{left} {"I couldn't read the pantry list, so take" if unread else 'Take'} off what you have."}
 
 
 def another(siris: "SirisAI") -> dict[str, Any]:

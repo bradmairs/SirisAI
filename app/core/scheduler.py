@@ -134,6 +134,9 @@ def deliver_due_reminders(siris: "SirisAI", now: datetime | None = None) -> int:
             status = siris.reminders.record_failure(reminder["id"])
             if status == "failed":
                 logger.error("Reminder %s gave up after %s attempts", reminder["id"], MAX_ATTEMPTS)
+                from app.notify import outbox
+
+                outbox.keep(siris, "Reminder", reminder["message"], "high")   # NEXT_VERSION: three tries are over in minutes; it still arrives, late
             continue
         siris.reminders.mark_sent(reminder["id"])
         sent += 1
@@ -680,6 +683,8 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("door", lambda s: _quiet(s, "app.household.door", "check") if getattr(s, "_frigate_client", None) is not None and s.settings.door_announce else None, lambda _s: 30),
         Job("watches", lambda s: _quiet(s, "app.reminders.watches", "check") if s.state.get("reminders:watches") else None, lambda _s: 60),
         Job("quiet_over", lambda s: _quiet(s, "app.notify.quiet", "check") if s.state.get("quiet:until") else None, lambda _s: 60),  # 4.98.0
+        Job("outbox", lambda s: _quiet(s, "app.notify.outbox", "flush") if s.state.get("notify:outbox") else None, lambda _s: 60),  # NEXT_VERSION
+        Job("overnight", lambda s: _quiet(s, "app.notify.quiet", "overnight") if s.settings.briefing_hour_local is None else None, lambda _s: 300, at_boot=False),  # NEXT_VERSION
         Job("music_follow", lambda s: _quiet(s, "app.plugins.builtin.music", "follow") if s.settings.music_follow_me else None, lambda _s: 20),
         Job("meeting_prep", lambda s: _quiet(s, "app.meetings.prep", "check") if s.settings.meeting_prep_minutes > 0 else None, lambda _s: 300),  # 4.66
         Job("today", lambda s: _quiet(s, "app.triage.today", "check"), lambda _s: 600),  # 4.85.0

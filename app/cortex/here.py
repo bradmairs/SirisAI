@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from app.cortex.quick import QuickPlan
 
 _room: ContextVar[str | None] = ContextVar("siris_room", default=None)
+_aloud: ContextVar[bool] = ContextVar("siris_aloud", default=False)
 _FLOORS = ("{% set ns = namespace(d={}) %}{% for f in floors() %}{% set ns.d = dict(ns.d, **{floor_name(f): floor_areas(f) | map('area_name') | list}) %}{% endfor %}{{ ns.d | to_json }}")
 _FLOORS_KEY, _KEEP = "home:floors", timedelta(hours=1)
 _UP = {"upstairs", "first floor", "upper floor", "top floor", "level 1", "second floor", "upper"}
@@ -48,6 +49,15 @@ def set_room(room: str | None) -> None:
 
 def room() -> str | None:
     return _room.get()
+
+
+def set_aloud(on: bool) -> None:
+    """Whether this turn's answer is spoken, so a long list is given a few at a time (NEXT_VERSION)."""
+    _aloud.set(on)
+
+
+def aloud() -> bool:
+    return _aloud.get()
 
 
 def depends(text: str) -> bool:

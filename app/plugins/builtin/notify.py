@@ -6,11 +6,15 @@ registered -- pending items can exist and be worth reading regardless of
 whether a push channel is configured at all.
 """
 
+import logging
 from typing import Any
 
+from app.notify import outbox
 from app.notify.client import NotifyClient
 from app.notify.pending import PendingNotificationStore
 from app.plugins.base import Tool, ToolPermission
+
+logger = logging.getLogger(__name__)
 
 
 class NotifyTool(Tool):
@@ -59,23 +63,18 @@ class NotifyTool(Tool):
         try:
             self._client.send(message, title=title, actions=actions, priority=priority)
         except Exception as exc:
-            # A push that didn't arrive mustn't vanish: put it in the attention feed instead.
+            # A push that didn't arrive mustn't vanish: it waits, and is sent when the phone can be reached (app/notify/outbox.py).
             if self._siris is not None:
                 try:
-                    self._siris.attention.raise_item(
-                        "notify:failed", "alert", "A push notification didn't arrive",
-                        source="notify", severity="attention",
-                        body=f"{title or 'Notification'}: {message[:600]}\n\nntfy said: {str(exc)[:200]}",
-                    )
-                except Exception:  # noqa: BLE001 - the feed failing too shouldn't hide the original error
-                    pass
+                    outbox.keep(self._siris, title, message, priority, str(exc))
+                except Exception:  # noqa: BLE001 - failing to keep it shouldn't hide the original error
+                    logger.warning("Keeping an unsent alert failed", exc_info=True)
             raise
-        else:
-            if self._siris is not None:
-                try:
-                    self._siris.attention.resolve_key("notify:failed", "Pushes are arriving again")
-                except Exception:  # noqa: BLE001
-                    pass
+        if self._siris is not None:
+            try:
+                outbox.sent(self._siris, title, message)
+            except Exception:  # noqa: BLE001 - this one arrived
+                logger.warning("Sending what was waiting failed", exc_info=True)
         return {"sent": True}
 
 

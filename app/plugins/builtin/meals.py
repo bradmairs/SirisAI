@@ -71,5 +71,6 @@ class MealPlanTool(Tool):
 
 
 from app.plugins.builtin.cook import CookTool  # noqa: E402
+from app.plugins.builtin.own_lists import MyListsTool  # noqa: E402
 
-MEAL_TOOLS = (CookTool, MealContextTool, MealPlanSaveTool, MealPlanTool)
+MEAL_TOOLS = (CookTool, MyListsTool, MealContextTool, MealPlanSaveTool, MealPlanTool)

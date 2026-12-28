@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 from app.automations import trial
-from app.cortex import persona, voiced, without_model
+from app.cortex import here, persona, voiced, without_model
 from app.cortex.orchestrator import Cortex, CortexResult
 from app.protocols.service import voice_confirmable as protocol_voice_confirmable
 from app.voice.base import NullTextToSpeechClient
@@ -95,6 +95,7 @@ class VoiceTurn:
 
     async def run(self) -> AsyncIterator[dict[str, Any]]:
         siris = self.siris
+        here.set_aloud(True)
         pending = pending_voice_confirmations.pop(self.conversation_id)
         decision = classify_reply(self.transcript) if pending else None
 

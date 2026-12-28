@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import guest
+from app.cortex import here
 from app.cortex.instant import Instant, _Miss, _rx
 
 if TYPE_CHECKING:
@@ -34,6 +35,7 @@ _NOT_FOOD = re.compile(r"\b(?:my|this|that|it|you|your|me|sure|money|friends?|ti
 _NEXT = re.compile(r"^(?:ok(?:ay)?,? |right,? |alright,? |done,? (?:and )?|yep,? |yes,? )*(?:next(?: step| one| please)*|what(?:'s| is) (?:the )?next step|what do i do next|then what|and then|now what|go on|keep going|continue|start cooking|(?:what(?:'s| is) )?(?:the )?first step|(?:let's )?start|i'm ready|ready|done|done that|that's done|finished that)$", re.I)
 _NEXT_ASKED = re.compile(r"^(?:ok(?:ay)?,? )?what(?:'s| is) next$", re.I)
 _NEXT_SURE = re.compile(r"^(?:.*\b)?(?:next|first) step(?: please)?$", re.I)
+_MORE = re.compile(r"^(?:go on|keep going|continue|more|(?:the )?(?:next few|rest|others)|what else|and then|yes|yep|yeah|ok(?:ay)?|next (?:ones?|ingredients?))(?: please)?$", re.I)
 _BACK = re.compile(r"^(?:(?:go )?back(?: (?:a|one) step)?|(?:the |what was the )?(?:previous|last) step(?: again)?|step back)$", re.I)
 _REPEAT = re.compile(r"^(?:(?:say|read|tell me) (?:that|it|the step|that step|this step)(?: (?:again|once more))?|repeat(?: (?:that|it|the step|that step|this step))?|what (?:was|is) (?:that|this|the) step(?: again)?|again|what was that(?: again)?|which step (?:am i|are we) (?:on|up to|at)|what step (?:am i|are we) (?:on|up to|at)|where (?:was i|were we)|what (?:am i|are we) (?:doing|up to))$", re.I)
 _STEP = re.compile(r"^(?:go to |read (?:me )?|what(?:'s| is) |show me |back to |skip to )?(?:the )?(?:step (?:number )?(?P<n>\d{1,2})|(?P<w>first|second|third|fourth|fifth|sixth|seventh|eighth|last) step)$", re.I)
@@ -77,6 +79,10 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
         return cook("ingredients", what=m.group("n"))
     if cooking.current(siris, SOON) is None:
         return None
+    if here.room() and now.get("room") and here.room() != now["room"]:
+        return None   # NEXT_VERSION: "next" in the lounge is a song, while somebody's cooking in the kitchen
+    if now.get("told") and _MORE.match(text):
+        return cook("more")
     if _NEXT.match(text) or _NEXT_ASKED.match(text) and cooking.current(siris, JUST) is not None:
         return cook("next")
     if _BACK.match(text):
