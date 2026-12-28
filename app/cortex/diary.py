@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from app.cortex.quick import QuickPlan
 
 _CAL = re.compile(r" (?:to|in|into|on|onto|from|off|out of) (?:(?:my|the|our) )?(?:calendar|diary|schedule)\b", re.I)
-_ADD = re.compile(r"^(?P<verb>add|put|pop|chuck|stick|create|make|set up|schedule|book in|book) (?:me )?(?P<rest>.+)$", re.I)
+_ADD = re.compile(r"^(?P<verb>add|put|pop|chuck|stick|create|make|set up|schedule|pencil in|book in|book) (?:me )?(?P<rest>.+)$", re.I)
 _EVENT = re.compile(r"^(?:an? |the )?(?:(?:calendar )?(?:event|entry)(?: (?:called|named|for))?|(?P<kept>appointment|meeting))\b", re.I)
 _FOR = re.compile(rf"(?:,| for| lasting) (?P<len>{jot.LENGTH})(?=$|,? )", re.I)
 _CLOCK = r"\d{1,2}(?:[:.][0-5]\d)?"
@@ -30,6 +30,7 @@ _BY = re.compile(rf"^(?:move|push|shift|bring) (?P<what>.+?) (?P<way>back|forwar
 _DROP = re.compile(r"^(?:cancel|delete|remove|take|clear|scrap) (?P<what>.+?)(?: off| out)?$", re.I)
 _NOT_EVENTS = re.compile(r"\b(?:reminder|alarm|timer|light|lights|lamp|list|order|subscription|automation|routine|download|email|scene|protocol|heater|volume|temperature)s?\b", re.I)
 _SOCIAL = re.compile(r"\b(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|appointment|meeting|party|haircut|dentist|doctor|physio|vet|interview|inspection|golf|tennis|football|movies|bbq|barbecue|wedding|birthday)\b", re.I)
+_WITH = re.compile(r"^(?:an? |the )?(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|meeting|golf|tennis) with \w", re.I)
 _IT = re.compile(r"^(?:it|that|this|that one|that (?:appointment|meeting|event))$", re.I)
 SOON = timedelta(days=180)
 
@@ -56,7 +57,7 @@ def _add(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | 
         return None
     rest, verb = m.group("rest"), m.group("verb").lower()
     event = _EVENT.match(rest)
-    if not said_calendar and verb in ("add", "put in", "put", "schedule") and not event and _SOCIAL.search(rest) and (looks := dated.take(rest)) is not None and {"time", "day"} <= set(looks.got):
+    if not said_calendar and (verb in ("add", "put in", "put", "schedule", "pencil in") or verb == "book" and _WITH.match(rest)) and (not event or verb == "book") and _SOCIAL.search(rest) and (looks := dated.take(rest)) is not None and {"time", "day"} <= set(looks.got):
         said_calendar = True   # 4.106.0: "add lunch with Jo on Friday at 12"
     if not said_calendar and verb != "book in" and not (event and verb not in ("book", "make", "set up")):   # "make an appointment": with them, not just in the calendar
         return None

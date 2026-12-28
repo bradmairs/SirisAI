@@ -99,7 +99,7 @@ def test_process_with_no_tool_call_returns_text_and_persists_turn() -> None:
     siris = _siris(_FixedLLMClient(LLMResponse(text="hi there")))
     conversation_id = siris.conversation.create_conversation()
 
-    result = asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    result = asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     assert result.response == "hi there"
     assert result.tool_call is None
@@ -240,7 +240,7 @@ def test_process_returns_error_result_when_llm_call_fails() -> None:
     siris = _siris(_FailingLLMClient())
     conversation_id = siris.conversation.create_conversation()
 
-    result = asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    result = asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     assert result.model_down and result.error.startswith("My model isn't answering right now")
     assert result.response is None
@@ -254,11 +254,11 @@ def test_process_prepends_persona_when_configured() -> None:
     siris = _siris(llm, settings=Settings(persona="You are Jarvis: dry wit, always precise."))
     conversation_id = siris.conversation.create_conversation()
 
-    asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False))
+    asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False))
 
     sent = llm.calls[0]
     assert sent[0] == {"role": "system", "content": "You are Jarvis: dry wit, always precise."}
-    assert sent[-1] == {"role": "user", "content": "hello"}
+    assert sent[-1] == {"role": "user", "content": "tell me a story"}
 
 
 def test_process_omits_persona_message_when_not_configured() -> None:
@@ -266,7 +266,7 @@ def test_process_omits_persona_message_when_not_configured() -> None:
     siris = _siris(llm)  # default Settings() -- empty persona
     conversation_id = siris.conversation.create_conversation()
 
-    asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False))
+    asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False))
 
     assert all(m["role"] != "system" for m in llm.calls[0])
 
@@ -276,7 +276,7 @@ def test_process_puts_persona_before_context() -> None:
     siris = _siris(llm, settings=Settings(persona="You are Jarvis."))
     conversation_id = siris.conversation.create_conversation()
 
-    asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=True))
+    asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=True))
 
     system_messages = [m for m in llm.calls[0] if m["role"] == "system"]
     assert len(system_messages) == 2
@@ -492,8 +492,8 @@ def test_a_slow_context_build_does_not_block_a_concurrent_chat_call() -> None:
     async def _run_both() -> float:
         start = time.monotonic()
         await asyncio.gather(
-            Cortex().process(siris, conversation_a, "hello", use_context=True, use_tools=False),
-            Cortex().process(siris, conversation_b, "hello", use_context=True, use_tools=False),
+            Cortex().process(siris, conversation_a, "tell me a story", use_context=True, use_tools=False),
+            Cortex().process(siris, conversation_b, "tell me a story", use_context=True, use_tools=False),
         )
         return time.monotonic() - start
 
@@ -549,7 +549,7 @@ def test_automatic_memory_extraction_stays_off_by_default() -> None:
     conversation_id = siris.conversation.create_conversation()
     before_ids = {m["id"] for m in siris.memory.recall()}
 
-    asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     # The shared test database can already carry memories from earlier tests in
     # this run, so assert no new row was added rather than an empty store --
@@ -563,7 +563,7 @@ def test_automatic_memory_extraction_never_touches_the_visible_transcript() -> N
     siris = _siris(_MainThenExtractionLLMClient(LLMResponse(text="Sure.")), settings=settings)
     conversation_id = siris.conversation.create_conversation()
 
-    asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     transcript = siris.conversation.get_messages(conversation_id)
     assert [m["role"] for m in transcript] == ["user", "assistant"]  # no extraction tool-call rows mixed in
@@ -585,7 +585,7 @@ def test_automatic_memory_extraction_failure_does_not_affect_the_turns_own_respo
     siris = _siris(_RaisingOnExtractionClient(), settings=settings)
     conversation_id = siris.conversation.create_conversation()
 
-    result = asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    result = asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     assert result.response == "Sure."  # the turn's own answer is unaffected by extraction blowing up
     assert result.error is None
@@ -597,7 +597,7 @@ def test_automatic_memory_extraction_is_skipped_when_the_turn_itself_errored() -
     conversation_id = siris.conversation.create_conversation()
     before_ids = {m["id"] for m in siris.memory.recall()}
 
-    result = asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    result = asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     assert result.error is not None
     # Shared test database again -- compare ids, not full rows: assert no new
@@ -692,7 +692,7 @@ def test_process_does_not_notify_when_nothing_needs_confirming(monkeypatch: Any)
     siris = _siris(_FixedLLMClient(LLMResponse(text="all good")))
     conversation_id = siris.conversation.create_conversation()
 
-    asyncio.run(Cortex().process(siris, conversation_id, "hello", use_context=False, use_tools=False))
+    asyncio.run(Cortex().process(siris, conversation_id, "tell me a story", use_context=False, use_tools=False))
 
     assert calls == []
 

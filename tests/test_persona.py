@@ -35,11 +35,11 @@ def test_chat_prepends_persona_when_configured(client: TestClient) -> None:
     fake_siris.llm = fake_llm  # type: ignore[assignment]
     app.dependency_overrides[get_siris] = lambda: fake_siris
     try:
-        response = client.post("/siris/chat", json={"prompt": "hello", "use_context": False})
+        response = client.post("/siris/chat", json={"prompt": "tell me a story", "use_context": False})
         assert response.status_code == 200
     finally:
         app.dependency_overrides.pop(get_siris, None)
 
     sent_messages = fake_llm.calls[0]
     assert sent_messages[0] == {"role": "system", "content": "You are Jarvis: dry wit, always precise."}
-    assert sent_messages[-1] == {"role": "user", "content": "hello"}
+    assert sent_messages[-1] == {"role": "user", "content": "tell me a story"}

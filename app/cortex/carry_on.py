@@ -56,6 +56,20 @@ _IT_BILL = re.compile(r"^(?:and )?(?:how much(?:'s| is) (?:it|that|that one)|(?P
 _ALL_BACK = re.compile(rf"^{_LEAD}(?:turn|switch) (?:them all|all of them|them|everything) (?:back )?(?P<state>on|off)(?: again)?$", re.I)
 _EXCEPT = re.compile(r"^(?:but |oh |and )*(?:except(?: for)?|not|but not|all but|leave) (?P<x>(?:the |my )?[\w' ]{2,40}?)(?: (?:on|off))?$", re.I)
 
+_JUST = re.compile(rf"^{_LEAD}(?:just|only) (?:the |my )?(?P<x>[\w' ]{{2,40}}?)(?: (?:one|light|lamp))?(?: (?:on|off))?$", re.I)
+_ON_WHAT = re.compile(r"^(?:and |so )?(?:on what|what on|where did it (?:all )?go|what(?:'s| was) (?:it|that|the most) (?:for|on)|what did i (?:buy|spend it on))$", re.I)
+_REST_OF_THEM = re.compile(r"^(?:and |so )?(?:(?:any(?:thing|one) else|what else|what(?:'s| is| about) the (?:other|others|rest|other ones?))(?: (?:in there|new))?|the (?:other|others|rest)|who else)$", re.I)
+_WHEN_BORN = re.compile(r"^(?:and )?(?:when|what day)(?:'s| is) (?:it|that)(?: on)?$", re.I)
+_ABOUT_IT = re.compile(r"^(?:and )?(?P<q>where(?:'s| is)|how long is|when does|who(?:'s| is) (?:at|going to))(?: (?:it|that))(?P<more> (?:finish|end))?$", re.I)
+_TIMER_TOO = re.compile(r"^(?:(?:and|also|plus)[, ]+)+(?:set )?(?:another|one|a)(?: (?:one|timer))?(?: (?:for|of))? (?P<n>\d{1,3}|an?|half an|five|ten|fifteen|twenty|thirty)[ -](?P<u>sec(?:ond)?|min(?:ute)?|hour)s?(?: (?:timer|one))?(?: for (?P<x>[\w' ]{2,30}))?$", re.I)
+_HOW_LONG_ON = re.compile(r"^(?:and )?how long(?:'s left| left| is left)? (?:on|for|with) (?:the |my )?(?P<x>[\w' ]{2,30}?)(?: (?:one|timer))?$", re.I)
+_THE_TIME = re.compile(r"^(?:at |for )?(?:what time|when)(?: (?:is (?:it|that)|was that|exactly))?$", re.I)
+_FULL = re.compile(rf"^{_LEAD}(?:make it |turn it |go |to |at |set it to )*(?:(?P<full>full(?: (?:brightness|volume|blast|speed|power))?|max(?:imum)?(?: brightness| volume)?|as (?:bright|loud|high) as (?:it goes|possible)|all the way(?: up)?|brightest|loudest)|(?P<half>half(?:way)?(?: (?:brightness|volume|way|speed))?)|(?P<low>(?:the )?(?:lowest|minimum|dimmest)|min(?:imum)? brightness|as (?:dim|low|dark) as (?:it goes|possible)|all the way down))$", re.I)
+_CONVERT = re.compile(r"^(?:and |what about |how about )+(?P<n>\d[\d,.]*)(?: (?P<u>[a-z°]+))?$", re.I)
+_CONVERTED = re.compile(r"^(?P<a>.*?)(?P<n>\d[\d,.]*) (?P<u>[a-z°]+) (?P<b>(?:to|in|into) [a-z° ]+)$", re.I)
+_USUAL = re.compile(r"^(?:and |so )?(?:(?:is|was) (?:that|it) )?(?:(?:any )?(?:better|worse|more|less|higher|lower) than (?:usual|normal|average|my average|i usually do)|(?:good|normal|usual|average|a lot|enough|about normal)(?: for me)?|how does (?:that|it) compare)$", re.I)
+_ON_THERE_NOW = re.compile(r"^(?:what did i just add|what(?:'s| is) (?:on (?:it|there)|the list)(?: now)?|read it (?:back|out)(?: to me)?|show me(?: the list)?)$", re.I)
+
 _IT_IS = {"bright": "down", "dark": "up", "dim": "up", "loud": "down", "quiet": "up", "soft": "up", "hot": "down", "warm": "down", "cold": "up", "cool": "up", "fast": "down",
           "slow": "up", "high": "down", "low": "up", "strong": "down"}
 _LIGHTS = {"bright", "dark", "dim", "brighter", "dimmer", "darker"}
@@ -70,7 +84,8 @@ _DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "su
 def remember(siris: "SirisAI", conversation_id: str, said: str, whole: str) -> None:
     """`said` came to `whole`, for the next message to lean on."""
     kept = dict(siris.state.get(KEY) or {})
-    mine = [*kept.pop(conversation_id, []), {"said": " ".join(said.split()), "whole": whole, "at": datetime.now(UTC).isoformat()}][-6:]
+    before = [k for k in kept.pop(conversation_id, []) if k["said"].lower() != " ".join(said.split()).lower()]
+    mine = [*before, {"said": " ".join(said.split()), "whole": whole, "at": datetime.now(UTC).isoformat()}][-6:]
     siris.state.set(KEY, dict([*kept.items(), (conversation_id, mine)][-20:]))
 
 
@@ -174,6 +189,10 @@ def _thing(turn: _Turn, text: str) -> list[str]:
         if not things or not (m.group("when") or re.search(r"\b(?:on|off|up|down|bright|dim|set|make)", turn.was, re.I)):
             return []
         return [f"turn {m.group('state').lower()} the {' and the '.join(n for _, n in things)}{m.group('when') or ''}"] if len(things) <= 4 else []
+    if (m := _JUST.match(text)) and 2 <= len(things) <= 4 and (last := re.findall(r"\b(on|off)\b", turn.was, re.I)):   # NEXT_VERSION: "no, just the kitchen"
+        kept = [n for _, n in things if set(m.group("x").lower().split()) <= set(n.lower().split())]
+        rest = [n for _, n in things if n not in kept]
+        return [f"turn {'off' if last[-1].lower() == 'on' else 'on'} the {' and the '.join(rest)}"] if len(kept) == 1 else []
     if m := _WHEN_IT.match(text):
         state = re.search(r"\b(on|off)\b", m.group("verb"), re.I)
         return [f"turn {state.group(1).lower()} the {' and the '.join(n for _, n in things)} {m.group('when')}"] if state and 0 < len(things) <= 4 else []
@@ -190,6 +209,11 @@ def _thing(turn: _Turn, text: str) -> list[str]:
     if m := _COLOUR.match(text):
         colour = "warm white" if m.group("c").lower() == "warm" else m.group("c").lower()
         return [f"make the {name} {colour}", f"make the {name} light {colour}"] if domain == "light" else []
+    if (m := _FULL.match(text)) and domain in ("light", "media_player", "fan"):
+        n = 100 if m.group("full") else 50 if m.group("half") else 10
+        if domain == "media_player" and n == 100:
+            return []   # said by accident, that's a loud one
+        return [f"set the volume in the {name} to {n}%"] if domain == "media_player" else [f"set the {name} to {n}%", f"set the {name} light to {n}%"]
     if m := _LEVEL.match(text):
         n, degrees = int(m.group("n")), (m.group("unit") or "").lower().startswith("deg")
         if domain == "climate":
@@ -236,6 +260,8 @@ def _lists(turn: _Turn, text: str) -> list[str]:
         return [f"add {x} to the {called}"] if called else []
     if (m := _LIST_OFF.match(text)) and called and not _NOT_A_THING.match(m.group("x")):
         return [f"take {m.group('x')} off the {called}"]
+    if _ON_THERE_NOW.match(text) and called and not tasks:
+        return [f"what's on the {called}"]
     return []
 
 
@@ -330,20 +356,47 @@ _REMIND_BEFORE = re.compile(r"^(?:and |ok(?:ay)? )?(?:remind me|set a reminder(?
 
 def _one_thing(turn: _Turn, text: str) -> list[str]:
     """"How long will it take to get there?", "remind me an hour before", after "when's the dentist?"."""
+    text = re.sub(r"^((?:and )?who(?:'s| is) (?:going|coming))$", r"\1 to it", text, flags=re.I).replace("coming to it", "going to it")
     m = next((m for s in reversed(turn.said[-4:]) if (m := _ABOUT_ONE.match(s.strip(" ?.!")))), None)
     born = re.findall(r"\b([A-Z][\w-]+)'s birthday\b", turn.answer)
     x = f"{born[0]}'s birthday" if len(set(born)) == 1 else m.group("x") if m else ""
+    if len(set(born)) == 1 and _WHEN_BORN.match(text):
+        return [f"when is {x}"]
+    if _GET_THERE.match(text) and (not x or re.match(r"(?:it|that|this|they|next)\b", x, re.I)):   # NEXT_VERSION: "when's my next meeting?" first
+        from app.cortex import that
+
+        event = that.one(turn.siris, turn.conversation_id, "it", "event")
+        x = str(event["summary"]).strip().lower() if event else ""
     if not x or re.fullmatch(r"(?:it|that|this|they|next|sun\w*)", x, re.I):
         return []
     if _GET_THERE.match(text):
         return [f"when should i leave for {x}" if text.lower().startswith("when") else f"how long will it take to get to {x}", f"how long will it take to get to the {x}"]
+    if a := _ABOUT_IT.match(text):   # NEXT_VERSION
+        return [f"{a.group('q')} the {x}{a.group('more') or ''}"]
     if b := _REMIND_BEFORE.match(text):
         return [f"remind me {(b.group('len') + ' ') if b.group('len') else ''}before {x}"]
     return []
 
 
+def _clocks(turn: _Turn, text: str) -> list[str]:
+    """"And another for 5 minutes for the pasta", "how long on the oven?" (NEXT_VERSION)."""
+    if not any(re.search(r"\btimer\b", s, re.I) for s in turn.said[-4:]):
+        return []
+    if m := _TIMER_TOO.match(text):
+        return [f"set a timer for {m.group('n')} {m.group('u')}{'' if m.group('n').lower() in ('1', 'a', 'an', 'half an') else 's'}{' for ' + m.group('x') if m.group('x') else ''}"]
+    if m := _HOW_LONG_ON.match(text):
+        return [f"how long left on the {m.group('x')} timer"]
+    return []
+
+
 def _asked(turn: _Turn, text: str) -> list[str]:
     was = turn.said[-1].strip(" ?.!")
+    if _THE_TIME.match(text) and turn.tools[-1:] in (["set_reminder"], ["change_reminder"]) :
+        return ["when is it"]
+    if (m := _CONVERT.match(text)) and (c := _CONVERTED.match(was)) and (m.group("u") or c.group("u")).lower().rstrip("s") == c.group("u").lower().rstrip("s"):
+        return [f"{c.group('a')}{m.group('n')} {c.group('u')} {c.group('b')}"]
+    if _USUAL.match(text) and (kind := _MEASURE.search(was) or re.search(r"\b(sleep|steps)\b", turn.answer, re.I) if not re.search(r"\baverage\b", was, re.I) else None):
+        return [f"what's my average {kind.group(1).lower()}"]
     if _WHICH_ONES.match(text):
         return [was] if re.match(r"^(?:is|are|any|how many|did|do)\b", was, re.I) else []
     if (m := _SUN.match(text)) and re.search(r"\bsun", was, re.I):
@@ -351,6 +404,13 @@ def _asked(turn: _Turn, text: str) -> list[str]:
     if _WHAT_TIME.match(text) and re.search(r"\b(?:rain|umbrella|wet)\b", was, re.I):
         day = re.search(r"\b(?:tomorrow|today|tonight)\b", was, re.I)
         return [f"what time will it rain{' ' + day.group() if day else ''}", "when will it rain"]
+    if _ON_WHAT.match(text) and re.search(r"\bspen[dt]\b", was, re.I):
+        when = re.search(r"\b(?:this|last) (?:week|month|year)\b", was, re.I)
+        return [f"what's my biggest expense{' ' + when.group().lower() if when else ''}"]
+    if _REST_OF_THEM.match(text) and turn.tools[-1:] == ["email_list_unread"]:
+        return ["who are the others from"]
+    if re.match(r"^(?:and |just |what about )*(?:the )?important ones$", text, re.I) and turn.tools[-1:] == ["email_list_unread"]:
+        return ["any important emails"]
     if _AVERAGE.match(text) and (kind := _MEASURE.search(was)):
         return [f"what's my average {kind.group(1).lower()}"]
     if re.search(r"\b(?:bills?|due|owe)\b", f"{was} {turn.answer}", re.I):
@@ -375,10 +435,10 @@ def _all_lights(turn: _Turn, text: str) -> list[str]:
 
 # ---- all of them ----
 
-def _knows(siris: "SirisAI", words: str) -> bool:
+def _knows(siris: "SirisAI", words: str, conversation_id: str | None = None) -> bool:
     from app.cortex import instant, quick
 
-    return quick.plan(siris, words) is not None or instant.match(siris, words) is not None
+    return quick.plan(siris, words) is not None or instant.match(siris, words, conversation_id) is not None
 
 
 def whole(siris: "SirisAI", conversation_id: str | None, text: str) -> "str | Several | None":
@@ -400,10 +460,10 @@ def whole(siris: "SirisAI", conversation_id: str | None, text: str) -> "str | Se
             return ways
         if (timer := _timed(turn, plain)) is not None:
             return timer
-        for rule in (_all_lights, _thing, _lists, _boxes, _sums, _one_thing, _asked):
+        for rule in (_all_lights, _thing, _lists, _boxes, _sums, _clocks, _one_thing, _asked):
             ways = ways or rule(turn, plain)
     for words in ways:
-        if words.lower() != plain.lower() and _knows(siris, words):
+        if words.lower() != plain.lower() and _knows(siris, words, conversation_id):
             remember(siris, conversation_id, text, words)
             return str(words)
     return None
@@ -423,6 +483,8 @@ def first(siris: "SirisAI", conversation_id: str | None, text: str) -> str | Non
     if _STOP_IT.match(plain):
         done = change.last_result(siris, conversation_id, ("set_reminder", "change_reminder"), datetime.now(UTC))
         return "cancel that" if done and re.search(r"\btimer\b", str(done.get("message") or ""), re.I) else None
+    if _TIMER_TOO.match(plain) and re.search(r"\bfor\b", plain, re.I):   # NEXT_VERSION: not a snooze of whatever went off last
+        return next(iter(_clocks(_Turn(siris, conversation_id, text), plain)), None)
     if m := _TURN_IT.match(plain):
         turn = _Turn(siris, conversation_id, text)
         playing = turn.result("music_play", "music_move")
@@ -430,6 +492,17 @@ def first(siris: "SirisAI", conversation_id: str | None, text: str) -> str | Non
         way = (m.group("way") or ("up" if m.group("way2").lower() == "louder" else "down")).lower()
         return f"volume {way}{m.group('bit') or ''} in the {room}" if room else None
     return None
+
+
+def asked_first(siris: "SirisAI", conversation_id: str | None, text: str) -> str | None:
+    """"When does it finish?" just after a meeting is the meeting, not the rain (NEXT_VERSION)."""
+    if not conversation_id or not re.match(r"^when (?:does|will|is) (?:it|that) (?:finish|end|over|be over|be done)(?: at)?$", text, re.I):
+        return None
+    turn = _Turn(siris, conversation_id, text)
+    if not turn.said or re.search(r"\b(?:rain|raining|storm|wet|umbrella|weather|forecast|timer|wash|washing)\b", " ".join(turn.said[-1:]), re.I):
+        return None
+    ways = _one_thing(turn, "when does it finish")
+    return ways[0] if ways and _knows(siris, ways[0], conversation_id) else None
 
 
 # ---- days ----
@@ -450,4 +523,4 @@ def next_day(whole_: str, today: date) -> str | None:
     return _DAYS[(_DAYS.index(named.group(1).lower()) + 1) % 7] if named else None
 
 
-__all__ = ["first", "in_full", "named_days", "next_day", "remember", "whole"]
+__all__ = ["asked_first", "first", "in_full", "named_days", "next_day", "remember", "whole"]

@@ -45,6 +45,7 @@ class Told:
     items: list[dict[str, Any]]                                # in the order they were said
     focus: list[dict[str, Any]] = field(default_factory=list)   # the ones the latest answer named
     fresh: bool = True                                          # nothing else was done or looked up since
+    whole: list[dict[str, Any]] = field(default_factory=list)   # NEXT_VERSION: all there were, said or not
 
 
 def _names(kind: str, item: dict[str, Any]) -> list[str]:
@@ -122,7 +123,7 @@ def all_told(siris: "SirisAI", conversation_id: str | None, now: datetime | None
                     i["list"] = (m.get("tool_arguments") or {}).get("list_name") or i["list"]
             order = _said(kind, items, answers[-1]) if answers else []
             focus = next((f for a in answers if (f := _said(kind, items, a))), [])
-            out.append(Told(kind, order or items, focus or (items if len(items) == 1 else []), not others))
+            out.append(Told(kind, order or items, focus or (items if len(items) == 1 else []), not others, items))
             others = True
     return out
 
@@ -204,7 +205,7 @@ _ABOUT = [
     ("start", _rx(rf"(?:when|what time)(?:'s| is| does| do) (?P<which>{WHICH})(?: (?:start|on|begin|due|at))?")),
     ("end", _rx(rf"(?:when|what time) (?:does|do|will|is) {_MINE} (?:finish|end|over|be over|be done|done)(?: at)?")),
     ("long", _rx(rf"how long(?:'s| is| does| will) {_MINE}(?: (?:go(?:ing)?(?: to)?|last|be|take|run))*(?: for)?")),
-    ("who", _rx(rf"who(?:'s| is| else is)(?: (?:in|at|on|going to|coming to|invited to)) {_MINE}|who(?:'s| is) (?:going|coming|invited)")),
+    ("who", _rx(rf"who(?:'s| is| else is)(?: (?:in|at|on|going to|coming to|invited to)) {_MINE}|who(?:'s| is| else is) (?:going|coming|invited)(?: to (?:it|that))?")),
 ]
 _TELL_ME = _rx(rf"(?:(?:and )?(?:what|how) about|tell me (?:more )?about|(?:what|when)(?:'s| is)|more about|details (?:on|of|for)) (?P<which>{WHICH})(?: about)?")
 _NOT_EVENTS = re.compile(r"\b(?:phone|keys?|car|parcels?|package|remote|wallet|dog|cat|passport|manual|movie|film|song|album|show|episode|washing|dryer|timer|drive|walk|light|sun|moon|book)\b", re.I)
@@ -266,6 +267,10 @@ def _event(siris: "SirisAI", conversation_id: str | None, what: str, m: re.Match
 
     # Only when the calendar has it: "where's the drill" and "how long is the Nile" are other questions.
     if not named(siris.calendar.events_between(now.astimezone(UTC), now.astimezone(UTC) + timedelta(days=180)), name):   # type: ignore[union-attr]
+        earlier = named(siris.calendar.events_between(now.replace(hour=0, minute=0, second=0).astimezone(UTC), now.astimezone(UTC)), name)   # type: ignore[union-attr]
+        if len(earlier) == 1:   # NEXT_VERSION: it's been and gone today
+            gone = earlier[0]
+            return Instant([], lambda: _told_of(siris, what, gone).replace(" is today at ", " was today at ", 1))
         return None
 
     def by_name(found: Any) -> str:
@@ -282,6 +287,7 @@ _READ = _rx(rf"(?:read|open|show)(?: me)?(?: out)? (?P<which>{WHICH})(?: (?:out|
 _READ_FROM = _rx(r"(?:read|open|show)(?: me)?(?: out)? (?:the |my )?(?:last |latest |newest |most recent )?(?:email|message|mail) from (?P<who>[\w .'-]+?)|(?:read|open|show)(?: me)? (?P<who2>[\w-]+)'s (?:last |latest )?email|what (?:did|does) (?P<who3>[\w-]+)(?:'s)?(?: (?:last|latest))? email say|what did (?P<who4>[\w-]+) say in (?:the|their|his|her) (?:last |latest )?email")
 _LATEST = _rx(r"(?:read|open|show)(?: me)?(?: out)? (?:my |the )?(?:last|latest|newest|most recent|new|unread) (?:email|mail|message)")
 _REST = _rx(r"(?:read (?:me )?(?:the rest|more|on)|(?:keep|carry on|go on) reading|what(?:'s| does) the rest(?: say| of it)?|is there more|go on|more)")
+_OTHERS = _rx(r"who are the others from")   # NEXT_VERSION: app/cortex/carry_on.py puts "anything else?" this way
 _WHO_FROM = _rx(rf"who(?:'s| is| are| was) (?P<which>they|those|it|that|{WHICH}) from|what are (?:they|those)(?: about)?|(?:which|what) (?:ones|emails)(?: are they)?|(?:read|list|show me)(?: out)? (?:them|the list|all of them)")
 READ_OUT = 700
 _QUOTED = re.compile(r"^\s*(?:>.*|On .{5,120} wrote:|-{2,} ?(?:Original|Forwarded) message ?-{2,}.*|_{10,}|From: .+|--\s*|Sent from my \w+.*|Get Outlook for .*)$", re.I)
@@ -353,6 +359,10 @@ def _email(siris: "SirisAI", conversation_id: str | None, text: str) -> Instant 
         return _more(siris, conversation_id, had.items[0])
     if (m := _READ.match(text)) and len(found := _from(siris, every, next((g for g in m.groups() if g), "it"))) == 1:
         return Instant([("email_read", {"uid": str(found[0]["uid"])})], lambda out: _read_out(siris, out), as_is=True)
+    if _OTHERS.match(text) and had.fresh:
+        named_ = [r.get("uid") for r in had.focus]
+        others = [f"{r.get('who') or _person(r)}{_dated(siris, str(r.get('date') or ''))}, \"{r.get('subject') or 'no subject'}\"" for r in had.whole if r.get("uid") not in named_]
+        return Instant([], lambda: f"{'; '.join(others[:8])}{f'; and {len(others) - 8} more' if len(others) > 8 else ''}." if others else "No, that was all of them.")
     if (m := _WHO_FROM.match(text)) and had.fresh:
         rows = had.items if (m.group("which") or "they").lower() in ("they", "those") else pick(siris, had, m.group("which"))
         # When it only said how many there are, all of them.
@@ -382,7 +392,9 @@ def question(siris: "SirisAI", conversation_id: str | None, text: str) -> Instan
     if "email_read" not in hidden and (found := _email(siris, conversation_id, text)) is not None:
         return found
     if "calendar_upcoming_events" in hidden or siris.tools.get("calendar_upcoming_events") is None:
-        return None
+        at = _ABOUT[1][1].match(text) if "list_reminders" not in hidden else None   # NEXT_VERSION: a reminder needs no calendar
+        latest = all_told(siris, conversation_id) if at else []
+        return _event(siris, conversation_id, "start", at) if at and latest and latest[0].kind == "reminder" else None
     for what, shape in _ABOUT:
         if (m := shape.match(text)) and (answer := _event(siris, conversation_id, what, m)) is not None:
             return answer

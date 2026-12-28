@@ -29,7 +29,7 @@ _TIMER = [re.compile(p, re.I) for p in (
     rf"^(?:set|start|put on) (?:me )?(?:an? |another )?timer for (?:the |my )?(?P<what>[\w' ]+?)(?: for| of|,)? (?P<len>{LENGTH})$",   # 4.103.0
     rf"^(?:time|(?:set|start) (?:a )?time(?:r)? (?:for|of)) (?P<len>{LENGTH})$")]   # "set a time for 10 minutes", as it's often heard
 _LEFT = re.compile(r"^(?:how (?:long|much time)(?:'s| is| has| have)?(?: i)?(?: got)?(?: left| to go)(?: (?:on|for) (?:the |my )?(?P<what>.+?)(?: timers?)?)?|(?:check|how's) (?:the |my )?(?P<what2>.*?) ?timers?)$", re.I)
-_CANCEL = re.compile(r"^(?:cancel|stop|clear|delete|turn off) (?:the |my |that )?(?:(?P<what>.+?) )?(?P<kind>timer|reminder)(?: (?:to|about|for) (?P<what2>.+))?$", re.I)
+_CANCEL = re.compile(r"^(?:cancel|stop|clear|delete|remove|get rid of|turn off) (?:the |my |that )?(?:(?P<what>.+?) )?(?P<kind>timer|reminder)(?: (?:to|about|for) (?P<what2>.+))?$", re.I)
 _REMIND = re.compile(r"^remind me (?P<rest>.+)$", re.I)
 _ANOTHER_DAY = re.compile(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|\b(?:tomorrow|tonight|next|this (?:week|month|morning|afternoon|evening)|the \d|\d(?:st|nd|rd|th))\b|"
                           r"\b(?:january|february|march|april|june|july|august|september|october|november|december)\b", re.I)
@@ -74,9 +74,10 @@ def _timer(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
     if set(what.lower().split()) & {"rest", "sleep"}:   # the gym's own, and a TV's
         return None
     message = f"{what[0].upper()}{what[1:]} timer finished" if what else TIMER_DONE
+    the = "the " if re.search(rf"\bfor the {re.escape(what)}\b", text, re.I) else ""
     until = _clock(now + span, clock.get_zone(siris.settings.timezone))
     return QuickPlan("set_reminder", {"message": message, "in_minutes": round(span.total_seconds() / 60, 3)},
-                     f"Okay, {spoken(span)}{f' for {what}' if what else ''}, until {until}.")
+                     f"Okay, {spoken(span)}{f' for {the}{what}' if what else ''}, until {until}.")
 
 
 def _remind(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
@@ -129,12 +130,13 @@ def timers_left(rows: list[dict[str, Any]], what: str = "", now: datetime | None
     if not running:
         return "There's no timer running."
     chosen = _named(running, what) or running
-    said = []
+    # NEXT_VERSION: "how long on the oven?" with only a pasta timer going isn't the pasta's answer.
+    said, none = [], f"There's no {what.lower()} timer. " if what and not _named(running, what) and len(what.split()) <= 3 else ""
     for r in chosen[:5]:
         name = re.sub(r"\s*timer(?: finished| done| is up)?\W*$", "", str(r["message"]), flags=re.I).strip()
         said.append(f"{spoken(_due(r) - now)} left{f' on the {name.lower()} timer' if name else ''}")
     text = "; ".join(said)
-    return f"{text[0].upper()}{text[1:]}."
+    return f"{none}{text[0].upper()}{text[1:]}."
 
 
 def _cancel(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":

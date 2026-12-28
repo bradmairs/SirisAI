@@ -167,7 +167,7 @@ def test_the_changing_context_sits_just_before_the_newest_message() -> None:
 def test_timings_are_recorded_per_stage() -> None:
     siris = SirisAI(settings=Settings())
     siris.llm = Recording()
-    result = asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "hello there", use_planner=False))
+    result = asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "tell me a story", use_planner=False))
     assert {"context", "tools", "model", "total"} <= set(result.timings)
     summary = timings.summary(siris)
     assert summary["stages"]["total"]["p50_ms"] is not None and summary["stages"]["total"]["count"] >= 1

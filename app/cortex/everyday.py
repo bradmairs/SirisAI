@@ -541,6 +541,19 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _LINE = r"(?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network)"
 _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
+    # NEXT_VERSION, from here to the servers
+    (r"^(?:what did (?:i|we) (?:do|get (?:done|up to)|get up to|accomplish|achieve)|what have i (?:got done|achieved|accomplished|been up to)) (?P<d>today|this week)$", "how was {d}"),
+    (r"^(?:(?:can you |help me )?plan my day|what do i do today|what(?:'s| is) (?:first|important|on my list)(?: today)?|where (?:do|should) i start(?: today)?)$", "what do i need to do today"),
+    (r"^(?:can you |help me )?plan my day(?: for)? tomorrow$", "what do i need to do tomorrow"),
+    (r"^what(?:'s| have i got| do i have| is)(?: got)? (?:scheduled|booked(?: in)?)$|^(?:is |do i have |have i got )?anything (?:scheduled|booked(?: in)?|coming up)$", "what's coming up"),
+    (r"^(?:read|show|check|list)(?: me)?(?: out)? my (?:new |unread |latest |recent )*(?:emails|messages|mail)$", "any new emails"),
+    (r"^(?:(?:do i have|have i got|are there) )?any(?:thing)? important (?:in my (?:inbox|emails?)|(?:emails?|mail)(?: today)?)$|^(?:my |the )?important emails$", "any important emails"),
+    (r"^what (?:did|have|do) (?:i|we) (?:spend|spent)(?: (?:it|(?:all )?(?:my|the|our) money|money))?(?: (?P<d>this month|last month|this week|last week|this year))? on$|^what (?:did|have|do) (?:i|we) (?:spend|spent) (?:it|(?:all )?(?:my|the|our) money|money) on(?: (?P<d2>this month|last month|this week|last week|this year))?$",
+     "what's my biggest expense {d}"),
+    (r"^(?:and )?what day (?:is it|will it be|is) (?:on )?(?P<d>tomorrow|today)$", "what day is {d}"),
+    (r"^(?:who(?:'s| is) it by|who(?:'s| is) (?:singing|the (?:singer|artist|band))|who wrote this(?: song)?)$", "who sings this"),
+    (r"^(?:what|which) containers (?:are|have i got|do i have)(?: (?:running|up|on))?$|^(?:list|show)(?: me)? (?:my |the |all )*(?:running )?containers$", "which containers are running"),
+    (r"^(?:how many |my |what(?:'s| are| is) my )?steps(?: so far)? (?P<d>today|yesterday)$", "how many steps have i done {d}"),
     # 4.118.0, from here to the watching
     (rf"^(?:any|(?:were|are|have) there(?: been)? any) (?:internet |nbn |wi-?fi |connection )?(?:drop ?outs?|outages)(?: (?:today|lately|recently|last night))?$", "has the internet dropped out"),
     (r"^(?:is|are) (?:there |my |the |any )?(?:a |any )?(?:parcels?|packages?|deliver(?:y|ies))(?: (?:coming|due|on (?:its|the|their) way))(?: today)?$|^(?:is|are) (?:there )?(?:a|any) (?:parcels?|packages?|deliver(?:y|ies))(?: today)?$", "any parcels"),
@@ -583,7 +596,7 @@ def same(text: str) -> str:
     text = re.sub(r"\b(?:on|at|over|for) the weekend\b", "this weekend", text, flags=re.I)
     for shape, plain in _SAME:   # 4.98.0
         if m := shape.match(text):
-            return plain.replace("{d}", (m.groupdict().get("d") or "").lower().replace("the week", "this week"))
+            return plain.replace("{d}", (m.groupdict().get("d") or m.groupdict().get("d2") or "").lower().replace("the week", "this week")).strip()
     if m := re.match(r"^(?:do you know|can you remember|any idea|do you remember|tell me|have you seen) where (?P<it>(?:the|my|our|i) [\w' \-]+?)(?: (?P<be>is|are))?$", text, re.I):   # 4.106.0
         if m.group("be"):
             return f"where {m.group('be')} {m.group('it')}"

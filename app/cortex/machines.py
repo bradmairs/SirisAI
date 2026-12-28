@@ -23,6 +23,7 @@ _BOX = r"(?:the |my |our )?(?P<name>(?:home |main )?(?:server|servers|homelab|ma
 
 _DOWN = _rx(r"(?:which|what|are any|are there any)(?: of (?:the|my))?(?: docker)? containers?(?: that)?(?: are| is)?(?: currently)? (?P<how>down|stopped|not running|off|exited|dead|crashed|unhealthy|restarting|failing|broken)(?: (?:right now|now|at the moment))?"
             r"|(?:are|is) (?:all|everything|every one)(?: of)?(?: (?:the|my))?(?: (?:docker )?containers?)?(?: in docker)? (?P<ok>running|up|healthy|ok(?:ay)?)|(?:are|how are) (?:the|my) (?:docker )?containers(?: (?:all )?(?P<ok2>running|up|healthy|ok(?:ay)?|doing|going))?"
+            r"|(?:which|what) (?:docker )?containers are (?P<run>running)"
             r"|how many (?:docker )?containers (?:are (?:running|up|there)|do i have|have i got)")
 
 
@@ -47,6 +48,9 @@ def _down(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             if r.get("state") not in ("running", "restarting"):
                 code = re.search(r"exited \((\d+)\)", str(r.get("status") or ""), re.I)
                 (failed if code and code.group(1) not in ("0", "137", "143") else stopped).append(name(r))
+        if m.group("run"):   # NEXT_VERSION
+            off = len(every) - len(up)
+            return f"{len(up)} running: {_some(sorted(map(name, up)), 12)}." + (f" {off} {'is' if off == 1 else 'are'} stopped." if off else "")
         if m.group(0).lower().startswith("how many"):
             return f"{_count(len(every), 'container')}, {'all' if len(up) == len(every) else len(up)} running."
         parts = [f"{_some(names, 6)} {'is' if len(names) == 1 else 'are'} {what}" for names, what in (

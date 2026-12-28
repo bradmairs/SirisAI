@@ -37,11 +37,11 @@ def test_first_chat_call_creates_a_conversation(client: TestClient) -> None:
     try:
         # use_context=False: this test is about conversation history, not
         # the context engine (see tests/test_context_engine.py for that).
-        response = client.post("/siris/chat", json={"prompt": "hi", "use_context": False})
+        response = client.post("/siris/chat", json={"prompt": "tell me a story", "use_context": False})
         assert response.status_code == 200
         body = response.json()
         assert isinstance(body["conversation_id"], str) and body["conversation_id"]
-        assert fake_llm.calls == [[{"role": "user", "content": "hi"}]]
+        assert fake_llm.calls == [[{"role": "user", "content": "tell me a story"}]]
     finally:
         app.dependency_overrides.pop(get_siris, None)
 
@@ -126,7 +126,7 @@ def test_unknown_conversation_id_starts_a_new_conversation(client: TestClient) -
     fake_llm = _RecordingLLMClient()
     _override_llm(fake_llm)
     try:
-        response = client.post("/siris/chat", json={"prompt": "hi", "conversation_id": "does-not-exist"})
+        response = client.post("/siris/chat", json={"prompt": "tell me a story", "conversation_id": "does-not-exist"})
         assert response.status_code == 200
         assert response.json()["conversation_id"] != "does-not-exist"
     finally:
@@ -137,7 +137,7 @@ def test_get_conversation_returns_persisted_messages(client: TestClient) -> None
     fake_llm = _RecordingLLMClient()
     _override_llm(fake_llm)
     try:
-        chat_response = client.post("/siris/chat", json={"prompt": "hello there"})
+        chat_response = client.post("/siris/chat", json={"prompt": "tell me a story"})
         conversation_id = chat_response.json()["conversation_id"]
     finally:
         app.dependency_overrides.pop(get_siris, None)
@@ -146,7 +146,7 @@ def test_get_conversation_returns_persisted_messages(client: TestClient) -> None
     assert get_response.status_code == 200
     messages = get_response.json()
     assert [(m["role"], m["content"]) for m in messages] == [
-        ("user", "hello there"),
+        ("user", "tell me a story"),
         ("assistant", "reply #1"),
     ]
 

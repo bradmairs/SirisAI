@@ -234,7 +234,7 @@ def test_two_timers_are_asked_about(house: Any) -> None:
     assert _say(house, "pause the egg timer").response.startswith("Paused the egg timer")
     assert _ask(house, "how long is left on my timers?") == "9 minutes left on the pasta timer. The egg timer is paused with 9 minutes left."
     c = house.conversation.create_conversation()
-    assert _say(house, "cancel all my timers", c).response == "Okay, all 2 timers are cancelled: pasta timer and egg timer."
+    assert _say(house, "cancel all my timers", c).response == "Okay, both timers are cancelled: pasta timer and egg timer."
     assert not house.reminders.list_pending() and not paused.every(house)
     assert _ask(house, "pause the timer") == "There's no timer running."
 
