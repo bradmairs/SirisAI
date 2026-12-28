@@ -96,6 +96,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("cron crontab scheduled schedule jobs".split()), ("cron_",)),
     (frozenset("weather forecast rain raining umbrella sunny cold hot wind".split()), ("weather_",)),
     (frozenset("calendar meeting meetings appointment event events agenda today tomorrow".split()), ("calendar_", "day_plan", "meeting_prep", "home_assistant_get_calendar_events")),
+    (frozenset("todo todos to-do task tasks overdue due tick ticked reminders list done finished".split()), ("task_", "sirisos_facts")),
     (frozenset("todo todos to-do shopping groceries list tasks task".split()), ("home_assistant_get_todo_items", "home_assistant_add_todo_item", "home_assistant_complete_todo_item", "home_assistant_clear_todo_list")),
     (frozenset("search web google news latest lookup online website article".split()), ("web_search", "web_fetch")),
     (frozenset("forget remember memory memories know saved earlier previously conversation conversations discussed talked".split()), ("search_conversations", "recent_conversations", "asked_lately")),

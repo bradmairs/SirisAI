@@ -20,7 +20,7 @@ who's home|is {person} home|where is {person}|when did {person} get home|when wi
 where is my phone|did {person} email me|when did I last see {person}|what's the traffic like|how long to get to work
 what's on {day}|what's on today|what do I need to do {day}|what do I need to do today|when is my next meeting|when is my first meeting {day}|when am I free {day}|how much free time do I have today
 what's on this week|who am I meeting this week|what time do I start {day}|summarise my day|what's coming up|what needs my attention|did I miss anything
-what's on my to do list|what's overdue|what's my next task|how many tasks do I have|what's due this week|what's due {day}|what should I do first
+what's on my to do list|what's overdue|what's my next task|how many tasks do I have|what's due this week|what's due {day}|what should I do first|what have I ticked off today|which tasks have no date
 what reminders do I have|what alarms do I have|what time is my alarm|how long left on the timer|what did you remind me about today
 what's on the shopping list|how many things are on the shopping list|what's for dinner|what's for dinner {day}
 any new emails|do I have any important emails|how many unread emails do I have|any parcels coming|where's my parcel|did I hear back from {person}

@@ -513,7 +513,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import anchored, around, change, comforts, corrected, errands, everyday, followed, here, instant, jot, kept, later, mine, owing, plans, rooms, schedules, spaces, spoken, taught, that, warming, whenever
+    from app.cortex import anchored, around, change, comforts, corrected, errands, everyday, followed, here, instant, jot, kept, later, mine, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -564,7 +564,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             found = found or (_single(siris, words) if len(words) <= 80 and not spoken.unclear(words) else None)
         found = found or schedules.tell(siris, tidy)   # 4.103.0: "tell me the weather every weekday at 7"
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
-        found = found or anchored.shift(siris, tidy) or anchored.remind(siris, tidy) or anchored.plan(siris, tidy, commands) or warming.command(siris, tidy) or spaces.command(siris, tidy) or owing.command(siris, tidy) or kept.command(siris, tidy) or mine.command(siris, tidy, conversation_id) or comforts.timers(siris, tidy) or rooms.command(siris, tidy) or jot.plan(siris, tidy) or comforts.when_cheap(siris, tidy, commands) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
+        found = found or anchored.shift(siris, tidy) or anchored.remind(siris, tidy) or anchored.plan(siris, tidy, commands) or warming.command(siris, tidy) or spaces.command(siris, tidy) or owing.command(siris, tidy) or tasks.command(siris, tidy, conversation_id) or kept.command(siris, tidy) or mine.command(siris, tidy, conversation_id) or comforts.timers(siris, tidy) or rooms.command(siris, tidy) or jot.plan(siris, tidy) or comforts.when_cheap(siris, tidy, commands) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
         found = found or _am_or_pm(tidy, lambda words: schedules.tell(siris, words) or whenever.plan(siris, words, commands) or commands(words))
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)

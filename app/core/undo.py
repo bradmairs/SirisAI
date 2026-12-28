@@ -151,6 +151,15 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         if name == "calendar_remove_event" and result.get("removed") and was.get("end"):
             return f"took {title} off your calendar"[:120], [{"tool": "calendar_create_event", "arguments": {k: v for k, v in was.items() if v}}]
         return None
+    if name in ("task_add", "task_done") and isinstance(result, dict) and not result.get("already"):   # NEXT_VERSION: it can't delete a task or untick one
+        way = ("take a task off your list. Delete it in SirisOS or Reminders" if name == "task_add" else "untick a task. SirisOS can: it's on its Changes page, with Undo")
+        return f"{'added' if name == 'task_add' else 'ticked off'} {result.get('title', '')}"[:120], [{"unsafe": f"I can't {way}."}]
+    if name == "task_move" and isinstance(result, dict) and isinstance(result.get("was"), dict):
+        was = result["was"]
+        if not was.get("due") or not was.get("time") and result.get("time"):
+            return f"moved {result.get('title', '')}"[:120], [{"unsafe": "I can't take a day or time off a task. SirisOS can: it's on its Changes page, with Undo."}]
+        return (f"moved {result.get('title', '')}"[:120],
+                [{"tool": name, "arguments": {"task": result["title"], "id": result["id"], "due": was["due"], "back": True, **({"time": was["time"]} if was.get("time") else {})}}])
     if name == "home_assistant_create_automation" and isinstance(result, dict) and result.get("automation_id"):
         return (f"added the automation \"{arguments.get('alias', '')}\"",
                 [{"tool": "home_assistant_delete_automation", "arguments": {"automation_id": result["automation_id"]}}])

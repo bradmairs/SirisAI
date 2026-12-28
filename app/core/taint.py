@@ -42,6 +42,7 @@ FREE_TEXT_WRITERS = frozenset(
         "notify",
         "hermes_run_task",
         "set_reminder",
+        "task_add",
         "obsidian_create_or_update_note",
         "home_assistant_add_todo_item",
         "email_draft_reply",

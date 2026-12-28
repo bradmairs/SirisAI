@@ -2,7 +2,7 @@
 
 "What's overdue?", "what's my next task?", "how many tasks do I have?", "what's due this week?" from SirisOS's list, which
 is Apple Reminders; "what meetings do I have this week?", "who am I meeting?", "how much free time do I have today?" from
-the calendar. SirisAI can read the tasks, not change them.
+the calendar. app/cortex/tasks.py adds, ticks off and moves tasks.
 """
 
 from __future__ import annotations
@@ -22,8 +22,7 @@ _LATE = _rx(rf"what(?:'s| is| am i| are)(?: my)? overdue(?: {_TASKS})?|(?:what|w
 _NEXT = _rx(rf"what(?:'s| is) (?:my |the )?(?:next|first|top) (?:task|to-?do|job|thing to do|thing on my (?:list|to-?do list))|what should i (?:(?:do|work on|start with) (?:first|next)|start with|work on)(?: today)?|what(?:'s| is) next on my (?:list|to-?do list)")
 _MANY = _rx(rf"how many (?:open |outstanding )?{_TASKS} (?:do i have|have i got|are (?:there|left)|are on my list)(?: (?:left|open|due))?(?: (?P<when>today|this week))?|(?:what(?:'s| is| are)|show me|read(?: me)?|list) (?:on )?my (?:tasks|to-?dos?|to-?do list|to do list)(?: (?P<when2>today|this week))?|what {_TASKS} do i have(?: (?P<when3>today|this week))?")
 _DUE = _rx(rf"what(?:'s| is| do i have)(?: {_TASKS})? due (?P<when>today|tomorrow|this week|in the next (?:week|few days))|what {_TASKS} are due (?P<when2>today|tomorrow|this week)")
-_ADD = _rx(rf"(?:(?:add|make|create|put)(?: me)? (?:a |an |another )?(?:new )?(?:task|to-?do|job)(?: (?:to|for|called|about))? (?P<what>.+)|(?:add|put) (?P<what2>.+?) (?:to|on) my (?:tasks|to-?dos?|to-?do list|to do list|reminders))")
-_TICK = _rx(rf"(?:mark|tick|check)(?: off)? (?:the )?(?P<what>.+?)(?: task)? (?:as )?(?:done|off|complete(?:d)?|finished)(?: (?:on|from) my (?:tasks|list|to-?do list))?|(?:move|push|postpone) (?:the |my )?(?P<what2>.+?) task (?:to|until|till|back to) .+")
+_TICK = _rx(rf"(?:mark|tick|check)(?: off)? (?:the )?(?P<what>.+?)(?: task)? (?:as )?(?:done|off|complete(?:d)?|finished)(?: (?:(?:on|from) )?my (?:tasks|list|to-?do list))?|(?:move|push|postpone) (?:the |my )?(?P<what2>.+?) task (?:to|until|till|back to) .+")
 
 
 def _open(found: Any, *groups: str) -> list[dict[str, Any]]:
@@ -134,22 +133,21 @@ def _due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _cant(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    if not _asks(siris, "sirisos_facts", "set_reminder"):
+    """Ticking off or moving a task that isn't there: app/cortex/tasks.py does it when one is."""
+    if not _asks(siris, "sirisos_facts"):
         return None
     what = (m.group("what") or m.group("what2")).strip()
-    if m.re is _TICK:
-        if re.search(r"\b(?:shopping|grocery)\b", m.group(0), re.I) or [r for r in siris.reminders.list_pending() if _alike(what, str(r["message"]))]:
-            return None   # one of SirisAI's own reminders
+    if not re.search(rf"\b{_TASKS}\b|\blist\b|\btask\b", m.group(0), re.I) or re.search(r"\b(?:shopping|grocery)\b", m.group(0), re.I) or [r for r in siris.reminders.list_pending() if _alike(what, str(r["message"]))]:
+        return None
 
-        def tick(found: Any) -> str:
-            fits = [r for r in _open(found, "overdue", "today", "week") if _alike(what, str(r["title"]))]
-            if not fits:
-                raise _Miss
-            return f"I can see \"{fits[0]['title']}\" on your list, but I can only read your tasks, not change them. Tick it off in Reminders or SirisOS."
+    def say(found: Any) -> str:
+        every = _open(found, "overdue", "today", "week", "later", "someday")
+        if [r for r in every if _alike(what, str(r["title"]))]:
+            raise _Miss   # it's there, so something else was wrong
+        near = [r for r in every if {w for w in re.findall(r"\w{4,}", what.lower())} & set(re.findall(r"\w{4,}", str(r["title"]).lower()))]
+        return f"I can't find \"{what}\" on your list." + (f" The nearest is \"{near[0]['title']}\"." if near else "")
 
-        return Instant([_facts()], tick)
-    what = re.sub(r"\bmy\b", "your", what)
-    return Instant([], lambda: f"I can read your task list, but I can't add to it. I can remind you, though: say \"remind me to {m.group('what') or m.group('what2')} tomorrow at 9\".")
+    return Instant([_facts()], say)
 
 
 def _alike(said: str, title: str) -> bool:
@@ -311,7 +309,7 @@ def _paid(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("sirisos_facts", {"topic": "budget"})], say)
 
 
-SHAPES = [("overdue", _LATE, _late), ("next task", _NEXT, _next), ("tasks", _MANY, _many), ("due", _DUE, _due), ("cant add", _ADD, _cant), ("cant tick", _TICK, _cant),
+SHAPES = [("overdue", _LATE, _late), ("next task", _NEXT, _next), ("tasks", _MANY, _many), ("due", _DUE, _due), ("cant tick", _TICK, _cant),
           ("meetings", _MEETINGS, _meetings), ("who meeting", _WHO, _who), ("free time", _FREE, _free), ("pay day", _PAID, _paid)]
 
 __all__ = ["SHAPES"]
