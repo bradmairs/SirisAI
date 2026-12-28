@@ -204,7 +204,13 @@ def test_a_time_that_isnt_in_the_data() -> None:
     assert numbers.wrong_times("Dinner is 18:30.", [{"at": "6:30 pm"}], ZONE, now=NOW) == [] and numbers.wrong_times("At 9 am.", [{"start": "2026-12-28T09:00"}], ZONE, now=NOW) == []
 
 
-def test_it_is_put_right() -> None:
+def test_it_is_put_right(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Clock(datetime):   # a time close to now is let through, so at 8 pm in Melbourne this failed
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return NOW.astimezone(tz)
+
+    monkeypatch.setattr(numbers, "datetime", Clock)
     a = _tool("zebra_finish", {"finishes": "2026-12-27T20:00:00+00:00"})
     siris = _siris(None, a)
     siris.settings.check_numbers = True
