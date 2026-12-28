@@ -277,3 +277,13 @@ def test_a_real_turn_is_noted(house: Any) -> None:
     siris.llm = _Model()
     asyncio.run(Cortex().process(siris, siris.conversation.create_conversation(), "why do cats purr", use_planner=False, use_context=False))
     assert [r["said"] for r in to_model.every(siris)] == ["why do cats purr"]
+
+
+def test_guests_hear_none_of_it(house: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import guest
+    from app.core.siris import _categorize_tool
+    from app.plugins.builtin.life import BillPaidTool
+
+    assert guest.is_personal_tool("bill_paid", _categorize_tool(BillPaidTool(house.siris)))
+    monkeypatch.setattr(guest, "is_on", lambda s: True)
+    assert house("is anyone upstairs?") is None and house("which rooms are empty?") is None and house("what was slow this week?") is None

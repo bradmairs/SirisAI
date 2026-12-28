@@ -413,7 +413,7 @@ _CATEGORY_PREFIXES: list[tuple[str, str]] = [
     ("health_", "health"),
     ("gym_", "health"),
     ("documents_", "documents"),
-    ("bills_", "bills"),
+    ("bill", "bills"),   # bills_upcoming, bill_paid
     ("travel_", "travel"),
     ("things_", "things"),
     ("people_", "people"),

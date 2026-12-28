@@ -11,6 +11,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from app.core import guest
 from app.cortex.instant import Instant, _join, _rx, _some
 from app.cortex.mine import _asks
 
@@ -114,7 +115,7 @@ def _in_room(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import clarify, here
 
     name = (m.group("room") or m.group("room2") or m.group("room3")).strip()
-    if not _asks(siris, "home_assistant_list_entities") or (ids := here.inside(siris, name)) is None:
+    if guest.is_on(siris) or not _asks(siris, "home_assistant_list_entities") or (ids := here.inside(siris, name)) is None:
         return None
     now = datetime.now(UTC)
     at = last_there(clarify.states(siris), ids, now)
@@ -130,7 +131,7 @@ def _in_room(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _which(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    if not _asks(siris, "home_assistant_list_entities"):
+    if guest.is_on(siris) or not _asks(siris, "home_assistant_list_entities"):
         return None
     now = datetime.now(UTC)
     seen = rooms(siris, now)
