@@ -3,6 +3,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+import pytest
+
 from app.core.config import Settings
 from app.core.siris import SirisAI, get_siris
 from app.cortex.orchestrator import Cortex
@@ -373,15 +375,22 @@ class _ToolThenTextLLMClient:
         pass
 
 
-def test_a_slow_planner_step_does_not_block_a_concurrent_chat_call() -> None:
+def test_a_slow_planner_step_does_not_block_a_concurrent_chat_call(monkeypatch: pytest.MonkeyPatch) -> None:
     """The actual property this milestone's asyncio.to_thread() change
     exists for: two concurrent use_planner=True turns, each calling a
-    tool that blocks synchronously for 0.3s, complete in ~0.3s total
-    (genuinely concurrent), not ~0.6s (serialized behind one event
-    loop) -- proven with a real clock, not just that the code happens
-    to call asyncio.to_thread somewhere."""
-    import time
+    tool that blocks synchronously, overlap instead of waiting behind one
+    event loop. Each call waits until the other is running too, so this
+    can't pass serialized, and a slow machine can't fail it."""
+    import threading
 
+    meet = threading.Barrier(2, timeout=20)
+    met: list[int] = []
+
+    def run(self: Any, **kwargs: Any) -> str:
+        met.append(meet.wait())
+        return "ok"
+
+    monkeypatch.setattr(_SlowTool, "run", run)
     siris = SirisAI(settings=Settings())
     siris.llm = _ToolThenTextLLMClient()  # type: ignore[assignment]
     if siris.tools.get("slow_tool") is None:
@@ -389,15 +398,13 @@ def test_a_slow_planner_step_does_not_block_a_concurrent_chat_call() -> None:
     conversation_a = siris.conversation.create_conversation()
     conversation_b = siris.conversation.create_conversation()
 
-    async def _run_both() -> tuple[float, list[Any]]:
-        start = time.monotonic()
-        results = await asyncio.gather(
+    async def _run_both() -> list[Any]:
+        return await asyncio.gather(
             Cortex().process(siris, conversation_a, "call the slow tool", use_context=False, use_planner=True),
             Cortex().process(siris, conversation_b, "call the slow tool", use_context=False, use_planner=True),
         )
-        return time.monotonic() - start, results
 
-    elapsed, results = asyncio.run(_run_both())
+    results = asyncio.run(_run_both())
 
     assert all(r.response == "done" for r in results)
-    assert elapsed < 0.5  # well under 0.6s (what serialized execution would take)
+    assert sorted(met) == [0, 1]  # both were in it at once
