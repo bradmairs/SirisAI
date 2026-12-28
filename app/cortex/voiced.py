@@ -1,4 +1,4 @@
-"""Jarvis in the replies that don't come from the model (NEXT_VERSION).
+"""Jarvis in the replies that don't come from the model (4.120.0).
 
 Most everyday requests are answered with fixed wording now, which is quick and right but read like a form: "Done, the
 Lounge Lamp is off." The personality (app/cortex/persona.py) only ever reached the model. `put` gives such a reply its

@@ -38,7 +38,7 @@ class Instant:
     optional: bool = False   # several calls: answer from whichever are set up
     skipped: list[int] = field(default_factory=list)
     offer: Callable[[], tuple[list[Any], str]] | None = None   # 4.88.0: what a "yes" would do, and the question (app/cortex/offer.py)
-    as_is: bool = False   # NEXT_VERSION: someone else's words, or ones already said: nothing is added (app/cortex/voiced.py)
+    as_is: bool = False   # 4.120.0: someone else's words, or ones already said: nothing is added (app/cortex/voiced.py)
 
 
 class _Miss(Exception):

@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.120.0 — 2026-12-28
+
+- **Jarvis is back in every reply.** Most everyday requests are answered with fixed wording, which is quick but had lost the personality: only the model had it. Those replies now have his manner too: "Done, sir. The Lounge Lamp is off.", "I'm afraid I couldn't find that, sir.", "Certainly, sir. 10 minutes, until 5:26 pm.", with a dry remark now and then. It's plain text work, so it's as quick as before.
+- The facts are left word for word: names, numbers, times and quoted text aren't touched, an email read aloud is read as it was written, and there's never a remark over bad news.
+- **Change it by asking:** "bring Jarvis back", "talk plainly", "call me Alex", "stop calling me sir". "Undo that" puts it back, and the Settings page shows the same two settings.
+- Only the owner is "sir": a child, a guest, or a voice it knows as someone else gets the same manner without it.
+- A notification read out at home starts with "Pardon the interruption, sir."
+- The plain personality is unchanged.
+
 ## 4.119.0 — 2026-12-28
 
 - SirisAI keeps up with a conversation much better. Short messages that lean on what was just said are worked out without the AI model. Most of these used to go to the model, and a few did the wrong thing.

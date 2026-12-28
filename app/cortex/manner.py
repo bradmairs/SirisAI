@@ -1,4 +1,4 @@
-"""Changing the personality by asking (NEXT_VERSION): "bring Jarvis back", "talk plainly", "call me Alex", "stop calling me sir".
+"""Changing the personality by asking (4.120.0): "bring Jarvis back", "talk plainly", "call me Alex", "stop calling me sir".
 
 They're the two settings on the Settings page (persona_style, persona), so the Settings page shows the change, and
 "undo that" puts it back.

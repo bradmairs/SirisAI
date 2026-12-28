@@ -70,7 +70,7 @@ class ForgetPhraseTool(_Mine):
 
 
 class SetMannerTool(_Mine):
-    name = "set_manner"   # NEXT_VERSION
+    name = "set_manner"   # 4.120.0
     description = ("Change how SirisAI talks to the user, only when they ask: its Jarvis personality on or off ('bring Jarvis back', 'talk plainly'), "
                    "or what it calls them ('call me Alex', 'stop calling me sir').")
     permission = ToolPermission.SAFE_ACTION
