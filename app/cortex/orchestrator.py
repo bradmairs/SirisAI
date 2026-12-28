@@ -74,7 +74,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import away, card_reply, carry_on, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, why, without_model
+from app.cortex import away, card_reply, carry_on, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, voiced, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.home_assistant import came_true
 from app.learning import from_chat, stumbles, to_model
@@ -495,6 +495,7 @@ class Cortex:
         text = from_chat.reply(kept) if kept is not None else (
             "I couldn't save that just now: something went wrong while I was reading back over the conversation. I'll read it "
             "again by itself once we've finished talking.")
+        text = voiced.put(siris.settings, text)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="learn")
@@ -511,6 +512,7 @@ class Cortex:
         if unchanged:
             self.timer.path = "quick"
             text = "Good, I'll leave it as it is."
+            text = voiced.put(siris.settings, text)
             siris.conversation.add_message(conversation_id, role="assistant", content=text)
             await self._emit({"type": "content", "delta": text})
             return CortexResult(conversation_id=conversation_id, response=text, model_role="card")
@@ -532,6 +534,7 @@ class Cortex:
         self.timer.path = "quick"
         siris.conversation.add_message(conversation_id, role="tool", content=json.dumps(done, default=str), tool_name="brain_learn", tool_arguments=item)
         text = f"Thanks. That's in Siris now, on {done.get('title') or item['title']}."
+        text = voiced.put(siris.settings, text)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="card",
@@ -595,6 +598,7 @@ class Cortex:
                 logger.exception("Quick command check failed")
                 return None
             self.timer.path = "quick"   # 4.107.0: Home Assistant isn't there, and the model can't reach it either
+            told = voiced.put(siris.settings, told)
             siris.conversation.add_message(conversation_id, role="assistant", content=told)
             await self._emit({"type": "content", "delta": told})
             return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
@@ -618,6 +622,7 @@ class Cortex:
             reply = quick.told(reply, result.tool_call.result)
             if (check := outcome.take(planned.tool)) is not None:   # 4.107.0: not "Done" when it isn't
                 reply = f"{outcome.instead(reply, check)} {outcome.promise(self._again(siris, planned.tool, planned.arguments))}"
+            reply = voiced.put(siris.settings, reply)
             result.response = reply
             hidden = planned.tool in mine.PRIVATE and siris.settings.health_private and _may_leave(siris)
             siris.conversation.add_message(conversation_id, role="assistant", content="[Logged in Health; kept local.]" if hidden else reply)
@@ -641,6 +646,7 @@ class Cortex:
             if several.reply and not failed:   # its own words cover all the steps, and the steps' aren't for saying
                 text = f"{'Sorry. ' if several.reply.startswith('Sorry') else ''}{' '.join(self._bad)}"
             text = f"{text} {outcome.promise(self._not_so == 'again')}"
+        text = voiced.put(siris.settings, text)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant", plan=ran)
@@ -698,6 +704,7 @@ class Cortex:
                                                tool_name=name, tool_arguments=arguments)
                 ran.append(ToolCallOutcome(name=name, arguments=arguments, result=output))
         done = later.together(said) + (f" {outcome.promise(self._not_so == 'again')}" if self._not_so else "")
+        done = voiced.put(siris.settings, done)
         text = " ".join([done, *answers])
         siris.conversation.add_message(conversation_id, role="assistant", content=f"{done} [The rest was answered from private data; kept local.]" if hidden else text)
         await self._emit({"type": "content", "delta": text})
@@ -724,6 +731,7 @@ class Cortex:
             if was.goes >= second_go.MOST:
                 self.timer.path = "quick"
                 text = second_go.enough(was)
+                text = voiced.put(siris.settings, text)
                 siris.conversation.add_message(conversation_id, role="assistant", content=text)
                 await self._emit({"type": "content", "delta": text})
                 return CortexResult(conversation_id=conversation_id, response=text, model_role="instant")
@@ -817,6 +825,7 @@ class Cortex:
         """"Did you mean the Lounge Lamp or the Lounge Strip?" (4.67, app/cortex/clarify.py)."""
         self.timer.path = "quick"
         text = clarify.ask(siris, conversation_id, question)
+        text = voiced.put(siris.settings, text)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="clarify")
@@ -831,6 +840,7 @@ class Cortex:
         if steps:
             return await self._several(siris, conversation_id, later.Several(steps))
         text = "Okay, I won't." if was_teaching else "Okay, I'll leave them."
+        text = voiced.put(siris.settings, text)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="instant")
@@ -863,6 +873,7 @@ class Cortex:
             except Exception:  # noqa: BLE001
                 logger.debug("Learning which one was meant failed", exc_info=True)
         text = " ".join(said) or "Okay, I've left them alone."
+        text = voiced.put(siris.settings, text)
         siris.conversation.add_message(conversation_id, role="assistant", content=text)
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="clarify",
@@ -898,6 +909,7 @@ class Cortex:
                     await asyncio.to_thread(offer.make, siris, conversation_id, steps)
             except Exception:  # noqa: BLE001 - the answer stands without the offer
                 logger.info("Offering to turn things off failed", exc_info=True)
+        text = text if found.as_is else voiced.put(siris.settings, text)
         self.timer.path = "quick"
         # Health and money aren't kept in the conversation when a later question could send it to a hosted model
         # (as _private_answer does for the model's own answers).

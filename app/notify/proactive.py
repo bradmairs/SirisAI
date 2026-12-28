@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from app.cortex import voiced
 from app.notify import quiet
 from app.notify.manager import NotificationItem, NotificationManager
 
@@ -161,7 +162,7 @@ def run_daily_briefing(siris: "SirisAI", trigger: str) -> BriefingResult:
 
     spoken = False
     if siris.tools.get("speak_in_current_room") is not None and quiet.until(siris) is None:   # 4.98.0
-        speak_result = siris.run_tool("speak_in_current_room", {"message": result["summary"]}, trigger=trigger, evidence=result)
+        speak_result = siris.run_tool("speak_in_current_room", {"message": voiced.put(getattr(siris, "settings", None), result["summary"])}, trigger=trigger, evidence=result)
         spoken = bool(speak_result.get("sent"))
 
     return BriefingResult(result=result, notified=notified, spoken=spoken)

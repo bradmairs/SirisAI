@@ -597,7 +597,9 @@ def _charge(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     """One plain thing to do, for app/cortex/quick.py."""
-    return _quiet(siris, text) or _announce(siris, text) or _music(siris, text) or _watching(siris, text) or _loan(siris, text) or _remember(siris, text) or _stopwatch(siris, text)
+    from app.cortex import manner
+
+    return manner.command(siris, text) or _quiet(siris, text) or _announce(siris, text) or _music(siris, text) or _watching(siris, text) or _loan(siris, text) or _remember(siris, text) or _stopwatch(siris, text)
 
 
 SHAPES = [("waited", _WAITED, _waited), ("stumbles", _STUMBLES, _stumbles), ("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),

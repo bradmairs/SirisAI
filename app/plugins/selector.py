@@ -176,6 +176,7 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("tell let know alert notify ping when once until".split()), ("watch_for", "watches", "create_state_reminder", "when_happens")),
     # 4.98.0: app/plugins/builtin/around.py
     (frozenset("phrase phrases say mean means teach taught nickname call".split()), ("teach_phrase", "taught_phrases", "forget_phrase")),
+    (frozenset("jarvis butler personality plainly sir call manner".split()), ("set_manner",)),
     (frozenset("announce announcement tell everyone everybody broadcast say".split()), ("announce",)),
     (frozenset("disturb quiet quietly silence silent dnd hush".split()), ("be_quiet",)),
     (frozenset("changed replaced cleaned mowed serviced descaled last often overdue chore chores".split()), ("did_it", "when_last")),

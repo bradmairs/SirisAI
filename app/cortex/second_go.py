@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from app.cortex import voiced
+
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
@@ -95,7 +97,7 @@ def before(siris: "SirisAI", conversation_id: str, now: datetime | None = None) 
             break
         text = " ".join(str(m.get("content") or "").split())
         if m["role"] == "assistant" and latest and not out.answer:
-            out.answer = text
+            out.answer = " ".join(voiced.plain(str(m.get("content") or "")).split())
         elif m["role"] == "tool":   # from every go so far, so a third doesn't repeat the first
             out.ran.append((str(m.get("tool_name") or ""), dict(m.get("tool_arguments") or {}), _content(m.get("content"))))
         elif m["role"] == "user":

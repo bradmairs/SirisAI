@@ -511,6 +511,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "lent_and_borrowed": "things",
     "returned": "things",
     "teach_phrase": "memory",
+    "set_manner": "memory",
     "taught_phrases": "memory",
     "forget_phrase": "memory",
     "list_voiceprints": "voice",

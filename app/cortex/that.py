@@ -18,6 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
+from app.cortex import voiced
 from app.cortex.instant import Instant, _at, _clock, _count, _day, _join, _Miss, _now, _person, _rows, _rx, _sent_when, _some
 
 if TYPE_CHECKING:
@@ -102,7 +103,7 @@ def all_told(siris: "SirisAI", conversation_id: str | None, now: datetime | None
             if turns > TURNS + 2 * len(out):   # reading them one by one keeps the list
                 break
         elif m["role"] == "assistant":
-            answers.append(str(m.get("content") or ""))
+            answers.append(voiced.plain(str(m.get("content") or "")))
         elif m["role"] == "tool":
             kind = _KINDS.get(str(m.get("tool_name")))
             if kind is None or (kind == "task" and m.get("tool_name") == "sirisos_facts" and (m.get("tool_arguments") or {}).get("topic") != "tasks"):
@@ -332,7 +333,7 @@ def _email(siris: "SirisAI", conversation_id: str | None, text: str) -> Instant 
         who = next(g for g in m.groups() if g).strip()
         if re.fullmatch(r"(?:it|that|them|him|her|he|she|they|you|i|the .+|my .+)", who, re.I):
             return None
-        return Instant([("email_read", {"uid": who})], lambda found: _read_out(siris, found))
+        return Instant([("email_read", {"uid": who})], lambda found: _read_out(siris, found), as_is=True)
     if _LATEST.match(text):
         client = getattr(siris.tools.get("email_list_unread"), "_client", None)
         if client is None:
@@ -341,7 +342,7 @@ def _email(siris: "SirisAI", conversation_id: str | None, text: str) -> Instant 
         if not rows and re.search(r"\b(?:new|unread) ", text, re.I):
             return Instant([], lambda: "No unread emails.")
         uid = rows[0]["uid"] if rows and re.search(r"\b(?:new|unread) ", text, re.I) else client.newest() if hasattr(client, "newest") else rows[0]["uid"] if rows else None
-        return Instant([("email_read", {"uid": uid})], lambda found: _read_out(siris, found)) if uid else Instant([], lambda: "There's nothing in your inbox from the last two months.")
+        return Instant([("email_read", {"uid": uid})], lambda found: _read_out(siris, found), as_is=True) if uid else Instant([], lambda: "There's nothing in your inbox from the last two months.")
     every = all_told(siris, conversation_id)
     if m := _READ.match(text):
         every = _kind_first(every, "email", next((g for g in m.groups() if g), "it"))
@@ -351,7 +352,7 @@ def _email(siris: "SirisAI", conversation_id: str | None, text: str) -> Instant 
     if _REST.match(text) and had.fresh and len(had.items) == 1 and had.items[0].get("body"):
         return _more(siris, conversation_id, had.items[0])
     if (m := _READ.match(text)) and len(found := _from(siris, every, next((g for g in m.groups() if g), "it"))) == 1:
-        return Instant([("email_read", {"uid": str(found[0]["uid"])})], lambda out: _read_out(siris, out))
+        return Instant([("email_read", {"uid": str(found[0]["uid"])})], lambda out: _read_out(siris, out), as_is=True)
     if (m := _WHO_FROM.match(text)) and had.fresh:
         rows = had.items if (m.group("which") or "they").lower() in ("they", "those") else pick(siris, had, m.group("which"))
         # When it only said how many there are, all of them.
@@ -372,7 +373,7 @@ def _more(siris: "SirisAI", conversation_id: str | None, email: dict[str, Any]) 
     if at == 0:
         return None
     part, more = _cut(text, at)
-    return Instant([], lambda: part + ("\n\nThere's more. Say \"read the rest\"." if more else "") if part else "That's all of it.")
+    return Instant([], lambda: part + ("\n\nThere's more. Say \"read the rest\"." if more else "") if part else "That's all of it.", as_is=bool(part))
 
 
 def question(siris: "SirisAI", conversation_id: str | None, text: str) -> Instant | None:

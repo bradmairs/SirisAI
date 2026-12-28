@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 from app.automations import trial
-from app.cortex import persona, without_model
+from app.cortex import persona, voiced, without_model
 from app.cortex.orchestrator import Cortex, CortexResult
 from app.protocols.service import voice_confirmable as protocol_voice_confirmable
 from app.voice.base import NullTextToSpeechClient
@@ -100,7 +100,7 @@ class VoiceTurn:
 
         if pending is not None and decision == "no":
             siris.conversation.add_message(self.conversation_id, role="user", content=self.transcript)
-            reply = "Okay, I won't do that."
+            reply = voiced.put(siris.settings, "Okay, I won't do that.")
             siris.conversation.add_message(self.conversation_id, role="assistant", content=reply)
             async for event in self._speak_all([reply]):
                 yield event
@@ -218,6 +218,7 @@ class VoiceTurn:
                 expects_reply = True
             else:
                 response = f"To {description}, please confirm it in the SirisAI app.{f' {tried}' if tried else ''}"
+            response = voiced.put(self.siris.settings, response)
             self.siris.conversation.add_message(self.conversation_id, role="assistant", content=response)
             sentences = self._chunker.feed(response) + self._chunker.flush()
         else:
