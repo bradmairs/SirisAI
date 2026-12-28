@@ -72,6 +72,8 @@ def describe_call(tool_name: str, arguments: dict[str, Any]) -> str:
         from app.automations import guard
 
         return f"add the automation \"{arguments.get('alias') or 'new automation'}\": {guard.summarize(arguments)}"
+    if tool_name == "accept_habit_suggestion" and arguments.get("what"):   # NEXT_VERSION
+        return f"add the automation \"{arguments['what']}\""
     if tool_name == "schedule_move" and arguments.get("name"):   # 4.103.0
         from app.cortex.schedules import moving
 

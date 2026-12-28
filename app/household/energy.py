@@ -8,7 +8,9 @@
 - **Use** comes from the energy sensors (kWh meters that only count up,
   resets handled). The total is SIRISAI_ENERGY_METER_ENTITY_ID (the house's
   kWh meter, also used by SirisOS's power view) when set, otherwise the
-  devices added up.
+  devices added up. Each day's is kept (energy_days.py, NEXT_VERSION), as Home
+  Assistant forgets after ten days: a week is only compared with one there
+  are readings for.
   Solar, export and return meters are left out of both.
 - **Cost** uses the price sensor (SIRISAI_ENERGY_PRICE_ENTITY_ID, already
   used for cheap-power scheduling) at the time each kWh was used, or the
@@ -173,14 +175,11 @@ def _bounds(siris: "SirisAI", period: str, now: datetime) -> tuple[datetime, dat
 
 
 def over(siris: "SirisAI", period: str, now: datetime | None = None) -> dict[str, Any]:
-    """The report for a day, week or month by the calendar (4.104.0). `from`: how far back the readings go, when that's
-    later than was asked: Home Assistant forgets after ten days unless told otherwise."""
+    """The report for a day, week or month by the calendar (4.104.0)."""
     now = now or datetime.now(UTC)
     start, end = (t.astimezone(UTC) for t in _bounds(siris, period, now))
     out = report(siris, max((end - start).total_seconds(), 60) / 86400, end)
     out["period"] = period
-    first = out.pop("first_reading", None)
-    out["from"] = first if first and datetime.fromisoformat(first) > start + timedelta(hours=12) else None
     if period in ("today", "this week", "this month") or out["from"] or (out["kwh_before"] or 0) < out["kwh"] / 5:
         out["change_percent"] = None   # against part of a day, or against readings that aren't there
     out["days"] = max(1, round(out["days"]))
@@ -219,6 +218,10 @@ def against_usual(siris: "SirisAI", now: datetime | None = None, days: int = 7) 
 
 
 def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> dict[str, Any]:
+    """`from`: how far back the readings go, when that's later than was asked. `kwh_before` and `change_percent`: None
+    when there aren't readings for all of the time before."""
+    from app.household import energy_days
+
     now = now or datetime.now(UTC)
     if getattr(siris, "_home_assistant_client", None) is None:
         raise RuntimeError("Home Assistant isn't configured.")
@@ -231,33 +234,17 @@ def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> di
     history = siris._home_assistant_client.get_history_many(ids, prior - timedelta(hours=6), now)  # type: ignore[union-attr]
     series = {k: _numbers(v) for k, v in history.items()}
 
+    used = energy_days.usage(siris, found["energy"], series, week, now)
+    before = energy_days.usage(siris, found["energy"], series, prior, week)
+    if before["since"] is None or before["since"] > prior + energy_days.NEAR:
+        before = None   # NEXT_VERSION: three days of the week before aren't the week before
     devices = []
     for s in found["energy"]:
-        if s["entity_id"] == total_id:
-            continue
-        points = series.get(s["entity_id"], [])
-        used = sum(d for _, d in deltas(points, week, now)) * s["scale"]
-        before = sum(d for _, d in deltas(points, prior, week)) * s["scale"]
-        if used > 0 or before > 0:
-            devices.append({"entity_id": s["entity_id"], "name": s["name"], "kwh": round(used, 2), "kwh_before": round(before, 2)})
+        now_kwh, then_kwh = used["by"].get(s["entity_id"], 0), before["by"].get(s["entity_id"], 0) if before else None
+        if s["entity_id"] != total_id and (now_kwh > 0 or (then_kwh or 0) > 0):
+            devices.append({"entity_id": s["entity_id"], "name": s["name"], "kwh": round(now_kwh, 2), "kwh_before": None if then_kwh is None else round(then_kwh, 2)})
     devices.sort(key=lambda d: -d["kwh"])
-
-    if total_id:
-        scale = next((s["scale"] for s in found["energy"] if s["entity_id"] == total_id), 1.0)
-        total_deltas = [(t, d * scale) for t, d in deltas(series.get(total_id, []), week, now)]
-        total_before = sum(d for _, d in deltas(series.get(total_id, []), prior, week)) * scale
-    else:
-        total_deltas = [(t, d * s["scale"]) for s in found["energy"] for t, d in deltas(series.get(s["entity_id"], []), week, now)]
-        total_before = sum(d["kwh_before"] for d in devices)
-    total = sum(d for _, d in total_deltas)
-
-    prices = series.get(price_id, []) if price_id else []
-    if prices:
-        cost: float | None = sum(d * (_price_at(prices, t) or 0) for t, d in total_deltas)
-    elif siris.settings.energy_flat_rate > 0:
-        cost = total * siris.settings.energy_flat_rate
-    else:
-        cost = None
+    total, cost, since = used["kwh"], used["cost"], used["since"]
 
     left_on = []
     threshold = siris.settings.energy_overnight_watts
@@ -268,13 +255,12 @@ def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> di
             left_on.append({"entity_id": s["entity_id"], "name": s["name"], "nights": len(high), "watts": round(statistics.median(high))})
     left_on.sort(key=lambda d: -d["watts"])
 
-    readings = [t for s in found["energy"] if not total_id or s["entity_id"] == total_id for t, _ in series.get(s["entity_id"], [])]
     out = {
         "days": days,
-        "first_reading": min(readings).astimezone(UTC).isoformat() if readings else None,
+        "from": since.isoformat() if since and since > week + energy_days.NEAR else None,
         "kwh": round(total, 1),
-        "kwh_before": round(total_before, 1),
-        "change_percent": change_percent(total, total_before),
+        "kwh_before": round(before["kwh"], 1) if before else None,
+        "change_percent": change_percent(total, before["kwh"]) if before else None,
         "cost": round(cost, 2) if cost is not None else None,
         "biggest": devices[:5],
         "left_on_overnight": left_on[:5],
@@ -290,6 +276,8 @@ def sentence(siris: "SirisAI", r: dict[str, Any]) -> str:
         return f"No energy use recorded {period} (no energy sensors with data in Home Assistant)."
     money = f" ({siris.settings.energy_currency}{r['cost']:,.2f})" if r["cost"] is not None else ""
     text = f"Energy {period}: {r['kwh']:g} kWh{money}"
+    if r.get("from"):
+        text += f", counted from {datetime.fromisoformat(r['from']).astimezone(clock.get_zone(siris.settings.timezone)):%-d %B}, as far back as the readings go"
     change = r["change_percent"]
     if change is not None:
         unit = "day" if r.get("period") == "yesterday" else "month" if r.get("period") == "last month" else "week"

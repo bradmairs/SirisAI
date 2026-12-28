@@ -574,7 +574,7 @@ class Job:
     name: str
     call: Callable[["SirisAI"], object]
     every: Callable[["SirisAI"], float]  # seconds; 0 or less = off
-    at_boot: bool = True  # False: first run one interval after startup
+    at_boot: bool = True  # False: one interval after it last ran, counted through restarts when that's an hour or more
     is_async: bool = False
 
 
@@ -697,9 +697,37 @@ async def _summaries(siris: "SirisAI") -> None:
     await summaries.run(siris)
 
 
+LAST_RAN_KEY = "scheduler:last_ran"   # {job: when it last started}, for the ones hours or days apart
+KEPT_FROM = 3600.0
+SETTLE_SECONDS = 300.0
+
+
+def _since_last(siris: "SirisAI", job: Job, now: datetime | None = None) -> float:
+    """Seconds since a job that doesn't run at startup last ran, through restarts (NEXT_VERSION). Counted only from startup,
+    one that runs each week never did on a server that restarts for its nightly update. One that's overdue waits
+    SETTLE_SECONDS after startup, and one that has never run counts from now."""
+    try:
+        every = job.every(siris)
+        if every < KEPT_FROM:
+            return 0.0
+        now = now or datetime.now(UTC)
+        kept = (siris.state.get(LAST_RAN_KEY) or {}).get(job.name)
+        if kept is None:
+            _ran(siris, job.name, now)
+            return 0.0
+        return max(0.0, min((now - datetime.fromisoformat(kept)).total_seconds(), every - SETTLE_SECONDS))
+    except Exception:  # noqa: BLE001 - counted from startup, as before
+        logger.warning("Couldn't read when the %s job last ran", job.name, exc_info=True)
+        return 0.0
+
+
+def _ran(siris: "SirisAI", name: str, now: datetime) -> None:
+    siris.state.set(LAST_RAN_KEY, {**(siris.state.get(LAST_RAN_KEY) or {}), name: now.isoformat()})
+
+
 async def _job_loop(siris: "SirisAI", job: Job, tick_seconds: float) -> None:
     loop = asyncio.get_running_loop()
-    last = 0.0 if job.at_boot else time.monotonic()
+    last = 0.0 if job.at_boot else time.monotonic() - _since_last(siris, job)
     noted = float("-inf")
     running: asyncio.Future | None = None
     status = JOB_STATUS.setdefault(job.name, {"runs": 0})
@@ -714,6 +742,11 @@ async def _job_loop(siris: "SirisAI", job: Job, tick_seconds: float) -> None:
         elif every > 0 and time.monotonic() - last >= (min(every, RETRY_AFTER) if 0 < int(status.get("failed_in_a_row") or 0) <= RETRIES else every):  # type: ignore[call-overload]
             last = time.monotonic()
             began = time.monotonic()
+            if not job.at_boot and every >= KEPT_FROM:
+                try:
+                    _ran(siris, job.name, datetime.now(UTC))
+                except Exception:  # noqa: BLE001 - it still runs
+                    logger.warning("Couldn't keep when the %s job ran", job.name, exc_info=True)
             status.update(started_monotonic=began, last_start=datetime.now(UTC).isoformat(), running=True, slow=False)
             running = asyncio.ensure_future(job.call(siris)) if job.is_async else loop.run_in_executor(_EXECUTOR, _run_job, job, siris)
             try:

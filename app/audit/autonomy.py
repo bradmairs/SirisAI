@@ -34,6 +34,8 @@ _AUTONOMOUS_PREFIXES = (
     "away mode",
     "camera digest",
     "internet log",
+    "health: wind-down",   # NEXT_VERSION: SIRISAI_HEALTH_WIND_DOWN=auto dims the lights with nobody asking
+    "health: lights out",
 )
 
 # Scheduled watchers that run every few minutes and usually find nothing.
