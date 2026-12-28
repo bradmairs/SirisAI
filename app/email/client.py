@@ -26,6 +26,8 @@ from email.message import EmailMessage, Message
 from html.parser import HTMLParser
 from typing import Any
 
+from app.core import patience
+
 logger = logging.getLogger(__name__)
 
 # 4.90.1: a header longer than a line is folded at a space, and a message id has none: over 78 characters (Outlook's
@@ -256,8 +258,16 @@ class EmailClient:
         self._timeout = timeout
 
     def _imap(self) -> imaplib.IMAP4:
-        conn = (imaplib.IMAP4_SSL if self._ssl else imaplib.IMAP4)(self._imap_host, self._imap_port, timeout=self._timeout)
-        conn.login(self._username, self._password)
+        if (why := patience.silent(self)) is not None:   # NEXT_VERSION: once in a turn is enough
+            raise TimeoutError(why)
+        try:
+            conn = (imaplib.IMAP4_SSL if self._ssl else imaplib.IMAP4)(self._imap_host, self._imap_port, timeout=min(self._timeout, 10.0) if patience.waiting() else self._timeout)
+            conn.login(self._username, self._password)
+        except OSError as exc:
+            patience.did_not_answer(self, str(exc) or type(exc).__name__, "your email")
+            raise
+        if patience.waiting() and getattr(conn, "sock", None) is not None:
+            conn.sock.settimeout(self._timeout)   # it's there: a long search may take a while
         return conn
 
     @property

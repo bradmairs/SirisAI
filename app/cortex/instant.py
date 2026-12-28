@@ -20,6 +20,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo, available_timezones
 
+import httpx
+
 from app.core import clock
 
 if TYPE_CHECKING:
@@ -351,7 +353,7 @@ def _is_home(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 _PLAYING = _rx(r"what(?:'s| is)(?: currently)? playing(?: (?:right now|now|at the moment))?")
 _MUSIC = _rx(r"what (?:music|song) is(?: this| playing| on)(?: (?:right now|now))?|what(?:'s| is) this song")
-_PLEX = _rx(r"(?:is |what is |what's |who's |who is )?(?:any(?:one|body) )?(?:watching|playing|on|using) (?:on )?plex(?: (?:right now|now|at the moment))?|what(?:'s| is) (?:being watched|playing) on plex(?: (?:right now|now))?")
+_PLEX = _rx(r"(?:is |what is |what's |who's |who is )?(?:any(?:one|body) )?(?:watching|playing|on|using) (?:on )?plex(?: (?:right now|now|at the moment))?|is (?:anything|something|anyone|someone) (?:playing|on|running|watching(?: something| anything)?) on plex(?: (?:right now|now|at the moment))?|what(?:'s| is) (?:being watched|playing) on plex(?: (?:right now|now))?")
 _WATCHED = _rx(r"what (?:did|has|have) (?P<name>i|[a-z][a-z'\-]+)(?: (?:just|recently|last))? watch(?:ed)?(?: (?:on plex|last|recently|lately|most recently))*|what(?:'s| is| was) the last thing (?P<name2>i|[a-z][a-z'\-]+) watched(?: on plex)?")
 _EPISODES = _rx(r"(?:when(?:'s| is) the next episode(?: of (?:the shows i follow|my shows))?|(?:what|which|any) (?:new )?(?:episodes|shows) (?:(?:are )?(?:on|out|coming(?: up)?)|this week|air(?:ing)?)(?: this week)?|what(?:'s| is) (?:coming up |on )?(?:on )?(?:tv|sonarr) this week|(?:are there )?any new episodes(?: (?:this week|out|tonight|coming up))?)")
 _DOWNLOADS = _rx(r"what(?:'s| is| movies are| films are| shows are)(?: currently)? downloading(?: (?:right now|now))?|is anything downloading(?: (?:right now|now))?")
@@ -1319,13 +1321,22 @@ def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Ma
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:
     hidden: set[str] | None = None
+    gone: httpx.TransportError | None = None
     plain: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]] = [
         ("night", _NIGHT, lambda s, m: _night(s)), ("out", _OUT, lambda s, m: _heading_out(s)), ("everything off", _ALL_OFF, lambda s, m: _everything_off(s))]
     for _, shape, build in shapes if shapes is not None else [*plain, *_all_shapes()]:
         m = shape.match(text)
         if m is None:
             continue
-        found = build(siris, m)
+        try:
+            found = build(siris, m)
+        except httpx.TransportError as exc:   # NEXT_VERSION: it needed the cameras to tell, say, and it may be one of the others
+            from app.cortex import away
+
+            if away._unreachable(siris, exc):  # noqa: SLF001 - the house: nothing after this would know better
+                raise
+            gone = gone or exc
+            continue
         if found is None:
             continue
         if hidden is None:
@@ -1335,6 +1346,8 @@ def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Insta
             continue
         found.skipped = [i for i, ok in enumerate(usable) if not ok]
         return found
+    if gone is not None:
+        raise gone
     return None
 
 

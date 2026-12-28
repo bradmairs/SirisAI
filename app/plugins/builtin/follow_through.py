@@ -23,6 +23,23 @@ class DoWhenBackTool(Tool):
         return away.add(self._siris, request)
 
 
+class AnswerWhenBackTool(Tool):
+    name = "answer_when_back"
+    description = ("Used by SirisAI itself after a yes, when the language model wasn't answering: keep the question and answer it once the model is back "
+                   "(within three hours). Not for anything you can answer now.")
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {"type": "object", "properties": {"question": {"type": "string", "description": "The question, in their own words."},
+                                                   "conversation_id": {"type": "string", "description": "Where it was asked."}}, "required": ["question"]}
+
+    def __init__(self, siris: Any) -> None:
+        self._siris = siris
+
+    def run(self, question: str = "", conversation_id: str | None = None, **kwargs: Any) -> Any:
+        from app.cortex import ask_again
+
+        return ask_again.add(self._siris, question, conversation_id)
+
+
 class DeviceReliabilityTool(Tool):
     name = "device_reliability"
     description = ("Which home devices don't always do as they're asked: how many commands each was sent in the last four weeks, how many it missed, and whether a "

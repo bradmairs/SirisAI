@@ -86,6 +86,8 @@ class HomeAssistantClient:
         # so retrying is safe even for commands.
         self._client = patience.PatientClient(
             quick=_reads,
+            called="Home Assistant",
+            most=None,
             base_url=base_url.rstrip("/"),
             timeout=timeout,
             headers={"Authorization": f"Bearer {token}"},

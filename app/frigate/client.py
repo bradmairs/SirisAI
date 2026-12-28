@@ -33,6 +33,8 @@ from typing import Any
 
 import httpx
 
+from app.core import patience
+
 
 _LIGHT = {"include_thumbnails": 0}   # a picture inside every event otherwise
 _PAGE = 300
@@ -48,7 +50,7 @@ class FrigateClient:
     ) -> None:
         self._base_url = base_url.rstrip("/")
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(called="Frigate",
             base_url=self._base_url, timeout=timeout, headers=headers, transport=transport
         )
 

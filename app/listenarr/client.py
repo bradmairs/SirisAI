@@ -4,12 +4,14 @@ isn't one of the *arr family's servers, so there's no system/status or queue whe
 
 import httpx
 
+from app.core import patience
+
 
 class ListenarrClient:
     def __init__(
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
     ) -> None:
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(called="Listenarr",
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"X-Api-Key": api_key}, transport=transport
         )
 

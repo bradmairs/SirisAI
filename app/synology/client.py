@@ -12,6 +12,8 @@ from typing import Any
 
 import httpx
 
+from app.core import patience
+
 _LOGIN = {
     400: "the username or password is wrong", 401: "that account is turned off", 402: "that account isn't allowed in",
     403: "that account needs a 2-step code: use one without it", 404: "the 2-step code was refused", 406: "that account has to set up 2-step sign-in: use one without it",
@@ -43,7 +45,7 @@ class SynologyClient:
         self._password = password
         self._sid: str | None = None
         self._busy = threading.Lock()
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(quick=lambda r: b"Backup" not in r.content, called="the NAS",
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"Accept": "application/json"}, verify=verify_ssl, transport=transport
         )
 

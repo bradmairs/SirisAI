@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from app.core import patience
+
 
 def _working(s: dict[str, Any]) -> dict[str, Any]:
     """What a stream asks of the server (4.113.0): converted or played as it is, how fast, on what, and from where."""
@@ -29,7 +31,7 @@ class TautulliClient:
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
     ) -> None:
         self._api_key = api_key
-        self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
+        self._client = patience.PatientClient(called="Tautulli", base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
 
     def _call(self, cmd: str, **params: Any) -> Any:
         try:

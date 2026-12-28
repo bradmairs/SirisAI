@@ -5,6 +5,8 @@ Synchronous, same pattern as HomeAssistantClient/DockerClient.
 
 import httpx
 
+from app.core import patience
+
 
 class PlexClient:
     def __init__(
@@ -14,7 +16,7 @@ class PlexClient:
         timeout: float = 10.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(called="Plex",
             base_url=base_url.rstrip("/"),
             timeout=timeout,
             headers={"X-Plex-Token": token, "Accept": "application/json"},

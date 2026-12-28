@@ -43,6 +43,8 @@ from datetime import UTC, datetime
 
 import httpx
 
+from app.core import patience
+
 _MAC = re.compile(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}")
 
 
@@ -63,7 +65,7 @@ class UniFiClient:
         self._site = site
         self._site_id: str | None = None
         self._macs: dict[str, str] = {}   # by client id, kept: a blocked client drops off the list
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(called="UniFi",
             base_url=base_url.rstrip("/"),
             timeout=timeout,
             headers={"X-API-KEY": api_key, "Accept": "application/json"},

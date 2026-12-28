@@ -6,8 +6,9 @@ shape -- that's the point of the interface in `app/llm/base.py`.
 """
 
 import json
-import re
 import logging
+import re
+import time
 from collections import deque
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -27,6 +28,11 @@ logger = logging.getLogger(__name__)
 # A machine that's off or cut off doesn't refuse, it says nothing: "my model isn't answering" took 90 seconds to
 # say. Loading a model is slow too, but that's after it has picked up.
 CONNECT_SECONDS = 5.0
+# NEXT_VERSION: once it has taken a question and never answered, the next ones in the following minutes aren't given as
+# long: with the graphics card stuck, every question cost another minute or more. A long wait is allowed again after that,
+# since a big model can be slow to load.
+STUCK_FOR = 300.0
+STUCK_SECONDS = 20.0
 
 
 def _retryable(exc: Exception) -> bool:
@@ -134,6 +140,19 @@ class OllamaClient(LLMClient):
             for u in dict.fromkeys(u for u in urls if u)
         ]
         self._client = self._clients[0]
+        self._timeout = timeout
+        self._stuck: dict[int, float] = {}
+
+    def _limits(self, i: int) -> httpx.Timeout:
+        seconds = min(self._timeout, STUCK_SECONDS) if time.monotonic() - self._stuck.get(i, -STUCK_FOR) < STUCK_FOR else self._timeout
+        return httpx.Timeout(seconds, connect=min(seconds, CONNECT_SECONDS))
+
+    def _went(self, i: int, exc: Exception | None) -> None:
+        """Whether that one answered. A short wait that runs out doesn't start the five minutes again."""
+        if exc is None:
+            self._stuck.pop(i, None)
+        elif isinstance(exc, httpx.ReadTimeout) and time.monotonic() - self._stuck.get(i, -STUCK_FOR) >= STUCK_FOR:
+            self._stuck[i] = time.monotonic()
 
     async def generate(
         self,
@@ -156,11 +175,13 @@ class OllamaClient(LLMClient):
         body = None
         for i, client in enumerate(self._clients):
             try:
-                response = await client.post("/api/chat", json=payload)
+                response = await client.post("/api/chat", json=payload, timeout=self._limits(i))
                 response.raise_for_status()
                 body = response.json()
+                self._went(i, None)
                 break
             except Exception as exc:
+                self._went(i, exc)
                 if i == len(self._clients) - 1 or not _retryable(exc):
                     raise
                 logger.warning("Ollama at %s failed (%s); trying %s", client.base_url, exc, self._clients[i + 1].base_url)
@@ -218,12 +239,13 @@ class OllamaClient(LLMClient):
         for i, client in enumerate(self._clients):
             started = finished = False
             try:
-                async with client.stream("POST", "/api/chat", json=payload) as response:
+                async with client.stream("POST", "/api/chat", json=payload, timeout=self._limits(i)) as response:
                     response.raise_for_status()
                     async for line in response.aiter_lines():
                         if not line.strip():
                             continue
                         body = json.loads(line)
+                        self._went(i, None)
                         if body.get("error"):   # 4.125.0: it says so in the middle, with the 200 already sent
                             raise ModelStopped(f"The model stopped: {str(body['error'])[:200]}")
                         message = body.get("message") or {}
@@ -247,6 +269,7 @@ class OllamaClient(LLMClient):
                     raise ModelStopped("The model stopped partway." if started else "The model stopped before it said anything.")
                 break
             except Exception as exc:
+                self._went(i, exc)
                 # Switch machines only before anything was said: never half an answer from each.
                 if started or i == len(self._clients) - 1 or not _retryable(exc):
                     raise

@@ -25,6 +25,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.core import patience
+
 logger = logging.getLogger(__name__)
 
 FRESH_SECONDS = 60.0
@@ -75,6 +77,8 @@ class RememberedCalendar:
                 fresh = (started, first, last, self.live.events_between(first, last))
             except Exception as exc:
                 self._failed = (self._clock(), exc)
+                if isinstance(exc, OSError):
+                    patience.did_not_answer(self, str(exc), "your calendar")   # NEXT_VERSION
                 raise
             self._failed = None
             with self._lock:
