@@ -206,7 +206,7 @@ def _why(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         if k == "2" and not so:
             return f"The {label} {are}n't {word}."
         if not found.get("at"):
-            return f"The {label} {'have' if are == 'are' else 'has'}n't {'been' if word in ('locked', 'unlocked') else 'gone'} {word} in the last {FURTHEST_DAYS} days, which is as far back as I can see." if not so else f"The {label} {'have' if are == 'are' else 'has'} been {word} for longer than I can see back, so I don't know."
+            return f"The {label} {'have' if are == 'are' else 'has'}n't { {'on': 'come on', 'off': 'gone off', 'open': 'opened', 'closed': 'closed'}.get(word, f'been {word}')} in the last {FURTHEST_DAYS} days, which is as far back as I can see." if not so else f"The {label} {'have' if are == 'are' else 'has'} been {word} for longer than I can see back, so I don't know."
         when = f"The {label} {did} {_when(siris, found['at'])}."
         by = found.get("by") or {}
         if you and by and by.get("kind") != "siris":

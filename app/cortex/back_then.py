@@ -47,6 +47,11 @@ _NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "s
 _PARTS = {"morning": (5, 12), "afternoon": (12, 18), "evening": (17, 23), "night": (20, 33)}
 
 
+def _back(at: datetime, by: timedelta) -> datetime:
+    """`by` earlier (or later, when it's less than nothing) as time really passes: through a change of clocks too."""
+    return (at.astimezone(UTC) - by).astimezone(at.tzinfo)
+
+
 def _midnight(at: datetime, back: int = 0) -> datetime:
     return (at.replace(hour=12) - timedelta(days=back)).replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -62,7 +67,7 @@ def moment(now: datetime, m: re.Match[str], k: str = "") -> datetime | None:
     if got.get(f"ago{k}"):
         n = _NUM.get(got[f"ago{k}"].lower()) or float(got[f"ago{k}"])
         unit = got[f"unit{k}"].lower()
-        return now - timedelta(days=n) if unit.startswith("d") else now - timedelta(hours=n) if unit.startswith("h") else now - timedelta(minutes=n)
+        return now - timedelta(days=n) if unit.startswith("d") else _back(now, timedelta(hours=n) if unit.startswith("h") else timedelta(minutes=n))
     said, day = (got.get(f"at{k}") or got.get(f"atb{k}") or "").lower(), (got.get(f"day{k}") or got.get(f"dayb{k}") or "").lower()
     if not said:
         return None
@@ -245,7 +250,7 @@ def _value(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     said_unit = f"{unit}" if unit == "%" else f" {unit}"
     if over := m.group(f"over{k}"):
         start, end, name = stretch(now, over)
-        if end <= start:
+        if end.timestamp() <= start.timestamp():
             return None
 
         def between(got: Any) -> str:
@@ -266,9 +271,9 @@ def _value(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             return f"I have no reading for the {room} {_said_at(at, now)}. Home Assistant keeps about {FURTHEST_DAYS} days."
         value = got["lowest"]["value"]
         today = float(found[0]["state"]) if re.fullmatch(r"-?[\d.]+", str(found[0].get("state"))) else None
-        return f"The {room} was {value:g}{said_unit} {_said_at(at, now)}." + (f" It's {today:g} now." if today is not None and at < now - timedelta(minutes=20) else "")
+        return f"The {room} was {value:g}{said_unit} {_said_at(at, now)}." + (f" It's {today:g} now." if today is not None and now.timestamp() - at.timestamp() > 1200 else "")
 
-    return Instant([("home_history", {"entity_id": entity, "start": (at - timedelta(minutes=1)).astimezone(UTC).isoformat(timespec="seconds"), "end": at.astimezone(UTC).isoformat(timespec="seconds")})], say)
+    return Instant([("home_history", {"entity_id": entity, "start": (at.astimezone(UTC) - timedelta(minutes=1)).isoformat(timespec="seconds"), "end": at.astimezone(UTC).isoformat(timespec="seconds")})], say)
 
 
 _WAS_IT = _rx(rf"(?:was|were) (?:the |my )?(?P<name>[\w' \-]+?) (?P<state>on|off|open|closed|shut|locked|unlocked|home|out|running|playing) {at_words()}")
@@ -295,7 +300,7 @@ def _was_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         other = {"on": "off", "off": "on", "open": "closed", "closed": "open", "locked": "unlocked", "unlocked": "locked", "home": "out", "out": "home"}[word]
         return f"{'Yes' if so else 'No'}, {label if entity.startswith('person.') and not you else label[0].lower() + label[1:]} {were} {word if so else other} {_said_at(at, now)}."
 
-    return Instant([("home_history", {"entity_id": entity, "start": (at - timedelta(seconds=30)).astimezone(UTC).isoformat(timespec="seconds"), "end": at.astimezone(UTC).isoformat(timespec="seconds"), "states": wanted})], say)
+    return Instant([("home_history", {"entity_id": entity, "start": (at.astimezone(UTC) - timedelta(seconds=30)).isoformat(timespec="seconds"), "end": at.astimezone(UTC).isoformat(timespec="seconds"), "states": wanted})], say)
 
 
 _ON_THEN = _rx(rf"what (?P<lights>lights )?(?:was|were) (?:still )?(?P<state>on|open|running) (?:in (?:the |my )?(?P<room>[\w' ]+?) )?{at_words()}|what (?:was|were) the house (?:doing|like) {at_words('2')}|(?P<who>who was (?:at )?home) {at_words('3')}")
@@ -326,7 +331,7 @@ def _on_then(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             main += (f" Open: {_some(got['open'], 5)}." if got["open"] else "") + (f" Home: {_join(got['home'])}." if got["home"] else " Nobody was home." if got.get("home") is not None else "") + (f" Temperatures: {_some(warm, 6)}." if warm else "")
         return main
 
-    return Instant([("home_then", {"at": at.isoformat(timespec="minutes"), **({"room": room} if room else {})})], say)
+    return Instant([("home_then", {"at": at.isoformat(timespec="seconds"), **({"room": room} if room else {})})], say)
 
 
 _CHANGED = _rx(rf"what(?:'s| has|)? (?:changed|happened|gone on|been going on)(?: (?:in|around) the house| at home)? (?:(?P<near>{at_words()})|(?:in|over|during) the (?:last|past) (?P<n>\d{{1,3}} |half |couple of |few )?(?P<units>minutes?|mins?|hours?|hrs?)|since (?P<since>{_CLOCK}))(?: (?:in|around) the house| at home)?")
@@ -340,7 +345,7 @@ def _what_changed(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         at = moment(now, m)
         if at is None:
             return None
-        start, end = at - timedelta(minutes=10), min(now, at + timedelta(minutes=20))
+        start, end = _back(at, timedelta(minutes=10)), min(now, _back(at, -timedelta(minutes=20)), key=datetime.timestamp)
         said = f"around {_said_at(at, now).removeprefix('at ')}"
     elif m.group("since"):
         c = re.fullmatch(rf"at (?P<at>{_CLOCK})(?P<day>)?", f"at {m.group('since')}", re.I)
@@ -352,7 +357,7 @@ def _what_changed(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         n = (m.group("n") or "1").strip().lower()
         many = {"half": 0.5, "couple of": 2.0, "few": 3.0}.get(n) or float(n if n.isdigit() else 1)
         length = timedelta(hours=many) if m.group("units").lower().startswith("h") else timedelta(minutes=many)
-        start, end, said = now - length, now, f"in the last {_length(length.total_seconds() / 60).removeprefix('1 ') if many == 1 else _length(length.total_seconds() / 60)}"
+        start, end, said = _back(now, length), now, f"in the last {_length(length.total_seconds() / 60).removeprefix('1 ') if many == 1 else _length(length.total_seconds() / 60)}"
 
     def say(got: Any) -> str:
         rows = got["changed"]
@@ -382,7 +387,7 @@ def _through(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     start, end, said = stretch(now, next(m.group(f"over{k}") for k in ("", "2", "3") if m.group(f"over{k}")))
     if said == "last night":
         start, end, said = _midnight(now, 1).replace(hour=23), min(now, _midnight(now).replace(hour=6)), "between 11 pm and 6 am"
-    if end <= start:
+    if end.timestamp() <= start.timestamp():
         return None
 
     def say(got: Any) -> str:
@@ -434,8 +439,8 @@ def _someone(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         at = moment(now, m, k)
         if at is None:
             return None
-        start, end, said = at - timedelta(minutes=10), min(now, at + timedelta(minutes=10)), f"around {_said_at(at, now).removeprefix('at ')}"
-    if end <= start:
+        start, end, said = _back(at, timedelta(minutes=10)), min(now, _back(at, -timedelta(minutes=10)), key=datetime.timestamp), f"around {_said_at(at, now).removeprefix('at ')}"
+    if end.timestamp() <= start.timestamp():
         return None
 
     def say(got: Any) -> str:

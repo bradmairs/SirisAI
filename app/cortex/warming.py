@@ -175,7 +175,9 @@ def _not_set(siris: "SirisAI", room: str) -> str:
     if len(hot) > 1:
         return f"There's more than one heater in the {room}, so I can't tell which did the warming."
     missing = _join([x for x, there in (("a temperature sensor", warm), ("a heater", hot)) if not there])
-    return f"I can't tell: Home Assistant has no {missing.removeprefix('a ')} set in the {room}. Put {'them' if ' and ' in missing else 'it'} in that room there and I'll work it out."
+    if not warm and not hot:
+        return f"I can't tell: Home Assistant has neither a heater nor a temperature sensor set in the {room}. Put them in that room there and I'll work it out."
+    return f"I can't tell: Home Assistant has no {missing.removeprefix('a ')} set in the {room}. Put it in that room there and I'll work it out."
 
 
 def _working(siris: "SirisAI", m: re.Match[str]) -> Instant | None:

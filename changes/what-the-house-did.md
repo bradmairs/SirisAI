@@ -7,6 +7,7 @@ kind: feature
 - **What was that notification?** The last thing it sent, word for word, and everything it sent today. If it sent nothing, it says the alert came from another app.
 - **Power and Plex.** "Why is the power use so high today?" sets each device against its usual by this time of day. "Why is Plex buffering?" says whether the server is struggling to convert the film, or it's the Wi-Fi.
 - "Did the bedtime automation run?" and "why didn't it?".
+- "An hour ago" is right on the nights the clocks change too.
 - "The heater" is no longer mistaken for the hot water.
 
 ## Milestone
