@@ -325,7 +325,7 @@ def test_music_tools(client: TestClient, monkeypatch: Any) -> None:
     assert music.MusicPlayTool(siris).run(query="Rumours", room="lounge", media_type="album")["on"] == "Lounge Speaker"
     assert music.MusicNowPlayingTool(siris).run()[0] == {"where": "Lounge Speaker", "title": "Dreams", "artist": "Fleetwood Mac", "album": None}
     assert music.MusicPauseAllTool(siris).run()["paused"] == ["Lounge Speaker"]
-    assert music.MusicMoveTool(siris).run(to_room="kitchen") == {"moved": True, "from": "Lounge Speaker", "to": "Kitchen Speaker", "message": "Done, it's on the Kitchen Speaker now."}
+    assert music.MusicMoveTool(siris).run(to_room="kitchen") == {"moved": True, "from": "Lounge Speaker", "to": "Kitchen Speaker", "entity_id": "media_player.kitchen", "message": "Done, it's on the Kitchen Speaker now."}
     assert ha.calls[-1] == ("music_assistant", "transfer_queue", "media_player.kitchen", {"source_player": "media_player.lounge"})
 
 

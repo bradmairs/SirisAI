@@ -74,7 +74,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import away, card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, why, without_model
+from app.cortex import away, card_reply, carry_on, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.home_assistant import came_true
 from app.learning import from_chat, stumbles, to_model
@@ -763,6 +763,20 @@ class Cortex:
             siris.conversation.replace_answer(conversation_id, answer, result.response)
             await self._emit({"type": "content", "delta": f" {ask}"})
 
+    async def _carry_on(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
+        """"A bit brighter", "make that 30 minutes", "and eggs" (NEXT_VERSION, app/cortex/carry_on.py)."""
+        try:
+            meant = await asyncio.to_thread(carry_on.whole, siris, conversation_id, prompt)
+        except Exception:  # noqa: BLE001 - the model reads the conversation, then
+            logger.info("Working out what a short message follows on from failed", exc_info=True)
+            return None
+        if meant is None:
+            return None
+        if isinstance(meant, later.Several):
+            self.timer.path = "quick"
+            return await self._several(siris, conversation_id, meant)
+        return await self._quick(siris, conversation_id, meant) or await self._instant(siris, conversation_id, meant)
+
     async def _misheard(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """"Turn of the launch lamp" (4.99.0, app/cortex/misheard.py)."""
         try:
@@ -967,6 +981,9 @@ class Cortex:
             two = await self._mixed(siris, conversation_id, prompt) if self._doubted is None else None
             if two is not None:
                 return two
+            carried = await self._carry_on(siris, conversation_id, prompt) if self._doubted is None else None
+            if carried is not None:
+                return carried
             put_right = await self._misheard(siris, conversation_id, prompt) if self._doubted is None else None
             if put_right is not None:
                 return put_right

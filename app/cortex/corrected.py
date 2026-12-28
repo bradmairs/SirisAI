@@ -52,6 +52,11 @@ def _before(siris: "SirisAI", conversation_id: str, now: datetime) -> tuple[str,
     return None
 
 
+def says_so(text: str) -> bool:
+    """"No, I meant the kitchen": a correction, whatever it was of."""
+    return _SAID.match(" ".join(text.split()).strip(" .!?")) is not None
+
+
 def did_something(siris: "SirisAI", conversation_id: str, now: datetime) -> bool:
     """Whether the turn before this one changed anything: not only looked, and not only tried and failed (4.105.2)."""
     from app.plugins.base import ToolPermission

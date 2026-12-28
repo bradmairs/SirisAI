@@ -528,7 +528,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
-    from app.cortex import anchored, around, change, comforts, corrected, errands, everyday, followed, here, instant, jot, kept, later, mine, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
+    from app.cortex import anchored, around, carry_on, change, comforts, corrected, errands, everyday, followed, here, instant, jot, kept, later, mine, owing, plans, rooms, schedules, spaces, spoken, tasks, taught, that, warming, whenever
 
     if not siris.settings.quick_commands:
         return None
@@ -543,6 +543,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
+        text = carry_on.first(siris, conversation_id, text) or text   # NEXT_VERSION: "stop it", straight after a timer
         text = that.filled(siris, conversation_id, text)   # 4.101.0: "remind me about the second one tomorrow"
         tidy = here.fill(spoken.tidy(text))   # 4.96.0: "in here" is the room you're in
         if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):

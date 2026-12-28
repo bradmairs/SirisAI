@@ -171,7 +171,7 @@ def move(siris: Any, to_room: str, from_player: str | None = None) -> dict[str, 
     if source["entity_id"] == target["entity_id"]:
         return {"moved": False, "note": f"It's already playing on the {_name(target)}.", "message": f"It's already playing on the {_name(target)}."}
     client.call_service("music_assistant", "transfer_queue", target["entity_id"], source_player=source["entity_id"])
-    return {"moved": True, "from": _name(source), "to": _name(target), "message": f"Done, it's on the {_name(target)} now."}
+    return {"moved": True, "from": _name(source), "to": _name(target), "entity_id": target["entity_id"], "message": f"Done, it's on the {_name(target)} now."}
 
 
 def follow(siris: Any) -> dict[str, Any] | None:

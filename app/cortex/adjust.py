@@ -25,7 +25,7 @@ _BRIGHTER = re.compile(rf"^(?:make {_NAME}{_BIT} (?P<way>brighter|dimmer|darker)
 _WARMER = re.compile(rf"^make (?:it|{_NAME}|it in {_NAME.replace('<name>', '<name2>')}){_BIT} (?P<way>warmer|hotter|cooler|colder)(?: in (?:here|{_NAME.replace('<name>', '<name3>')}))?$", re.I)
 _VOLUME = re.compile(rf"^(?:(?:turn |put )?(?:the )?volume (?P<way>up|down)|(?:turn|put) (?P<way2>up|down) the volume|(?:make it |a bit |turn it )?(?P<way3>louder|quieter)){_BIT}"
                      rf"(?: (?:on|in) {_NAME})?$|^(?:turn|put) (?P<way4>up|down) {_NAME.replace('<name>', '<name2>')} volume$|^(?:turn|put) {_NAME.replace('<name>', '<name3>')} volume (?P<way5>up|down)$", re.I)
-_VOLUME_TO = re.compile(rf"^(?:set |turn |put )?(?:the )?volume (?:(?:on|of) {_NAME} )?(?:to |at |down to |up to )?(?P<pct>\d{{1,3}}) ?(?:%|percent)?$", re.I)
+_VOLUME_TO = re.compile(rf"^(?:set |turn |put )?(?:the )?volume (?:(?:on|of|in|for) {_NAME} )?(?:to |at |down to |up to )?(?P<pct>\d{{1,3}}) ?(?:%|percent)?(?: (?:on|in) (?P<name2>(?:the |my )?[\w'&\- ]+?))?$", re.I)
 _PLAYER = re.compile(r"^(?P<action>pause|play|resume|stop|mute|unmute|next|skip|previous)(?: (?:it|this|that|the music|music|(?:this |the |the next )?episode|the song|this song|that song|song|track|this track|the next song))?$", re.I)
 _SKIP = re.compile(r"^(?:next|skip|previous)\b|\b(?:song|track)$", re.I)
 _COLOUR = re.compile(rf"^(?:turn|make|set|change|switch) {_NAME}(?: to)? (?P<colour>red|green|blue|yellow|orange|purple|pink|cyan|turquoise|magenta|gold|teal|lavender|"
@@ -296,7 +296,7 @@ def plan(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
         way = _first(m, "way", "way2", "way3", "way4", "way5")
         return _volume(siris, _first(m, "name", "name2", "name3"), way in ("up", "louder"), _first(m, "bit"))
     if (m := _VOLUME_TO.match(text)) and int(m.group("pct")) <= 100:
-        return _control(siris, _player(siris, _first(m, "name")), "volume", f"Done, the {{}} is at {int(m.group('pct'))}% volume.", volume_percent=int(m.group("pct")))
+        return _control(siris, _player(siris, _first(m, "name", "name2")), "volume", f"Done, the {{}} is at {int(m.group('pct'))}% volume.", volume_percent=int(m.group("pct")))
     if m := _PLAYER.match(text):
         said = m.group("action").lower()
         action = {"resume": "play", "skip": "next"}.get(said, said)
