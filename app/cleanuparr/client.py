@@ -1,18 +1,5 @@
-"""Thin client for Cleanuparr -- stalled/failed download cleanup for
-*arr apps and download clients.
-
-EVEN LESS CONFIDENTLY VERIFIED THAN LISTENARR (see
-app/listenarr/client.py's docstring): no solid reference documentation
-for Cleanuparr's API was available to build against at all, so this is
-deliberately limited to a health-check-style status call against a path
-convention common to ASP.NET Core apps (Cleanuparr's apparent stack),
-rather than guessing at endpoints for its actual cleanup/blocklist
-functionality and shipping something that looks more verified than it
-is. Once you can point this at a real running instance -- or its
-OpenAPI/Swagger spec, if it publishes one, via POST /siris/integrations
-(milestone 32) -- that's the way to get real coverage here, not more
-hand-written guesses in this file.
-"""
+"""Client for Cleanuparr, which removes stalled and unwanted downloads for the *arr apps. Checked against its source
+(Cleanuparr.Api/Controllers, December 2026)."""
 
 import httpx
 
@@ -32,6 +19,25 @@ class CleanuparrClient:
         if "application/json" in content_type:
             return response.json()
         return {"status": response.text.strip() or "ok"}
+
+    def done(self, days: int = 7) -> dict:
+        """What it did in that many days. Dry runs aren't counted: nothing was removed."""
+        response = self._client.get("/api/v2/stats", params={"hours": max(1, min(8760, int(days) * 24))})
+        response.raise_for_status()
+        stats = response.json()
+
+        def part(name: str) -> dict:
+            return stats.get(name) or {}
+
+        return {
+            "days": days,
+            "removed": part("removals").get("total") or 0,
+            "removed_because": {k: n for k, n in (part("removals").get("byReason") or {}).items() if n},
+            "finished_and_tidied": part("cleaned").get("total") or 0,
+            "recovered_by_themselves": part("strikes").get("recovered") or 0,
+            "searched_again": part("searches").get("total") or 0,
+            "replacements_found": part("searches").get("grabbed") or 0,
+        }
 
     def close(self) -> None:
         self._client.close()

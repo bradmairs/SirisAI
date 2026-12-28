@@ -353,7 +353,7 @@ _PLAYING = _rx(r"what(?:'s| is)(?: currently)? playing(?: (?:right now|now|at th
 _MUSIC = _rx(r"what (?:music|song) is(?: this| playing| on)(?: (?:right now|now))?|what(?:'s| is) this song")
 _PLEX = _rx(r"(?:is |what is |what's |who's |who is )?(?:any(?:one|body) )?(?:watching|playing|on|using) (?:on )?plex(?: (?:right now|now|at the moment))?|what(?:'s| is) (?:being watched|playing) on plex(?: (?:right now|now))?")
 _WATCHED = _rx(r"what (?:did|has|have) (?P<name>i|[a-z][a-z'\-]+)(?: (?:just|recently|last))? watch(?:ed)?(?: (?:on plex|last|recently|lately|most recently))*|what(?:'s| is| was) the last thing (?P<name2>i|[a-z][a-z'\-]+) watched(?: on plex)?")
-_EPISODES = _rx(r"(?:when(?:'s| is) the next episode(?: of (?:the shows i follow|my shows))?|(?:what|which|any) (?:new )?(?:episodes|shows) (?:are (?:on|out|coming(?: up)?)|this week|air(?:ing)?)(?: this week)?|what(?:'s| is) (?:coming up |on )?(?:on )?(?:tv|sonarr) this week|(?:are there )?any new episodes(?: (?:this week|out|tonight|coming up))?)")
+_EPISODES = _rx(r"(?:when(?:'s| is) the next episode(?: of (?:the shows i follow|my shows))?|(?:what|which|any) (?:new )?(?:episodes|shows) (?:(?:are )?(?:on|out|coming(?: up)?)|this week|air(?:ing)?)(?: this week)?|what(?:'s| is) (?:coming up |on )?(?:on )?(?:tv|sonarr) this week|(?:are there )?any new episodes(?: (?:this week|out|tonight|coming up))?)")
 _DOWNLOADS = _rx(r"what(?:'s| is| movies are| films are| shows are)(?: currently)? downloading(?: (?:right now|now))?|is anything downloading(?: (?:right now|now))?")
 
 
@@ -430,7 +430,7 @@ def _episodes(siris: "SirisAI", m: re.Match[str]) -> Instant:
         rows = sorted((r for r in _rows(found) if r.get("series_title") and r.get("air_date")), key=lambda r: str(r["air_date"]))
         if not rows:
             return "No new episodes in the next week."
-        return _some([f"{r['series_title']} {_day(date.fromisoformat(str(r['air_date'])[:10]), today)}" for r in rows], 6) + "."
+        return _some(list(dict.fromkeys(f"{r['series_title']} {_day(date.fromisoformat(str(r['air_date'])[:10]), today)}" for r in rows)), 6) + "."   # a whole season comes out in one day
 
     return Instant([("sonarr_calendar", {"days_ahead": 7})], say)
 
@@ -439,7 +439,9 @@ def _downloads(siris: "SirisAI", m: re.Match[str]) -> Instant:
     def say(films: Any, shows: Any) -> str:
         if films is None and shows is None:
             raise _Miss
-        names = [str(r["title"]) for part in (films, shows) if part is not None for r in _rows(part) if r.get("title")]
+        from app.cortex.screens import loads
+
+        names = [r["called"] for r in loads([r for part in (films, shows) if part is not None for r in _rows(part)])]
         return f"{_count(len(names), 'download')}: {_some(names)}." if names else "Nothing's downloading."
 
     return Instant([("radarr_queue", {}), ("sonarr_queue", {})], say, optional=True)
@@ -1293,9 +1295,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import agenda, anchored, around, back_then, cause, comforts, day, devices, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, owing, phones, premises, recap, rooms, screens, spaces, tagged, tasks, taught, trends, warming, worked
+    from app.cortex import agenda, anchored, shelf, around, back_then, cause, comforts, day, devices, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, owing, phones, premises, recap, rooms, screens, spaces, tagged, tasks, taught, trends, warming, worked
 
-    return [*taught.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST]
+    return [*taught.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

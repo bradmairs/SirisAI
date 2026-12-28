@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.cortex import voiced
+from app.household import seen
 from app.notify import quiet
 
 if TYPE_CHECKING:
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 CURSOR_KEY = "door_cursor"
 LAST_KEY = "door_last"
 COOLDOWN = timedelta(minutes=3)
+STALE = timedelta(minutes=5)   # they've gone: SirisAI or Frigate was off for a bit
 _DOORISH = re.compile(r"door|porch|front|doorbell|entry", re.I)
 _COURIER = re.compile(r"\b(parcel|package|courier|delivery|delivering|box|uniform|post(?:ie|man|woman)?|australia post|dhl|ups|fedex|amazon)\b", re.I)
 _EXPECTED = ("OutForDelivery", "AvailableForPickup", "InTransit")
@@ -69,15 +71,11 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
         return []
     now = now or datetime.now(UTC)
     events = client.recent_events(label="person", limit=15)
-    cursor = siris.state.get(CURSOR_KEY)
-    newest = max((e["start_time"] for e in events if e.get("start_time")), default=cursor)
-    if cursor is None:   # first run: start from now, never announce old visitors
-        siris.state.set(CURSOR_KEY, newest or now.isoformat())
+    unseen = seen.new(siris, CURSOR_KEY, events, now)
+    if unseen is None:   # first run: start from now, never announce old visitors
         return []
-    if newest:
-        siris.state.set(CURSOR_KEY, newest)
     cameras = door_cameras(siris, sorted({e.get("camera") or "" for e in events}))
-    fresh = [e for e in events if e.get("start_time") and e["start_time"] > cursor and e.get("camera") in cameras]
+    fresh = [e for e in unseen if e.get("camera") in cameras and now - seen.when(e) <= STALE]
     if not fresh or _armed(siris):
         return []
     last: dict[str, str] = siris.state.get(LAST_KEY) or {}

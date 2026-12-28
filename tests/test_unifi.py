@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 
 import pytest
 import httpx
@@ -13,7 +14,8 @@ from app.plugins.builtin.unifi import (
     UniFiRestartDeviceTool,
     UniFiUnblockClientTool,
 )
-from app.unifi.client import UniFiClient
+from app.unifi.client import RenameRefused, UniFiClient
+from tests.real_services import Unifi
 
 _SITES_RESPONSE = {
     "offset": 0,
@@ -119,7 +121,6 @@ def test_list_clients_reuses_cached_site_id_across_calls() -> None:
             "name": "brads-laptop",
             "ip_address": "192.168.1.50",
             "connected_at": "t",
-            "blocked": None,
         }
     ]
     assert second == first
@@ -151,7 +152,6 @@ def test_list_clients_handles_bare_list_response_for_devices_and_clients() -> No
             "name": "brads-laptop",
             "ip_address": "192.168.1.50",
             "connected_at": "t",
-            "blocked": None,
         }
     ]
     client.close()
@@ -235,34 +235,45 @@ def test_resolve_client_returns_no_matches_when_nothing_fits() -> None:
 # -- block_client / unblock_client
 
 
-def test_block_client_posts_block_action() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        assert request.method == "POST"
-        assert (
-            request.url.path
-            == f"/proxy/network/integration/v1/sites/{_SITE_ID}/clients/client-1/actions"
-        )
-        assert json.loads(request.content) == {"action": "BLOCK"}
-        return httpx.Response(200, json={})
+def _real(**kw) -> tuple[Unifi, UniFiClient]:
+    real = Unifi([{"id": "client-1", "macAddress": "AA:BB:CC:DD:EE:01", "name": "kid-phone"}, {"id": "client-2", "macAddress": "AA:BB:CC:DD:EE:02", "name": "tv"}],
+                 [{"mac": "aa:bb:cc:dd:ee:09", "name": "old-tablet", "blocked": True}], **kw)
+    return real, UniFiClient(base_url="https://unifi.local", api_key="k", transport=real.transport())
 
-    client = _mock_client(handler)
-    result = UniFiBlockClientTool(client).run(client_id="client-1")
-    assert result == {"blocked": True, "client_id": "client-1"}
+
+def test_blocking_and_unblocking_as_unifi_really_does_it() -> None:
+    real, client = _real()
+    block, unblock = UniFiBlockClientTool(client), UniFiUnblockClientTool(client)
+    result = block.run(client_id="client-1")
+    assert result == {"mac": "aa:bb:cc:dd:ee:01", "blocked": True, "client_id": "client-1"} and "aa:bb:cc:dd:ee:01" in real.blocked
+    assert block.verify({"client_id": "client-1"}, result).verified is True
+    assert unblock.verify({"client_id": "client-1"}, result).verified is False
+    # it's gone from the connected ones now, and is still found
+    assert [c["name"] for c in client.list_clients()] == ["tv"]
+    assert sorted(c["name"] for c in UniFiListClientsTool(client).run(blocked=True)) == ["kid-phone", "old-tablet"]
+    found = UniFiResolveClientTool(client).run(name_hint="old-tablet")
+    assert found["matches"][0]["mac"] == "aa:bb:cc:dd:ee:09"
+    result = unblock.run(client_id="client-1")
+    assert unblock.verify({"client_id": "client-1"}, result).verified is True and real.blocked == {"aa:bb:cc:dd:ee:09"}
+    unblock.run(client_id="aa:bb:cc:dd:ee:09")
+    assert not real.blocked
     client.close()
 
 
-def test_unblock_client_posts_unblock_action() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        assert json.loads(request.content) == {"action": "UNBLOCK"}
-        return httpx.Response(200, json={})
+def test_a_key_that_may_only_look_says_so() -> None:
+    _, client = _real(view_only=True)
+    with pytest.raises(RenameRefused, match="can only view the network"):
+        UniFiBlockClientTool(client).run(client_id="client-1")
+    with pytest.raises(ValueError, match="can't see that device"):
+        UniFiBlockClientTool(client).run(client_id="client-77")
+    client.close()
 
-    client = _mock_client(handler)
-    result = UniFiUnblockClientTool(client).run(client_id="client-1")
-    assert result == {"blocked": False, "client_id": "client-1"}
+
+def test_intrusion_alerts_after_network_11_moved_them() -> None:
+    real, client = _real(network=11)
+    now = datetime.now(UTC)
+    real.threats = [{"timestamp": int(now.timestamp() * 1000) - 60_000, "message": "Port scan"}, {"timestamp": 1000, "message": "ages ago"}]
+    assert len(client.ips_events(24)) == 1
     client.close()
 
 
@@ -278,101 +289,10 @@ def test_unblock_client_requires_confirmation() -> None:
 # gap this codebase's other verify()s close.
 
 
-def test_block_client_verify_reports_success_when_client_shows_blocked() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        return httpx.Response(
-            200,
-            json={"data": [{"id": "client-1", "name": "kid-phone", "blocked": True}]},
-        )
-
-    client = _mock_client(handler)
-    verification = UniFiBlockClientTool(client).verify({"client_id": "client-1"}, {})
-    assert verification.verified is True
-    assert "client-1" in verification.detail
-    client.close()
-
-
-def test_block_client_verify_reports_failure_when_client_not_blocked() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        return httpx.Response(
-            200,
-            json={"data": [{"id": "client-1", "name": "kid-phone", "blocked": False}]},
-        )
-
-    client = _mock_client(handler)
-    verification = UniFiBlockClientTool(client).verify({"client_id": "client-1"}, {})
-    assert verification.verified is False
-    client.close()
-
-
-def test_block_client_verify_raises_not_implemented_when_client_not_found() -> None:
-    """Genuinely ambiguous without a real controller to confirm against
-    -- see UniFiBlockClientTool.verify()'s own docstring."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        return httpx.Response(200, json={"data": []})
-
-    client = _mock_client(handler)
-    with pytest.raises(NotImplementedError):
-        UniFiBlockClientTool(client).verify({"client_id": "client-1"}, {})
-    client.close()
-
-
 def test_block_client_verify_raises_not_implemented_without_a_client_id() -> None:
     client = _mock_client(lambda r: httpx.Response(200, json=_SITES_RESPONSE))
     with pytest.raises(NotImplementedError):
         UniFiBlockClientTool(client).verify({}, {})
-    client.close()
-
-
-def test_unblock_client_verify_reports_success_when_client_not_blocked() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        return httpx.Response(
-            200,
-            json={"data": [{"id": "client-1", "name": "kid-phone", "blocked": False}]},
-        )
-
-    client = _mock_client(handler)
-    verification = UniFiUnblockClientTool(client).verify({"client_id": "client-1"}, {})
-    assert verification.verified is True
-    client.close()
-
-
-def test_unblock_client_verify_reports_success_when_client_not_found() -> None:
-    """Unlike blocking, absence here doesn't contradict success -- it
-    just means nothing has reconnected yet."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        return httpx.Response(200, json={"data": []})
-
-    client = _mock_client(handler)
-    verification = UniFiUnblockClientTool(client).verify({"client_id": "client-1"}, {})
-    assert verification.verified is True
-    client.close()
-
-
-def test_unblock_client_verify_reports_failure_when_client_still_blocked() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        return httpx.Response(
-            200,
-            json={"data": [{"id": "client-1", "name": "kid-phone", "blocked": True}]},
-        )
-
-    client = _mock_client(handler)
-    verification = UniFiUnblockClientTool(client).verify({"client_id": "client-1"}, {})
-    assert verification.verified is False
     client.close()
 
 
@@ -386,21 +306,10 @@ def test_unblock_client_verify_raises_not_implemented_without_a_client_id() -> N
 # -- reconnect_client
 
 
-def test_reconnect_client_posts_reconnect_action() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/proxy/network/integration/v1/sites":
-            return httpx.Response(200, json=_SITES_RESPONSE)
-        assert request.method == "POST"
-        assert (
-            request.url.path
-            == f"/proxy/network/integration/v1/sites/{_SITE_ID}/clients/client-1/actions"
-        )
-        assert json.loads(request.content) == {"action": "RECONNECT"}
-        return httpx.Response(200, json={})
-
-    client = _mock_client(handler)
-    result = UniFiReconnectClientTool(client).run(client_id="client-1")
-    assert result == {"reconnected": True, "client_id": "client-1"}
+def test_reconnecting_a_client() -> None:
+    real, client = _real()
+    assert UniFiReconnectClientTool(client).run(client_id="client-2")
+    assert real.asked[-1][2] == {"cmd": "kick-sta", "mac": "aa:bb:cc:dd:ee:02"}
     client.close()
 
 

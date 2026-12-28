@@ -87,6 +87,7 @@ def test_queue_maps_records() -> None:
             "timeleft": "00:05:00",
             "size": 500,
             "sizeleft": 50,
+            "show": None, "season": None, "episode": None, "download_id": None, "problem": None,
         }
     ]
     client.close()
@@ -395,6 +396,8 @@ def test_calendar_maps_episode_fields_and_includes_series() -> None:
             "season_number": 2,
             "episode_number": 1,
             "air_date": "2026-01-17",
+            "airs_at": None,
+            "here": False,
         }
     ]
     client.close()

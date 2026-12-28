@@ -362,7 +362,7 @@ def test_the_calendar_starts_from_today_here(which: str, monkeypatch: pytest.Mon
         def now(cls, tz=None):  # noqa: ANN001, ANN206
             return datetime(2026, 12, 20, 21, 0, tzinfo=UTC).astimezone(tz) if tz else datetime(2026, 12, 20, 21, 0)
 
-    monkeypatch.setattr(module, "datetime", Morning)
+    monkeypatch.setattr("app.radarr.client.datetime", Morning)   # Sonarr uses the same days
     asked: list[str] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -371,7 +371,7 @@ def test_the_calendar_starts_from_today_here(which: str, monkeypatch: pytest.Mon
 
     cls = getattr(module, f"{which.capitalize()}Client")
     cls("http://x", "k", timezone="Australia/Melbourne", transport=httpx.MockTransport(answer)).calendar()
-    assert asked[0].startswith("2026-12-21")
+    assert asked[0] == "2026-12-20T13:00:00Z"   # midnight on the 21st in Melbourne
 
 
 def test_the_main_loop_is_known_without_the_scheduler() -> None:
@@ -394,7 +394,7 @@ def test_a_blank_name_and_a_nas_or_ear_that_sends_nothing(client: TestClient, mo
     nas = SynologyClient("http://nas", "u", "p", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"success": True, "data": None})))
     with pytest.raises(RuntimeError, match="no session"):
         nas.login()
-    assert nas.get_system_status() == {} and nas.get_storage_info() == {} and nas.get_backup_tasks() == []
+    assert nas.get_system_status()["model"] is None and nas.get_storage_info() == {"volumes": [], "disks": []} and nas.get_backup_tasks() == []
     ear = OpenAICompatibleSTTClient("http://ear", "m")
     ear._client = httpx.AsyncClient(base_url="http://ear", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={"text": None})))
     assert asyncio.run(ear.transcribe(b"x")) == ""

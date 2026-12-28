@@ -89,7 +89,7 @@ def _inverse_home_assistant_call_service(
 def _inverse_unifi_block_client(
     arguments: dict[str, Any], result: Any
 ) -> tuple[str, dict[str, Any]] | None:
-    client_id = arguments.get("client_id")
+    client_id = (result.get("mac") if isinstance(result, dict) else None) or arguments.get("client_id")
     if not client_id:
         return None
     return "unifi_unblock_client", {"client_id": client_id}
@@ -98,7 +98,7 @@ def _inverse_unifi_block_client(
 def _inverse_unifi_unblock_client(
     arguments: dict[str, Any], result: Any
 ) -> tuple[str, dict[str, Any]] | None:
-    client_id = arguments.get("client_id")
+    client_id = (result.get("mac") if isinstance(result, dict) else None) or arguments.get("client_id")
     if not client_id:
         return None
     return "unifi_block_client", {"client_id": client_id}

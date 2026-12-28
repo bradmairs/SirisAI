@@ -474,12 +474,12 @@ def _asks(siris: "SirisAI", found: QuickPlan, excluded: set[str]) -> bool:
     the model choosing it. It still waits for the OK, exactly as when the model asks."""
     return found.tool in ("home_assistant_call_service", "schedule_for_cheap_energy", "home_assistant_clear_todo_list", "home_assistant_create_automation", "accept_habit_suggestion", "home_assistant_delete_automation", "schedule_move",
                           "docker_restart_container",
-                          "docker_update_containers", "radarr_add_movie", "sonarr_add_series", "unifi_block_client", "unifi_unblock_client", "phone_message") and siris.tools.get(found.tool) is not None and found.tool not in excluded
+                          "docker_update_containers", "radarr_add_movie", "sonarr_add_series", "unifi_block_client", "unifi_unblock_client", "radarr_remove_queue_item", "sonarr_remove_queue_item", "phone_message") and siris.tools.get(found.tool) is not None and found.tool not in excluded
 
 
 def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
     """One plain command."""
-    from app.cortex import around, comforts, devices, facts, here, phones, premises, screens
+    from app.cortex import around, comforts, devices, facts, here, phones, premises, screens, shelf
 
     text = re.sub(r"^(open|close|shut) all (?:of )?(?:the |my )?(?=[\w' ]*(?:blinds|curtains|shades|shutters)$)", r"\1 the ", text, flags=re.I)   # 4.109.0
     text = re.sub(r"^((?:turn|switch|put) (?:on|off)) all (?:of )?(?:the |my )?(lights? (?:upstairs|downstairs))$", r"\1 the \2", text, flags=re.I)   # 4.118.0
@@ -490,7 +490,7 @@ def _single(siris: "SirisAI", text: str) -> QuickPlan | Question | None:
         found = attempt(siris, text)
         if found is not None:
             return found
-    return facts.command(siris, text) or around.command(siris, text) or premises.command(siris, text) or screens.command(siris, text) or phones.command(siris, text) or comforts.command(siris, text) or devices.command(siris, text)   # 4.98.0, 4.104.0, 4.105.0
+    return facts.command(siris, text) or around.command(siris, text) or premises.command(siris, text) or shelf.command(siris, text) or screens.command(siris, text) or phones.command(siris, text) or comforts.command(siris, text) or devices.command(siris, text)   # 4.98.0, 4.104.0, 4.105.0
 
 
 _NO_HALF = re.compile(r"\bat (?P<h>\d{1,2})(?P<m>[:.][0-5]\d)?(?: ?o'?clock)?(?! ?(?:am|pm|a\.m|p\.m|%|percent|degrees)|[\d:.])", re.I)

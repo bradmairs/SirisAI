@@ -148,7 +148,9 @@ def q(kind, n=14):
         "pageSize": 10,
         "totalRecords": n,
         "records": [
-            {"id": i, "title": f"{kind} item {i}", "status": "downloading", "timeleft": "00:20:00", "size": 5e9, "sizeleft": 2e9} for i in range(n)
+            {"id": i, "title": f"{kind}.item.{i}.1080p-GRP", "downloadId": f"D{min(i, 9)}", "trackedDownloadStatus": "warning" if i == 2 else "ok", "trackedDownloadState": "importPending" if i == 2 else "downloading",
+             "statusMessages": [{"title": "x", "messages": ["No files found are eligible for import in /d/x"]}] if i == 2 else [],
+             **({"movieId": i % 3, "movie": MOV[i % 3]} if kind == "radarr" else {"seriesId": 1, "series": {"title": "Severance"}, "seasonNumber": 2, "episode": {"episodeNumber": i + 1}}), "status": "downloading", "timeleft": "00:20:00", "size": 5e9, "sizeleft": 2e9} for i in range(n)
         ],
     }
 
@@ -259,6 +261,10 @@ def unifi(path, m):
         return {"data": [{"id": "site1", "internalReference": "default", "name": "Default"}]}
     if path.endswith("/devices"):
         return {"data": [{"id": "d1", "name": "Gateway", "model": "UCG", "state": "ONLINE"}]}
+    if "/actions" in path and "/clients/" in path:
+        return (404, {"message": "Not found"})
+    if path.endswith("/rest/user"):
+        return {"data": [{**s, "blocked": i == 3} for i, s in enumerate(STA)]}
     if path.endswith("/clients"):
         return {
             "data": [
@@ -363,17 +369,20 @@ def ollama(path, body):
 
 
 def syn(p):
-    a = p.get("api", [""])[0]
+    """DSM: a wrong name is error 102 with a 200, and storage comes under its own name."""
+    a, m = p.get("api"), p.get("method")
     d = {
-        "SYNO.API.Auth": {"sid": "z"},
-        "SYNO.Core.System": {"model": "DS920+", "temperature": 44, "up_time": "100:2:3", "firmware_ver": "DSM 7"},
-        "SYNO.Core.Storage": {
-            "volumes": [{"id": "volume_1", "status": "normal", "size": {"total": "8000000000000", "used": "6000000000000"}}],
-            "disks": [{"id": "sda", "status": "normal", "temp": 38}],
+        ("SYNO.API.Auth", "login"): {"sid": "z"},
+        ("SYNO.API.Auth", "logout"): {},
+        ("SYNO.DSM.Info", "getinfo"): {"model": "DS920+", "temperature": 44, "temperature_warn": False, "uptime": 360123, "version_string": "DSM 7.2.2-72806"},
+        ("SYNO.Storage.CGI.Storage", "load_info"): {
+            "volumes": [{"id": "volume_1", "status": "normal", "device_type": "raid_5", "size": {"total": "8000000000000", "used": "6000000000000"}}],
+            "disks": [{"id": "sata1", "name": "Drive 1", "status": "normal", "smart_status": "normal", "temp": 38, "exceed_bad_sector_thr": False, "below_remain_life_thr": False}],
         },
-        "SYNO.Backup.Task": {"tasks": [{"task_id": 1, "name": "Nightly", "last_bkp_result": "done"}], "last_bkp_time": "2026/12/20 03:00"},
-    }.get(a, {})
-    return {"success": True, "data": d}
+        ("SYNO.Backup.Task", "list"): {"task_list": [{"task_id": 1, "name": "Nightly"}]},
+        ("SYNO.Backup.Task", "status"): {"task_id": 1, "state": "backupable", "last_bkp_result": "done", "last_bkp_time": (now() - timedelta(hours=6)).strftime("%Y/%m/%d %H:%M"), "next_bkp_time": (now() + timedelta(hours=18)).strftime("%Y/%m/%d %H:%M")},
+    }.get((a, m))
+    return {"success": True, "data": d} if d is not None else {"success": False, "error": {"code": 102}}
 
 
 def ha(path, m, p, body):
@@ -469,7 +478,8 @@ def arr(which, path, m, p, body):
         return L
     if path.endswith("/queue"):
         r = q(which)
-        r["records"] = r["records"][: int(p.get("pageSize", ["10"])[0])]
+        size, page = int(p.get("pageSize", ["10"])[0]), int(p.get("page", ["1"])[0])
+        r["records"] = r["records"][(page - 1) * size: page * size]
         return r
     if path.endswith("/rootfolder"):
         return [{"id": 1, "path": "/data", "freeSpace": 9e11}]
@@ -479,7 +489,7 @@ def arr(which, path, m, p, body):
         return (
             MOV[:2]
             if which == "radarr"
-            else [{"title": "Ep", "seasonNumber": 1, "episodeNumber": 2, "airDate": now().strftime("%Y-%m-%d"), "series": {"title": "Andor"}}]
+            else [{"title": "Ep", "seasonNumber": 1, "episodeNumber": 2, "airDate": now().strftime("%Y-%m-%d"), "airDateUtc": iso(3), "hasFile": False, "series": {"title": "Andor"}}]
         )
     if re.search(r"/(movie|series)$", path):
         return L if m == "GET" else {**L[0]}
@@ -508,16 +518,23 @@ def route(svc, path, m, p, body):
     if svc in ("radarr", "sonarr"):
         return arr(svc, path, m, p, body)
     if svc == "bazarr":
-        return {"data": [{"title": "Heat", "seriesTitle": "Andor", "episode_title": "E", "missing_subtitles": [{"name": "English"}]}]}
+        if path == "/api/system/tasks":
+            return {"data": [{"job_id": f"wanted_search_missing_subtitles_{k}", "name": k} for k in ("series", "movies")]} if m == "GET" else {}
+        en = [{"name": "English", "code2": "en"}]
+        return {"data": [{"title": "Heat", "missing_subtitles": en}] if "movies" in path else [{"seriesTitle": "Andor", "episodeTitle": "E", "episode_number": "2x5", "missing_subtitles": en}], "total": 1}
     if svc == "listenarr":
-        return {"records": [{"id": 1, "title": "Book", "status": "x"}], "version": "1"}
+        return {"/api/v1/system/info": {"version": "0.4.1", "uptime": "3d"}, "/api/v1/download/queue": {"items": [{"id": "1", "title": "Dune", "author": "Frank Herbert", "status": "Downloading", "progress": 41.6}], "clients": []},
+                "/api/v1/library": [{"id": 1, "title": "Dune", "authors": ["Frank Herbert"], "fileCount": 3, "added": iso(-99)}, {"id": 2, "title": "Emma", "authors": ["Jane Austen"], "fileCount": 0, "wanted": True, "added": iso(-9)}]}.get(path, (404, {}))
     if svc == "cleanuparr":
-        return {"status": "Healthy"}
+        return {"/health": {"status": "healthy"}, "/api/v2/stats": {"strikes": {"total": 9, "byType": {"Stalled": 9}, "recovered": 2}, "removals": {"total": 3, "byReason": {"Stalled": 2, "FailedImport": 1}},
+                "cleaned": {"total": 4, "byReason": {}}, "searches": {"total": 3, "completed": 3, "failed": 0, "grabbed": 2}}}.get(path, (404, {}))
     if svc == "frigate":
         if path.endswith(".jpg"):
             return ("jpg", JPG)
         if path == "/api/config":
             return {"cameras": {"front": {"enabled": True}, "drive": {"enabled": True}}}
+        if path == "/api/events" and "before" in p:
+            return []
         if path == "/api/events":
             return [
                 {
@@ -526,18 +543,18 @@ def route(svc, path, m, p, body):
                     "label": "person",
                     "sub_label": None,
                     "zones": ["porch"],
-                    "top_score": 0.9,
+                    "top_score": None,
                     "start_time": time.time() - 600 * i,
                     "end_time": time.time() - 600 * i + 9,
                     "has_snapshot": True,
                     "has_clip": True,
-                    "data": {"description": "a person"},
+                    "data": {"description": "a person", "score": 0.8, "top_score": 0.9},
                 }
                 for i in range(5)
             ]
         return {"service": {"uptime": 10}}
     if svc == "synology":
-        return syn(p)
+        return syn({k: v[0] for k, v in (parse_qs(body) if isinstance(body, str) else p).items()})
     if svc == "weather":
         return weather(p)
     if svc == "ollama":
@@ -658,7 +675,7 @@ class H(BaseHTTPRequestHandler):
                     lines += [{"message": {"role": "assistant", "content": w + " "}, "done": False} for w in msg["content"].split()]
                 return self.out(200, "application/x-ndjson", ("\n".join(json.dumps(l) for l in lines + [done]) + "\n").encode())
             return self.out(200, "application/json", json.dumps({**done, "message": msg}).encode())
-        r = route(svc, path, self.command, p, body)
+        r = route(svc, path, self.command, p, raw.decode() if svc == "synology" else body)
         code = 200
         if isinstance(r, tuple):
             if r[0] == "text":

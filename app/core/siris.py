@@ -79,7 +79,7 @@ from app.plugins.builtin.bazarr import (
     BazarrWantedEpisodesTool,
     BazarrWantedMoviesTool,
 )
-from app.plugins.builtin.cleanuparr import CleanuparrStatusTool
+from app.plugins.builtin.cleanuparr import CleanuparrReportTool, CleanuparrStatusTool
 from app.plugins.builtin.cron import CRON_TOOLS
 from app.plugins.builtin.clock import BriefMeTool, GetCurrentTimeTool
 from app.plugins.selector import ToolSelector
@@ -129,7 +129,7 @@ from app.plugins.builtin.home_assistant import (
     HomeAssistantListMediaPlayersTool,
     HomeAssistantMediaControlTool,
 )
-from app.plugins.builtin.listenarr import ListenarrQueueTool, ListenarrSystemStatusTool
+from app.plugins.builtin.listenarr import ListenarrLibraryTool, ListenarrQueueTool, ListenarrSystemStatusTool
 from app.plugins.builtin.memory import (
     DeleteMemoryTool,
     LogEventTool,
@@ -1163,6 +1163,7 @@ class SirisAI:
             )
             self.tools.register(ListenarrSystemStatusTool(self._listenarr_client))
             self.tools.register(ListenarrQueueTool(self._listenarr_client))
+            self.tools.register(ListenarrLibraryTool(self._listenarr_client))
 
         if self.settings.cleanuparr_base_url and self.settings.cleanuparr_api_key:
             self._cleanuparr_client = CleanuparrClient(
@@ -1170,6 +1171,7 @@ class SirisAI:
                 api_key=self.settings.cleanuparr_api_key,
             )
             self.tools.register(CleanuparrStatusTool(self._cleanuparr_client))
+            self.tools.register(CleanuparrReportTool(self._cleanuparr_client))
 
         if self.settings.obsidian_base_url and self.settings.obsidian_api_key:
             self._obsidian_client = ObsidianClient(

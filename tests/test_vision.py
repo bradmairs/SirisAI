@@ -56,7 +56,7 @@ def test_look_at_camera_fetches_latest_frame_and_asks_the_question() -> None:
     tool = FrigateLookAtCameraTool(_frigate(paths), _vision("The garage door is open.", seen))
     result = tool.run(camera="garage", question="Is the garage door open?")
     assert result == {"camera": "garage", "question": "Is the garage door open?", "description": "The garage door is open."}
-    assert paths == ["http://frigate.local:5000/api/garage/latest.jpg?h=720"]
+    assert paths == ["http://frigate.local:5000/api/garage/latest.jpg?h=720&height=720"]
     assert seen[0]["messages"][0]["content"] == "Is the garage door open?"
     assert tool.permission is ToolPermission.READ
 
@@ -104,7 +104,7 @@ def test_camera_frame_proxy_returns_the_jpeg(client: TestClient) -> None:
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         assert response.content == JPEG
-        assert paths == ["http://frigate.local:5000/api/front/latest.jpg?h=240"]
+        assert paths == ["http://frigate.local:5000/api/front/latest.jpg?h=240&height=240"]
     finally:
         app.dependency_overrides.pop(get_siris, None)
 

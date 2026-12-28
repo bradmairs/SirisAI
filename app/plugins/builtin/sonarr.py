@@ -327,6 +327,7 @@ class SonarrRemoveQueueItemTool(Tool):
                 "type": "boolean",
                 "description": "Also blocklist this release so it isn't grabbed again. Defaults to false.",
             },
+            "name": {"type": "string", "description": "What it's called, for the question."},
         },
         "required": ["queue_id"],
     }

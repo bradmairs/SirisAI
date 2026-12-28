@@ -30,13 +30,13 @@ def run_backup_check(siris: "SirisAI", now: datetime | None = None) -> dict[str,
     client = siris._synology_client
     if client is None:
         return {"available": False, "tasks": [], "warnings": []}
-    tasks = client.get_backup_tasks()
-    detailed = []
-    for task in tasks:
-        status = client.get_backup_task_status(task.get("task_id")) if task.get("task_id") is not None else {}
-        detailed.append({**task, **(status or {})})
+    try:
+        with client:   # signing in is part of it: until NEXT_VERSION it didn't, so it was refused and saw no backups
+            tasks = client.get_backup_tasks()
+    except Exception as exc:  # noqa: BLE001 - not knowing isn't the same as fine
+        return {"available": False, "tasks": [], "warnings": [], "unread": f"Couldn't check the NAS's backups. {exc}"[:200]}
     zone = clock.get_zone(siris.settings.timezone)
-    evaluated = backups.evaluate(detailed, now or datetime.now(UTC), siris.settings.backup_max_age_hours, zone)
+    evaluated = backups.evaluate(tasks, now or datetime.now(UTC), siris.settings.backup_max_age_hours, zone)
     warnings = [f"Backup '{t['name']}' needs attention: {t['problem']}" for t in evaluated if not t["ok"]]
     return {"available": True, "tasks": evaluated, "warnings": warnings}
 
@@ -125,6 +125,8 @@ class SecurityBriefingSkill(Skill):
         backup = run_backup_check(siris, now)
         report["backups"] = backup
         urgent.extend(backup["warnings"])
+        if backup.get("unread"):
+            warnings.append(backup["unread"])
 
         problems = urgent + warnings
         report["urgent"] = urgent

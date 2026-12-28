@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.core import clock
@@ -201,7 +201,14 @@ def run_security_watch(siris: "SirisAI") -> dict | None:
         else:
             for line in report["urgent"]:
                 siris.pending_notifications.queue(line, severity="urgent", category="security")
+    unread = (report.get("backups") or {}).get("unread")
+    told = siris.state.get("security:unread") or {}
+    again = unread and told.get("said") == unread and datetime.now(UTC) - datetime.fromisoformat(told["at"]) < timedelta(days=7)
+    if unread and not again:
+        siris.state.set("security:unread", {"said": unread, "at": datetime.now(UTC).isoformat()})
     for line in report["warnings"]:
+        if line == unread and again:
+            continue   # it needs a setting changed: once a week is enough
         siris.pending_notifications.queue(line, severity="warning", category="security")
     return report
 

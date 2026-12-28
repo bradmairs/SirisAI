@@ -10,8 +10,9 @@ deferred -- see app/plugins/builtin/radarr.py for the tool-level
 CONFIRM_REQUIRED gating on add/delete.
 """
 
+import re
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -31,6 +32,58 @@ def usual(rows: list[dict], profiles: list[dict], folders: list[dict]) -> tuple[
         if inside:
             kept[max(inside, key=len)] += 1
     return profile[0][0] if profile else known[0], kept.most_common(1)[0][0] if kept else roots[0]
+
+
+def days(timezone: str, ahead: int) -> tuple[str, str]:
+    """From midnight where you live to the end of that many days on, as the calendar takes them (UTC)."""
+    zone = get_zone(timezone)
+    today = datetime.now(zone).date()
+    return tuple(datetime(d.year, d.month, d.day, tzinfo=zone).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") for d in (today, today + timedelta(days=ahead + 1)))  # type: ignore[return-value]
+
+
+def pages(client: httpx.Client, path: str, params: dict) -> list[dict]:
+    """Every record: they come 10 at a time unless asked for more."""
+    rows: list[dict] = []
+    for page in range(1, 11):
+        response = client.get(path, params={**params, "page": page, "pageSize": 200})
+        response.raise_for_status()
+        body = response.json()
+        got = body.get("records") or []
+        rows += got
+        if len(got) < 200 or len(rows) >= (body.get("totalRecords") or 0):
+            break
+    return rows
+
+
+_PLAIN = (
+    (r"no files found are eligible|no video files", "there's nothing in it that can be used"),
+    (r"stalled", "nobody is sharing it at the moment"),
+    (r"not an? (?:quality |custom format )?upgrade|not a (?:quality|custom format) upgrade", "the copy you have is as good or better"),
+    (r"sample", "it's only a sample"),
+    (r"unable to parse|unable to determine", "it can't tell what the file is"),
+    (r"matched to (?:series|movie) by id|manual import required", "it isn't sure it's the right one, so it wants you to import it by hand"),
+    (r"password", "it's locked with a password"),
+    (r"dangerous|executable|potentially", "the file looks unsafe"),
+    (r"path does not exist|not a valid local path|remote path mapping|access to the path", "it can't get to the folder it was saved in"),
+    (r"not enough (?:free )?space|disk full|no space", "there isn't enough space"),
+    (r"unpack|repair|par2|missing articles|incomplete", "the download is damaged"),
+)
+
+
+def trouble(row: dict) -> str | None:
+    """Why a download is stuck, in plain words; None when it's fine. One that finished but can't be filed still says
+    "completed": what's wrong is only in its messages."""
+    state, status = str(row.get("trackedDownloadState") or "").lower(), str(row.get("status") or "").lower()
+    if status == "downloadclientunavailable":
+        return "the download program isn't answering"
+    said = [str(row.get("errorMessage") or ""), *(str(m) for s in row.get("statusMessages") or [] for m in (s.get("messages") or []))]
+    said = [s for s in said if s.strip()]
+    if str(row.get("trackedDownloadStatus") or "ok").lower() == "ok" and state not in ("importblocked", "failed", "failedpending") and status not in ("warning", "failed") and not row.get("errorMessage"):
+        return None
+    for pattern, plain in _PLAIN:
+        if any(re.search(pattern, s, re.I) for s in said):
+            return plain
+    return said[0][:160].rstrip(".") if said else "the download failed" if "fail" in status + state else "it doesn't say why"
 
 
 class RadarrClient:
@@ -58,8 +111,7 @@ class RadarrClient:
         ]
 
     def queue(self) -> list[dict]:
-        response = self._client.get("/api/v3/queue", params={"pageSize": 200})   # 4.65.0: it gives 10 unless asked
-        response.raise_for_status()
+        rows = pages(self._client, "/api/v3/queue", {"includeMovie": "true"})
         return [
             {
                 "id": r.get("id"),  # needed by remove_queue_item()
@@ -69,8 +121,11 @@ class RadarrClient:
                 "timeleft": r.get("timeleft"),
                 "size": r.get("size"),
                 "sizeleft": r.get("sizeleft"),
+                "name": (r.get("movie") or {}).get("title"),
+                "download_id": r.get("downloadId"),   # a whole season is one download, with a row for each episode
+                "problem": trouble(r),
             }
-            for r in (response.json().get("records") or [])
+            for r in rows
         ]
 
     def search_movie(self, movie_id: int) -> dict:
@@ -151,11 +206,8 @@ class RadarrClient:
         return {"deleted": True, "movie_id": movie_id, "files_deleted": delete_files}
 
     def calendar(self, days_ahead: int = 7) -> list[dict]:
-        start = datetime.now(get_zone(self._timezone))   # 4.66: your today; UTC's is yesterday on a Melbourne morning
-        end = start + timedelta(days=days_ahead)
-        response = self._client.get(
-            "/api/v3/calendar", params={"start": start.date().isoformat(), "end": end.date().isoformat()}
-        )
+        start, end = days(self._timezone, days_ahead)
+        response = self._client.get("/api/v3/calendar", params={"start": start, "end": end})
         response.raise_for_status()
         return [
             {

@@ -13,11 +13,12 @@ searches every monitored episode of a series, which covers the common
 feature this milestone doesn't need.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import httpx
 
 from app.core.clock import get_zone
+from app.radarr.client import days, pages, trouble, usual
 
 
 class SonarrClient:
@@ -44,8 +45,7 @@ class SonarrClient:
         ]
 
     def queue(self) -> list[dict]:
-        response = self._client.get("/api/v3/queue", params={"pageSize": 200})   # 4.65.0: it gives 10 unless asked
-        response.raise_for_status()
+        rows = pages(self._client, "/api/v3/queue", {"includeSeries": "true", "includeEpisode": "true"})
         return [
             {
                 "id": r.get("id"),  # needed by remove_queue_item()
@@ -55,8 +55,13 @@ class SonarrClient:
                 "timeleft": r.get("timeleft"),
                 "size": r.get("size"),
                 "sizeleft": r.get("sizeleft"),
+                "show": (r.get("series") or {}).get("title"),
+                "season": r.get("seasonNumber"),
+                "episode": (r.get("episode") or {}).get("episodeNumber"),
+                "download_id": r.get("downloadId"),   # a whole season is one download, with a row for each episode
+                "problem": trouble(r),
             }
-            for r in (response.json().get("records") or [])
+            for r in rows
         ]
 
     def search_series(self, series_id: int) -> dict:
@@ -99,8 +104,6 @@ class SonarrClient:
 
     def usual(self) -> tuple[int, str] | None:
         """(quality profile id, root folder) most of the shows have."""
-        from app.radarr.client import usual
-
         response = self._client.get("/api/v3/series")
         response.raise_for_status()
         return usual(response.json(), self.list_quality_profiles(), self.list_root_folders())
@@ -169,12 +172,8 @@ class SonarrClient:
         return {"deleted": True, "series_id": series_id, "files_deleted": delete_files}
 
     def calendar(self, days_ahead: int = 7) -> list[dict]:
-        start = datetime.now(get_zone(self._timezone))   # 4.66: your today; UTC's is yesterday on a Melbourne morning
-        end = start + timedelta(days=days_ahead)
-        response = self._client.get(
-            "/api/v3/calendar",
-            params={"start": start.date().isoformat(), "end": end.date().isoformat(), "includeSeries": "true"},
-        )
+        start, end = days(self._timezone, days_ahead)
+        response = self._client.get("/api/v3/calendar", params={"start": start, "end": end, "includeSeries": "true"})
         response.raise_for_status()
         return [
             {
@@ -182,10 +181,19 @@ class SonarrClient:
                 "episode_title": e.get("title"),
                 "season_number": e.get("seasonNumber"),
                 "episode_number": e.get("episodeNumber"),
-                "air_date": e.get("airDate"),
+                **self._airs(e),
+                "here": bool(e.get("hasFile")),
             }
             for e in response.json()
         ]
+
+    def _airs(self, episode: dict) -> dict:
+        """The day it's on here. `airDate` is the day where it's made: Monday night in New York is Tuesday in Melbourne."""
+        try:
+            at = datetime.fromisoformat(str(episode.get("airDateUtc")).replace("Z", "+00:00")).astimezone(get_zone(self._timezone))
+        except ValueError:
+            return {"air_date": episode.get("airDate"), "airs_at": None}
+        return {"air_date": at.date().isoformat(), "airs_at": at.isoformat()}
 
     def remove_queue_item(self, queue_id: int, blocklist: bool = False) -> dict:
         """Removes one item from the download queue -- e.g. a stuck or

@@ -343,7 +343,7 @@ def _block(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     off = m.group("how").lower() != "unblock"
     tool = "unifi_block_client" if off else "unifi_unblock_client"
     client = _client(siris, tool)
-    fits = [r for r in _matching(_devices(siris, client.list_clients()), m.group("n")) if r.get("id")] if client is not None else []
+    fits = [r for r in _matching(_devices(siris, client.list_clients() if off else client.blocked_clients()), m.group("n")) if r.get("id")] if client is not None else []
     if not fits or len(fits) > MOST:
         return None
     plans = [QuickPlan(tool, {"client_id": r["id"], "name": str(r["called"])}, f"Done, {r['called']} is {'blocked' if off else 'allowed back'}.") for r in fits]
@@ -674,7 +674,9 @@ def _nas_ok(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         disks = [*(found["storage"].get("volumes") or []), *(found["storage"].get("disks") or [])]
         if not disks:
             raise _Miss
-        bad = [f"{d.get('id')} says {d.get('status')}" for d in disks if d.get("status") and str(d["status"]).lower() not in ("normal", "healthy", "ok")]
+        bad = [f"{d.get('name') or str(d.get('id')).replace('_', ' ')} says {d.get('status')}" for d in disks if d.get("status") and str(d["status"]).lower() not in ("normal", "healthy", "ok")]
+        bad += [f"{d.get('name') or d.get('id')} {'has too many bad sectors' if d.get('bad_sectors') else 'is nearly worn out'}" for d in disks if d.get("bad_sectors") or d.get("worn_out")]
+        bad += ["it's running too hot"] if (found.get("system") or {}).get("too_hot") else []
         full = [str(v.get("id") or "").replace("_", " ") for v in found["storage"].get("volumes") or [] if (v.get("size") or {}).get("total") and float(v["size"]["used"]) / float(v["size"]["total"]) > 0.9]
         failed = [str(t.get("name")) for t in found.get("backup_tasks") or [] if str(t.get("last_bkp_result") or "").lower() in ("error", "failed", "fail")]
         wrong = [*bad, *(f"{v} is over 90% full" for v in full), *(f"the backup {t} failed last time" for t in failed)]

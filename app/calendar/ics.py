@@ -73,7 +73,7 @@ class IcsCalendar:
             if str(component.get("status", "")).upper() == "CANCELLED":
                 continue
             dtstart = component.get("dtstart")
-            dtend = component.get("dtend")
+            dtend = ends(component)
             location = component.get("location")
             if not dtstart or not self._overlaps(dtstart.dt, dtend.dt if dtend else dtstart.dt, start, end):
                 continue
@@ -137,6 +137,17 @@ def parse_feeds(value: str, timezone: str = "UTC") -> list[IcsCalendar]:
         default = "Google Calendar" if "google.com" in url else f"Calendar {i + 1}"
         feeds.append(IcsCalendar(label.strip() or default, url, timezone=timezone))
     return feeds
+
+
+def ends(component: Any) -> Any:
+    """When it finishes: an event has an end, or how long it lasts, or neither."""
+    if component.get("dtend") or not component.get("dtstart"):
+        return component.get("dtend")
+    start = component.get("dtstart").dt
+    lasts = component.get("duration")
+    if lasts is not None:
+        return icalendar.vDDDTypes(start + lasts.dt)
+    return None if isinstance(start, datetime) else icalendar.vDDDTypes(start + timedelta(days=1))
 
 
 def attendees(component: Any) -> list[str]:

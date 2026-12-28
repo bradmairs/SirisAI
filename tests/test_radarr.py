@@ -89,6 +89,7 @@ def test_queue_maps_records() -> None:
             "timeleft": "00:10:00",
             "size": 1000,
             "sizeleft": 200,
+            "name": None, "download_id": None, "problem": None,
         }
     ]
     client.close()

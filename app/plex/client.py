@@ -65,7 +65,7 @@ class PlexClient:
         media type). Flattened here into one plain list with each item's
         source hub attached as `library`, rather than the model having to
         walk the nested Hub/Metadata structure itself."""
-        response = self._client.get("/hubs/search", params={"query": query})
+        response = self._client.get("/hubs/search", params={"query": query, "limit": 10})   # it gives 3 of each kind unless asked
         response.raise_for_status()
         hubs = ((response.json().get("MediaContainer") or {}).get("Hub") or [])
         return [
@@ -74,7 +74,7 @@ class PlexClient:
                 "type": item.get("type"),
                 "year": item.get("year"),
                 "library": hub.get("title"),
-                "summary": item.get("summary"),
+                "summary": (item.get("summary") or "")[:200] or None,
             }
             for hub in hubs
             for item in hub.get("Metadata") or []
