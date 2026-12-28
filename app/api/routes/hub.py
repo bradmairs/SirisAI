@@ -648,7 +648,7 @@ def _ha_lists(siris: SirisAI) -> c.HomeLists:
 
 
 def _home_lists(siris: SirisAI) -> c.HomeLists:
-    """Home Assistant's, and your own (NEXT_VERSION), which don't need it."""
+    """Home Assistant's, and your own (4.130.0), which don't need it."""
     from app.household import own_lists
 
     out = _ha_lists(siris)

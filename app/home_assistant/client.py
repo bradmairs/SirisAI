@@ -31,7 +31,7 @@ import httpx
 
 CONNECT_RETRIES = 3
 
-# One sentence asked for the state of the whole house up to sixteen times (NEXT_VERSION), a megabyte each in a big one.
+# One sentence asked for the state of the whole house up to sixteen times (4.130.0), a megabyte each in a big one.
 # While a turn is being answered the last reading is used again for a moment, until something is changed. Everything
 # else (watching, checking) reads it afresh.
 KEEP_SECONDS = 3.0

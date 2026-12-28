@@ -33,7 +33,7 @@ def plain(name: str) -> str:
 
 
 def _mine(siris: "SirisAI") -> str | None:
-    """Whose places these are, when it isn't the owner speaking (NEXT_VERSION): Sam's office isn't yours."""
+    """Whose places these are, when it isn't the owner speaking (4.130.0): Sam's office isn't yours."""
     who = get_current_user_id()
     return None if who == DEFAULT_USER_ID or who.lower() in {o.lower() for o in identity.owners(siris.settings)} else f"{KEY}:{who.lower()}"
 
@@ -172,7 +172,7 @@ def _in(name: str) -> str:
 
 
 def for_event(siris: "SirisAI", event: dict[str, Any]) -> dict[str, Any] | None:
-    """Where an event is, as getting_there.trip takes it (NEXT_VERSION): its street address, a place you've told it about,
+    """Where an event is, as getting_there.trip takes it (4.130.0): its street address, a place you've told it about,
     or the town its location ends with. `at` is None when only Waze could find it."""
     from app.household import getting_there
     from app.meetings import leave

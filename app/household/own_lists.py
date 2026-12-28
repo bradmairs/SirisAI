@@ -272,7 +272,7 @@ def restore(siris: "SirisAI") -> dict[str, Any]:
         return {"message": f"{_the(gone['row'])[0].upper()}{_the(gone['row'])[1:]} is back, with {len(gone['row']['items'])} on it."}
 
 
-# ---- from SirisOS (NEXT_VERSION) ----
+# ---- from SirisOS (4.130.0) ----
 
 def from_screen(siris: "SirisAI", do: Callable[[], Any], moves: bool = False) -> Any:
     """Something done to a list on a screen. A list being gone through on a speaker carries on where it was, unless its

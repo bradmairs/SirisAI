@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.130.0 — 2026-12-28
+
+- **Your own lists in SirisOS.** A packing list or camping checklist shows under Tasks, Your lists (with SirisOS 12.100.0). Tick, add, take off, untick all, make and delete there; it's the same list SirisAI goes through out loud, and ticking on a phone doesn't lose the place on a speaker
+- **When to leave, for what's in your calendar.** "When do I need to leave?", "when do we need to leave for the dentist?", "how long until I need to leave?". It works out the drive to the event's street address, to a place you've told it ("the dentist is in Geelong") or to the town its location ends with, from wherever you are. It used to need Waze and a street address; without Waze it now gives a guess from the distance, and says so
+- The "Leave by" alert also covers events whose location is a place you've told it
+- **Faster.** One sentence could read the state of the whole house from Home Assistant up to 18 times. It's read once for a turn now, and again as soon as something is changed
+- **Guest mode, gone through tool by tool.** A guest can no longer ask for the weekly review, waiting notifications, what SirisAI did for you, price watches, career notes, errands or what's playing on Plex, or look up where anyone is through Home Assistant
+- Places: with two towns of one name, it says which it used, and "Newcastle in England" picks. Someone else's "the office" no longer replaces yours. Towns are looked up once a day, without needing the weather set up, and it says so when the lookup is down
+- "How do you spell necessary?" is spelled out letter by letter on a speaker
+
 ## 4.129.0 — 2026-12-28
 
 - **Getting anywhere.** "When should I leave to get to the airport by 5?", "what time will I get to Geelong if I leave at 3?", "how far is Ballarat?". It used to know only the places saved in Home Assistant. Any town works now, and so does a place you've told it: "the gym is in Geelong", "the airport is at 12 Airport Drive, Tullamarine". Ask about one it doesn't know and it asks where it is, then remembers. With "When to leave" set to waze, the time includes the traffic; otherwise it says it's a rough guess

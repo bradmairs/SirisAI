@@ -47,7 +47,7 @@ def address(location: Any) -> str | None:
 
 
 def _told(siris: "SirisAI", event: dict[str, Any]) -> str | None:
-    """Its location is a place you've told SirisAI about ("Gym"), not a street (NEXT_VERSION)."""
+    """Its location is a place you've told SirisAI about ("Gym"), not a street (4.130.0)."""
     from app.household import places
 
     where = " ".join(str(event.get("location") or "").split())

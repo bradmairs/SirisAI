@@ -174,7 +174,7 @@ def _leave(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _leave_next(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"When do I need to leave?" (NEXT_VERSION): for the next thing today, or tomorrow morning, that's somewhere to go."""
+    """"When do I need to leave?" (4.130.0): for the next thing today, or tomorrow morning, that's somewhere to go."""
     from app.cortex import diary
     from app.household import places
 

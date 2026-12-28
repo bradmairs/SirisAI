@@ -606,7 +606,7 @@ _SPELL = _rx(r"(?:how (?:do (?:you|i)|is|would you) spell|how(?:'s| is)|spell(?:
 
 
 def _spell(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """NEXT_VERSION. Said aloud, the word was heard and spelled properly already. Typed, it may be the misspelling."""
+    """4.130.0. Said aloud, the word was heard and spelled properly already. Typed, it may be the misspelling."""
     from app.cortex import here
 
     if not here.aloud() or m.group(0).lower().startswith("how's") or re.match(r"how is \S+$", m.group(0), re.I) or m.group("w").lower() in ("it", "that", "this", "your", "his", "her"):
