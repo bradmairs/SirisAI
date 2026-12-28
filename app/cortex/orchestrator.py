@@ -297,6 +297,16 @@ class Cortex:
         tool/assistant messages the rest of the pipeline produces. Once a
         real answer comes back, runs automatic memory extraction (see
         module docstring) as a side effect before returning it."""
+        from app.home_assistant.client import one_reading
+
+        with one_reading():   # NEXT_VERSION: the house is read once for a turn, not for every question about it
+            return await self._process(siris, conversation_id, prompt, use_context=use_context, use_tools=use_tools, use_planner=use_planner,
+                                       model_role=model_role, images=images, card=card)
+
+    async def _process(
+        self, siris: "SirisAI", conversation_id: str, prompt: str, *, use_context: bool, use_tools: bool, use_planner: bool,
+        model_role: str | None, images: list[bytes] | None, card: dict[str, Any] | None,
+    ) -> CortexResult:
         self.timer = timings.TurnTimer()
         self._offered = None
         self._doubted = None

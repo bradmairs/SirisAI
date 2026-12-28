@@ -46,6 +46,15 @@ def address(location: Any) -> str | None:
     return text[:200]
 
 
+def _told(siris: "SirisAI", event: dict[str, Any]) -> str | None:
+    """Its location is a place you've told SirisAI about ("Gym"), not a street (NEXT_VERSION)."""
+    from app.household import places
+
+    where = " ".join(str(event.get("location") or "").split())
+    row = places.known(siris).get(places.plain(where)) if where else None
+    return (row["address"] or f"{row['lat']:.5f},{row['lon']:.5f}") if row else None
+
+
 def _start(siris: "SirisAI") -> str | None:
     """The coordinates of the zone you're in, or None."""
     from app.hub import homewatch
@@ -83,7 +92,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[str]:
     zone = clock.get_zone(siris.settings.timezone)
     said, start_from = [], None
     for event in siris.calendar.events_between(now, now + AHEAD):
-        starts, to = _when(event.get("start")), address(event.get("location"))
+        starts, to = _when(event.get("start")), address(event.get("location")) or _told(siris, event)
         if starts is None or to is None or not now < starts <= now + AHEAD:
             continue
         key = f"{starts.astimezone(UTC):%Y%m%dT%H%M}:{to.lower()[:80]}"

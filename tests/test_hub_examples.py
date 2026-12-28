@@ -118,7 +118,8 @@ def produced(client: TestClient) -> dict[str, Any]:
         out["network"] = client.get("/siris/hub/v1/network", headers=h).json()
         out["network"]["checked_at"] = "2026-10-24T10:00:00+00:00"
         out["network_block_request"] = {"blocked": True}
-        out["lists"] = c.HomeLists(guest_mode=False, lists=[c.HomeList(entity_id="todo.shopping_list", name="Shopping List", items=[
+        out["lists"] = c.HomeLists(guest_mode=False, can_restore="Camping checklist", own=[c.OwnList(id="l1a2b3c", name="Packing list", touched_at="2026-11-19T08:00:00+11:00", items=[
+            c.OwnListItem(text="Passport", done=True), c.OwnListItem(text="Phone charger")])], lists=[c.HomeList(entity_id="todo.shopping_list", name="Shopping List", items=[
             c.ListItem(summary="Milk"), c.ListItem(summary="Bread"), c.ListItem(summary="Eggs", status="completed")])]).model_dump(mode="json")
         # 7.3
         out["forecast_hourly"] = c.HourlyForecast(latitude=-37.81, longitude=144.96, past_rain_mm=1.2,

@@ -168,7 +168,7 @@ class WeatherClient:
         name = " ".join(str(place).split())
         if not name:
             return None
-        response = self._client.get(GEOCODING_URL, params={"name": name.split(",")[0].strip(), "count": 10, "language": "en"})
+        response = self._client.get(GEOCODING_URL, params={"name": name.split(",")[0].strip(), "count": 10, "language": "en"}, timeout=4.0)
         response.raise_for_status()
         rows = [r for r in response.json().get("results") or [] if r.get("latitude") is not None and r.get("longitude") is not None]
         if "," in name:   # "Perth, Scotland"
@@ -177,7 +177,13 @@ class WeatherClient:
         if not rows:
             return None
         # The Newcastle that's meant is the big one or the near one: people weighed against distance.
-        return max(rows, key=lambda r: ((r.get("population") or 500) / (300 + self._km(r["latitude"], r["longitude"]))))
+        def fits(r: dict) -> float:
+            return (r.get("population") or 500) / (300 + self._km(r["latitude"], r["longitude"]))
+
+        best = max(rows, key=fits)
+        rival = any(r is not best and str(r.get("name")).lower() == str(best.get("name")).lower() and fits(r) > fits(best) / 6
+                    and self._km(r["latitude"], r["longitude"]) and abs(r["latitude"] - best["latitude"]) + abs(r["longitude"] - best["longitude"]) > 0.5 for r in rows)
+        return {**best, "alike": rival and "," not in name}
 
     def elsewhere(self, place: str) -> dict:
         """4.103.0: the weather in another town, found by its name. {} when there's no such place."""
