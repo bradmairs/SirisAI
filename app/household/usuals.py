@@ -42,13 +42,17 @@ def _the_list(siris: "SirisAI") -> str | None:
     return meals._find_list(siris, siris.settings.shopping_list, ("shopping", "groceries", "grocery"))  # noqa: SLF001
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _today(siris: "SirisAI", now: datetime) -> date:
     return now.astimezone(clock.get_zone(siris.settings.timezone)).date()
 
 
 def watch(siris: "SirisAI", now: datetime | None = None) -> list[str]:
     """What has been bought since the last look. A list that can't be read raises: it isn't an empty one."""
-    now = now or datetime.now(UTC)
+    now = now or _now()
     client = getattr(siris, "_home_assistant_client", None)
     where = _the_list(siris) if client is not None else None
     if where is None:
@@ -95,7 +99,7 @@ def _every(days: list[str]) -> float | None:
 
 def report(siris: "SirisAI", item: str = "", now: datetime | None = None) -> dict[str, Any]:
     """{due: [...], usual: [...], known: how many things it has seen bought}, or one thing's {name, last, every_days, times}."""
-    today = _today(siris, now or datetime.now(UTC))
+    today = _today(siris, now or _now())
     kept = siris.state.get(BOUGHT_KEY) or {}
     waiting = set((siris.state.get(SEEN_KEY) or {}).get("waiting") or {})
     rows = []

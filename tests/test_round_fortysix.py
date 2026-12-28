@@ -53,10 +53,16 @@ def siris(client: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     s = get_siris()
     monkeypatch.setattr(s.settings, "timezone", "Australia/Melbourne")
     monkeypatch.setattr(presents, "_now", lambda _s: NOW.astimezone(MELB))
+    monkeypatch.setattr(usuals, "_now", lambda: NOW)
     guest.set_mode(s, False)
-    for key in (ask_again.KEY, offer.KEY, gifts.KEY, usuals.SEEN_KEY, usuals.BOUGHT_KEY, "lists:own", "lists:open"):
-        s.state.set(key, None)
+
+    def clear() -> None:   # the other files share this database
+        for key in (ask_again.KEY, offer.KEY, gifts.KEY, usuals.SEEN_KEY, usuals.BOUGHT_KEY, "lists:own", "lists:open"):
+            s.state.set(key, None)
+
+    clear()
     yield s
+    clear()
     set_current_user_id("default")
 
 
