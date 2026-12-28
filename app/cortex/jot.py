@@ -261,6 +261,9 @@ _TAG = re.compile(r"^(?:tag|mark) (?:last night|(?P<today>today|tonight)|yesterd
                   r"^(?:add|log|tag|mark) (?P<tag2>.+?)(?: tag)? (?:to|for|as a tag for|on) (?:last night|(?P<today2>today|tonight)|yesterday|my sleep)(?:'s)?(?: sleep| tags)?$|"
                   r"^(?:i (?:had|was|took|felt|got|wore|used|slept with)|my) (?P<tag3>.+?)(?: before bed| to bed)? (?:last night|yesterday)$|"
                   r"^i(?:'ve)? (?P<tag4>w[ao]ken?(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine))(?: (?:this morning|today|again))?$", re.I)   # 4.105.1
+_BUDS = re.compile(r"^(?:(?P<no>i (?:didn't|did not|haven't|forgot to|won't|will not|am not)(?: be)? (?:wear(?:ing)?|us(?:e|ing)|put(?:ting)?(?: in)?|have|sleep(?:ing)? with|go(?:ing)? to bed with)|"
+                   r"i'm not (?:wearing|using|putting in|sleeping with|going to bed with)|i (?:slept|went to bed) without|i'm (?:sleeping|going to bed) without|i forgot|no)|"
+                   r"i (?:wore|used|had|slept with|put in)|i'm wearing)(?: (?:my|the|any))? (?:(?:bose|ozlo) )?sleep ?buds(?: in)?(?: (?:last night|yesterday|(?P<today>tonight)))?$", re.I)   # NEXT_VERSION
 
 
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
@@ -268,9 +271,16 @@ def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
     from app.cortex.quick import QuickPlan
     from app.health import sleep_tags
 
+    if (b := _BUDS.match(text)) and siris.tools.get("health_sleep_tag") is not None:
+        when = "tonight" if b.group("today") else "last night"
+        return QuickPlan("health_sleep_tag", {"tag": "no_sleepbuds", **({} if b.group("no") else {"on": False}), **({"today": True} if b.group("today") else {})},
+                         f"Okay, {when} is tagged: no Sleepbuds." if b.group("no") else f"Okay, {when} counts as one with your Sleepbuds in.")
     m = _TAG.match(text)
     said = next((v for k in ("tag", "tag2", "tag3", "tag4") if m and (v := m.group(k))), "")
-    key = sleep_tags.key_for(said) if said else None
+    found = sleep_tags.meant(said) if said else None
+    if found and not found[1]:   # "tag last night with sleepbuds"
+        return _tag(siris, f"I wore my sleepbuds {'tonight' if m and (m.group('today') or m.group('today2')) else 'last night'}")
+    key = found[0] if found else None
     if key is None or siris.tools.get("health_sleep_tag") is None:
         return None
     today = bool(m and (m.group("today") or m.group("today2")))

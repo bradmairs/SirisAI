@@ -65,7 +65,7 @@ def _late(siris: "SirisAI", workouts: list[dict[str, Any]]) -> set[str]:
 
 
 def _weigh(span: int, on: date, data: dict[str, dict[str, float]], ready: dict[str, float], late: set[str], rested: dict[str, float],
-           night: Callable[[str], Any], keys: dict[str, str]) -> list[dict[str, Any]]:
+           night: Callable[[str], Any], keys: dict[str, str], kept: dict[str, Any]) -> list[dict[str, Any]]:
     """Each factor with MIN_EACH evenings either way in the last `span` days, against the night and morning that followed."""
     from app.health import sleep_tags
 
@@ -76,7 +76,10 @@ def _weigh(span: int, on: date, data: dict[str, dict[str, float]], ready: dict[s
     hard = sleep_tags.hard_day_kcal(recent)
 
     def tagged(key: str):  # yours first, then Apple Health's (4.63)
-        return lambda d, m: sleep_tags.value(key, m, d in late, hard, night(d))
+        def said(d: str, m: dict[str, float]) -> bool | None:
+            has = sleep_tags.value(key, m, d in late, hard, night(d))
+            return has if has is not None else sleep_tags.left_alone(kept, key, d, m, (date.fromisoformat(d) + timedelta(days=1)).isoformat() in rested)
+        return said
 
     tests = {
         **{words: tagged(key) for words, key in keys.items()},
@@ -122,12 +125,13 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     ready = {r["date"]: r["score"] for r in overview.recent_readiness(siris, on, YEAR + 1) if r.get("score") is not None}
     late = _late(siris, siris.health.workouts(since.isoformat()))
     rested = {d: float(m["rested"]) * 20 for d, m in data.items() if (m or {}).get("rested") is not None}
-    often = sleep_tags.the_list(siris, on)["often"]
+    kept = sleep_tags.the_list(siris, on)
+    often = kept["often"]
     night = lru_cache(maxsize=None)(sleep_tags.nights(data, siris.health.sleep_times((since - timedelta(days=sleep_tags.USUAL_NIGHTS)).isoformat()), often))
     keys = {words.format(n=often): key for key, _, words, _ in [*sleep_tags.TAGS, *sleep_tags.NIGHT]}
-    results = _weigh(DAYS, on, data, ready, late, rested, night, keys)
+    results = _weigh(DAYS, on, data, ready, late, rested, night, keys, kept)
     known = {r["factor"] for r in results}
-    results += [r for r in _weigh(YEAR, on, data, ready, late, rested, night, keys) if r["factor"] not in known]
+    results += [r for r in _weigh(YEAR, on, data, ready, late, rested, night, keys, kept) if r["factor"] not in known]
     results.sort(key=lambda r: -r["weight"])
     strong = [r for r in results if r["weight"] >= 1]
     clear = [r for r in strong if not r["night"]][:2] + [r for r in strong if r["night"]][:1]

@@ -29,6 +29,11 @@ stay or go like the rest. "Than usual" is against the middle of the USUAL_DAYS b
 4.105.1: two more he asked for by name. Sleepbuds is something done that evening, so the night's hours count toward what
 it does for you; woke with a headache belongs to the night. Both are his to tap, and get the same first MORNINGS days.
 
+NEXT_VERSION: Sleepbuds became "No sleepbuds" (he wears them most nights, so the tag is for the nights he doesn't). It means
+the opposite, so nothing kept under the old name is rewritten: `yours` reads it the other way round. From the day the new
+tag joins your list, a night you left it alone counts as one with them in, if you used the tags or rated your sleep that
+morning; untagged nights before then still say nothing either way.
+
 Kept per person in state, `health_tags_list:<user>`.
 """
 
@@ -137,7 +142,7 @@ TAGS: list[tuple[str, str, str, Auto | None]] = [
     ("noisy_evening", "Noisy evening", "a noisy evening", _at_least("noise_evening_db", LOUD_DB)),
     ("sore", "Sore or in pain", "a day you were sore or in pain", None),
     ("sleep_aid", "Sleep aid", "a sleep aid", None),
-    ("sleepbuds", "Sleepbuds", "going to bed with Sleepbuds in", None),   # 4.105.1
+    ("no_sleepbuds", "No sleepbuds", "going to bed without Sleepbuds", None),   # NEXT_VERSION; "sleepbuds" since 4.105.1
 ]
 
 
@@ -198,14 +203,29 @@ NIGHT_KEYS = [t[0] for t in NIGHT]
 KEYS = [t[0] for t in TAGS] + NIGHT_KEYS
 NIGHT_START = ["awake_long", "woke_often"]  # on everyone's list; the other night tags join when Apple Health fills them in
 ASKED = ["little_rem", "running_warm", "disturbed_breathing", "barely_moved", "noisy_evening",
-         "busy_mind", "sore", "blocked_nose", "disturbed", "sleep_aid", "sleepbuds", "woke_headache"]  # asked for by name: they join whether or not there's data yet
+         "busy_mind", "sore", "blocked_nose", "disturbed", "sleep_aid", "no_sleepbuds", "woke_headache"]  # asked for by name: they join whether or not there's data yet
 START = KEYS[:10]  # on everyone's list to begin with
 START_IF_KNOWN = ["little_daylight", "hard_day", "mindful", "low_mood"]  # and these, when Apple Health fills them in
 _BY_KEY = {t[0]: t for t in [*TAGS, *NIGHT]}
+TURNED = {"no_sleepbuds": "sleepbuds"}  # a tag that replaced one meaning the opposite
 
 
 def metric(key: str) -> str:
     return f"tag_{key}"
+
+
+def yours(key: str, m: dict[str, float]) -> float | None:
+    """What you said about a tag that evening, one kept under the opposite name before it changed included."""
+    if (mine := m.get(metric(key))) is not None:
+        return mine
+    before = m.get(metric(TURNED[key])) if key in TURNED else None
+    return None if before is None else 0.0 if before >= 0.5 else 1.0
+
+
+def left_alone(kept: dict[str, Any], key: str, day: str, m: dict[str, float], rated: bool) -> bool | None:
+    """An exception you didn't tag: "no" once it's been on your list to tag, on a day you looked. Otherwise not known."""
+    since = kept["since"].get(key) if key in TURNED and key in kept["active"] else None
+    return False if since and day >= since and (rated or any(name.startswith("tag_") for name in m)) else None
 
 
 def hard_day_kcal(data: dict[str, dict[str, float]]) -> float | None:
@@ -280,7 +300,7 @@ def nights(data: dict[str, dict[str, float]], times: dict[str, dict[str, str]], 
 
 def value(key: str, m: dict[str, float], late: bool, hard: float | None = None, night: Night = Night()) -> bool | None:
     """Yes, no or not known, for sleep factors: yours first, then Apple Health's."""
-    if (mine := m.get(metric(key))) is not None:
+    if (mine := yours(key, m)) is not None:
         return mine >= 0.5
     auto = _BY_KEY[key][3]
     return auto(m, Day(late, hard, night)) if auto else None
@@ -289,13 +309,14 @@ def value(key: str, m: dict[str, float], late: bool, hard: float | None = None, 
 # -- by saying it (4.93.0) ---------------------------------------------------------------------------------------
 
 # Other ways of naming a tag: the whole of what's named, with "the", "a" and the like left out.
+_BUDS = r"(?:(?:bose|ozlo) )?sleep ?buds?(?: in)?"
 _CALLED: dict[str, str] = {
     "busy_mind": r"(?:racing|busy) (?:mind|thoughts)|couldn'?t switch off|mind (?:was )?racing|overthinking",
     "sore": r"sore|in pain|pain|aching|achy|sore (?:back|neck|legs|shoulders?|muscles)|(?:back|neck) (?:pain|ache)",
     "blocked_nose": r"(?:blocked|stuffy|blocked up|runny) nose|hay ?fever|congested|congestion|nose blocked",
     "disturbed": r"disturbed|disturbed by (?:someone|something|noise|the \w+)|woken up|woken by .{2,30}",
     "sleep_aid": r"sleep(?:ing)? (?:aid|tablets?|pills?)|melatonin|magnesium|melatonin and magnesium|magnesium and melatonin",
-    "sleepbuds": r"(?:(?:bose|ozlo) )?sleep ?buds?(?: in)?",
+    "no_sleepbuds": rf"(?:no|without|not? wearing|forgot|forgetting|skipped)(?: (?:my|the|any))? {_BUDS}",
     "woke_headache": r"(?:woke|waking|woken)(?: up)? with (?:a |an )?(?:\w+ )?(?:headache|migraine)|morning headache|headache (?:this morning|on waking|when i woke(?: up)?)",
     "alcohol": r"alcohol|drinks?|drinking|wine|beers?",
     "late_caffeine": r"late (?:caffeine|coffee)|coffee late",
@@ -322,6 +343,13 @@ def key_for(said: str) -> str | None:
     return next((k for k, pattern in _CALLED.items() if re.fullmatch(pattern, text)), None)
 
 
+def meant(said: str, on: bool = True) -> tuple[str, bool] | None:
+    """The tag, and whether it was so. "Sleepbuds", which is no longer a tag, says that No sleepbuds wasn't."""
+    if key := key_for(said):
+        return key, on
+    return ("no_sleepbuds", not on) if re.fullmatch(rf"(?:(?:a|the|my|wearing|with|wore|used)\s+)*{_BUDS}", said.strip(" ."), re.I) else None
+
+
 # -- the list ---------------------------------------------------------------------------------------------------------
 
 def _key() -> str:
@@ -338,7 +366,7 @@ def _review(kept: dict[str, Any], data: dict[str, dict[str, float]], late: set[s
     data = {d: m for d, m in data.items() if d < today.isoformat()}  # today is only last night's morning: no evening yet
     hard = hard_day_kcal({d: m for d, m in data.items() if d >= (today - timedelta(days=44)).isoformat()})
     recent, fresh = (today - timedelta(days=REST_DAYS)).isoformat(), (today - timedelta(days=DATA_DAYS)).isoformat()
-    tapped = {k: sum(1 for m in data.values() if metric(k) in m) for k in KEYS}
+    tapped = {k: sum(1 for m in data.values() if yours(k, m) is not None) for k in KEYS}
     guesses = {k: {d: g for d, m in data.items() if d >= recent and _BY_KEY[k][3]
                    and (g := _BY_KEY[k][3](m, Day(d in late, hard, night(d)))) is not None} for k in KEYS}
     ticked = {k: sum(guesses[k].values()) for k in KEYS}
@@ -373,6 +401,10 @@ def the_list(siris: "SirisAI", today: date | None = None) -> dict[str, Any]:
 
     today = today or overview.today(siris)
     kept = siris.state.get(_key()) or {}
+    for new, old in TURNED.items():
+        if old in kept.get("active", []) and new not in kept["active"]:   # NEXT_VERSION: in its place
+            kept = {**kept, "active": [new if k == old else k for k in kept["active"]], "since": {**{k: d for k, d in kept["since"].items() if k != old}, new: today.isoformat()}}
+            siris.state.set(_key(), kept)
     have = {*kept.get("active", []), *kept.get("removed", {}), *kept.get("declined", [])}
     if kept and "often" in kept and have.issuperset(ASKED) and kept["reviewed"] > (today - timedelta(days=REVIEW_DAYS)).isoformat():
         return kept
@@ -423,7 +455,7 @@ def for_day(siris: "SirisAI", day: date, kept: dict[str, Any] | None = None) -> 
     trying = (day - timedelta(days=MORNINGS)).isoformat()  # asked for, and still having their first mornings: in front, to be seen
     for key in kept["active"]:
         auto = _BY_KEY[key][3]
-        mine = m.get(metric(key))
+        mine = yours(key, m)
         guess = auto(m, on_day) if auto else None
         on = mine >= 0.5 if mine is not None else bool(guess)
         out.append({"key": key, "label": label(key, kept["often"]), "on": on, "source": "you" if mine is not None else "apple_health" if guess is not None else None,
@@ -462,6 +494,9 @@ def page(siris: "SirisAI", day: date) -> dict[str, Any]:
 
 
 def save(siris: "SirisAI", day: date, tags: dict[str, bool]) -> list[dict[str, Any]]:
+    for new, old in TURNED.items():   # a page still open from before the change
+        if old in tags:
+            tags = {new: not tags[old], **{k: on for k, on in tags.items() if k != old}}
     unknown = [k for k in tags if k not in KEYS]
     if unknown:
         raise ValueError(f"Unknown tag: {unknown[0]}")
