@@ -288,10 +288,11 @@ def every(siris: "SirisAI") -> list[dict[str, Any]]:
 
 
 def keep(siris: "SirisAI", said: Said, line: str, now: datetime | None = None) -> None:
-    from app.core import secrets_guard
+    from app.core import guest, secrets_guard
+    from app.learning.stumbles import _yours
 
     rows = dict(siris.state.get(KEY) or {})
-    if secrets_guard.redact(said.text) != said.text:
+    if not _yours() or guest.is_on(siris) or secrets_guard.redact(said.text) != said.text:
         return
     had = rows.pop(said.open, None) or {}
     rows[said.open] = {"said": said.open, "means": line, "at": (now or datetime.now(UTC)).isoformat(), "times": int(had.get("times") or 0) + 1}

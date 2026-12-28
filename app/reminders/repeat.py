@@ -47,11 +47,12 @@ def rule(text: str, first: datetime) -> str:
     at = f"@{first:%H:%M}"
     if said in ("day", "daily", "days", "1 day", "everyday"):
         return f"daily{at}"
+    said = re.sub(r"(minutes?|mins?|hours?),? (?:from )?(\d{1,2}(?::\d\d)? [ap]m) to (\d{1,2}(?::\d\d)? [ap]m)$", lambda h: f"{h.group(1)} from {_day_time(h.group(2))} to {_day_time(h.group(3))}", said)   # as `words` says it
     if m := _MINS_SAID.fullmatch(said):
         n = {None: 1, "two": 2, "three": 3, "four": 4, "six": 6}.get(m.group(1)) or int(m.group(1))
         n = n if (m.group(2) or "h").startswith("m") else n * 60
         if not LEAST <= n <= 720:
-            raise ValueError(f"I can repeat from every {LEAST} minutes to every 12 hours in a day.")
+            raise ValueError(f"I can't repeat '{text}': through the day it's from every {LEAST} minutes to every 12 hours.")
         begin, end = (f"{m.group(3)}:{m.group(4)}", f"{m.group(5)}:{m.group(6)}") if m.group(3) else WAKING
         if end <= begin:
             raise ValueError("That has to start and end on the same day.")
@@ -139,6 +140,12 @@ def _within(m: re.Match[str], after: datetime, zone: Any, start: datetime | None
         if at <= end:
             return at
     raise Finished(f"No more of {m.group(0)}")
+
+
+def _day_time(said: str) -> str:
+    m = re.fullmatch(r"(\d{1,2})(?::(\d\d))? ([ap])m", said)
+    assert m is not None
+    return f"{int(m.group(1)) % 12 + (12 if m.group(3) == 'p' else 0):02d}:{m.group(2) or '00'}"
 
 
 def _clock(h: str, minute: str) -> str:

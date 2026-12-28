@@ -178,7 +178,7 @@ def test_away_protocol_steps_conditioned_on_presence() -> None:
 def test_guest_protocol_hides_personal_tools_and_context_then_guest_off_restores() -> None:
     ha = FakeHA()
     siris = _siris(ha, guest_wifi_entity_id="switch.guest_wifi")
-    siris.memory.remember("The spare key is under the blue pot")
+    kept = siris.memory.remember("The spare key is under the blue pot")
     service.run(siris, "guest", "t")
 
     assert guest.is_on(siris)
@@ -188,6 +188,7 @@ def test_guest_protocol_hides_personal_tools_and_context_then_guest_off_restores
     assert "home_assistant_call_service" in offered
     context = siris.context.build(siris, "where is the spare key") or ""
     assert "Guest mode is on" in context and "blue pot" not in context
+    siris.memory.delete(kept["id"])   # the tests share one database
 
     service.run(siris, "guest_off", "t")
     assert not guest.is_on(siris)

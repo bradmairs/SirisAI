@@ -152,6 +152,14 @@ def test_thats_wrong_forgets_it(ready: Any) -> None:
     assert not reworded.every(ready.siris)
 
 
+def test_a_guests_words_arent_kept(ready: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import guest
+
+    monkeypatch.setattr(guest, "is_on", lambda s: True)
+    reworded.keep(ready.siris, reworded.Said("a", "a"), "what's on today")
+    assert not reworded.every(ready.siris)
+
+
 def test_its_off_until_the_model_has_passed(ready: Any) -> None:
     picks = ready.use("is anyone in the study")
     ready.siris.state.set(reworded.EXAM_KEY, None)

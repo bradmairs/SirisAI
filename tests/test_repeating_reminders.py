@@ -69,10 +69,10 @@ def test_the_next_one() -> None:
     monthly = repeat.rule("monthly", _at(2027, 1, 31, 9).astimezone(ZONE))
     assert repeat.following(monthly, _at(2027, 1, 31, 9), ZONE) == _at(2027, 2, 28, 9)
     assert repeat.following(monthly, _at(2027, 2, 28, 9), ZONE) == _at(2027, 3, 31, 9)
-    for odd in ("every 3 hours", "sometimes", "every blue moon", ""):
+    for odd in ("every 3 minutes", "sometimes", "every blue moon", ""):
         with pytest.raises(ValueError):
             repeat.rule(odd, first)
-    for kept in (weekly, second, monthly, "daily@07:00", "weekly:0,1,2,3,4@07:00", "weekly:5,6@07:00", "weekly:0,3@07:00"):
+    for kept in (weekly, second, monthly, "daily@07:00", "weekly:0,1,2,3,4@07:00", "weekly:5,6@07:00", "weekly:0,3@07:00", "mins:120@08:00-21:00", "mins:45@09:30-17:00"):
         assert repeat.rule(repeat.words(kept), datetime(2026, 9, 27, int(kept[-5:-3]), 0)) == kept   # what's said back means the same
 
 
@@ -137,7 +137,7 @@ def test_the_model_can_set_one_too(client: TestClient) -> None:
     made = siris.run_tool("set_reminder", {"message": "Bins", "at": "2027-03-01T19:00", "repeat": "every second tuesday"}, trigger="test")
     assert made["repeats"] == "every second Tuesday" and made["due_local"].startswith("Tue 2 Mar")   # 1 March is a Monday
     with pytest.raises(ValueError, match="I can't repeat"):
-        siris.run_tool("set_reminder", {"message": "Bins", "at": "2027-03-01T19:00", "repeat": "every 3 hours"}, trigger="test")
+        siris.run_tool("set_reminder", {"message": "Bins", "at": "2027-03-01T19:00", "repeat": "every 3 minutes"}, trigger="test")
 
 
 def test_an_older_database_gets_the_column() -> None:
