@@ -354,11 +354,35 @@ class HomeList(_Model):
     items: list[ListItem] = Field(default_factory=list, description="What's still to do, then what was done recently")
 
 
+class OwnListItem(_Model):
+    text: str
+    done: bool = False
+
+
+class OwnList(_Model):
+    """One you've made with SirisAI (a packing list, a camping checklist)."""
+    id: str
+    name: str
+    items: list[OwnListItem] = Field(default_factory=list, description="In the list's own order, ticked or not")
+    touched_at: AwareDatetime | None = Field(None, description="When it was last used")
+
+
 class HomeLists(_Model):
     """6.88: Home Assistant's to-do lists (a shopping list, chores), for SirisOS's Tasks."""
     guest_mode: bool
     available: bool = Field(True, description="False when Home Assistant isn't connected or can't be reached")
     lists: list[HomeList] | None = Field(None, description="null in guest mode")
+    own: list[OwnList] | None = Field(None, description="Your own lists, kept by SirisAI, the newest first; null in guest mode")
+    can_restore: str | None = Field(None, description="The name of the own list deleted last, while it can be brought back")
+
+
+class OwnListMake(_Model):
+    name: str = Field(min_length=1, max_length=80)
+    items: list[str] = Field(default_factory=list, max_length=150)
+
+
+class OwnListItemName(_Model):
+    item: str = Field(min_length=1, max_length=200)
 
 
 class ListItemChange(_Model):

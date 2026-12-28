@@ -77,7 +77,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import date
 from typing import Any
 
@@ -619,7 +619,7 @@ def _ha(siris: SirisAI):
     return getattr(siris, "_home_assistant_client", None)
 
 
-def _home_lists(siris: SirisAI) -> c.HomeLists:
+def _ha_lists(siris: SirisAI) -> c.HomeLists:
     if compose._guest(siris)[0]:
         return c.HomeLists(guest_mode=True, lists=None)
     ha = _ha(siris)
@@ -647,10 +647,90 @@ def _home_lists(siris: SirisAI) -> c.HomeLists:
     return c.HomeLists(guest_mode=False, lists=out)
 
 
+def _home_lists(siris: SirisAI) -> c.HomeLists:
+    """Home Assistant's, and your own (NEXT_VERSION), which don't need it."""
+    from app.household import own_lists
+
+    out = _ha_lists(siris)
+    if out.guest_mode:
+        return out
+    rows = sorted(own_lists.every(siris).items(), reverse=True)   # the newest first, and they stay put as they're ticked
+    out.own = [c.OwnList(id=i, name=r["name"], items=[c.OwnListItem(text=x["text"], done=bool(x["done"])) for x in r["items"]], touched_at=r["touched"]) for i, r in rows]
+    out.can_restore = ((siris.state.get(own_lists.GONE_KEY) or {}).get("row") or {}).get("name")
+    return out
+
+
 @router.get("/lists", response_model=c.HomeLists)
 async def hub_lists(siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
     """Home Assistant's to-do lists with their items (6.88)."""
     return await asyncio.to_thread(_home_lists, siris)
+
+
+async def _own(siris: SirisAI, do: Callable[[], Any], list_id: str | None = None, moves: bool = False) -> c.HomeLists:
+    from app.household import own_lists
+
+    if compose._guest(siris)[0]:
+        raise HTTPException(status_code=403, detail="Guest mode is on.")
+    if list_id is not None and list_id not in own_lists.every(siris):
+        raise HTTPException(status_code=404, detail="That list isn't there any more.")
+    try:
+        await asyncio.to_thread(own_lists.from_screen, siris, do, moves)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return await asyncio.to_thread(_home_lists, siris)
+
+
+@router.post("/lists/own", response_model=c.HomeLists)
+async def hub_own_list_make(body: c.OwnListMake, siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    """Start a list of your own. A packing list with nothing given starts with what the next trip needs."""
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.make(siris, body.name, body.items))
+
+
+@router.post("/lists/own/restore", response_model=c.HomeLists)
+async def hub_own_list_restore(siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    """Bring back the one deleted last."""
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.restore(siris))
+
+
+@router.delete("/lists/own/{list_id}", response_model=c.HomeLists)
+async def hub_own_list_delete(list_id: str, siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.delete(siris, list_id), list_id)
+
+
+@router.post("/lists/own/{list_id}/again", response_model=c.HomeLists)
+async def hub_own_list_again(list_id: str, siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    """Untick everything, to use it another time."""
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.again(siris, list_id), list_id, moves=True)
+
+
+@router.post("/lists/own/{list_id}/items", response_model=c.HomeLists)
+async def hub_own_list_add(list_id: str, body: c.OwnListItemName, siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.add(siris, [body.item], list_id), list_id)
+
+
+@router.post("/lists/own/{list_id}/items/done", response_model=c.HomeLists)
+async def hub_own_list_done(list_id: str, body: c.ListItemChange, siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    """Tick an item (done: true) or untick it (done: false)."""
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.change(siris, "tick" if body.done else "untick", [body.item], list_id), list_id)
+
+
+@router.post("/lists/own/{list_id}/items/remove", response_model=c.HomeLists)
+async def hub_own_list_remove(list_id: str, body: c.OwnListItemName, siris: SirisAI = Depends(get_siris)) -> c.HomeLists:
+    from app.household import own_lists
+
+    return await _own(siris, lambda: own_lists.change(siris, "remove", [body.item], list_id), list_id, moves=True)
 
 
 @router.post("/lists/{entity_id}/items", response_model=c.HomeLists)

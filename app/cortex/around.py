@@ -602,7 +602,20 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     return manner.command(siris, text) or _quiet(siris, text) or _announce(siris, text) or _music(siris, text) or _watching(siris, text) or _loan(siris, text) or _remember(siris, text) or _stopwatch(siris, text)
 
 
-SHAPES = [("waited", _WAITED, _waited), ("stumbles", _STUMBLES, _stumbles), ("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
+_SPELL = _rx(r"(?:how (?:do (?:you|i)|is|would you) spell|how(?:'s| is)|spell(?: out)?(?: the word)?|what(?:'s| is) the spelling of) (?P<w>[a-z][a-z'\-]{2,30})(?P<how> spelled| spelt)?")
+
+
+def _spell(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """NEXT_VERSION. Said aloud, the word was heard and spelled properly already. Typed, it may be the misspelling."""
+    from app.cortex import here
+
+    if not here.aloud() or m.group(0).lower().startswith("how's") or re.match(r"how is \S+$", m.group(0), re.I) or m.group("w").lower() in ("it", "that", "this", "your", "his", "her"):
+        return None
+    letters = [{"-": "hyphen", "'": "apostrophe"}.get(ch, ch.upper()) for ch in m.group("w")]
+    return Instant([], lambda: f"{m.group('w').capitalize()}: {', '.join(letters)}.", as_is=True)
+
+
+SHAPES = [("spell", _SPELL, _spell), ("waited", _WAITED, _waited), ("stumbles", _STUMBLES, _stumbles), ("humid", _HUMID, _humid), ("low batteries", _LOW, _low), ("battery", _CHARGE, _charge), ("sings", _SINGS, _sings), ("on in", _ON_IN, _on_in), ("watchlist", _WATCH_LIST, _watchlist), ("suggest", _SUGGEST, _suggest), ("who has", _WHO_HAS, _who_has), ("loans", _LOANS, _loans),
           ("about", _ABOUT, _about), ("since", _SINCE, _how_long_since), ("bins", _BINS, _bins), ("nothing set", _NONE_SET, _nothing_set), ("still on", _STILL_ON, _still_on), ("dinner", _DINNER, _dinner)]
 
 __all__ = ["SHAPES", "command", "forget_it"]

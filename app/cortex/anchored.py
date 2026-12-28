@@ -150,50 +150,90 @@ def remind(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPl
     return None
 
 
-_LEAVE = _rx(r"(?:when|what time) (?:should|do|must|will) i (?:need to |have to )?(?:leave|go|head off|set off|get going|head out)(?: (?:home|here))? (?:for|to get to|to make) (?P<what>.+?)|how long (?:will it take(?: me)?|does it take|is it|is the drive) (?:to get )?to (?P<what2>.+?)")
+_GO = r"(?:leave|go|head off|set off|get going|head out|be out the door|walk out the door)"
+_LEAVE = _rx(rf"(?:when|what time) (?:should|do|must|will|would) (?:i|we) (?:need to |have to |want to )?{_GO}(?: (?:home|here))? (?:for|to get to|to make) (?P<what>.+?)"
+             rf"|how long (?:until|till|before|have (?:i|we) got (?:until|till|before)|do (?:i|we) have (?:until|till|before)) (?:i|we) (?:need to|have to|should|must) {_GO}(?: (?:home|here))? (?:for|to get to|to make) (?P<what3>.+?)"
+             r"|how long (?:will it take(?: (?:me|us))?|does it take|is it|is the drive) (?:to get )?to (?P<what2>.+?)")
+_LEAVE_NEXT = _rx(rf"(?:when|what time) (?:should|do|must) (?:i|we) (?:need to |have to )?{_GO}(?: (?:home|here|next|today|this morning|this afternoon))?|how long (?:until|till|before|have (?:i|we) got (?:until|till|before)|do (?:i|we) have (?:until|till|before)) (?:i|we) (?:need to|have to|should|must) {_GO}|do (?:i|we) need to {_GO} (?:yet|soon|now)")
 
 
 def _leave(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"When should I leave for the dentist?" (4.112.0): the event's own address, and today's traffic."""
+    """"When should I leave for the dentist?" (4.112.0): where the event is, and the drive there."""
     from app.cortex import diary
-    from app.meetings import leave
 
     if getattr(siris, "calendar", None) is None:
         return None
     now, zone = datetime.now(UTC), clock.get_zone(siris.settings.timezone)
-    what = (m.group("what") or m.group("what2")).strip()
-    found = _event(siris, what, now)
+    found = _event(siris, (m.group("what") or m.group("what2") or m.group("what3")).strip(), now)
     if found is None:
         return None
     at, title = found
     e = next((e for e in siris.calendar.events_between(at - timedelta(minutes=1), at + timedelta(minutes=1))   # type: ignore[union-attr]
               if str(e.get("summary") or "").strip() == title and diary._start(e, zone).astimezone(UTC) == at), None)  # noqa: SLF001
-    to = leave.address((e or {}).get("location"))
+    return Instant([], lambda: _go(siris, e or {"summary": title}, at, now, zone, "drive" if m.group("what2") else "left" if m.group("what3") else "go"))
+
+
+def _leave_next(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"When do I need to leave?" (NEXT_VERSION): for the next thing today, or tomorrow morning, that's somewhere to go."""
+    from app.cortex import diary
+    from app.household import places
+
+    if getattr(siris, "calendar", None) is None:
+        return None
+    now, zone = datetime.now(UTC), clock.get_zone(siris.settings.timezone)
+    rows = [e for e in siris.calendar.events_between(now, now + timedelta(hours=18)) if len(str(e.get("start") or "")) > 10 and diary._start(e, zone) > now]  # type: ignore[union-attr]  # noqa: SLF001
+    rows.sort(key=lambda e: diary._start(e, zone))  # noqa: SLF001
+    e = next((e for e in rows if places.for_event(siris, e) is not None), None)
+    if e is None:
+        named = f" {rows[0]['summary']} is {diary_time(diary._start(rows[0], zone).astimezone(UTC), now, zone)}, with no place on it that I know." if rows else ""  # noqa: SLF001
+        return Instant([], lambda: f"There's nothing coming up that I know the way to.{named}")
+    at = diary._start(e, zone).astimezone(UTC)  # noqa: SLF001
+    return Instant([], lambda: _go(siris, e, at, now, zone, "left" if m.group(0).lower().startswith("how long") else "go"))
+
+
+def _go(siris: "SirisAI", e: dict[str, Any], at: datetime, now: datetime, zone: Any, asked: str) -> str:
+    from app.cortex import places as said_places
+    from app.cortex.phones import WHO_ARE_YOU, _long
+    from app.household import getting_there, places
+
+    title = str(e.get("summary") or "").strip()
     starts = f"{title} is {diary_time(at, now, zone)}"
+    end = places.for_event(siris, e)
+    if end is None:
+        where, known_as = str(e.get("location") or "").strip(), _plain_title(title)
+        tell = f", or tell me the suburb, like \"the {known_as} is in Geelong\"" if said_places._ONE.match(f"the {known_as}") else ""  # noqa: SLF001
+        return f"{starts}, but I don't know where {'that' if not where else where.splitlines()[0][:60]} is. Add the street address to it{tell}."
+    if getattr(siris, "_home_assistant_client", None) is None:
+        return f"{starts}. I need Home Assistant to know where you're starting from."
+    try:
+        found = getting_there.trip(siris, end=end, compare=False)
+    except ValueError:
+        return f"{starts}. {WHO_ARE_YOU}"
+    if found["there"]:
+        return f"You're there already. {starts}."
+    if found["minutes"] is None:
+        if found["at"] is None and found["km"] is None:
+            return f"{starts}. I can't tell where you are: your phone isn't sharing its location with Home Assistant."
+        if found["km"] is not None:
+            return f"{starts}, and it's too far to drive to."
+        waze = "Waze didn't answer" if siris.settings.leave_by == "waze" else "\"When to leave\" isn't set to waze in SirisAI's settings"
+        return f"{starts}. I couldn't place its address on the map, and {waze}, so I can't say how long the drive is."
+    minutes, extra = found["minutes"], siris.settings.leave_by_extra_minutes
+    go = at - timedelta(minutes=minutes + extra)
+    drive = f"about {_long(minutes)} by car" + (" in the traffic now" if found["traffic"] else ", going by the distance")
+    if go <= now:
+        return f"Now: it's {drive}, and {starts}."
+    spare = f", with {extra} to spare" if extra else ""
+    if asked == "drive":
+        return f"{drive[0].upper()}{drive[1:]}. Leave {diary_time(go, now, zone)}. {starts}."
+    if asked == "left" and go - now < timedelta(hours=12):
+        left = round((go - now).total_seconds() / 60)
+        return f"{_long(left)[0].upper()}{_long(left)[1:]}: leave {diary_time(go, now, zone)}. It's {drive}{spare}, and {starts}."
+    return f"Leave {diary_time(go, now, zone)}: {drive}{spare}. {starts}."
 
-    def say() -> str:
-        if to is None:
-            return f"{starts}, but there's no street address on it, so I can't say how long the drive is."
-        if siris.settings.leave_by != "waze":
-            return f"{starts}. I can't look up the drive until \"When to leave\" is set to waze in SirisAI's settings."
-        begin = leave._start(siris)  # noqa: SLF001
-        if begin is None:
-            return f"{starts}. I only work out the drive from home or another saved place, and you're not at one."
-        try:
-            minutes = leave.drive(siris, begin, to)
-        except Exception:  # noqa: BLE001 - said below
-            minutes = None
-        if minutes is None:
-            return f"{starts}. Waze didn't answer, so I can't say how long the drive is."
-        extra = siris.settings.leave_by_extra_minutes
-        go = at - timedelta(minutes=minutes + extra)
-        drive = f"about {minutes:.0f} minutes' drive in the traffic now"
-        if go <= now:
-            return f"Now: it's {drive}, and {starts}."
-        spare = f", with {extra} to spare" if extra else ""
-        return f"{'Leave' if m.group('what') else drive[0].upper() + drive[1:] + '. Leave'} {diary_time(go, now, zone)}{'' if m.group('what2') else f': {drive}{spare}'}. {starts}."
 
-    return Instant([], say)
+def _plain_title(title: str) -> str:
+    return re.sub(r"\b(?:appointment|visit|meeting|check-?up|with .*)$", "", title, flags=re.I).strip().lower() or "place"
 
 
 def diary_time(at: datetime, now: datetime, zone: Any) -> str:
@@ -236,6 +276,6 @@ def _none(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([], lambda: "You haven't set an alarm with me, and I can't see your phone's own. Give me the time instead, such as \"at 6:30 tomorrow\".")
 
 
-SHAPES = [("no alarm", _NO_ALARM, _none), ("when to leave", _LEAVE, _leave)]
+SHAPES = [("no alarm", _NO_ALARM, _none), ("when to leave", _LEAVE, _leave), ("when to leave next", _LEAVE_NEXT, _leave_next)]
 
 __all__ = ["SHAPES", "alarm", "plan", "remind", "shift", "when"]

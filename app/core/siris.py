@@ -1807,6 +1807,8 @@ class SirisAI:
         try:
             set_current_conversation_id(conversation_id)
             result = kept if ready else tool.run(**arguments)
+            if name in ("home_assistant_list_entities", "home_assistant_get_state", "home_assistant_resolve_entity") and (role in ("child", "guest") or (trigger or "").startswith("chat") and guest.is_on(self)):
+                result = guest.withhold(result)
         except Exception as exc:
             duration_ms = (time.monotonic() - start) * 1000
             message = secrets.scrub(str(exc))   # 4.29.0: no key in what the model, the audit log or the feed sees

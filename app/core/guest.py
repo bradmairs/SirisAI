@@ -51,6 +51,11 @@ _PERSONAL_TOOLS = {
     "reminder_to_apple",
     "habit_suggestions", "learning_status",  # 4.123.0: what you do and when, and how you sleep
     "tautulli_watched", "tautulli_recent_history", "tautulli_home_stats", "tautulli_get_users",  # 4.129.0: who watched what, and when
+    # NEXT_VERSION, gone through one by one: whatever shows somebody's own days, plans, work or purchases
+    "tautulli_current_activity", "home_assistant_get_history", "home_assistant_get_logbook", "home_assistant_render_template",
+    "weekly_review", "list_pending_notifications", "attention_summary", "what_did_you_do", "what_have_you_learned", "audit_digest", "explain_recent_action", "undo_history",
+    "career_log_cpd", "career_drafts", "price_watch", "price_watches", "expiry_check", "look_into", "cancel_errand", "watches", "briefing_preferences",
+    "geofence_reminder_check", "goal_check_in", "goal_decomposition_check", "event_timing_check", "event_reaction_check",
     "sirisos_facts",  # 4.100.0: spending, goals, where you've been
 }
 
@@ -79,3 +84,17 @@ def set_mode(siris: "SirisAI", on: bool, hours: float | None = None, now: dateti
 
 def is_personal_tool(name: str, category: str) -> bool:
     return category in _PERSONAL_CATEGORIES or name in _PERSONAL_TOOLS
+
+
+_WHERE_PEOPLE_ARE = ("person.", "device_tracker.")
+
+
+def withhold(result: Any) -> Any:
+    """What Home Assistant says, without where anyone is (NEXT_VERSION): the tools a guest does have can look anything up."""
+    if isinstance(result, dict):
+        if str(result.get("entity_id") or "").startswith(_WHERE_PEOPLE_ARE):
+            return {"entity_id": result["entity_id"], "note": "Where people are isn't shared with a guest."}
+        return {k: withhold(v) if isinstance(v, (list, dict)) else v for k, v in result.items()}
+    if isinstance(result, list):
+        return [withhold(r) if isinstance(r, dict) else r for r in result if not (isinstance(r, dict) and str(r.get("entity_id") or "").startswith(_WHERE_PEOPLE_ARE))]
+    return result

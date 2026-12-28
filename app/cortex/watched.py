@@ -19,7 +19,7 @@ _SEEN = _rx(rf"(?:have|has) {_WHO.format('w')} (?:ever |already )?(?:seen|watche
 _LAST = _rx(rf"when (?:did {_WHO.format('w')} (?:last |first )?(?:watch|see)|was the last time {_WHO.format('w2')} (?:watched|saw)) {_T.format('t')}(?: last)?")
 _UP_TO = _rx(rf"(?:where|what episode|which episode) (?:am i|are we|was i|were we) (?:up to|at|on) (?:in|on|with|of) {_T.format('t')}|what episode of {_T.format('t2')} (?:am i|are we|was i) (?:up to|on|at)")
 _WHEN = r"(?P<when>last night|yesterday|tonight|today|(?:on |last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: night)?)"
-_WHAT = _rx(rf"what (?:was i|were we|did (?:i|we)|have (?:i|we)(?: been)?)(?: watch(?:ing|ed)?)(?: on (?:plex|(?:the )?(?:tv|telly)))? {_WHEN}")
+_WHAT = _rx(rf"what (?:(?:movie|film|show|series|episode) )?(?:was i|were we|did (?:i|we)|have (?:i|we)(?: been)?)(?: watch(?:ing|ed)?)(?: on (?:plex|(?:the )?(?:tv|telly)))? {_WHEN}")
 _UNFINISHED = _rx(r"what (?:haven't|have) (?:i|we)(?: not)? finished(?: watching)?|what (?:am i|are we) (?:part ?way|half ?way|in the middle of)(?: through)?(?: watching)?|what (?:should|can|do) (?:i|we) (?:need to |have to )?finish(?: watching)?|what (?:did|have) (?:i|we) (?:start(?:ed)?)(?: watching)? (?:and|but) (?:not |never |didn't |haven't )finish(?:ed)?")
 _NOT_ONE = re.compile(r"^(?:it|that|this|them|him|her|you|me|everything|anything|something|someone|anyone|my .+|the (?:news|weather|time|message|email|kids?|dog|cat|game|match|doctor|dentist|bins?|dishes)|dinner|breakfast|lunch|work)\b", re.I)
 

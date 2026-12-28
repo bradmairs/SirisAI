@@ -77,14 +77,14 @@ def anywhere(siris: "SirisAI", states: list[dict[str, Any]], said: str) -> dict[
 TOO_FAR = 2500   # km: further than anyone's asking how long the drive is
 
 
-def trip(siris: "SirisAI", to: str = "home", who: str | None = None) -> dict[str, Any]:
-    """From where someone is (you, with no name) to a saved place."""
+def trip(siris: "SirisAI", to: str = "home", who: str | None = None, end: dict[str, Any] | None = None, compare: bool = True) -> dict[str, Any]:
+    """From where someone is (you, with no name) to a saved place, or to `end`, already found (app/household/places.py)."""
     from app.household import phones
     from app.meetings import leave
 
     client = phones._client(siris)  # noqa: SLF001
     states = client.list_states()
-    end = anywhere(siris, states, to)
+    end = end or anywhere(siris, states, to)
     if end is None:
         known = [label(z) for z in zones(states)]
         raise ValueError(f"I don't know where {to} is. Save it with my_places, or name a town. I know: {', '.join(known) or 'no zones in Home Assistant yet'}.")
@@ -97,23 +97,23 @@ def trip(siris: "SirisAI", to: str = "home", who: str | None = None) -> dict[str
     start = next((z for z in zones(states) if zone == "home" and z["entity_id"] == "zone.home" or zone != "home" and zone.lower() == label(z).lower()), None)
     if start is not None:
         out["at"] = label(start)
-        if start["entity_id"] == end["entity"]:
+        if end["entity"] and start["entity_id"] == end["entity"]:
             return out | {"there": True, "km": 0}
     here = _at(start) if start is not None else _at(one) if zone not in ("unknown", "unavailable", "") else None
     if here is None:
         return out   # no location shared
     goal = end["at"]
-    assert goal is not None
-    out["km"] = round(km(here, goal), 1)
-    if start is None and out["km"] <= CLOSE_KM:
+    out["km"] = round(km(here, goal), 1) if goal is not None else None
+    near = out["km"] is None or out["km"] <= TOO_FAR
+    if start is None and out["km"] is not None and out["km"] <= CLOSE_KM:
         return out | {"there": True}
-    if start is not None and siris.settings.leave_by == "waze" and out["km"] <= TOO_FAR:
-        a, b = f"{here[0]:.5f},{here[1]:.5f}", end["send"] or f"{goal[0]:.5f},{goal[1]:.5f}"
+    if start is not None and siris.settings.leave_by == "waze" and near and (end["send"] or goal):
+        a, b = f"{here[0]:.5f},{here[1]:.5f}", end["send"] or f"{goal[0]:.5f},{goal[1]:.5f}"   # type: ignore[index]
         try:
             minutes = leave.drive(siris, a, b)
-            usual = leave.drive(siris, a, b, realtime=False) if minutes is not None else None
+            usual = leave.drive(siris, a, b, realtime=False) if minutes is not None and compare else None
         except Exception:  # noqa: BLE001 - Waze not answering: the guess is still something
             minutes = usual = None
         if minutes is not None:
             return out | {"minutes": round(minutes), "usual_minutes": round(usual) if usual is not None else None, "traffic": True}
-    return out | {"minutes": guess(out["km"]) if out["km"] <= TOO_FAR else None}
+    return out | {"minutes": guess(out["km"]) if near and out["km"] is not None else None}

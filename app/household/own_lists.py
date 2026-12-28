@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import threading
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -37,7 +37,8 @@ def _named(name: str) -> str:
     """"packing" -> "Packing list"; "camping checklist" stays."""
     name = re.sub(r"^(?:my|the|our|a|an|new) ", "", " ".join(name.split())[:80], flags=re.I).strip(" .,:")
     if not re.search(r"\b(?:check)?lists?\b", name, re.I):
-        name = f"{name} list"
+        what, _, where = name.partition(" for ")   # "packing for Bali" -> "Packing list for Bali"
+        name = f"{what} list for {where}" if where else f"{name} list"
     return name[0].upper() + name[1:]
 
 
@@ -47,6 +48,8 @@ def find(siris: "SirisAI", said: str | None) -> tuple[str, dict[str, Any]] | Non
     if not said:
         now = current(siris)
         return (now["id"], rows[now["id"]]) if now else None
+    if said in rows:   # its id, from SirisOS
+        return said, rows[said]
     wanted = words(said)
     if not wanted:
         return None
@@ -267,6 +270,21 @@ def restore(siris: "SirisAI") -> dict[str, Any]:
         siris.state.set(GONE_KEY, None)
         _open(siris, gone["id"])
         return {"message": f"{_the(gone['row'])[0].upper()}{_the(gone['row'])[1:]} is back, with {len(gone['row']['items'])} on it."}
+
+
+# ---- from SirisOS (NEXT_VERSION) ----
+
+def from_screen(siris: "SirisAI", do: Callable[[], Any], moves: bool = False) -> Any:
+    """Something done to a list on a screen. A list being gone through on a speaker carries on where it was, unless its
+    items have moved, and "it" stays the list that was last talked about."""
+    with _lock:
+        before = siris.state.get(OPEN_KEY)
+        done = do()
+        if before and before.get("id") in every(siris):
+            siris.state.set(OPEN_KEY, {**before, "walk": None, "asked": False, "trail": []} if moves else before)
+        else:
+            siris.state.set(OPEN_KEY, None)
+        return done
 
 
 # ---- one at a time ----

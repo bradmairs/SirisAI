@@ -110,24 +110,23 @@ def test_remind_me_before_it(house: Any, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_when_to_leave(house: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.household import places
     from app.meetings import leave
 
     siris = house.siris
+    monkeypatch.setattr(places, "_find", lambda _s, _t: None)
     monkeypatch.setattr(siris, "calendar", _Calendar("12 Example Street, Testville"))
     monkeypatch.setattr(siris.settings, "leave_by", "off")
     assert "When to leave" in house("when should I leave for the dentist?")
     monkeypatch.setattr(siris.settings, "leave_by", "waze")
     monkeypatch.setattr(siris.settings, "leave_by_extra_minutes", 5)
-    monkeypatch.setattr(leave, "_start", lambda s: "1,2")
     asked: list[str] = []
     monkeypatch.setattr(leave, "drive", lambda s, a, b, realtime=True: asked.append(b) or 25.0)
-    assert house("when should I leave for the dentist?") == "Leave tomorrow at 10:30 am: about 25 minutes' drive in the traffic now, with 5 to spare. Dentist is tomorrow at 11:00 am."
-    assert house("how long will it take to get to the dentist?") == "About 25 minutes' drive in the traffic now. Leave tomorrow at 10:30 am. Dentist is tomorrow at 11:00 am."
+    assert house("when should I leave for the dentist?") == "Leave tomorrow at 10:30 am: about 25 minutes by car in the traffic now, with 5 to spare. Dentist is tomorrow at 11:00 am."
+    assert house("how long will it take to get to the dentist?") == "About 25 minutes by car in the traffic now. Leave tomorrow at 10:30 am. Dentist is tomorrow at 11:00 am."
     assert asked == ["12 Example Street, Testville"] * 2   # the place, and nothing else about it
-    monkeypatch.setattr(leave, "_start", lambda s: None)
-    assert "not at one" in house("when should I leave for the dentist?")
     monkeypatch.setattr(siris, "calendar", _Calendar(None))
-    assert "no street address" in house("when should I leave for the dentist?")
+    assert "Add the street address" in house("when should I leave for the dentist?")
     assert house("how long does it take to boil an egg?") is None
 
 

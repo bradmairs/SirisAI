@@ -22,12 +22,30 @@ it, no separate lookup method needed.
 
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Iterator
 
 import httpx
 
 
 CONNECT_RETRIES = 3
+
+# One sentence asked for the state of the whole house up to sixteen times (NEXT_VERSION), a megabyte each in a big one.
+# While a turn is being answered the last reading is used again for a moment, until something is changed. Everything
+# else (watching, checking) reads it afresh.
+KEEP_SECONDS = 3.0
+AFTER_A_CHANGE = 15.0
+_turn: ContextVar[dict[int, tuple[float, list[dict]]] | None] = ContextVar("ha_states_this_turn", default=None)
+
+
+@contextmanager
+def one_reading() -> Iterator[None]:
+    token = _turn.set({})
+    try:
+        yield
+    finally:
+        _turn.reset(token)
 
 
 class HomeAssistantRefused(httpx.HTTPStatusError):
@@ -64,12 +82,29 @@ class HomeAssistantClient:
             transport=transport if transport is not None else httpx.HTTPTransport(retries=CONNECT_RETRIES),
         )
         self._services: tuple[float, dict[str, list[str]]] | None = None
+        self._changed = 0.0   # when something was last asked of it
+        self._client.event_hooks["request"].append(self._asked)
+
+    def _asked(self, request: httpx.Request) -> None:
+        if request.method != "GET" and not request.url.path.endswith(("/api/template", "/todo/get_items", "/waze_travel_time/get_travel_times")):
+            self._changed = time.monotonic()
+
+    def _states(self) -> list[dict]:
+        kept, now = _turn.get(), time.monotonic()
+        steady = kept is not None and (not self._changed or now - self._changed > AFTER_A_CHANGE)
+        if steady and kept is not None and (last := kept.get(id(self))) and now - last[0] < KEEP_SECONDS:
+            rows = last[1]
+        else:
+            response = self._client.get("/api/states")
+            response.raise_for_status()
+            rows = response.json()
+            if steady and kept is not None:
+                kept[id(self)] = (now, rows)
+        # An entity with no attributes or state (4.65.0) no longer fails every list it's in.
+        return [{**s, "attributes": dict(s.get("attributes") or {}), "state": s.get("state") or "unknown"} for s in rows]
 
     def list_states(self, domain: str | None = None) -> list[dict]:
-        response = self._client.get("/api/states")
-        response.raise_for_status()
-        # An entity with no attributes or state (4.65.0) no longer fails every list it's in.
-        states = [{**s, "attributes": s.get("attributes") or {}, "state": s.get("state") or "unknown"} for s in response.json()]
+        states = self._states()
         if domain:
             states = [s for s in states if s["entity_id"].startswith(f"{domain}.")]
         return states
