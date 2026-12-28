@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 STILL = timedelta(minutes=10)
 _DAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
 _TIME = rf"(?:today|tonight|tomorrow|yesterday|last night|overnight|this (?:morning|week|weekend|month|year)|last (?:week|weekend|month|year)|next (?:week|weekend|month)|(?:on )?the weekend|in the last week|(?:on |this )?{_DAY})"
-_ASKED = re.compile(r"^\W*(?:(?:ok(?:ay)?|so|oh)[, ]+)?(?:and |(?:and )?(?:what|how) about )(?:(?:for|in|on|at|with) )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: then| too| as well)?\W*$", re.I)
+_ASKED = re.compile(r"^\W*(?:(?:ok(?:ay)?|so|oh)[, ]+)?(?:and (?!(?:what|how) about )|(?:and )?(?:what|how) about )(?:(?:for|in|on|at|with) )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: then| too| as well)?\W*$", re.I)
 _TOLD = re.compile(r"^\W*(?:(?:ok(?:ay)?|oh)[, ]+)?(?:(?:and|also) (?:do )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: too| as well)?|(?:do )?(?:the |my )(?P<new2>[\w' ]{2,40}?) (?:too|as well)|same (?:for|with) (?:the |my )?(?P<new3>[\w' ]{2,40}?))[ .!]*$", re.I)
 _NAMES = ("name", "name2", "name3", "room", "room2", "room3", "who", "city", "city2", "q", "q2", "line", "line2", "t", "t2", "what", "what2", "bought", "bought2", "to", "to2", "place")
 _COMMAND = re.compile(r"^(?P<verb>(?:turn|switch) (?:on|off)|dim|brighten|open|close|shut|lock|play|pause|mute|restart) (?:the |my )?(?P<name>.+?)$", re.I)
@@ -103,6 +103,9 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
             other = re.sub(rf" in (?!the\b)[\w' ]+?(?=$| {_TIME}$)", "", whole, flags=re.I)   # 4.131.0: "and in Ballarat?" after Geelong
             at_end = re.search(rf"\b{_TIME}$", other, re.I)
             tried += [re.sub(rf"\b({_TIME})$", rf"in {new} \1", other, flags=re.I)] if at_end else [f"{other} in {new}"]
+        from app.cortex import compare
+
+        tried += compare.instead(whole, new)   # NEXT_VERSION: "compare my sleep this week with last week" "And my steps?"
     return next((t for t in tried if t.lower() != whole.lower() and find(t) is not None), None)
 
 

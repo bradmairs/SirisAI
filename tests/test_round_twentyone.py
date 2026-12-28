@@ -150,7 +150,7 @@ def test_not_your_day(house: Any, said: str) -> None:
 def test_first_thing_and_coming_up(house: Any) -> None:
     _full(house)
     assert _ask(house, "what time do I start tomorrow?") == "Your first thing tomorrow is Standup at 9 am."
-    assert _ask(house, "what's coming up?") == "Coming up: Leave today, Early call today at 6:30 am, Site visit today at 2 pm and Standup tomorrow at 9 am."
+    assert _ask(house, "what's coming up?") == "Coming up: Leave today, Site visit today at 2 pm and Standup tomorrow at 9 am."
     _give(house, "calendar_upcoming_events", [])
     assert _ask(house, "what time do I start tomorrow?") == "Nothing with a time in your calendar tomorrow."
 

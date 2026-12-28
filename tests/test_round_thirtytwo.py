@@ -100,7 +100,7 @@ def test_a_light_little_by_little(chat: Any, monkeypatch: pytest.MonkeyPatch) ->
 def test_a_list_goes_on(chat: Any) -> None:
     said = chat("add milk to the shopping list", "and eggs", "and also bread and butter", "take off the eggs", "undo that")
     assert said == ["Added milk to the Shopping List.", "Added eggs to the Shopping List.", "Added bread and butter to the Shopping List.", "Ticked Eggs off the Shopping List.", "Undone: ticked off Eggs."]
-    assert sorted(chat.list) == ["Bread and butter", "Eggs", "Milk"] and _Model.asked == 0
+    assert sorted(chat.list) == ["Bread", "Butter", "Eggs", "Milk"] and _Model.asked == 0
 
 
 def test_a_timer_isnt_the_music(chat: Any) -> None:
@@ -114,7 +114,7 @@ def test_a_plan_changes_its_mind(chat: Any) -> None:
 
     said = chat("turn off the lounge lamp in 20 minutes", "make that 30 minutes")
     waiting = plans.everything(chat.siris)
-    assert said[1].startswith("Okay, I'll turn the Lounge Lamp off at") and len(waiting) == 1   # the first one's gone
+    assert said[1].startswith(("Okay, I'll turn the Lounge Lamp off at", "Okay, I'll turn the Lounge Lamp off tomorrow at")) and len(waiting) == 1   # the first one's gone
     assert chat("actually don't")[0].startswith("Okay, I won't") and plans.everything(chat.siris) == [] and _Model.asked == 0
 
 

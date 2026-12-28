@@ -27,6 +27,8 @@ _TIMER = [re.compile(p, re.I) for p in (
     rf"^(?:(?:set|start|put on|give me|make)(?: me)? )?(?:an? |the |another )?(?:(?P<what>[\w']+(?: [\w']+)?) )?timer(?: for| of|:)? (?P<len>{LENGTH})(?: for (?:the |my )?(?P<what2>.+))?$",
     rf"^(?:(?:set|start|put on|give me|make)(?: me)? )?(?:an? |the |another )?(?P<len>{LENGTH}) (?P<what>[\w']+(?: [\w']+)?) timer$",   # "a 10 minute pasta timer"
     rf"^(?:set|start|put on) (?:me )?(?:an? |another )?timer for (?:the |my )?(?P<what>[\w' ]+?)(?: for| of|,)? (?P<len>{LENGTH})$",   # 4.103.0
+    rf"^(?:(?:set|start|put on|give me|make)(?: me)? )?(?:an? |the |another )?(?P<len>{LENGTH})(?: long)? timer (?:called|named|labelled) (?:the |my )?(?P<what>[\w' ]+)$",   # NEXT_VERSION
+    rf"^(?:set|start|put on) (?:me )?(?:an? |another )?timer (?:called|named|labelled) (?P<what>[\w' ]+?)(?: for| of|,)? (?P<len>{LENGTH})$",
     rf"^(?:time|(?:set|start) (?:a )?time(?:r)? (?:for|of)) (?P<len>{LENGTH})$")]   # "set a time for 10 minutes", as it's often heard
 _LEFT = re.compile(r"^(?:how (?:long|much time)(?:'s| is| has| have)?(?: i)?(?: got)?(?: left| to go)(?: (?:on|for) (?:the |my )?(?P<what>.+?)(?: timers?)?)?|(?:check|how's) (?:the |my )?(?P<what2>.*?) ?timers?)$", re.I)
 _CANCEL = re.compile(r"^(?:cancel|stop|clear|delete|remove|get rid of|turn off) (?:the |my |that )?(?:(?P<what>.+?) )?(?P<kind>timer|reminder)(?: (?:to|about|for) (?P<what2>.+))?$", re.I)
@@ -37,6 +39,7 @@ _ADD = re.compile(r"^(?:add|put|stick|chuck|pop) (?P<items>.+?) (?:to|on|onto|in
 _OFF_LIST = re.compile(r"^(?:take|tick|cross|mark|remove|check) (?:off )?(?P<item>.+?)(?: (?:off|from|as done on)(?: of)?) (?:the |my |our )?(?:(?P<name>[\w' \-]+?) )?list$", re.I)
 _TOGETHER = ({"salt", "pepper"}, {"mac", "cheese"}, {"macaroni", "cheese"}, {"fish", "chips"}, {"ham", "cheese"}, {"half", "half"}, {"bread", "butter"},
              {"oil", "vinegar"}, {"shampoo", "conditioner"}, {"cookies", "cream"}, {"peanut", "jelly"})
+_APART = ({"ham", "cheese"}, {"bread", "butter"}, {"oil", "vinegar"}, {"shampoo", "conditioner"})   # NEXT_VERSION: two things to buy, unless it's a bread and butter pudding
 TIMER_DONE = "Timer finished"
 
 
@@ -204,7 +207,10 @@ def items(text: str) -> list[str]:
         halves = p.split(" and ")
         i = 0
         while i < len(halves):
-            if i + 1 < len(halves) and any({halves[i].split()[-1].lower(), halves[i + 1].split()[0].lower()} == pair or
+            if i + 1 < len(halves) and {halves[i].lower().split(" of ")[-1], halves[i + 1].lower()} in _APART:
+                out += [halves[i], halves[i + 1]]
+                i += 2
+            elif i + 1 < len(halves) and any({halves[i].split()[-1].lower(), halves[i + 1].split()[0].lower()} == pair or
                                            (len(pair) == 1 and halves[i].lower() == halves[i + 1].lower()) for pair in _TOGETHER):
                 out.append(f"{halves[i]} and {halves[i + 1]}")
                 i += 2
