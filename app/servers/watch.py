@@ -23,7 +23,7 @@ confirmation. A non-root account needs passwordless sudo for each
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.hub.attention import action, register_action
@@ -151,7 +151,7 @@ def check_health(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any
     except Exception:  # noqa: BLE001
         logger.debug("Disk forecast failed", exc_info=True)
     _timeline(siris, "health", wanted)
-    siris.attention.sync("servers", wanted, outcome="Cleared up")
+    siris.attention.sync("servers", wanted, outcome="Cleared up", retry=timedelta(hours=1), now=now)
     return report
 
 
@@ -216,7 +216,7 @@ def check_updates(siris: "SirisAI", now: datetime | None = None) -> dict[str, An
             "payload": {"servers": needing},
         })
     _timeline(siris, "updates", wanted)
-    siris.attention.sync("server-updates", wanted, outcome="Up to date")
+    siris.attention.sync("server-updates", wanted, outcome="Up to date", again=timedelta(days=1), remind=timedelta(days=14), now=now)
     return report
 
 
@@ -257,7 +257,7 @@ def check_disks(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]
                 }
             )
     _timeline(siris, "disks", wanted)
-    siris.attention.sync("server-disks", wanted, outcome="Disks healthy again")
+    siris.attention.sync("server-disks", wanted, outcome="Disks healthy again", now=now)
     return report
 
 

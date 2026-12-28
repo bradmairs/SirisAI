@@ -439,6 +439,8 @@ def check_stale(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]
     now = now or datetime.now(UTC)
     local = now.astimezone(clock.get_zone(siris.settings.timezone))
     awake = 10 <= local.hour < 22
+    if not awake:   # the phone is asleep, so nothing's known: closing the card at ten each night made it a new one each morning
+        return None
     hae = imports(siris).get("health_auto_export") or {}
     last = hae.get("at") or siris.health.last_day()
     wanted = []
@@ -460,5 +462,5 @@ def check_stale(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]
                         "check its automation is enabled, and see SirisOS → Training → Apple Health for what the phone sent lately.",
                 "severity": "attention",
             })
-    siris.attention.sync("health-import", wanted, outcome="Health data is arriving again")
+    siris.attention.sync("health-import", wanted, outcome="Health data is arriving again", now=now)
     return wanted[0] if wanted else None

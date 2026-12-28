@@ -173,7 +173,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
                     "urgent" if hours > 2 * max_age else "attention",
                 )
             )
-    siris.attention.sync("server-backups", wanted, outcome="Backups are current")
+    siris.attention.sync("server-backups", wanted, outcome="Backups are current", now=now)
     state = dict(siris.state.get(STATE_KEY) or {})
     state["last_check"] = {"at": now.isoformat(), "report": report}
     siris.state.set(STATE_KEY, state)

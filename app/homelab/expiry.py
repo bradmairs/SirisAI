@@ -96,7 +96,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
                     "urgent" if reg["days_left"] < 7 else "attention",
                 )
             )
-    siris.attention.sync("expiry", wanted, outcome="Renewed")
+    siris.attention.sync("expiry", wanted, outcome="Renewed", now=now)
     return {"certificates": [c for c in certs if not ("error" in c and c["target"] in auto)], "domains": regs}
 
 

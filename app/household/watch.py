@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+AGAIN = timedelta(minutes=30)   # shut and open again an hour later is another time
+BATTERIES_KEY = "house:batteries"   # {"key", "names"} as last said
 STATE_KEY = "house:watch"  # entity -> when it first went wrong
 _WET = re.compile(r"\b(leak|water|moisture|flood)\b", re.I)
 _DOOR = re.compile(r"\b(door|garage|gate)\b", re.I)
@@ -107,20 +109,19 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
     states = client.list_states()
     found = problems(siris, states, now)
     silent = {s["entity_id"] for s in states if s.get("state") in ("unavailable", "unknown")}
-    already = {i["key"] for i in siris.attention.list(status=None, limit=300) if i["status"] in ("open", "dismissed")}
-    wanted = []
+    pushes = {item["key"] for item in found if item.pop("push", False)}
+    wanted = [dict(item) for item in found]
+    wanted += [{k: i[k] for k in ("key", "kind", "severity", "title", "body")} for i in siris.attention.list(limit=300)
+               if i["source"] == "house" and i["key"].rsplit(":", 1)[-1] in silent]
+    # NEXT_VERSION: pushed when the card is new. A leak that had been answered once was never pushed again.
+    new = siris.attention.sync("house", wanted, outcome="Back to normal", again=AGAIN, now=now)
     for item in found:
-        push = item.pop("push", False)
-        wanted.append(item)
-        if push and item["key"] not in already and siris.tools.get("notify") is not None:
+        if item["key"] in pushes and item["key"] in new and siris.tools.get("notify") is not None:
             try:
                 siris.run_tool("notify", {"title": item["title"], "message": item["body"], "priority": "urgent" if item["severity"] == "urgent" else "high"},
                                trigger="house watch: a sensor says something's wrong")
             except Exception:  # noqa: BLE001
                 logger.exception("House watch push failed")
-    wanted += [{k: i[k] for k in ("key", "kind", "severity", "title", "body")} for i in siris.attention.list(limit=300)
-               if i["source"] == "house" and i["key"].rsplit(":", 1)[-1] in silent]
-    siris.attention.sync("house", wanted, outcome="Back to normal")
     return found
 
 
@@ -154,7 +155,13 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
 
 def weekly_batteries(siris: "SirisAI", now: datetime | None = None) -> list[str]:
     batteries = low_batteries(siris)
-    wanted = [{"key": "house:batteries", "kind": "suggestion", "severity": "info", "title": f"{len(batteries)} batter{'ies' if len(batteries) != 1 else 'y'} running low",
+    # NEXT_VERSION: a battery that wasn't on the last list makes it a new card. "Got it" once hid every battery after it.
+    names = [re.sub(r" \(\d+%\)$", "", b) for b in batteries]
+    said = siris.state.get(BATTERIES_KEY) or {}
+    if set(names) - set(said.get("names") or []):
+        said = {"key": f"house:batteries:{(now or datetime.now(UTC)):%Y-%m-%d}"}
+    siris.state.set(BATTERIES_KEY, {**said, "names": names})
+    wanted = [{"key": said["key"], "kind": "suggestion", "severity": "info", "title": f"{len(batteries)} batter{'ies' if len(batteries) != 1 else 'y'} running low",
                "body": ", ".join(batteries) + "."}] if batteries else []
     siris.attention.sync("house-batteries", wanted, outcome="Batteries replaced")
     return batteries

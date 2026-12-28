@@ -725,6 +725,7 @@ class AttentionItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    gone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # when what it's about went away, answered or not
 
 
 class Outcome(Base):

@@ -243,8 +243,8 @@ class OllamaClient(LLMClient):
                             finished = True
                             prompt_tokens = body.get("prompt_eval_count")
                             completion_tokens = body.get("eval_count")
-                if not finished and not started:
-                    raise ModelStopped("The model stopped before it said anything.")
+                if not finished and not tool_calls:   # it ends with "done" when it's whole
+                    raise ModelStopped("The model stopped partway." if started else "The model stopped before it said anything.")
                 break
             except Exception as exc:
                 # Switch machines only before anything was said: never half an answer from each.

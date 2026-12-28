@@ -4,8 +4,8 @@ Looked at every half hour. A stalled download often starts again by itself, so i
 and one card is all it gets: say "Got it" and that download isn't raised again. More than three stuck at once is one card, because
 it's one cause (a full disk, a download program that's off). The NAS is looked at every three hours: a volume that isn't
 healthy or is over 90% full, a drive that's failing, wearing out or full of bad sectors, and running too hot. A card goes
-away by itself when what it's about does (the NAS's after two good looks, so one that comes and goes is one card), and
-trouble that comes back another time is a new card. Failed backups are the security check's (app/skills/builtin/security.py).
+away by itself when what it's about does ; the
+NAS's comes back as a new one when it happens another time. Failed backups are the security check's (app/skills/builtin/security.py).
 
 What can't be read is never taken for fine: with Radarr off, the cards about its downloads stay as they are.
 """
@@ -17,7 +17,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from app.hub.attention import ACKNOWLEDGE, action, register_action
+from app.hub.attention import ACKNOWLEDGE, NEVER, action, register_action
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -27,8 +27,6 @@ logger = logging.getLogger(__name__)
 DOWNLOADS, NAS = "downloads", "nas"   # the sources of the cards
 SINCE_KEY = "downloads:stuck"   # {download: when it was first seen stuck}
 NAS_KEY = "nas:looked"
-NAS_SEEN = "nas:wrong"   # {what: {"since", "last", "said", "severity"}}
-_CLEARED = "It isn't stuck any more"
 PATIENCE = timedelta(hours=3)
 NAS_EVERY = timedelta(hours=3)
 MANY = 3
@@ -96,17 +94,6 @@ def overdue(siris: "SirisAI", rows: list[dict[str, Any]], now: datetime) -> list
     return [r for r in rows if r.get("problem") and (at := since.get(_key(r))) and now - datetime.fromisoformat(at) >= PATIENCE]
 
 
-def _answered(siris: "SirisAI") -> set[str]:
-    """The downloads a card was answered for. One that only started again by itself may be told about again."""
-    from sqlalchemy import select
-
-    from app.db.models import AttentionItem
-
-    with siris.attention._session_factory() as session:  # noqa: SLF001
-        rows = session.execute(select(AttentionItem.key, AttentionItem.outcome).where(AttentionItem.source == DOWNLOADS, AttentionItem.status.in_(("done", "dismissed")))).all()
-    return {str(key).rpartition("@")[0] for key, outcome in rows if outcome != _CLEARED and "@" in str(key)}
-
-
 def downloads(siris: "SirisAI", now: datetime) -> list[dict[str, Any]]:
     rows, heard = _queues(siris)
     since = dict(siris.state.get(SINCE_KEY) or {})
@@ -117,7 +104,6 @@ def downloads(siris: "SirisAI", now: datetime) -> list[dict[str, Any]]:
     if not heard:
         return []
     late = overdue(siris, rows, now)
-    done_with = _answered(siris) if late else set()
     if len(late) > MANY:
         lines = "\n".join(f"{r['called']}: {r['problem']}" for r in late[:12])
         cards = [{"key": f"downloads:many:{min(kept[_key(r)] for r in late)[:10]}", "kind": "alert", "title": f"{len(late)} downloads are stuck", "severity": "attention",
@@ -125,18 +111,16 @@ def downloads(siris: "SirisAI", now: datetime) -> list[dict[str, Any]]:
     else:
         cards = []
         for r in late:
-            if f"downloads:{_key(r)}" in done_with:
-                continue
             find = again(r["problem"])
             hand = _BY_HAND in r["problem"]
             cards.append({
-                "key": f"downloads:{_key(r)}@{kept[_key(r)][:16]}", "kind": "alert", "severity": "attention", "title": f"The download of {r['called']} is stuck",
+                "key": f"downloads:{_key(r)}", "kind": "alert", "severity": "attention", "title": f"The download of {r['called']} is stuck",
                 "body": f"{r['problem'][:1].upper()}{r['problem'][1:]}." + (f" Open {r['from'].capitalize()}'s Activity page to do that." if hand else ""),
                 "actions": [ACKNOWLEDGE] if hand else [action("clear", "Find another copy" if find else "Remove it", "primary",
                                                                confirm=f"Remove the download of {r['called']}{' and look for another copy' if find else ''}?"), action("acknowledge", "Got it")],
                 "payload": {"tool": f"{r['from']}_remove_queue_item", "arguments": {"queue_id": r.get("id"), "blocklist": find, "name": r["called"]}},
             })
-    siris.attention.sync(DOWNLOADS, cards, outcome=_CLEARED)
+    siris.attention.sync(DOWNLOADS, cards, outcome="It isn't stuck any more", again=NEVER, now=now)
     return late
 
 
@@ -154,12 +138,8 @@ def nas(siris: "SirisAI", now: datetime) -> list[dict[str, str]] | None:
         return None
     advice = {"full": "Free some space, or it will stop taking new files and backups.", "hot": "Check its fans and that nothing blocks the air around it.",
               "drive": "Copy anything that's only there, and plan to replace that drive.", "status": "Open Storage Manager on the NAS to see what it wants."}
-    seen = {k: v for k, v in (siris.state.get(NAS_SEEN) or {}).items() if now - datetime.fromisoformat(v["last"]) < 2 * NAS_EVERY}
-    for w in wrong:
-        seen[w["what"]] = {"since": (seen.get(w["what"]) or {}).get("since") or now.isoformat(), "last": now.isoformat(), "said": w["said"], "severity": w["severity"]}
-    siris.state.set(NAS_SEEN, seen)
-    siris.attention.sync(NAS, [{"key": f"nas:{what}@{v['since'][:16]}", "kind": "alert", "title": f"NAS: {v['said']}", "severity": v["severity"],
-                                "body": advice[what.split(":")[0]], "actions": [ACKNOWLEDGE]} for what, v in seen.items()], outcome="It's fine again")
+    siris.attention.sync(NAS, [{"key": f"nas:{w['what']}", "kind": "alert", "title": f"NAS: {w['said']}", "severity": w["severity"],
+                                "body": advice[w["what"].split(":")[0]], "actions": [ACKNOWLEDGE]} for w in wrong], outcome="It's fine again", now=now)
     return wrong
 
 

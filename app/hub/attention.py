@@ -14,7 +14,9 @@ Two kinds of producer:
   waiting for cheap power, non-urgent notifications queued for the briefing,
   and second-brain links waiting for review. A sync raises what's new,
   leaves alone what the user dismissed, and closes items whose underlying
-  thing went away (accepted in chat, run, delivered in the briefing).
+  thing went away (accepted in chat, run, delivered in the briefing). An
+  answer is for this time: once an alert's trouble has gone away, the next
+  time is a new card (`AttentionFeed.sync`).
 
 Acting on an item does the real thing (approving runs the held tool call
 with confirmed=True, accepting a habit creates its automation, cancelling a
@@ -36,7 +38,7 @@ import json
 import logging
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
@@ -52,6 +54,10 @@ logger = logging.getLogger(__name__)
 SEVERITIES = ("urgent", "attention", "info")
 BRAIN_SYNC_SECONDS = 600
 
+
+AGAIN = timedelta(hours=6)   # gone for this long, trouble that comes back is a new card; sooner, it's still the same trouble
+NEVER = timedelta.max
+_ANSWERS = ("Acknowledged", "Dismissed", "Declined")
 
 QUIET = "quiet"   # 4.67: raised by a kind of card that's turned off
 
@@ -129,6 +135,7 @@ class AttentionFeed:
         actions: list[dict[str, Any]] | None = None,
         payload: dict[str, Any] | None = None,
         reopen: bool = True,
+        now: datetime | None = None,
     ) -> dict[str, Any] | None:
         """Open an item, or update the open one with the same key. With
         reopen=False a key the user already dismissed or finished stays
@@ -138,7 +145,11 @@ class AttentionFeed:
             current = next((r for r in rows if r.status == "open"), None) or next((r for r in rows if r.status == QUIET), None)
             if current is None and rows and not reopen:
                 return None
-            row = current or AttentionItem(key=key, created_at=_now())
+            row = current or AttentionItem(key=key, created_at=now or _now())
+            if now is not None and kind == "alert":   # NEXT_VERSION: one of the synced ones, which know when they're over
+                from app.hub import troubles
+
+                body = troubles.with_count(body, [r.created_at for r in rows if r is not current], row.created_at)
             from app.core.secrets import scrub   # 4.29.0: no secrets in the feed
 
             title, body = scrub(title), scrub(body)
@@ -228,24 +239,68 @@ class AttentionFeed:
         for item_id in ids:
             self.close(item_id, "done", outcome)
 
-    def sync(self, source: str, wanted: list[dict[str, Any]], outcome: str = "No longer needed") -> None:
+    def sync(self, source: str, wanted: list[dict[str, Any]], outcome: str = "No longer needed", *, now: datetime | None = None,
+             again: timedelta | None = None, retry: timedelta | None = None, remind: timedelta | None = None) -> list[str]:
         """Make the open items from `source` match `wanted` (raise_item kwargs,
-        each with a `key`): new ones open, dismissed ones stay dismissed,
-        open ones that aren't wanted any more close as done."""
-        keys = set()
+        each with a `key`): new ones open, answered ones stay closed while the
+        same trouble lasts, open ones that aren't wanted any more close as done.
+
+        NEXT_VERSION: until now a key that had been closed once never opened again, so the second leak under the same
+        sink, or a server going down again a month later, got no card at all. Now `again` is how long something has to
+        have been gone for its return to be a new card (six hours for an alert; never for anything else unless given).
+        One that comes back sooner opens its old card again, unless that was answered. `retry`: a card closed by one of
+        its buttons ("Restart") comes back when it's still wrong after that long. `remind`: so does one that was put off.
+        Gives back the keys that are new."""
+        at = (now.astimezone(UTC).replace(tzinfo=None) if now is not None and now.tzinfo else now) or _now()
+        keys = {spec["key"] for spec in wanted}
+        opened = []
         for spec in wanted:
             spec = dict(spec)
-            key = spec.pop("key")
-            keys.add(key)
-            self.raise_item(key, spec.pop("kind"), spec.pop("title"), source=source, reopen=False, **spec)
+            key, kind = spec.pop("key"), spec.pop("kind")
+            how = self._standing(key, outcome, at, again if again is not None else AGAIN if kind == "alert" else NEVER, retry, remind)
+            if how == "closed":
+                continue
+            item = self.raise_item(key, kind, spec.pop("title"), source=source, reopen=True, now=at, **spec)
+            if how == "new" and item is not None:
+                opened.append(key)
         with self._session_factory() as session:
+            for row in session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.gone_at.is_(None))):
+                if row.key not in keys:
+                    row.gone_at = at
             stale = [
                 r.id
                 for r in session.scalars(select(AttentionItem).where(AttentionItem.source == source, AttentionItem.status.in_(("open", QUIET))))
                 if r.key not in keys
             ]
+            session.commit()
         for item_id in stale:
             self.close(item_id, "done", outcome)
+        return opened
+
+    def _standing(self, key: str, outcome: str, at: datetime, again: timedelta, retry: timedelta | None, remind: timedelta | None) -> str:
+        """"new", "open" (it's there, or its old card has been put back) or "closed" (it was answered)."""
+        with self._session_factory() as session:
+            rows = session.scalars(select(AttentionItem).where(AttentionItem.key == key).order_by(AttentionItem.id.desc())).all()
+            if not rows:
+                return "new"
+            if any(r.status in ("open", QUIET) for r in rows):
+                return "open"
+            row = rows[0]
+            cleared = row.outcome == outcome[:500]   # closed by itself, not by anyone
+            gone = row.gone_at or (row.resolved_at if cleared else None)
+            if gone is not None and at - gone >= again:
+                return "new"
+            if cleared:
+                row.status, row.outcome, row.resolved_at, row.gone_at = "open", None, None, None
+                session.commit()
+                return "open"
+            since = at - (row.resolved_at or row.updated_at)
+            if (remind is not None and since >= remind) or (retry is not None and row.outcome not in _ANSWERS and since >= retry):
+                return "new"
+            if row.gone_at is not None:
+                row.gone_at = None
+                session.commit()
+            return "closed"
 
     # -- live updates --------------------------------------------------------
 
@@ -459,6 +514,9 @@ def sync_all(siris: "SirisAI", *, include_brain: bool = True) -> None:
             fn(siris)
         except Exception:
             logger.debug("attention sync %s failed", name, exc_info=True)
+    from app.hub import troubles
+
+    troubles.note_start(siris)
     last = siris.attention._last_brain_sync
     if include_brain and siris.second_brain is not None and (last is None or time.monotonic() - last > BRAIN_SYNC_SECONDS):
         siris.attention._last_brain_sync = time.monotonic()
@@ -563,7 +621,7 @@ def _sync_brain(siris: "SirisAI") -> None:
                 "actions": [],
             }
         )
-    siris.attention.sync("second-brain", wanted, outcome="Reviewed")
+    siris.attention.sync("second-brain", wanted, outcome="Reviewed", again=timedelta(days=1))
 
 
 # -- acting ---------------------------------------------------------------------
