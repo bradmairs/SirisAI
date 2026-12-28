@@ -31,7 +31,7 @@ _DROP = re.compile(r"^(?:cancel|delete|remove|take|clear|scrap) (?P<what>.+?)(?:
 _NOT_EVENTS = re.compile(r"\b(?:reminder|alarm|timer|light|lights|lamp|list|order|subscription|automation|routine|download|email|scene|protocol|heater|volume|temperature)s?\b", re.I)
 _SOCIAL = re.compile(r"\b(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|appointment|meeting|party|haircut|dentist|doctor|physio|vet|interview|inspection|golf|tennis|football|movies|bbq|barbecue|wedding|birthday)\b", re.I)
 _WITH = re.compile(r"^(?:an? |the )?(?:lunch|dinner|breakfast|brunch|coffee|drinks|catch[- ]?up|meeting|golf|tennis) with \w", re.I)
-_SEEN_BY = re.compile(r"^(?:an? |the |my )?(?:haircut|dentist|doctor|physio|vet|gp|massage|optometrist|car service|check[- ]?up)\b", re.I)   # NEXT_VERSION
+_SEEN_BY = re.compile(r"^(?:an? |the |my )?(?:haircut|dentist|doctor|physio|vet|gp|massage|optometrist|car service|check[- ]?up)\b", re.I)   # 4.127.0
 _IT = re.compile(r"^(?:it|that|this|that one|that (?:appointment|meeting|event))$", re.I)
 SOON = timedelta(days=180)
 

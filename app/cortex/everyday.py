@@ -414,7 +414,7 @@ def _power(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _PLACE = r"(?:in|on|under|behind|beside|next to|inside|above|below|near|at|with|by)"
 _KEEP_NOTE = re.compile(rf"^(?:remember|note(?: down)?|make a note|don't forget|keep in mind)(?: that)? (?:(?P<whose>the|my|our) )?(?P<what>[\w' \-]+?) (?P<be>is|are|lives?) (?P<where>{_PLACE} .+)$|"
                         rf"^(?:(?:remember|note)(?: that)? )?(?:i|we)(?:'ve|'ve just| just)? (?:put|left|hid|stored|kept|stashed) (?P<whose2>the|my|our) (?P<what2>[\w' \-]+?) (?P<where2>{_PLACE} .+)$", re.I)
-# NEXT_VERSION: said by itself, only for somewhere things are kept: "the kids are in the garden" isn't worth remembering.
+# 4.127.0: said by itself, only for somewhere things are kept: "the kids are in the garden" isn't worth remembering.
 _KEPT_IN = re.compile(r"^(?P<whose>the|my|our) (?P<what>(?!kids?\b|children\b|dogs?\b|cats?\b|cars?\b|light|washing\b|laundry\b|food\b|dinner\b)[\w' \-]{3,40}?) (?P<be>is|are|lives?) (?:kept |stored )?"
                       r"(?P<where>(?:in|on|under|behind|inside|at the back of) (?:the |my |our |a )?(?:[\w'\-]+ ){0,3}(?:drawers?|cupboards?|shelf|shelves|box|cabinet|wardrobe|safe|shed|toolbox|closet|tub|basket|bookcase|suitcase))$", re.I)
 _WHERE = _rx(r"where(?:'s| is| are|'re| did (?:i|we) (?:put|leave|hide|store|stash)| do (?:i|we) keep| have (?:i|we) (?:put|left)) (?:the |my |our )(?P<name>[\w' \-]+?)(?: kept| again| now)?")

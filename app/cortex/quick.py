@@ -542,7 +542,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
-        if (step := cooking.command(siris, text) or cooking.command(siris, spoken.tidy(text))) is not None:   # NEXT_VERSION: "next", with a recipe open
+        if (step := cooking.command(siris, text) or cooking.command(siris, spoken.tidy(text))) is not None:   # 4.127.0: "next", with a recipe open
             return step if not ({o.tool for o in step.options} if isinstance(step, Question) else {step.tool}) & excluded else None
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
         text = carry_on.first(siris, conversation_id, text) or text   # 4.119.0: "stop it", straight after a timer

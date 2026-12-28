@@ -51,7 +51,7 @@ def _failed(message: str, *args: object) -> None:
 
 
 class _Logged(logging.Handler):
-    """What a job's own parts caught and only logged (NEXT_VERSION): "Reading today's calendar failed" was in the log, and
+    """What a job's own parts caught and only logged (4.127.0): "Reading today's calendar failed" was in the log, and
     the job itself looked fine everywhere else. Only errors with an exception behind them, on the job's own thread."""
 
     def emit(self, record: logging.LogRecord) -> None:

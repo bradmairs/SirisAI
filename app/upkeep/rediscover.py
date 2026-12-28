@@ -192,7 +192,7 @@ def check(siris: "SirisAI") -> dict[str, Any]:
                 source=SOURCE, severity="attention",
                 body=f"{name} doesn't answer at {url} any more, but it does at {found}. Use the new address?",
                 actions=[action("use", "Use it", "primary"), action("dismiss", "Not now")],
-                payload={"name": name, "field": field, "old": url, "new": found}, reopen=False, again=timedelta(days=3),   # NEXT_VERSION: "not now", and it still doesn't answer
+                payload={"name": name, "field": field, "old": url, "new": found}, reopen=False, again=timedelta(days=3),   # 4.127.0: "not now", and it still doesn't answer
             )
             moved.append({"name": name, "old": url, "new": found})
             continue

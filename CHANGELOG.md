@@ -8,6 +8,16 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.127.0 — 2026-12-28
+
+- Cook along, hands free. "How do I make pancakes?", "let's cook a lamb roast", "find me a recipe for banana bread" or "let's cook dinner" (tonight's meal plan) finds a recipe on the web and says what you'll need. Then "next", "go back", "say that again", "step 3", "how much flour?", "make it for 6", "halve it", "start the timer" (the time in the step you're on), "add the ingredients to my list" (without what's there or in the pantry), "another one" and "stop cooking".
+- The amounts are the page's own, never a model's. A page that leaves them out, or whose amounts are broken, is passed over for another. Fahrenheit, ounces and pounds are said in Celsius and grams too. The last 30 recipes are kept, so making one again needs no web.
+- A recipe that's been left alone goes quiet: after 90 minutes "next" is the music's again.
+- Better everyday answers: "what should I wear today?", "does anything clash this week?", "I'm at the shops", "I'm leaving for work", "split 86 dollars between 4", "add 12.50 and 7.30", "the spare batteries are in the laundry cupboard", "I called mum" with "how long since I called mum?", and "book a haircut on Thursday at 3pm" (in your calendar; it says that part is all it can do).
+- Failures that only reached the log now count: an error inside a background job shows in "is anything wrong?", the breakage watch and the weekly report, instead of the job looking fine.
+- Leaving home, the Today card and the morning summary say when your calendar, email or the forecast couldn't be read, instead of sounding like an empty day.
+- "Not now" to "Plex seems to have moved" is asked again after three days if it still isn't answering. Before, it was never mentioned again.
+
 ## 4.126.0 — 2026-12-28
 
 - **Warnings come back when the trouble does.** Once a warning card had been closed, the same thing never got a card again: a second leak, a server going down a month later, a full disk. "Got it" on a leak could also stop its phone alert the next time. Now an answer holds for as long as that trouble lasts, and the next time is a new card (and a new alert for the house's own warnings). Something that comes and goes is still one card, and a suggestion you declined stays declined.

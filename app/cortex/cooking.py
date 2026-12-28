@@ -1,4 +1,4 @@
-"""Cooking along, by voice and without the model (NEXT_VERSION, app/household/cooking.py).
+"""Cooking along, by voice and without the model (4.127.0, app/household/cooking.py).
 
 "How do I make pancakes?" finds a recipe; "next", "say that again", "how much flour?", "start the timer", "make it for
 six" and "add the ingredients to my list" work while it's open. The short ones could mean something else, so they only

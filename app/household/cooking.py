@@ -1,4 +1,4 @@
-"""Cooking along (NEXT_VERSION): "let's cook pancakes", then "next" with your hands in the bowl.
+"""Cooking along (4.127.0): "let's cook pancakes", then "next" with your hands in the bowl.
 
 A recipe is found on the web and read as its page gives it (app/household/recipe.py), so the amounts are the cook's and
 not a model's. It's kept as the one being cooked: its steps are said one at a time, wherever you ask from, with the

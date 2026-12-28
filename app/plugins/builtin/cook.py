@@ -1,4 +1,4 @@
-"""The `cook` tool (NEXT_VERSION) -- see app/household/cooking.py."""
+"""The `cook` tool (4.127.0) -- see app/household/cooking.py."""
 
 from __future__ import annotations
 

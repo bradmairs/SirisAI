@@ -214,7 +214,7 @@ def answer(text: str, today: date) -> str | None:
     """`text` as app/cortex/spoken.py's `tidy` leaves it."""
     asked = text.strip()
     text = _ASK.sub("", asked).strip(" ?=")
-    text = re.sub(r"(?<![\d.,$])(\d[\d,]*(?:\.\d+)?) (?:dollars|bucks)\b", r"$\1", text, flags=re.I)   # NEXT_VERSION: "split 86 dollars between 4" is $21.50
+    text = re.sub(r"(?<![\d.,$])(\d[\d,]*(?:\.\d+)?) (?:dollars|bucks)\b", r"$\1", text, flags=re.I)   # 4.127.0: "split 86 dollars between 4" is $21.50
     if m := re.fullmatch(rf"add (?:up )?(\$?{_N}(?:(?:,| and|, and|,? \+) \$?{_N})+)", text, re.I):
         text = re.sub(r",? and |, (?=\$?\d)", " + ", m.group(1))
     if text == asked and re.fullmatch(r"[\d.,]+-[\d.,-]+", text):   # "2026-2027" is a range

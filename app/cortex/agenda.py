@@ -315,7 +315,7 @@ _CLASH = _rx(r"(?:does|do|is|are|have i got|do i have|will)(?: there)? (?:any(?:
 
 
 def _clashes(siris: "SirisAI", m: re.Match[str]) -> Instant:
-    """NEXT_VERSION: "does anything clash this week?"."""
+    """4.127.0: "does anything clash this week?"."""
     after = (m.group("when") or m.group("when2") or "").lower() == "next week"
 
     def say(found: Any) -> str:

@@ -1,4 +1,4 @@
-"""Reading a recipe off a web page (NEXT_VERSION).
+"""Reading a recipe off a web page (4.127.0).
 
 Recipe sites describe each recipe for search engines, as schema.org data in the page: its name, ingredients, steps, how
 long and for how many. That's read as it is, so nothing is made up and no model is needed. A page without it isn't

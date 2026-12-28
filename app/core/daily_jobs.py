@@ -427,7 +427,7 @@ def run_due(siris: "SirisAI", now: datetime | None = None, jobs: list[DailyJob] 
         if waiting is not None and datetime.fromisoformat(waiting["next"]) > now:
             continue
         try:
-            with scheduler.caught() as logged:   # NEXT_VERSION: a part of it that failed and was only logged
+            with scheduler.caught() as logged:   # 4.127.0: a part of it that failed and was only logged
                 results[job.name] = job.run(siris, now)
         except Exception as exc:  # noqa: BLE001 - one job failing never stops the others
             logger.exception("Daily job %s failed", job.name)

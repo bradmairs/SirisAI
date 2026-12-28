@@ -141,7 +141,7 @@ class DepartureCheckSkill(Skill):
             s["entity_id"].startswith(("lock.", "cover.")) for s in siris._home_assistant_client.list_states())
         summary = " ".join(parts) or (f"All good -- {'everything' if shuts else 'nothing'}'s {'closed up' if shuts else 'left on'} and {_NOTHING_ON}." if siris._home_assistant_client is not None
                                       else "Nothing's coming up soon. I can't see the house: Home Assistant isn't set up.")
-        if missed:   # NEXT_VERSION: nothing read isn't nothing on
+        if missed:   # 4.127.0: nothing read isn't nothing on
             summary = f"{summary.replace(f' and {_NOTHING_ON}', '') if 'your calendar' in missed else summary} I couldn't check {' or '.join(missed)}."
         result = {"summary": summary, "left_open": left_open, "next_event": event, "rain": rain, "car": car_line, "notified": False}
 
