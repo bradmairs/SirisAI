@@ -158,7 +158,7 @@ def build(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict[
         out["problems"] += learners.stuck(siris, now)
     except Exception:  # noqa: BLE001
         logger.warning("Couldn't check what's being learned", exc_info=True)
-    try:   # NEXT_VERSION: what keeps coming back
+    try:   # 4.126.0: what keeps coming back
         from app.hub import troubles
 
         out["problems"] += troubles.lines(siris, now)

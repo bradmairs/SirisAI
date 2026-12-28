@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.126.0 — 2026-12-28
+
+- **Warnings come back when the trouble does.** Once a warning card had been closed, the same thing never got a card again: a second leak, a server going down a month later, a full disk. "Got it" on a leak could also stop its phone alert the next time. Now an answer holds for as long as that trouble lasts, and the next time is a new card (and a new alert for the house's own warnings). Something that comes and goes is still one card, and a suggestion you declined stays declined.
+- **It counts how often things go wrong.** A card says "It's happened 3 times in the last 30 days", and the weekly summary names what needs a proper fix. Ask "what keeps going wrong?", "has that happened before?", "when did the server last go down?" or "how often is the freezer too warm?".
+- **"What went wrong this week?" counts what has cleared up since.** It said "nothing" about a week when a server had been down twice.
+- **"Later" means later.** A reboot or update you put off is suggested again after two weeks, and a failed service that's still down an hour after Restart is said again.
+- **Low batteries:** a newly low one is a new card, even after "Got it" for the others.
+- **Answers the model didn't finish:** if it stops partway, what it had said stays, with a line saying it isn't the whole answer.
+
 ## 4.125.0 — 2026-12-28
 
 - **It speaks up about downloads and the NAS by itself.** A download that has been stuck for three hours becomes one card, with a button to remove it and look for another copy. More than three at once is one card, because that's one cause. The NAS is looked at every three hours: a drive that's failing or wearing out, a volume over 90% full or not healthy, and running too hot. Cards go away when the trouble does, and "Got it" means that download isn't raised again. Both are in "is anything wrong?", "check everything" and the briefing.

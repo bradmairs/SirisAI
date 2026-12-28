@@ -2,7 +2,7 @@
 
 "Did anything break last night?", "any errors today?", "what was the last error?", "what have you done for me this week?",
 from SirisAI's own record. An error is said in plain words, once for each thing that failed. And how often trouble comes
-back (NEXT_VERSION): "what keeps going wrong?", "has the freezer been warm before?", "when did the server last go down?".
+back (4.126.0): "what keeps going wrong?", "has the freezer been warm before?", "when did the server last go down?".
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def _broke(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
                 cards.append(str(c["title"]).rstrip("."))
         from app.hub import troubles
 
-        # NEXT_VERSION: what has cleared up since counts too. "Nothing went wrong" was said of a week with the server down twice.
+        # 4.126.0: what has cleared up since counts too. "Nothing went wrong" was said of a week with the server down twice.
         over = [f"{g['name']}{f' ({troubles.times(g['times'])})' if g['times'] > 1 else ''}" for g in troubles.grouped([t for t in troubles.every(siris, start, end) if not t["open"]])]
         text = ""
         if rows:
@@ -154,7 +154,7 @@ def _done(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("what_did_you_do", {"hours": 24})], say, optional=True)
 
 
-# ---- how often (NEXT_VERSION, app/hub/troubles.py) ----
+# ---- how often (4.126.0, app/hub/troubles.py) ----
 
 _AGO = r"(?: (?:lately|recently|this week|this month|in the last month|these days))?"
 _KEEPS = _rx(rf"what(?:'s| is)? (?:keeps? (?:on )?(?:going wrong|breaking|failing|happening|playing up)|always (?:going wrong|breaking|failing)){_AGO}|(?:does|is there|has) anything (?:that )?(?:keeps? (?:on )?(?:going wrong|breaking|failing)|kept (?:going wrong|breaking|failing)){_AGO}|what (?:problems|trouble|issues) (?:have (?:there been|we had|i had|you seen|you had)|do we keep having|keep (?:coming back|happening)){_AGO}|what (?:should|do) i (?:need to )?fix (?:first|properly)")

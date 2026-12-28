@@ -113,7 +113,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
     wanted = [dict(item) for item in found]
     wanted += [{k: i[k] for k in ("key", "kind", "severity", "title", "body")} for i in siris.attention.list(limit=300)
                if i["source"] == "house" and i["key"].rsplit(":", 1)[-1] in silent]
-    # NEXT_VERSION: pushed when the card is new. A leak that had been answered once was never pushed again.
+    # 4.126.0: pushed when the card is new. A leak that had been answered once was never pushed again.
     new = siris.attention.sync("house", wanted, outcome="Back to normal", again=AGAIN, now=now)
     for item in found:
         if item["key"] in pushes and item["key"] in new and siris.tools.get("notify") is not None:
@@ -155,7 +155,7 @@ def monthly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
 
 def weekly_batteries(siris: "SirisAI", now: datetime | None = None) -> list[str]:
     batteries = low_batteries(siris)
-    # NEXT_VERSION: a battery that wasn't on the last list makes it a new card. "Got it" once hid every battery after it.
+    # 4.126.0: a battery that wasn't on the last list makes it a new card. "Got it" once hid every battery after it.
     names = [re.sub(r" \(\d+%\)$", "", b) for b in batteries]
     said = siris.state.get(BATTERIES_KEY) or {}
     if set(names) - set(said.get("names") or []):

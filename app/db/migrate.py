@@ -51,7 +51,7 @@ _ADDED_COLUMNS = [
     ("capability_gaps", "resolution_detail", "TEXT"),
     # 4.89.0: reminders that come round again
     ("reminders", "repeat", "TEXT"),
-    # NEXT_VERSION: when a card's trouble went away, so the next time is a new card
+    # 4.126.0: when a card's trouble went away, so the next time is a new card
     ("attention_items", "gone_at", "DATETIME"),
 ]
 

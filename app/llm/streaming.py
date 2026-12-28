@@ -85,7 +85,7 @@ WORTH_KEEPING = 60   # characters: less than that is no answer
 
 async def _whole_or_so_far(chunks: Any, sent: Callable[[], str], held: list[str]) -> Any:
     """The stream, and when the model stops partway through an answer, what it had said with a line saying so
-    (NEXT_VERSION). It was thrown away for "my model isn't answering", after it had been on the screen."""
+    (4.126.0). It was thrown away for "my model isn't answering", after it had been on the screen."""
     try:
         async for chunk in chunks:
             yield chunk

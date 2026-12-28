@@ -146,7 +146,7 @@ class AttentionFeed:
             if current is None and rows and not reopen:
                 return None
             row = current or AttentionItem(key=key, created_at=now or _now())
-            if now is not None and kind == "alert":   # NEXT_VERSION: one of the synced ones, which know when they're over
+            if now is not None and kind == "alert":   # 4.126.0: one of the synced ones, which know when they're over
                 from app.hub import troubles
 
                 body = troubles.with_count(body, [r.created_at for r in rows if r is not current], row.created_at)
@@ -245,7 +245,7 @@ class AttentionFeed:
         each with a `key`): new ones open, answered ones stay closed while the
         same trouble lasts, open ones that aren't wanted any more close as done.
 
-        NEXT_VERSION: until now a key that had been closed once never opened again, so the second leak under the same
+        4.126.0: until now a key that had been closed once never opened again, so the second leak under the same
         sink, or a server going down again a month later, got no card at all. Now `again` is how long something has to
         have been gone for its return to be a new card (six hours for an alert; never for anything else unless given).
         One that comes back sooner opens its old card again, unless that was answered. `retry`: a card closed by one of

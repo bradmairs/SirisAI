@@ -1,4 +1,4 @@
-"""How often something has gone wrong, from the cards (NEXT_VERSION).
+"""How often something has gone wrong, from the cards (4.126.0).
 
 Every card about trouble is one time it happened: the freezer too warm, the server not answering, a backup late. One time
 is no pattern, and the third in a month is what's worth fixing properly, so a card says when it's not the first, the
