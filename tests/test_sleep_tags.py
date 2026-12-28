@@ -166,7 +166,8 @@ def test_evenings_without_a_late_workout_are_known_so_late_workouts_are_weighed(
     _days(siris, 24, {"active_energy_kcal": 500.0, "sleep_hours": 7.5}, start=0)
     late = {(today - timedelta(days=i)).isoformat() for i in range(2, 12)}
     siris.health.record_workouts({d: [{"start": f"{d}T19:30:00", "name": "Run", "minutes": 30}] for d in late}, source="sirisos")
-    assert "a late workout" in {f["factor"] for f in sleep_factors.find(siris, today)["factors"]}
+    found = sleep_factors.find(siris, today)
+    assert "a late workout" in {f["factor"] for f in [*found["factors"], *found["unclear"]]}
 
 
 # -- 4.82.0: last night's tags ---------------------------------------------------------------------------------
@@ -403,12 +404,13 @@ def test_nights_tagged_before_the_change_read_the_other_way(siris) -> None:
 
 
 def test_a_night_left_alone_counts_as_with_them_only_since_the_change(siris) -> None:
-    kept = {"active": ["no_sleepbuds", "nap"], "since": {"no_sleepbuds": "2026-12-28", "nap": "2026-12-01"}}
+    kept = {"active": ["no_sleepbuds", "nap"], "since": {"no_sleepbuds": "2026-12-28", "nap": "2026-12-01"}, "known": ["nap"]}
     assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-27", {"tag_nap": 1.0}, True) is None
     assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-28", {"tag_nap": 1.0}, False) is False
     assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-28", {}, True) is False
     assert sleep_tags.left_alone(kept, "no_sleepbuds", "2026-12-28", {}, False) is None   # a morning you didn't look
-    assert sleep_tags.left_alone(kept, "nap", "2026-12-28", {}, True) is None
+    assert sleep_tags.left_alone(kept, "nap", "2026-12-28", {}, True) is None   # Apple Health sends naps: nothing from it isn't "no"
+    assert sleep_tags.left_alone({**kept, "known": []}, "nap", "2026-12-28", {}, True) is False
 
 
 @pytest.mark.parametrize("since_days", [40, 0])

@@ -237,12 +237,14 @@ MIN_RHR_BPM = 2.0      # resting heart rate 2 bpm or more different
 
 
 def _recovery(nightly: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    from app.health.sleep_factors import clear_of_chance
+
     found = []
     for factor, text in FACTOR_TEXT.items():
         for metric, label in (("hrv", "HRV"), ("rhr", "resting heart rate")):
             yes = [n[metric] for n in nightly.values() if factor in n["factors"] and n.get(metric)]
             no = [n[metric] for n in nightly.values() if factor not in n["factors"] and n.get(metric)]
-            if len(yes) < MIN_NIGHTS or len(no) < MIN_NIGHTS:
+            if len(yes) < MIN_NIGHTS or len(no) < MIN_NIGHTS or not clear_of_chance(yes, no):
                 continue
             a, b = mean(yes), mean(no)
             if metric == "hrv":
@@ -301,6 +303,8 @@ def _trends(siris: "SirisAI", on: date) -> list[dict[str, Any]]:
 
 def compute(siris: "SirisAI", now: datetime | None = None, nights: int = 60) -> list[dict[str, Any]]:
     on = overview.today(siris) if now is None else now.astimezone(_zone(siris)).date()
+    from app.health.sleep_factors import clear_of_chance
+
     nightly = _nightly(siris, on, nights)
     found = []
     for factor, text in FACTOR_TEXT.items():
@@ -309,7 +313,7 @@ def compute(siris: "SirisAI", now: datetime | None = None, nights: int = 60) -> 
         if len(yes) < MIN_NIGHTS or len(no) < MIN_NIGHTS:
             continue
         diff = round((mean(yes) - mean(no)) * 60)
-        if abs(diff) < MIN_MINUTES:
+        if abs(diff) < MIN_MINUTES or not clear_of_chance(yes, no):   # NEXT_VERSION: nights differ by this much anyway
             continue
         found.append({
             "factor": factor, "minutes": diff, "nights_with": len(yes), "nights_without": len(no), "kind": "sleep", "good": diff > 0,
@@ -642,7 +646,12 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
         pace = "on pace" if g["on_pace"] else f"behind: {g['needed_per_week']:,.0f} {GOAL_METRICS[g['metric']]} a week to make it" if g["needed_per_week"] else "behind"
         siris.attention.raise_item(f"health:goal:{g['goal_id']}", "notice", f"{g['title']}: {g['done']:,.0f} so far, {pace}", source="health",
                                    severity="info", body=f"{g['percent']}% done; by now you'd want {g['expected_by_now']:,.0f}.")
-    return {"insights": found, "goals": goals}
+    from app.health import tag_lessons
+
+    if learned := tag_lessons.news(siris):   # NEXT_VERSION: what your tags made clear, each once
+        siris.attention.raise_item(f"health:tag:{learned['tag']}", "notice", f"Learned from your sleep tags: {learned['text']}", source="health",
+                                   severity="info", body="A pattern in your nights, not proof of cause. Ask \"what affects my sleep?\" for the rest.")
+    return {"insights": found, "goals": goals, "learned": learned}
 
 
 def _push(siris: "SirisAI", title: str, message: str) -> None:
