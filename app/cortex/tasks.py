@@ -200,8 +200,8 @@ def _loose(said: str, today: date) -> date | None:
 
 
 class _When:
-    def __init__(self, rest: str, due: list[date | None], at: list[str], repeat: str = "") -> None:
-        self.rest, self.due, self.at, self.repeat = rest, due, at, repeat
+    def __init__(self, rest: str, due: list[date | None], at: list[str], repeat: str = "", same_day: bool = False) -> None:
+        self.rest, self.due, self.at, self.repeat, self.same_day = rest, due, at, repeat, same_day   # same_day: only a time was said
 
 
 def when(siris: "SirisAI", text: str) -> _When | None:
@@ -254,7 +254,7 @@ def when(siris: "SirisAI", text: str) -> _When | None:
             days, at = (days or [today], ahead) if ahead else ([today + timedelta(days=1)], at)
     if _HANGING.search(said.rest) or dated._LEFT_OVER.search(said.rest):  # noqa: SLF001
         return None
-    return _When(said.rest, list(days), at, repeat)
+    return _When(said.rest, list(days), at, repeat, same_day=bool(at) and "day" not in said.got)
 
 
 def _plans(siris: "SirisAI", w: _When, build: Any) -> "QuickPlan | Question | None":
@@ -292,7 +292,7 @@ _BY = re.compile(r"^(?P<what>.+?)(?: task)?(?: back| out| off)?(?: by| for)? (?P
 _IT = re.compile(rf"^(?:{that.WHICH})$", re.I)
 _PLAIN_IT = re.compile(r"^(?:it|that|this|that one|this one|that task|this task)$", re.I)
 _ALL = re.compile(r"^(?:(?:all|everything|every task|anything)\b.*|(?:my |the )?(?:overdue|late) (?:tasks?|to-?dos?|ones|stuff|things))$", re.I)
-_TO_DOER = {"bought": "buy", "paid": "pay", "sent": "send", "rang": "ring", "got": "get", "made": "make", "wrote": "write", "took": "take", "taken": "take", "did": "do", "done": "do", "went": "go",
+_TO_DOER = {"bought": "buy", "paid": "pay", "sent": "send", "rang": "ring", "rung": "ring", "drove": "drive", "bring": "bring", "fed": "feed", "left": "leave", "kept": "keep", "taught": "teach", "ran": "run", "run": "run", "begun": "begin", "lent": "lend", "won": "win", "dug": "dig", "drawn": "draw", "drew": "draw", "got": "get", "made": "make", "wrote": "write", "took": "take", "taken": "take", "did": "do", "done": "do", "went": "go",
             "put": "put", "found": "find", "sold": "sell", "gave": "give", "given": "give", "read": "read", "built": "build", "met": "meet", "chose": "choose", "hung": "hang", "swept": "sweep",
             "brought": "bring", "returned": "return", "written": "write", "spoke": "speak", "spoken": "speak", "cut": "cut", "set": "set", "told": "tell", "picked": "pick", "dropped": "drop"}
 
@@ -439,7 +439,9 @@ def _move(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPla
     def building(w: _When) -> Any:
         def build(r: dict[str, Any]) -> Any:
             def plan(on: date | None, at: str) -> QuickPlan:
-                there = (on or today).isoformat() if w.due else r.get("due") or today.isoformat()   # "move it to 3 pm": the same day
+                there = (on or today).isoformat()
+                if w.same_day and (r.get("due") or "") > today.isoformat():   # "move it to 3 pm": the day it's on now
+                    there = r["due"]
                 return QuickPlan("task_move", {"task": r["title"], "due": max(there, today.isoformat()), **({"time": at} if at else {}), **({"id": r["id"]} if r.get("id") else {})}, None)
             made = _plans(siris, w, plan)
             return made if isinstance(made, QuickPlan) else None
@@ -463,7 +465,7 @@ def _move(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPla
             return None
         if len(w.due) > 1 or len(w.at) > 1:   # which Friday? Asked once it's clear which task
             found = _found(siris, what, conversation_id)
-            return _plans(siris, w, lambda on, at, r=found[0]: building(_When("", [on], [at] if at else []))(r)) if len(found) == 1 else None
+            return _plans(siris, w, lambda on, at, r=found[0]: building(_When("", [on], [at] if at else [], same_day=w.same_day))(r)) if len(found) == 1 else None
         return _choose(_found(siris, what, conversation_id), building(w))
     return None
 
@@ -516,13 +518,13 @@ def _everything(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("sirisos_facts", {"topic": "tasks"})], say, offer=offer)
 
 
-def _when_due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+def _when_due(siris: "SirisAI", m: re.Match[str], last: bool = False) -> Instant | None:
     if not _asks(siris, "sirisos_facts"):
         return None
     said = next(g for g in (m.group("what"), m.group("what2"), m.group("what3"), m.group("what4")) if g).strip()
     sure = bool(m.group("what2") or m.group("what3") or m.group("what4") or (m.group("due") or "").lower().startswith("on ") or re.search(r"\btask\b", said, re.I))
     said = re.sub(r"^(?:the|my|a) | task$|^(?:the|my) task to ", "", said, flags=re.I)
-    if not words(said) or _PLAIN_IT.match(said) or not sure and m.group("due") is None:
+    if not words(said) or _PLAIN_IT.match(said) or not sure and (not last or m.group("due") is None):
         return None
 
     def say(found: Any) -> str:
@@ -539,6 +541,11 @@ def _when_due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         return " ".join(told)
 
     return Instant([("sirisos_facts", {"topic": "tasks", "q": max(words(said), key=len)})], say)
+
+
+def _maybe_due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """Last of all: "when is the power bill due" is a bill, and the car's service is the car's."""
+    return _when_due(siris, m, last=True)
 
 
 def _did(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -569,5 +576,6 @@ def _undated(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 SHAPES = [("move everything", _EVERYTHING, _everything), ("task due", _WHEN_DUE, _when_due), ("ticked off", _DID, _did), ("no date", _UNDATED, _undated)]
+LAST = [("maybe a task due", _WHEN_DUE, _maybe_due)]
 
-__all__ = ["SHAPES", "add", "command", "done", "matching", "move", "named", "rows", "when"]
+__all__ = ["LAST", "SHAPES", "add", "command", "done", "matching", "move", "named", "rows", "when"]

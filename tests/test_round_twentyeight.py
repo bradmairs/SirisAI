@@ -171,6 +171,11 @@ def test_ticking_off(os_: Any, said: str) -> None:
     assert os_.left() == [("Buy stamps", None, None)]
 
 
+def test_work_left_out_on_a_day_off(os_: Any) -> None:
+    assert agenda._hidden({"hidden_work": 2, "date": "2026-12-28"}) == " 2 work tasks left out while you are off."  # noqa: SLF001 - a Monday
+    assert agenda._hidden({"hidden_work": 1, "date": "2026-12-27"}) == " 1 work task left out for the weekend."  # noqa: SLF001
+
+
 def test_said_in_passing_only_the_whole_task_counts(os_: Any) -> None:
     os_.has("Call the bank about the loan", "2026-12-09")
     os_.has("Buy a birthday present for Sam", "2026-12-20")
@@ -221,6 +226,12 @@ def test_moving(os_: Any, said: str, due: str, time: str | None) -> None:
     assert os_.left() == [("Call the bank", due, time)]
 
 
+def test_only_a_time_keeps_its_day(os_: Any) -> None:
+    os_.has("Email the client", "2026-12-11", "14:00")
+    assert say(os_, "move email the client to 4pm") == "\"Email the client\" is now for Friday at 4 pm."
+    assert say(os_, "move email the client to today at 4pm") == "\"Email the client\" is now for today at 4 pm."
+
+
 def test_everything_overdue_is_read_back_first(os_: Any) -> None:
     os_.has("Call the bank", "2026-12-06")
     os_.has("Buy stamps", "2026-12-08")
@@ -266,6 +277,7 @@ def test_asking(os_: Any) -> None:
     os_.has("Renew the passport", "2027-02-01")
     os_.has("Paint the fence")
     assert say(os_, "when is the passport task due?") == "\"Renew the passport\" is on your list for Monday 1 February."
+    assert say(os_, "when is renew the passport due?") == "\"Renew the passport\" is on your list for Monday 1 February."
     assert say(os_, "is call the bank on my to-do list?") == "\"Call the bank\" is 3 days overdue."
     assert say(os_, "do I have a task to mow the lawn?") == "There's nothing like \"mow the lawn\" on your list."
     assert say(os_, "what have I ticked off today?") == "Nothing ticked off yet today. 1 still to go."

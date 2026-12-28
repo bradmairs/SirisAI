@@ -45,7 +45,8 @@ def _title(r: dict[str, Any], today: date, when: bool = True) -> str:
 
 def _hidden(found: Any) -> str:
     n = int(found.get("hidden_work") or 0)
-    return f" {_count(n, 'work task')} left out for the weekend." if n else ""
+    weekend = not found.get("date") or date.fromisoformat(str(found["date"])[:10]).weekday() > 4   # else it's your time off
+    return f" {_count(n, 'work task')} left out {'for the weekend' if weekend else 'while you are off'}." if n else ""
 
 
 def _facts() -> tuple[str, dict[str, Any]]:
