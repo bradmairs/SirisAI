@@ -6,7 +6,7 @@ Espressif on IoT" in the attention feed, with what UniFi knows about it
 (hostname, maker, network or Wi-Fi, IP, MAC) and:
 - **Name it**: gives it the name typed in, in UniFi itself, so it never
   alerts again. With no name, or when UniFi refuses, the card stays and says
-  why (until NEXT_VERSION it took the hostname, told only SirisAI, and closed);
+  why (until 4.114.0 it took the hostname, told only SirisAI, and closed);
 - **Block**: blocks its MAC in UniFi (works even once it has left). Needs
   the approval PIN when one is set.
 

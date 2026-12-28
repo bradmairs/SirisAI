@@ -668,7 +668,7 @@ class AttentionList(_Model):
 
 class AttentionActRequest(_Model):
     action: str
-    body: str | None = Field(None, max_length=20000, description="For a triage reply's 'send': the reply as edited, instead of the draft. For a new device's 'name': the name to give it in UniFi (needed since NEXT_VERSION).")
+    body: str | None = Field(None, max_length=20000, description="For a triage reply's 'send': the reply as edited, instead of the draft. For a new device's 'name': the name to give it in UniFi (needed since 4.114.0).")
     pin: str | None = Field(
         None,
         max_length=32,
@@ -845,7 +845,7 @@ class NetworkBlockRequest(_Model):
 
 
 class NetworkNameRequest(_Model):
-    name: str = Field(max_length=80, description="NEXT_VERSION: the name to give the client in UniFi.")
+    name: str = Field(max_length=80, description="4.114.0: the name to give the client in UniFi.")
 
 
 class NetworkNameResult(_Model):

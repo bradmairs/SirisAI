@@ -610,7 +610,7 @@
             }
           ],
           "default": null,
-          "description": "For a triage reply's 'send': the reply as edited, instead of the draft. For a new device's 'name': the name to give it in UniFi (needed since NEXT_VERSION).",
+          "description": "For a triage reply's 'send': the reply as edited, instead of the draft. For a new device's 'name': the name to give it in UniFi (needed since 4.114.0).",
           "title": "Body"
         },
         "pin": {
@@ -3778,7 +3778,7 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "NEXT_VERSION: the name to give the client in UniFi.",
+          "description": "4.114.0: the name to give the client in UniFi.",
           "maxLength": 80,
           "title": "Name",
           "type": "string"
