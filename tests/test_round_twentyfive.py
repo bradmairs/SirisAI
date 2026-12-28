@@ -1,4 +1,4 @@
-"""NEXT_VERSION: rooms in use, before the alarm, "if it gets below 15 tonight", bills paid, and what went to the model."""
+"""4.111.0: rooms in use, before the alarm, "if it gets below 15 tonight", bills paid, and what went to the model."""
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta

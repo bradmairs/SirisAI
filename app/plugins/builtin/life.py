@@ -61,7 +61,7 @@ class BillsUpcomingTool(Tool):
 
 
 class BillPaidTool(Tool):
-    """NEXT_VERSION: SirisAI's own list only. It can't pay anything."""
+    """4.111.0: SirisAI's own list only. It can't pay anything."""
 
     name = "bill_paid"
     description = ("Mark a bill found in email as paid, or as not paid after all (paid: false). It only changes SirisAI's own list: it can't pay a bill. "

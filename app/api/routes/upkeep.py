@@ -247,7 +247,7 @@ def stumbles_settle(body: Stumble, siris: SirisAI = Depends(get_siris)) -> dict[
 
 @router.get("/to-model")
 def to_model_list(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
-    """What still had to go to the model, the most waited for first (NEXT_VERSION, app/learning/to_model.py). Kept here only."""
+    """What still had to go to the model, the most waited for first (4.111.0, app/learning/to_model.py). Kept here only."""
     from app.learning import to_model
 
     return {"items": to_model.every(siris)}

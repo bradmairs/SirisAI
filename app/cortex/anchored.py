@@ -1,4 +1,4 @@
-"""So long before or after something, without the model (NEXT_VERSION).
+"""So long before or after something, without the model (4.111.0).
 
 "Turn on the heater 30 minutes before I wake up", "the hall light on when my alarm goes off", "turn off the porch light an
 hour after sunset", "wake me an hour before my first meeting". What it's measured from is found first: your alarm here,

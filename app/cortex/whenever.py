@@ -121,7 +121,7 @@ def add(siris: "SirisAI", test: dict[str, Any], when: str, steps: list[dict[str,
         seen = _value(states[test["entities"][0]] or {}, test.get("attribute"))
         return {"set": False, "now": seen, "message": f"It's already so: it's {float(seen):g} now. I haven't set anything up."}
     ends = now + KEEP
-    if until:   # NEXT_VERSION: "tonight"
+    if until:   # 4.111.0: "tonight"
         try:
             ends = datetime.fromisoformat(until.replace("Z", "+00:00"))
         except ValueError as exc:
@@ -408,7 +408,7 @@ def _number_test(text: str, states: list[dict[str, Any]]) -> tuple[dict[str, Any
     elif not found:
         found = [s for s in clarify.matching(live, bare, ("climate",)) if (s.get("attributes") or {}).get("current_temperature") is not None]
         attribute = "current_temperature"
-    if not found and bare in ("outside", "outdoors", "outdoor"):   # NEXT_VERSION: no sensor out there: Home Assistant's weather
+    if not found and bare in ("outside", "outdoors", "outdoor"):   # 4.111.0: no sensor out there: Home Assistant's weather
         found, attribute = [s for s in live if s["entity_id"].startswith("weather.") and (s.get("attributes") or {}).get("temperature") is not None][:1], "temperature"
     if len(found) != 1:
         return None
@@ -440,7 +440,7 @@ def understood(siris: "SirisAI", text: str) -> tuple[dict[str, Any], str] | None
     return _rain_test(text, states) or _people_test(siris, text, states) or _place_test(siris, text, states) or _done_test(text, states) or _number_test(text, states) or _state_test(text, states, 0)
 
 
-# ---- NEXT_VERSION: the rain, a place, and "it" ----
+# ---- 4.111.0: the rain, a place, and "it" ----
 
 _RAIN = re.compile(r"^it(?:'s| is)? (?P<how>rains?|raining|starts? (?:to rain|raining)|begins? (?:to rain|raining)|stops? raining)$", re.I)
 _WET = ("rainy", "pouring", "lightning-rainy", "snowy-rainy")
@@ -539,7 +539,7 @@ def plan(siris: "SirisAI", text: str, doing: Any) -> "QuickPlan | None":
         return _always(siris, m.group("when") or m.group("when2"), m.group("do") or m.group("do2"), doing)
     if siris.tools.get("when_happens") is None:
         return _every_day(siris, text, doing)
-    if m := re.match(rf"^remind me (?P<when>{_WHEN} .+?) (?P<do>(?:to|about) .+)$", text, re.I):   # NEXT_VERSION: "remind me when I get home to feed the cat"
+    if m := re.match(rf"^remind me (?P<when>{_WHEN} .+?) (?P<do>(?:to|about) .+)$", text, re.I):   # 4.111.0: "remind me when I get home to feed the cat"
         text = f"remind me {m.group('do')} {m.group('when')}"
     if sun := _at_sun(siris, text, doing):
         return sun
@@ -551,7 +551,7 @@ def plan(siris: "SirisAI", text: str, doing: Any) -> "QuickPlan | None":
         tell = re.fullmatch(_TELL, do, re.I)
         remind = re.match(r"^remind me (?:(?P<to>to )|about )(?P<what>.+)$", do, re.I)
         until = ""
-        if only := _ONLY.search(words):   # NEXT_VERSION: "if it gets below 15 tonight"
+        if only := _ONLY.search(words):   # 4.111.0: "if it gets below 15 tonight"
             words, until = words[:only.start()], _until(siris, only.group("when"))
         if remind and re.match(r"^it(?:'s| is| has)? (?:finish|done|stop)", words, re.I) and (wash := re.search(r"\b(washing|laundry|dishes|dryer|dishwasher)\b", remind.group("what"), re.I)):
             words = f"the {({'washing': 'washing machine', 'laundry': 'washing machine', 'dishes': 'dishwasher'}).get(wash.group(1).lower(), wash.group(1))} finishes"

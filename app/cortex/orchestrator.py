@@ -362,7 +362,7 @@ class Cortex:
             except Exception:  # noqa: BLE001
                 logger.info("Offering a hidden tool again failed", exc_info=True)
         result.timings = timings.record(siris, self.timer)
-        if not result.error and not result.pending_confirmation and result.model_role != "clarify":   # NEXT_VERSION
+        if not result.error and not result.pending_confirmation and result.model_role != "clarify":   # 4.111.0
             try:
                 await asyncio.to_thread(to_model.note, siris, as_said, self.timer.path, float(result.timings.get("total") or 0), self.timer.tools)
             except Exception:  # noqa: BLE001 - never in the way of an answer

@@ -1,4 +1,4 @@
-"""What still had to go to the model (NEXT_VERSION).
+"""What still had to go to the model (4.111.0).
 
 An everyday question answered without the model takes a moment; one that isn't takes seconds, and a small model gets more
 of them wrong. Which ones those are at home is something only this SirisAI knows, so it keeps count: the words, how

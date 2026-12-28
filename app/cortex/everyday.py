@@ -82,7 +82,7 @@ _BOUGHT_ALL = re.compile(r"^(?:(?:i|we)(?:'ve| have)? )?(?:just )?(?:bought|got|
 
 
 def _bought(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
-    """NEXT_VERSION: "I got the milk and eggs" ticks them off, but only when every one of them is on the shopping list."""
+    """4.111.0: "I got the milk and eggs" ticks them off, but only when every one of them is on the shopping list."""
     from app.cortex import jot
     from app.cortex.later import Several
     from app.cortex.quick import QuickPlan
@@ -553,7 +553,7 @@ def same(text: str) -> str:
             return f"where {m.group('be')} {m.group('it')}"
         if left := re.match(r"^i (put|left|kept) (.+)$", m.group("it"), re.I):
             return f"where is {left.group(2)}"
-    if m := re.match(r"^(?:how busy (?:is|am i|are we)|am i busy|are we busy|is it busy|how(?:'s| is) my) (?P<d>tomorrow|today|this week|next week|this weekend|(?:on )?\w+day)(?: looking)?$", text, re.I):   # NEXT_VERSION
+    if m := re.match(r"^(?:how busy (?:is|am i|are we)|am i busy|are we busy|is it busy|how(?:'s| is) my) (?P<d>tomorrow|today|this week|next week|this weekend|(?:on )?\w+day)(?: looking)?$", text, re.I):   # 4.111.0
         return f"what's on {m.group('d').lower().removeprefix('on ')}"
     if m := _DID_I.match(text):   # 4.103.0: "did I lock the front door?"
         name = m.group("name2") or m.group("name3")

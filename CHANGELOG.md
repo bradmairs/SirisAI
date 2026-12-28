@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.111.0 — 2026-12-28
+
+- **What still goes to the model.** The checks page now lists the things you said that SirisAI couldn't answer straight away, the ones you waited for longest first, with a button to copy the list. Paste it into a chat with Claude and those can be made instant. It stays on this machine, for five weeks. Or ask "what was slow this week?".
+- **Empty rooms.** "Turn off the lights in empty rooms", "is anyone upstairs?", "which rooms are empty?", by your motion and presence sensors. A room is empty after 15 minutes with no movement and nothing playing. Rooms without a sensor are left alone, and named.
+- **Before and after things.** "Turn on the heater 30 minutes before I wake up", "turn on the kitchen light when my alarm goes off", "turn off the hall light an hour after sunset", "wake me an hour before my first meeting", "wake me up 30 minutes earlier tomorrow".
+- **More to wait for.** "Turn the heater on if it gets below 15 tonight", "tell me if it starts raining", "remind me to call mum when I leave work", "remind me to take the washing out when it finishes".
+- **Bills you've paid.** "I paid the power bill" takes it off the list and closes its card. "Did I pay the power bill?", "which bills are unpaid?". It can't pay anything itself.
+- **The shopping.** "I got the milk and eggs" ticks them off, when they're on the list.
+- "Turn off everything upstairs" and "what's on upstairs?" now use the floors set in Home Assistant, rather than names. "It's too dark in here" asks which room when some lights are already on.
+- "What can you control in the study?", "how busy is tomorrow?", "turn off notifications for an hour" and "turn the lamp on at 30% at 8 pm" are understood too.
+
 ## 4.110.0 — 2026-12-27
 
 - Receipts among the photos on the iPhone. SirisOS sends the photos that read like a receipt each night, and SirisAI keeps one only when it's plainly a receipt for something already paid for, with the shop, the date and the total all read from it.

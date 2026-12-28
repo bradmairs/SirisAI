@@ -1,4 +1,4 @@
-"""Who's in which room, by its motion and presence sensors (NEXT_VERSION).
+"""Who's in which room, by its motion and presence sensors (4.111.0).
 
 "Is anyone upstairs?", "which rooms are empty?", "turn off the lights in empty rooms", "turn off the lights I'm not
 using". A room counts as empty when none of its sensors has seen anyone for a quarter of an hour and nothing is playing

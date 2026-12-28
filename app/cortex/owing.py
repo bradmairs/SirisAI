@@ -151,7 +151,7 @@ def _than(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("sirisos_facts", {"topic": "spending", "period": "this-month"}), ("sirisos_facts", {"topic": "spending", "start": end.replace(day=1).isoformat(), "end": same.isoformat()})], say)
 
 
-# ---- NEXT_VERSION: paid ----
+# ---- 4.111.0: paid ----
 
 _BILL = r"(?:the |my |our )?(?:(?:last|latest) )?(?P<{0}>(?!it\b|that\b|this\b|them\b)[\w'&+ \-]+?) (?:bill|invoice)"
 _PAID = re.compile(rf"^(?:i(?:'ve| have)?|we(?:'ve| have)?) (?:just |already )?paid {_BILL.format('n')}$|^{_BILL.format('n2')} (?:is|has been|'s been|was) (?:now |already )?paid$|^mark {_BILL.format('n3')} (?:as )?(?:paid|done)$", re.I)

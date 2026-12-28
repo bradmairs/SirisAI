@@ -374,7 +374,7 @@ def in_room(siris: "SirisAI", room: str) -> list[dict[str, Any]]:
     placed = rooms(siris)
     named = [ids for name, ids in placed.items() if [w for w in name.lower().split() if w != "room"] == words]
     inside = {e for ids in named for e in ids}
-    if not named and placed:   # NEXT_VERSION: "upstairs" is every room on that floor
+    if not named and placed:   # 4.111.0: "upstairs" is every room on that floor
         from app.cortex import here
 
         inside = here.inside(siris, room) or set()

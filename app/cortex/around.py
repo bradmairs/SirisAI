@@ -513,7 +513,7 @@ _WAITED = _rx(r"what (?:was|has been|have you been) slow(?: (?:today|this week|l
 
 
 def _waited(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """NEXT_VERSION: app/learning/to_model.py."""
+    """4.111.0: app/learning/to_model.py."""
     from app.core import guest
     from app.core.user_context import get_turn_role
     from app.learning import to_model
