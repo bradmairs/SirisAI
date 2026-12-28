@@ -71,8 +71,9 @@ class SirisOSClient:
         """SirisOS's own data (SirisOS 11.3): spending, budget, subscriptions, meals, goals or today's plan."""
         return self._get("/api/v1/facts", topic=topic, q=q, period=period, start=start, end=end)
 
-    def _change(self, path: str, body: dict[str, Any]) -> Any:
-        response = self._client.post(path, json=body)
+    def _change(self, path: str, body: dict[str, Any] | None) -> Any:
+        """`body`: None to delete."""
+        response = self._client.post(path, json=body) if body is not None else self._client.delete(path)
         if response.status_code == 403:   # the key is right, or the list couldn't have been read
             raise SirisOSError("SirisOS doesn't let me change your tasks yet: it needs its next update first.")
         return self._handle(response)
@@ -85,6 +86,9 @@ class SirisOSClient:
 
     def task_move(self, task_id: str, due: str, at: str | None = None) -> dict[str, Any]:
         return self._change(f"/api/v1/tasks/{task_id}/snooze", {"until": due, **({"time": at} if at else {})})
+
+    def task_delete(self, task_id: str) -> dict[str, Any]:
+        return self._change(f"/api/v1/tasks/{task_id}", None)
 
     def health_week(self) -> dict[str, Any]:
         """The week's recovery, training, sleep and body measurements together, and what stands out (SirisOS 12.78 or later)."""

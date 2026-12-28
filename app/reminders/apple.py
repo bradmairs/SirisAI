@@ -7,7 +7,7 @@ What stays here, sent by SirisAI as before: timers and alarms; anything due with
 the phone in time; repeats a task can't hold ("every 2 hours", "every second month"); what a guest or a child asks for; and
 anything SirisOS doesn't take, so a reminder is never lost. The answer says so when it isn't what you'd expect.
 
-SirisAI can add, tick off and move a task, and nothing else: one is taken off the list in Reminders or SirisOS.
+SirisAI can add, tick off, move and, when you ask, delete one.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ ID = "sirisos:"
 TICK_IT = "Tick it off each time, so the next one comes round."
 WONT_REPEAT = "That kind of repeat doesn't fit in Apple Reminders, so I'll send it myself."
 DIDNT_TAKE = "I couldn't put it in Apple Reminders just now, so I'll send it myself."
-CANT_DELETE = "I can't take one off Apple Reminders. You can, there or in SirisOS."
+DELETE_IT = "That one is in Apple Reminders. Use task_delete with its words and id."
 
 
 def on(siris: "SirisAI | None") -> bool:
@@ -126,12 +126,12 @@ def put(siris: "SirisAI", message: str, due: datetime, rule: str | None = None) 
         if kept is None:
             # Asked for on a day off, so it isn't held back as a work task until Monday.
             made = client.task_add({"title": title, "due": on_, "time": at, "repeat": again, **({"area": "personal"} if there.weekday() > 4 else {})})
-            kept = {"id": f"{ID}{made['id']}", "title": made.get("title") or title, "due": made.get("due") or on_, "time": made.get("time") or at, "repeat": again}
+            kept = {"id": f"{ID}{made['id']}", "title": made.get("title") or title, "due": made.get("due") or on_, "time": made.get("time") or at, "repeat": again, "added": True}
         out = row(siris, kept)
     except Exception:  # noqa: BLE001 - it's kept here instead
         logger.warning("SirisOS didn't take a reminder, so it's kept here", exc_info=True)
         return None
-    return {**out, **({"note": TICK_IT} if again != "none" else {})} if out else None
+    return {**out, **({"added": True} if kept.get("added") else {}), **({"note": TICK_IT} if again != "none" else {})} if out else None
 
 
 def change(siris: "SirisAI", reminder_id: str, due: datetime | None, message: str | None, repeat: str | None) -> dict[str, Any]:

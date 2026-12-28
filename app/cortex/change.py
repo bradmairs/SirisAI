@@ -81,9 +81,11 @@ def _there(siris: "SirisAI", result: dict[str, Any], now: datetime) -> dict[str,
     return r if r is not None and jot._due(r) > now else None  # noqa: SLF001
 
 
-def cant_cancel(r: dict[str, Any]) -> "Question":
-    """SirisAI can't take one off Apple Reminders, but it can tick it off."""
-    return Question([Option("tick it off instead", "task_done", {"task": r["message"], "id": r["id"]}, None)], text=f"{apple.CANT_DELETE} Shall I tick off \"{r['message']}\" instead?")
+def cancelled(siris: "SirisAI", r: dict[str, Any]) -> "QuickPlan | Question":
+    """One in Apple Reminders."""
+    from app.cortex import tasks
+
+    return tasks._deleting(siris, {**r, "title": r["message"]})  # noqa: SLF001
 
 
 def _which(siris: "SirisAI", m: re.Match[str], pending: list[dict[str, Any]], it: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -243,6 +245,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
     # 4.105.2: "cancel that reminder" names it already: with "it" in place of "that", nothing understood it.
     if (r := re.search(that.WHICH, text, re.I)) is not None and not re.search(r"\bthat (?:reminder|timer|alarm)$", text, re.I):
         chosen = that.one(siris, conversation_id, r.group(0), "reminder", now=now)
+        if chosen and apple.is_one(chosen["id"]):   # as it is on the list now: it may have been moved or deleted since
+            chosen = next((a for a in apple.rows(siris, now) if a["id"] == chosen["id"]), None)  # noqa: B023
         text = f"{text[:r.start()]}it{text[r.end():]}" if chosen else text
     shapes = [(kind, m) for kind, shape in (("drop", _DROP), ("add", _ADD), ("by", _BY), ("to", _TO), ("to", _TO_ABOUT), ("to", _BARE)) if (m := shape.match(text))]
     if not shapes:
@@ -269,7 +273,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
             if it is None:
                 return None
             if apple.is_one(it["id"]):
-                return cant_cancel(it)
+                return cancelled(siris, it)
             name = re.sub(r"\s+finished$", "", str(it["message"]))
             return QuickPlan("cancel_reminder", {"reminder_id": it["id"]}, f"Okay, cancelled: {name}.")
         rows = _which(siris, m, pending, it)

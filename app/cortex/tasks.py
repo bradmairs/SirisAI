@@ -1,8 +1,9 @@
-"""Adding, ticking off and moving your tasks (4.115.0).
+"""Adding, ticking off, moving and deleting your tasks (4.115.0, deleting since NEXT_VERSION).
 
 "Add a task to call the bank on Friday", "tick off call the bank", "I've booked the car in", "move the report to Monday",
-"push everything overdue to tomorrow". The list is SirisOS's, which is Apple Reminders. These three things are all SirisAI
-may do to it: it can't delete a task or change its words, and SirisOS refuses it anything else.
+"push everything overdue to tomorrow", "delete the bank task". The list is SirisOS's, which is Apple Reminders. These are all
+SirisAI may do to it: it can't change a task's words, and SirisOS refuses it anything else. It deletes one at a time, and
+only when you ask: `run_tool` (app/core/siris.py) holds a delete for an OK when the model or a routine thought of it.
 
 A task is only ever ticked or moved when what was said fits exactly one on the list; two that fit are asked about, and
 none is left to the model. Several at once are read back first and wait for a yes.
@@ -71,7 +72,8 @@ def named(siris: "SirisAI", said: str) -> list[dict[str, Any]]:
 def _the_one(siris: "SirisAI", said: str, id_: str) -> dict[str, Any]:
     found = named(siris, said)
     if id_:
-        found = [r for r in found if r.get("id") == id_] or [r for r in rows(_look(siris)) if r.get("id") == id_]
+        same = [r for r in found if words(r["title"]) == words(said)]   # deleted and put back since, it has a new id
+        found = [r for r in found if r.get("id") == id_] or [r for r in rows(_look(siris)) if r.get("id") == id_] or (same if len(same) == 1 else [])
     if not found:
         raise ValueError(f"There's no open task like \"{said}\" on the list. It may be done already, or worded another way.")
     if len(found) > 1:
@@ -112,12 +114,12 @@ def when_said(siris: "SirisAI", due: str | None, at: str | None) -> str:
 
 # ---- the three things it may do ----
 
-def add(siris: "SirisAI", title: str, due: str = "", at: str = "", repeat: str = "") -> dict[str, Any]:
+def add(siris: "SirisAI", title: str, due: str = "", at: str = "", repeat: str = "", back: bool = False) -> dict[str, Any]:
     title = " ".join(title.split()).strip(" .")
     if not title:
         raise ValueError("What's the task?")
     on = _now(siris).date() if not due.strip() else None if due.strip().lower() == "none" else _real(due)
-    if on is not None and on < _now(siris).date():
+    if on is not None and on < _now(siris).date() and not back:
         raise ValueError(f"{on.isoformat()} has gone. Use a day from today on.")
     at = _real_time(at) if at.strip() else ""
     body: dict[str, Any] = {"title": title[:1].upper() + title[1:300], "due": on.isoformat() if on else None}
@@ -145,6 +147,15 @@ def done(siris: "SirisAI", task: str, id_: str = "") -> dict[str, Any]:
     following = did.get("next_due") if isinstance(did, dict) else None
     return {"id": r["id"], "title": r["title"], "done": True, "next_due": following,
             "message": f"Ticked off \"{r['title']}\"." + (f" It repeats, so it's back{when_said(siris, following, r.get('time'))}." if following else "")}
+
+
+def delete(siris: "SirisAI", task: str, id_: str = "") -> dict[str, Any]:
+    r = _the_one(siris, task, id_)
+    _client(siris).task_delete(r["id"])
+    repeats = str(r.get("repeat") or "none") != "none"
+    back = "Say \"undo that\" to put it back." if r.get("plain") else "Undo on SirisOS's Changes page brings it back."
+    return {"id": r["id"], "title": r["title"], "deleted": True, "was": {k: r.get(k) for k in ("due", "time", "repeat")}, "plain": bool(r.get("plain")),
+            "message": f"Deleted \"{r['title']}\"{', and it won' + chr(39) + 't come round again' if repeats else ''}. {back}"}
 
 
 def move(siris: "SirisAI", task: str, due: str, at: str = "", id_: str = "", back: bool = False) -> dict[str, Any]:
@@ -382,6 +393,8 @@ def _found(siris: "SirisAI", said: str, conversation_id: str | None) -> list[dic
 def _choose(found: list[dict[str, Any]], build: Any) -> "QuickPlan | Question | None":
     if len(found) == 1:
         return build(found[0])
+    if any(isinstance(build(r), Question) for r in found):   # one question at a time
+        return None
     if 2 <= len(found) <= 5 and len({r["title"] for r in found}) == len(found):
         return Question([Option(str(r["title"]), p.tool, p.arguments, p.reply) for r in found for p in [build(r)]], text=f"Which one: {_join([str(r['title']) for r in found], 'or')}?")
     return None
@@ -433,6 +446,43 @@ def _tick(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPla
     return later.Several([_replace(noted, reply="Noted."), _ticking(found[0])]) if isinstance(noted, QuickPlan) and noted.tool == "did_it" else _ticking(found[0])
 
 
+_DELETE = re.compile(rf"^(?:please )?(?:delete|remove|cancel|scrap|bin|get rid of|erase) (?:(?:the |my |that )?(?P<what>.+?) (?P<kind>task|to-?do|reminder)|(?:the |my )?(?P<kind2>task|to-?do|reminder) (?:to|about|for|called) (?P<what2>.+)|(?P<what3>.+?) (?:from|off|on) (?P<from>{_OURS}))$|"
+                     rf"^take (?P<what4>.+?) off (?P<from2>{_OURS})$|^(?:delete|remove|scrap|bin|get rid of|erase|cancel) (?P<it>{that.WHICH})$", re.I)
+_SEVERAL = re.compile(r"\b(?:all|every|everything|both|tasks|reminders|to-?dos|anything|ones)\b", re.I)
+
+
+def _deleting(siris: "SirisAI", r: dict[str, Any]) -> "QuickPlan | Question":
+    """Straight away for one that's once only. One that repeats is asked about: this one, or for good?"""
+    from app.cortex.quick import QuickPlan
+
+    one = QuickPlan("task_delete", {"task": r["title"], **({"id": r["id"]} if r.get("id") else {})}, None)
+    if str(r.get("repeat") or "none") == "none" and not r.get("repeats"):
+        return one
+    tick = _ticking(r)
+    return Question([Option("just this time once one next tick", tick.tool, tick.arguments, None), Option("for good all every time always delete", one.tool, one.arguments, None)],
+                    text=f"\"{r['title']}\" repeats. Just this time, or delete it for good?")
+
+
+def _delete(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPlan | Question | None":
+    from app.cortex import jot
+
+    m = _DELETE.match(text)
+    if m is None or siris.tools.get("task_delete") is None:
+        return None
+    if m.group("it"):
+        known = _told(siris, m.group("it"), conversation_id)
+        return _deleting(siris, known) if known else None
+    said = next(g for g in (m.group("what"), m.group("what2"), m.group("what3"), m.group("what4")) if g).strip()
+    if _SEVERAL.search(said):
+        return None
+    listed = m.group("from") or m.group("from2")
+    if listed and re.fullmatch(r"(?:my|the) list", listed, re.I) and (shopping := jot._tick(siris, text)) is not None:   # noqa: SLF001 - "remove milk from my list"
+        return shopping
+    if (m.group("kind") or m.group("kind2") or "").lower() == "reminder" and jot._named([r for r in siris.reminders.list_pending() if not jot._is_timer(r)], said):   # noqa: SLF001
+        return None   # one of SirisAI's own: jot.py cancels it
+    return _choose(_found(siris, said, conversation_id), lambda r: _deleting(siris, r))
+
+
 def _move(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPlan | Question | None":
     from app.cortex.quick import QuickPlan
 
@@ -481,7 +531,7 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
     if not _ready(siris, "task_add", "task_done", "task_move"):
         return None
     try:
-        return _add(siris, text, conversation_id) or _tick(siris, text, conversation_id) or _move(siris, text, conversation_id)
+        return _add(siris, text, conversation_id) or _delete(siris, text, conversation_id) or _tick(siris, text, conversation_id) or _move(siris, text, conversation_id)
     except Exception:  # noqa: BLE001 - SirisOS isn't answering: everything else is still understood
         return None
 
@@ -626,7 +676,16 @@ def remind(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
         return None
 
 
-SHAPES = [("reminders to Apple", _BRING, _bring), ("move everything", _EVERYTHING, _everything), ("task due", _WHEN_DUE, _when_due), ("ticked off", _DID, _did), ("no date", _UNDATED, _undated)]
+_DELETE_ALL = _rx(r"(?:delete|remove|clear|cancel|get rid of|wipe|erase)(?: all(?: of)?| every(?:thing)?(?: on)?)?(?: my| the| of)*(?: old| overdue| late)? (?:tasks|to-?dos|reminders|to-?do list|task list|everything on my (?:list|to-?do list)|every (?:task|reminder))")
+
+
+def _not_all(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if siris.tools.get("task_delete") is None:
+        return None
+    return Instant([], lambda: "I only delete one at a time, so nothing's lost by a slip. Tell me which one, or select several on SirisOS's Tasks page.")
+
+
+SHAPES = [("delete everything", _DELETE_ALL, _not_all), ("reminders to Apple", _BRING, _bring), ("move everything", _EVERYTHING, _everything), ("task due", _WHEN_DUE, _when_due), ("ticked off", _DID, _did), ("no date", _UNDATED, _undated)]
 LAST = [("maybe a task due", _WHEN_DUE, _maybe_due)]
 
-__all__ = ["LAST", "SHAPES", "add", "command", "done", "matching", "move", "named", "remind", "rows", "when"]
+__all__ = ["LAST", "SHAPES", "add", "command", "delete", "done", "matching", "move", "named", "remind", "rows", "when"]
