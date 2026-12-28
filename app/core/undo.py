@@ -46,6 +46,12 @@ _ON_OFF = {"light", "switch", "fan", "media_player", "input_boolean", "climate",
 
 def capture(siris: "SirisAI", name: str, arguments: dict[str, Any]) -> Any:
     """What's needed to reverse this call, read just before it runs."""
+    if name == "home_assistant_media_control":   # NEXT_VERSION: how loud it was
+        client = getattr(siris.tools.get(name), "_client", None)
+        try:
+            return next((copy.deepcopy(s) for s in client.list_states(domain="media_player") if s["entity_id"] == arguments.get("player")), None) if client is not None else None
+        except Exception:  # noqa: BLE001
+            return None
     if name != "home_assistant_call_service":
         return None
     entity = arguments.get("entity_id")
@@ -130,6 +136,33 @@ def _reverse_service_call(arguments: dict[str, Any], result: Any, prior: dict[st
     return None
 
 
+def _reverse_media(arguments: dict[str, Any], prior: Any) -> tuple[str, list[dict[str, Any]]] | None:
+    if not isinstance(prior, dict):
+        return None
+    attrs, action, was = prior.get("attributes") or {}, arguments.get("action"), prior.get("state")
+    name = attrs.get("friendly_name") or prior["entity_id"].split(".", 1)[-1].replace("_", " ")
+    back: dict[str, Any] | None = None
+    if action == "volume" and isinstance(attrs.get("volume_level"), (int, float)):
+        back = {"action": "volume", "volume_percent": round(attrs["volume_level"] * 100)}
+    elif action in ("pause", "stop") and was == "playing":
+        back = {"action": "play"}
+    elif action == "play" and was == "paused":
+        back = {"action": "pause"}
+    elif action in ("mute", "unmute"):
+        back = {"action": "unmute" if action == "mute" else "mute"}
+    elif action == "off" and was not in ("off", None, "unavailable"):
+        back = {"action": "on"}
+    elif action == "on" and was == "off":
+        back = {"action": "off"}
+    words = {"volume": "changed the volume of", "pause": "paused", "stop": "stopped", "play": "started", "mute": "muted", "unmute": "unmuted", "off": "turned off", "on": "turned on"}
+    return (f"{words[str(action)]} {name}", [{"tool": "home_assistant_media_control", "arguments": {"player": prior["entity_id"], **back}}]) if back else None
+
+
+# Asked for in the chat and can't be put back: said so, rather than undoing whatever came before it (NEXT_VERSION).
+_CANT = {"docker_restart_container": "restarted {name}", "docker_update_containers": "updated {containers}", "email_send_reply": "sent an email", "email_send": "sent an email", "ssh_power": "restarted or shut down a server",
+         "announce": "said something out loud", "phone_message": "sent a message"}
+
+
 def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tuple[str, list[dict[str, Any]]] | None:
     """(what was done, the steps that undo it) or None when it can't be undone."""
     if name == "home_assistant_call_service":
@@ -211,6 +244,14 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return "went quiet for a while", [{"tool": "be_quiet", "arguments": {"minutes": 0}}]
     if name == "home_assistant_add_todo_item" and arguments.get("item") and isinstance(result, dict) and result.get("list"):   # 4.99.0
         return f"added {arguments['item']} to the list"[:120], [{"tool": "home_assistant_complete_todo_item", "arguments": {"item": arguments["item"], "list_name": result["list"]}}]
+    if name == "home_assistant_complete_todo_item" and isinstance(result, dict) and result.get("completed"):   # NEXT_VERSION
+        return f"ticked off {result['completed']}"[:120], [{"tool": "home_assistant_add_todo_item", "arguments": {"item": result["completed"], "list_name": result["list"]}}]
+    if name == "home_assistant_clear_todo_list" and isinstance(result, dict) and result.get("ticked_off"):
+        return f"cleared {len(result['ticked_off'])} things off the list", [{"tool": "home_assistant_add_todo_item", "arguments": {"item": i, "list_name": result["list"]}} for i in result["ticked_off"]]
+    if name == "home_assistant_media_control":
+        return _reverse_media(arguments, prior)
+    if name == "music_play" and isinstance(result, dict) and result.get("entity_id"):
+        return f"played {result.get('playing')}"[:120], [{"tool": "home_assistant_media_control", "arguments": {"player": result["entity_id"], "action": "pause"}}]
     if name == "remember" and isinstance(result, dict) and result.get("id") and result.get("content") == arguments.get("content"):
         return f"remembered: {result['content']}"[:120], [{"tool": "delete_memory", "arguments": {"memory_id": result["id"]}}]
     if name in ("run_protocol", "run_scene"):
@@ -226,6 +267,9 @@ def record(siris: "SirisAI", name: str, arguments: dict[str, Any], result: Any, 
     except Exception:  # noqa: BLE001
         logger.debug("Working out an undo failed", exc_info=True)
         return
+    if found is None and name in _CANT and (trigger or "").startswith("chat") and not (isinstance(result, dict) and result.get("error")):
+        did = _CANT[name].format_map({"name": "it", "containers": "it", "query": "something", **{k: v for k, v in arguments.items() if isinstance(v, str) and v}})
+        found = did[:120], [{"unsafe": f"I can't undo that one: I {did}."[:200]}]
     if found is None:
         return
     add(siris, found[0], found[1])
@@ -344,4 +388,6 @@ def undo_last(siris: "SirisAI", now: datetime | None = None, confirmed: bool = F
     message = f"Undone: {entry['label']}." if done else ""
     if refused:
         message = (message + " " + " ".join(refused)).strip()
+    if refused and not done and which in (None, "") and (before := last(siris, now)) is not None:   # NEXT_VERSION
+        message += f" Before that I {before['label']}: say \"undo that\" again for that one." if before["label"][:1].islower() else ""
     return {"undone": entry["label"], "message": message, "results": done}

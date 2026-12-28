@@ -303,7 +303,7 @@ def test_undo(os_: Any) -> None:
     assert "Buy stamps" not in [t[0] for t in os_.left()]
     say(os_, "add a task to buy stamps")
     say(os_, "tick off buy stamps")
-    assert "I can't untick a task" in str(undo.undo_last(os_.siris))
+    assert "I can't untick a task" in undo.undo_last(os_.siris)["message"]
 
 
 def test_an_older_sirisos_and_none_at_all(os_: Any) -> None:

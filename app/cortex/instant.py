@@ -1050,6 +1050,7 @@ def _anything(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 
 _SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|heaps|siris|mate|very much))*$", re.I), "You're welcome."),
+              (re.compile(r"^(?:(?:that's |ok(?:ay)? |oh )*(?:perfect|great|nice|lovely|awesome|excellent|brilliant|beautiful|good job|nice one|well done|much better|that's better))(?: (?:thanks?|thank you|siris|mate))*$", re.I), "Good."),   # NEXT_VERSION
               (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
 
 
@@ -1215,13 +1216,13 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
             return Instant([], lambda said=reply: said)
     if _NO.match(text.strip(" .!")):
         return Instant([], lambda: _said_no(siris, conversation_id))
-    from app.cortex import everyday, here, spoken, sums
+    from app.cortex import carry_on, everyday, here, spoken, sums
 
     from app.cortex import outside
 
     if found := _find(siris, outside.same(spoken.tidy(text)), outside.SHAPES):   # 4.103.0: "this afternoon", before it's put as "today"
         return found
-    text = everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text)))
+    text = carry_on.named_days(everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))), _now(siris).date())
     if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in
         return found
     if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
@@ -1243,6 +1244,8 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     from app.cortex import followed   # 4.95.0: "and yesterday?"
 
     whole = followed.question(siris, conversation_id, said_, lambda t: _find(siris, t), _all_shapes())
+    if whole and conversation_id:
+        carry_on.remember(siris, conversation_id, said_, whole)   # NEXT_VERSION: for the next one to lean on
     return _find(siris, whole) if whole else None
 
 

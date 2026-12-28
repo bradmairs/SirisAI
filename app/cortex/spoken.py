@@ -138,6 +138,11 @@ def last_things(siris: "SirisAI", conversation_id: str | None, now: datetime | N
             break
         if m["role"] == "tool" and str(m.get("tool_name") or "").startswith(("home_assistant_", "home_history", "do_later")):
             found = [e for e in _entities(m.get("tool_arguments") or {}) if e not in found] + found
+        elif m["role"] == "tool" and m.get("tool_name") in ("music_play", "music_move"):   # NEXT_VERSION: "play some jazz in the kitchen", "turn it up"
+            try:
+                found = [e for e in _entities(json.loads(m.get("content") or "{}")) if e not in found] + found
+            except (ValueError, AttributeError):
+                pass
     return found
 
 

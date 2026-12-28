@@ -281,7 +281,7 @@ _READ = _rx(rf"(?:read|open|show)(?: me)?(?: out)? (?P<which>{WHICH})(?: (?:out|
 _READ_FROM = _rx(r"(?:read|open|show)(?: me)?(?: out)? (?:the |my )?(?:last |latest |newest |most recent )?(?:email|message|mail) from (?P<who>[\w .'-]+?)|(?:read|open|show)(?: me)? (?P<who2>[\w-]+)'s (?:last |latest )?email|what (?:did|does) (?P<who3>[\w-]+)(?:'s)?(?: (?:last|latest))? email say|what did (?P<who4>[\w-]+) say in (?:the|their|his|her) (?:last |latest )?email")
 _LATEST = _rx(r"(?:read|open|show)(?: me)?(?: out)? (?:my |the )?(?:last|latest|newest|most recent|new|unread) (?:email|mail|message)")
 _REST = _rx(r"(?:read (?:me )?(?:the rest|more|on)|(?:keep|carry on|go on) reading|what(?:'s| does) the rest(?: say| of it)?|is there more|go on|more)")
-_WHO_FROM = _rx(rf"who(?:'s| is| are| was) (?P<which>they|those|{WHICH}) from|what are (?:they|those)(?: about)?|(?:which|what) (?:ones|emails)(?: are they)?|(?:read|list|show me)(?: out)? (?:them|the list|all of them)")
+_WHO_FROM = _rx(rf"who(?:'s| is| are| was) (?P<which>they|those|it|that|{WHICH}) from|what are (?:they|those)(?: about)?|(?:which|what) (?:ones|emails)(?: are they)?|(?:read|list|show me)(?: out)? (?:them|the list|all of them)")
 READ_OUT = 700
 _QUOTED = re.compile(r"^\s*(?:>.*|On .{5,120} wrote:|-{2,} ?(?:Original|Forwarded) message ?-{2,}.*|_{10,}|From: .+|--\s*|Sent from my \w+.*|Get Outlook for .*)$", re.I)
 
@@ -395,7 +395,7 @@ def question(siris: "SirisAI", conversation_id: str | None, text: str) -> Instan
 _REPLY = re.compile(rf"^(?:reply|respond|write back|answer)(?: to (?P<which>{WHICH}|[a-z][\w-]*(?: [a-z][\w-]*)?))?(?: and say| and tell (?:them|him|her)| saying| to say| with|:)(?: that)? (?P<body>.{{2,400}})$|^(?:tell|let) (?:them|him|her)(?: know)?(?: that)? (?P<body2>.{{3,400}})$", re.I)
 _TICK = re.compile(rf"^(?:(?:tick|cross|check|mark|take)(?: off)? (?P<which>{WHICH}|(?:the )?[\w' -]{{2,40}}?)(?: (?:off|as done|done))?|(?:i(?:'ve| have)? |i )(?:got|done|did|bought|have) (?P<which2>{WHICH}|the [\w' -]{{2,40}}?)(?: already| now)?)$", re.I)
 _ARRIVED = re.compile(rf"^(?P<which>{WHICH}) (?:has |just |has just )?(?:arrived|came|turned up|(?:is|'s) here|(?:was |been )?delivered)(?: today)?$", re.I)
-_BEFORE = re.compile(r"^(?:remind me|give me a (?:nudge|heads up)|let me know)(?P<len> (?:\d{1,3}|half an|an?|one|two) ?(?:min(?:ute)?|hour|hr|day)s?)? before (?P<what>.+?)(?: starts)?$", re.I)
+_BEFORE = re.compile(r"^(?:remind me|give me a (?:nudge|heads up)|let me know)(?P<len> (?:\d{1,3}|half an|an?|the|one|two) ?(?:min(?:ute)?|hour|hr|day|week)s?)? before (?P<what>.+?)(?: starts)?$", re.I)
 _REFERS = re.compile(rf"\b(?P<lead>remind me (?:about|of|to (?:reply to|answer|read|deal with|look at|go to|do|get))) (?P<which>{WHICH})(?= |$)", re.I)
 
 
@@ -430,7 +430,9 @@ def _before(siris: "SirisAI", conversation_id: str | None, m: re.Match[str], now
         elif not re.fullmatch(_IT, what, re.I):
             rows = diary._which([x for x in diary._events(siris, what, now, conversation_id) if len(str(x["start"])) > 10])  # noqa: SLF001
             e = rows[0] if len(rows) == 1 else None
-    if e is None or len(str(e["start"])) == 10:
+    if e is None:
+        return _before_day(siris, m, now)
+    if len(str(e["start"])) == 10:
         return None
     said = re.sub(r"^one ", "1 ", re.sub(r"^two ", "2 ", (m.group("len") or "15 minutes").strip().lower()))
     span = change._span(said)  # noqa: SLF001
@@ -445,6 +447,34 @@ def _before(siris: "SirisAI", conversation_id: str | None, m: re.Match[str], now
     when = dated._said_at(at, now, zone)  # noqa: SLF001
     return QuickPlan("set_reminder", {"message": f"{title} at {starts}" + (f", {e['location']}" if e.get("location") else ""), "at": there.strftime("%Y-%m-%dT%H:%M")},
                      f"Okay, I'll remind you {when}: {title} is at {starts}.")
+
+
+def _before_day(siris: "SirisAI", m: re.Match[str], now: datetime) -> "QuickPlan | None":
+    """"Remind me the day before Jo's birthday", "...a week before the power bill's due" (NEXT_VERSION): at 9 in the morning."""
+    from app.cortex import change, dated, facts, owing
+    from app.cortex.quick import QuickPlan
+
+    what, said = m.group("what").strip(), re.sub(r"^the (?=day|week)", "a ", (m.group("len") or "a day").strip(), flags=re.I)
+    said = re.sub(r"^one ", "1 ", re.sub(r"^two ", "2 ", said.lower()))
+    zone, days = clock.get_zone(siris.settings.timezone), change._span(said)  # noqa: SLF001
+    if days is None or not days[0] or days[1]:
+        return None
+    on, title = None, ""
+    if who := re.fullmatch(r"(?:my )?([\w -]+?)(?:'s|s') (?:birthday|bday)", what, re.I):
+        person = facts._known(siris, who.group(1)) if siris.tools.get("people_upcoming") is not None else None  # noqa: SLF001
+        if person and person.get("days_to_birthday") is not None:
+            on, title = now.astimezone(zone).date() + timedelta(days=int(person["days_to_birthday"])), f"{person['name']}'s birthday"
+    elif bill := re.fullmatch(r"(?:the |my )?([\w'& -]+?) (?:bill|renewal)(?:(?:'s| is) due)?", what, re.I):
+        due = [b for b in owing.named(siris, bill.group(1)) if b.get("due_date")]
+        if len(due) == 1:
+            on, title = date.fromisoformat(str(due[0]["due_date"])[:10]), f"{due[0]['service']} bill due"
+    if on is None:
+        return None
+    at = datetime(on.year, on.month, on.day, 9, tzinfo=zone) - timedelta(days=days[0])
+    if at.astimezone(UTC) <= now:
+        return None
+    return QuickPlan("set_reminder", {"message": f"{title} on {on:%A %-d %B}", "at": at.strftime("%Y-%m-%dT%H:%M")},
+                     f"Okay, I'll remind you {dated._said_at(at.astimezone(UTC), now, zone)}: {title} on {on:%A %-d %B}.")  # noqa: SLF001
 
 
 def _reply(siris: "SirisAI", conversation_id: str | None, m: re.Match[str], now: datetime) -> "QuickPlan | None":

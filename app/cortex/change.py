@@ -39,12 +39,15 @@ _DROP = re.compile(r"^(?:cancel|delete|forget|scrap|remove) (?:it|that|that one|
 _NUMBER_WORD = re.compile(rf"^(at |for )?({'|'.join((*spoken._TEENS, *spoken._ONES))})\b", re.I)  # noqa: SLF001
 
 
+_HOW_LONG = re.compile(r"\bhow (?:long|much (?:time|longer))\b|\btime left\b", re.I)
+
+
 def last_result(siris: "SirisAI", conversation_id: str | None, names: tuple[str, ...], now: datetime) -> dict[str, Any] | None:
     """What the last thing done here gave back, when it was one of `names`: in this turn, the one before or the one before that."""
     if not conversation_id:
         return None
-    turns = 0
-    for m in reversed(siris.conversation.get_messages(conversation_id)[-20:]):
+    turns, messages = 0, siris.conversation.get_messages(conversation_id)[-20:]
+    for n, m in reversed(list(enumerate(messages))):
         at = datetime.fromisoformat(m["created_at"])
         if now - (at if at.tzinfo else at.replace(tzinfo=UTC)) > spoken.STILL_IT:
             return None
@@ -55,6 +58,9 @@ def last_result(siris: "SirisAI", conversation_id: str | None, names: tuple[str,
         if m["role"] != "tool":
             continue
         if m.get("tool_name") not in names:
+            asked = next((str(x.get("content") or "") for x in reversed(messages[:n]) if x["role"] == "user"), "")
+            if m.get("tool_name") == "list_reminders" and _HOW_LONG.search(asked):
+                continue   # NEXT_VERSION: "how long's left?", and then "add 5 minutes"
             return None   # something else was done since
         try:
             result = json.loads(m.get("content") or "")
