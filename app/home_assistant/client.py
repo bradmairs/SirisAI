@@ -20,6 +20,7 @@ entity's state -- `get_state("automation.some_slug")` already surfaces
 it, no separate lookup method needed.
 """
 
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from contextlib import contextmanager
@@ -27,6 +28,8 @@ from contextvars import ContextVar
 from typing import Any, Iterator
 
 import httpx
+
+from app.core import patience
 
 
 CONNECT_RETRIES = 3
@@ -37,15 +40,21 @@ CONNECT_RETRIES = 3
 KEEP_SECONDS = 3.0
 AFTER_A_CHANGE = 15.0
 _turn: ContextVar[dict[int, tuple[float, list[dict]]] | None] = ContextVar("ha_states_this_turn", default=None)
+STATES_SECONDS = 6.0   # in a turn somebody is waiting for; all its states take a few hundredths of a second
 
 
 @contextmanager
 def one_reading() -> Iterator[None]:
     token = _turn.set({})
     try:
-        yield
+        with patience.turn():
+            yield
     finally:
         _turn.reset(token)
+
+
+def _reads(request: httpx.Request) -> bool:
+    return request.method == "GET" and re.search(r"/api/(?:states|services|config|$)", request.url.path) is not None
 
 
 class HomeAssistantRefused(httpx.HTTPStatusError):
@@ -75,12 +84,14 @@ class HomeAssistantClient:
         # calls a moment later worked: the Pi is slow to answer the network's
         # address lookup after a quiet spell. Nothing reached Home Assistant,
         # so retrying is safe even for commands.
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(
+            quick=_reads,
             base_url=base_url.rstrip("/"),
             timeout=timeout,
             headers={"Authorization": f"Bearer {token}"},
             transport=transport if transport is not None else httpx.HTTPTransport(retries=CONNECT_RETRIES),
         )
+        self._patience = timeout
         self._services: tuple[float, dict[str, list[str]]] | None = None
         self._changed = 0.0   # when something was last asked of it
         self._client.event_hooks["request"].append(self._asked)
@@ -89,13 +100,18 @@ class HomeAssistantClient:
         if request.method != "GET" and not request.url.path.endswith(("/api/template", "/todo/get_items", "/waze_travel_time/get_travel_times")):
             self._changed = time.monotonic()
 
+    def silent(self) -> httpx.ReadTimeout | None:
+        """It didn't answer earlier in this turn."""
+        why = self._client.silent()
+        return None if why is None else httpx.ReadTimeout(why, request=self._client.build_request("GET", "/api/states"))
+
     def _states(self) -> list[dict]:
         kept, now = _turn.get(), time.monotonic()
         steady = kept is not None and (not self._changed or now - self._changed > AFTER_A_CHANGE)
         if steady and kept is not None and (last := kept.get(id(self))) and now - last[0] < KEEP_SECONDS:
             rows = last[1]
         else:
-            response = self._client.get("/api/states")
+            response = self._client.get("/api/states", **({} if kept is None else {"timeout": min(STATES_SECONDS, self._patience)}))
             response.raise_for_status()
             rows = response.json()
             if steady and kept is not None:

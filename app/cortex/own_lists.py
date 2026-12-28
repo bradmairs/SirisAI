@@ -178,6 +178,26 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
     return None
 
 
+def _none(siris: "SirisAI", m: Any) -> Any:
+    """"What's on the camping list?" with no such list: that's the answer (NEXT_VERSION)."""
+    from app.cortex.instant import Instant
+    from app.household import own_lists as lists
+
+    name = _called(m)
+    if siris.tools.get("my_lists") is None or not name or lists.find(siris, name) is not None or _theirs(siris, name) or not re.search(r"\blist", m.group(0), re.I):
+        return None
+    client = getattr(siris, "_home_assistant_client", None)
+    if client is not None and getattr(client, "silent", lambda: None)() is not None:
+        return None   # it may be one of its lists
+    said = re.sub(r" list\b(?= for |$)", "", name, count=1)
+    have = [r["name"] for r in lists.every(siris).values()]
+    also = f" You have {', '.join(have[:4])}." if have else ""
+    return Instant([("my_lists", {"action": "all"})], lambda _f: f"There's no {said} list.{also} Say \"make a {said} list\" and I'll start one.")
+
+
+SHAPES = [("no such list", _SHOW, _none)]
+
+
 def told(siris: "SirisAI", text: str) -> "QuickPlan | None":
     """"What goes on it?" was the question, and nothing else fits what was said: that's what goes on it."""
     from app.cortex import jot

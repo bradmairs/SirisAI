@@ -223,6 +223,7 @@ def _go(siris: "SirisAI", e: dict[str, Any], at: datetime, now: datetime, zone: 
     drive = f"about {_long(minutes)} by car" + (" in the traffic now" if found["traffic"] else ", going by the distance")
     if go <= now:
         return f"Now: it's {drive}, and {starts}."
+    starts += _in_between(siris, e, go, at, now, zone)
     spare = f", with {extra} to spare" if extra else ""
     if asked == "drive":
         return f"{drive[0].upper()}{drive[1:]}. Leave {diary_time(go, now, zone)}. {starts}."
@@ -230,6 +231,34 @@ def _go(siris: "SirisAI", e: dict[str, Any], at: datetime, now: datetime, zone: 
         left = round((go - now).total_seconds() / 60)
         return f"{_long(left)[0].upper()}{_long(left)[1:]}: leave {diary_time(go, now, zone)}. It's {drive}{spare}, and {starts}."
     return f"Leave {diary_time(go, now, zone)}: {drive}{spare}. {starts}."
+
+
+def _in_between(siris: "SirisAI", e: dict[str, Any], go: datetime, at: datetime, now: datetime, zone: Any) -> str:
+    """Something else you'll be at when it's time to go (NEXT_VERSION), said with a full stop before it."""
+    from app.cortex import diary
+    from app.household import places
+
+    title, last = str(e.get("summary") or "").strip(), None
+    for row in siris.calendar.events_between(now, at):   # type: ignore[union-attr]
+        if len(str(row.get("start") or "")) <= 10 or not row.get("end") or str(row.get("summary") or "").strip() == title:
+            continue   # all day, or itself
+        start = diary._start(row, zone).astimezone(UTC)  # noqa: SLF001
+        end = diary._start({"start": row["end"]}, zone).astimezone(UTC)  # noqa: SLF001
+        if start < at and end > now and (last is None or end > last[1]):
+            last = (row, end, start)
+    if last is None:
+        return ""
+    row, end, _ = last
+    name = str(row["summary"]).strip()
+    if end > go:
+        return f". But {name} runs until {_clock_at(end, zone)}"
+    return f". That's from where you are now, and {name} comes first" if places.for_event(siris, row) is not None else ""
+
+
+def _clock_at(at: datetime, zone: Any) -> str:
+    from app.cortex.instant import _clock
+
+    return _clock(at.astimezone(zone))
 
 
 def _plain_title(title: str) -> str:

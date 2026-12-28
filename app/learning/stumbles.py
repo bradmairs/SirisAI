@@ -87,8 +87,19 @@ def failed(prompt: str, result: "CortexResult") -> str | None:
     return None
 
 
+# NEXT_VERSION: "turn on the heater" and "turn on the TV" aren't one thing said two ways, and nor are two days or two towns.
+_DOING = frozenset("turn switch set put make show tell give get play open close start stop on off up down much many there have has been was were not".split())
+_WHEN = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|week|weekend|month|year|morning|afternoon|evening|night|mon|tues|wednes|thurs|fri|satur|sun)(?:day)?\b|\d+", re.I)
+
+
+def _names(text: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"(?<=[a-z,] )[A-Z][a-z]{2,}", text or "")}
+
+
 def _related(first: str, then: str) -> bool:
-    a, b = set(_plain(first).split()) - _SMALL, set(_plain(then).split()) - _SMALL
+    if {w.lower() for w in _WHEN.findall(first)} != {w.lower() for w in _WHEN.findall(then)} or _names(first) - set(_plain(then).split()) or _names(then) - set(_plain(first).split()):
+        return False
+    a, b = set(_plain(first).split()) - _SMALL - _DOING, set(_plain(then).split()) - _SMALL - _DOING
     return bool(a & b) or any(len(x) > 4 and len(y) > 4 and x[:5] == y[:5] for x in a for y in b)
 
 

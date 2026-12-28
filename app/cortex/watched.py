@@ -66,6 +66,8 @@ def _ask(siris: "SirisAI", m: re.Match[str], about: str) -> Instant | None:
                 ahead = "" if last["finished"] else f" {last['percent']}% of it is watched." if last.get("percent") else ""
                 return f"{last['show']}: the last you watched was {_part(last)} {when}.{ahead}".replace(",.", ".").replace(", ,", ",")
             n = found["episodes"]
+            if about == "seen" and re.search(r"\bfinish", m.group(0), re.I):   # NEXT_VERSION: how many there are isn't in Tautulli's record
+                return f"{have[0].upper() + have[1:]} watched {n} episode{'s' if n != 1 else ''} of {last['show']}, up to {_part(last)} {when}.".replace(",.", ".")
             return f"{'Yes, ' if about == 'seen' else ''}{have if about == 'seen' else have[0].upper() + have[1:]} watched {n} episode{'s' if n != 1 else ''} of {last['show']}. The last was {_part(last)} {when}."
         done = next((r for r in rows if r["finished"]), None)
         if done is None:

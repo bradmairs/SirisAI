@@ -596,6 +596,17 @@ class Cortex:
         await self._emit({"type": "content", "delta": text})
         return CortexResult(conversation_id=conversation_id, response=text, model_role="dig")
 
+    async def _house_away(self, siris: "SirisAI", conversation_id: str, prompt: str, exc: BaseException | None) -> CortexResult | None:
+        """4.107.0: Home Assistant isn't there, and the model can't reach it either."""
+        told = await asyncio.to_thread(away.answer, siris, conversation_id, prompt, exc) if exc is not None else None
+        if told is None:
+            return None
+        self.timer.path = "quick"
+        told = voiced.put(siris.settings, told)
+        siris.conversation.add_message(conversation_id, role="assistant", content=told)
+        await self._emit({"type": "content", "delta": told})
+        return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
+
     async def _quick(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """A plain home command answered without the model (app/cortex/quick.py)."""
         try:
@@ -603,15 +614,10 @@ class Cortex:
             if planned is None and (gone := await asyncio.to_thread(away.looks, siris, prompt)) is not None:
                 raise gone
         except Exception as exc:  # noqa: BLE001 - fall back to the model
-            told = await asyncio.to_thread(away.answer, siris, conversation_id, prompt, exc)
+            told = await self._house_away(siris, conversation_id, prompt, exc)
             if told is None:
                 logger.exception("Quick command check failed")
-                return None
-            self.timer.path = "quick"   # 4.107.0: Home Assistant isn't there, and the model can't reach it either
-            told = voiced.put(siris.settings, told)
-            siris.conversation.add_message(conversation_id, role="assistant", content=told)
-            await self._emit({"type": "content", "delta": told})
-            return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
+            return told
         if planned is None:
             return None
         if isinstance(planned, clarify.Question):
@@ -908,8 +914,11 @@ class Cortex:
         for i, (name, _) in enumerate(found.calls):
             if i not in found.skipped:
                 await self._emit({"type": "tool_end", "name": name, "status": "ok" if any(r[0] == name for r in ran) else "error"})
-        if text is None:
-            return None
+        if text is None:   # NEXT_VERSION: it was understood, and what knows the answer isn't there: the model can't reach it either
+            quiet = await asyncio.to_thread(away.who_is_silent, siris)
+            if quiet is None:
+                return None
+            text = f"I can't tell: {quiet} isn't answering. Try again in a few minutes."
         if self._reworded is not None:
             text = self._reworded(text)
         if found.offer is not None:
@@ -1005,6 +1014,9 @@ class Cortex:
             two = await self._mixed(siris, conversation_id, prompt) if self._doubted is None else None
             if two is not None:
                 return two
+            gone = await self._house_away(siris, conversation_id, prompt, away.silent(siris))   # NEXT_VERSION
+            if gone is not None:
+                return gone
             carried = await self._carry_on(siris, conversation_id, prompt) if self._doubted is None else None
             if carried is not None:
                 return carried

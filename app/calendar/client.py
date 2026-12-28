@@ -27,13 +27,14 @@ logger = logging.getLogger(__name__)
 
 # How long the list of calendars is kept (a new calendar shows within this).
 _CALENDARS_SECONDS = 3600.0
+TIMEOUT_SECONDS = 20   # NEXT_VERSION: without one, a reply that never came held up every calendar question until a restart
 
 
 class CalendarClient:
     def __init__(self, url: str, username: str, password: str) -> None:
         self.name = "CalDAV"
         self._dav_client = caldav.DAVClient(
-            url=url, username=username, password=password
+            url=url, username=username, password=password, timeout=TIMEOUT_SECONDS
         )
         self._calendars: tuple[float, list[Any]] | None = None
         self._lock = threading.Lock()

@@ -22,7 +22,7 @@ _DAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
 _TIME = rf"(?:today|tonight|tomorrow|yesterday|last night|overnight|this (?:morning|week|weekend|month|year)|last (?:week|weekend|month|year)|next (?:week|weekend|month)|(?:on )?the weekend|in the last week|(?:on |this )?{_DAY})"
 _ASKED = re.compile(r"^\W*(?:(?:ok(?:ay)?|so|oh)[, ]+)?(?:and |(?:and )?(?:what|how) about )(?:(?:for|in|on|at|with) )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: then| too| as well)?\W*$", re.I)
 _TOLD = re.compile(r"^\W*(?:(?:ok(?:ay)?|oh)[, ]+)?(?:(?:and|also) (?:do )?(?:the |my )?(?P<new>[\w' ]{2,40}?)(?: too| as well)?|(?:do )?(?:the |my )(?P<new2>[\w' ]{2,40}?) (?:too|as well)|same (?:for|with) (?:the |my )?(?P<new3>[\w' ]{2,40}?))[ .!]*$", re.I)
-_NAMES = ("name", "name2", "name3", "room", "room2", "room3", "who", "city", "city2", "q", "q2", "line", "line2", "t", "t2", "what", "what2", "bought", "bought2")
+_NAMES = ("name", "name2", "name3", "room", "room2", "room3", "who", "city", "city2", "q", "q2", "line", "line2", "t", "t2", "what", "what2", "bought", "bought2", "to", "to2", "place")
 _COMMAND = re.compile(r"^(?P<verb>(?:turn|switch) (?:on|off)|dim|brighten|open|close|shut|lock|play|pause|mute|restart) (?:the |my )?(?P<name>.+?)$", re.I)
 _LEVEL = re.compile(r"^(?P<verb>set|dim|turn) (?:the |my )?(?P<name>.+?) (?P<to>to .+)$", re.I)
 
@@ -83,6 +83,10 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
         if re.search(r"\bmy (?:day|week)\b|^how (?:was|did|is|am) ", whole, re.I):
             tried.append(f"how was {new}")   # 4.119.0: "how was my day?" "And yesterday?"
     else:
+        if one := re.fullmatch(r"(?P<w>.+?) (?P<s>ones?)", new, re.I):   # NEXT_VERSION: "is the kitchen light on?" "What about the office one?"
+            for _, shape, _ in shapes:
+                if (was := shape.match(whole)) is not None:
+                    tried += [f"{whole[:was.start(g)]}{one.group('w')} {had[-1]}{whole[was.end(g):]}" for g in _NAMES if g in was.re.groupindex and was.group(g) and len(had := was.group(g).split()) > 1]
         for _, shape, _ in shapes:
             if (was := shape.match(whole)) is None:
                 continue
@@ -96,7 +100,9 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
         if re.search(r"\b(?:hot|cold|warm|cool|temperature)\b", whole, re.I):   # "is it hot outside?" "What about inside?" "And in the office?"
             tried.append("what's the temperature inside" if new.lower() == "inside" else f"what's the temperature in the {new}")
         if re.search(r"\b(?:weather|rain|forecast|hot|cold|warm|windy|umbrella)\b", whole, re.I):
-            tried += [f"{whole} in {new}", re.sub(rf"\b({_TIME})$", rf"in {new} \1", whole, flags=re.I)]
+            other = re.sub(rf" in (?!the\b)[\w' ]+?(?=$| {_TIME}$)", "", whole, flags=re.I)   # NEXT_VERSION: "and in Ballarat?" after Geelong
+            at_end = re.search(rf"\b{_TIME}$", other, re.I)
+            tried += [re.sub(rf"\b({_TIME})$", rf"in {new} \1", other, flags=re.I)] if at_end else [f"{other} in {new}"]
     return next((t for t in tried if t.lower() != whole.lower() and find(t) is not None), None)
 
 
