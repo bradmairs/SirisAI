@@ -285,6 +285,14 @@ def _stop_alarm(siris: "SirisAI", text: str) -> "QuickPlan | None":
     if not _STOP_ALARM.match(text) or siris.tools.get("cancel_reminder") is None:
         return None
     mine = [r for r in siris.reminders.list_pending() if r["message"] in ALARMS]
+    if 2 <= len(mine) <= 4:   # NEXT_VERSION: it went to the model, which picked one or said it had
+        from app.cortex import jot
+
+        zone, now = clock.get_zone(siris.settings.timezone), datetime.now(UTC)
+        rows = sorted(mine, key=lambda r: str(r["due_at"]))
+        said = [_said_at(jot._due(r), now, zone) for r in rows]  # noqa: SLF001
+        return Question([Option(f"{w} {w.replace(':', ' ')} {n}", "cancel_reminder", {"reminder_id": r["id"]}, f"Okay, the alarm {w} is cancelled.") for r, w, n in zip(rows, said, ("first one", "second one", "third one", "fourth one"), strict=False)],
+                        text=f"Which alarm: {', '.join(said[:-1])} or {said[-1]}?")
     if len(mine) != 1:   # none: it may be the house alarm
         return None
     return QuickPlan("cancel_reminder", {"reminder_id": mine[0]["id"]}, "Okay, your alarm's cancelled.")

@@ -44,8 +44,13 @@ def _words(text: str) -> set[str]:
 
 def of(siris: "SirisAI", name: str) -> dict[str, Any]:
     rows = _theirs(_rows(siris), name)
-    return {"name": who(name), "ideas": [r["what"] for r in rows if not r["given"]],
-            "given": [{"what": r["what"], "on": r["given"], "for": r["for"]} for r in sorted(rows, key=lambda r: r["given"] or "", reverse=True) if r["given"]]}
+    several = len({r["to"].lower() for r in rows if " " in r["to"]}) > 1   # NEXT_VERSION: two people called that, so say whose each is
+
+    def named(r: dict[str, Any]) -> str:
+        return f"{r['what']} (for {r['to']})" if several and " " in r["to"] else r["what"]
+
+    return {"name": who(name), "ideas": [named(r) for r in rows if not r["given"]],
+            "given": [{"what": named(r), "on": r["given"], "for": r["for"]} for r in sorted(rows, key=lambda r: r["given"] or "", reverse=True) if r["given"]]}
 
 
 def add(siris: "SirisAI", name: str, what: str, given: bool = False, occasion: str = "", on: str = "", now: datetime | None = None) -> dict[str, Any]:

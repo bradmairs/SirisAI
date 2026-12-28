@@ -416,7 +416,8 @@ def _tick(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPla
         if re.search(r"\b(?:is|are|shopping|groceries|grocery)\b", text, re.I) and not m.group("what4") or _ALL.match(said):
             return None
         if any(words(said) and words(said) <= words(str(r["message"])) for r in siris.reminders.list_pending()):
-            return None   # one of SirisAI's own reminders
+            same = [r for r in named(siris, said) if words(r["title"]) == words(said)]
+            return _choose(same, _ticking) if same else None   # one of SirisAI's own reminders, unless a task is called exactly that
         if re.search(r"\b(?:the|my) list$", text, re.I) and (shopping := jot._tick(siris, text)) is not None:   # noqa: SLF001 - "tick milk off my list"
             return shopping
         found = _found(siris, said, conversation_id)

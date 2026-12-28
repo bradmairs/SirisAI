@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 _H = r"(?:public|bank|national|statutory) holidays?"
 _NEXT = _rx(rf"(?:when(?:'s| is| are)|what(?:'s| is| are)) (?:the |our )?(?:next|upcoming|coming)(?: (?P<n>\d))? {_H}(?: coming up)?|how (?:many days|long|many sleeps)(?: is it)? (?:until|till|to) the next {_H}|(?:are there |do we have |have we got )?(?:any |what )?{_H} (?:are )?coming up(?: soon)?")
-_IS = _rx(rf"is (?:it|today) (?:a |an )?{_H}(?P<now> today)?|(?:is|will) (?:it )?(?P<day>[\w' ]+?) (?:be )?(?:a |an )?{_H}|do (?:i|we) (?:have|get) (?P<day2>[\w' ]+?) off(?: for the public holiday)?")
+_IS = _rx(rf"is (?:it|today) (?:a |an )?{_H}(?P<now> today)?|(?:is|will) (?:it )?(?P<day>[\w' ]+?) (?:be )?(?:a |an )?{_H}|is (?:it|there) (?:be )?(?:a |an )?{_H} (?:on )?(?P<day3>[\w' ]+?)|do (?:i|we) (?:have|get) (?P<day2>[\w' ]+?) off(?: for the public holiday)?")
 _WITHIN = _rx(rf"(?:(?:is there|are there|do we have|have we got|what) )?(?:any |a )?{_H}(?: (?:is there|are there|do we have))? (?:(?:in|for|during) )?(?P<when>this week|next week|this month|next month|this year|next year|[a-z]+)|(?:what are |list )?(?:the |all the )?{_H} (?:in |for )?(?P<when2>this week|next week|this month|next month|this year|next year|[a-z]+)")
 _NAMED = _rx(r"(?:when(?:'s| is)|what (?:day|date) is) (?:the )?(?P<name>labou?r day|(?:the )?(?:king|queen)'?s'? birthday(?: holiday)?|melbourne cup(?: day)?|cup day|canberra day|reconciliation day|(?:afl )?grand final (?:friday|holiday|day)|western australia day|wa day|adelaide cup(?: day)?|"
              r"picnic day|eight hours day|matariki|juneteenth|thanksgiving|memorial day|martin luther king(?: jr)?(?: day)?|presidents'? day|canada day|victoria day)(?: (?:public )?holiday)?(?: this year)?")
@@ -109,7 +109,7 @@ def _long(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 
 def _is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    said, today = (m.group("day") or m.group("day2") or "today").lower().removeprefix("next ").removeprefix("this ").strip(), _now(siris).date()
+    said, today = (m.group("day") or m.group("day2") or m.group("day3") or "today").lower().removeprefix("next ").removeprefix("this ").strip(), _now(siris).date()
     if m.group("day2") and not re.search("holiday", m.group(0), re.I):
         return None   # leave from work is the calendar's to know
     day = today if said in ("today", "it") else sums._the_day(said, today)  # noqa: SLF001

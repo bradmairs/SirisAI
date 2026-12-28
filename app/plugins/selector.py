@@ -105,6 +105,8 @@ _HINTS: list[tuple[frozenset[str], tuple[str, ...]]] = [
     (frozenset("list lists checklist pack packing packed ideas presents gifts items".split()), ("my_lists",)),   # 4.128.0
     (frozenset("gift gifts present presents birthday christmas idea ideas anniversary".split()), ("people_",)),
     (frozenset("usual usually buy bought low shopping groceries run running".split()), ("shopping_usuals",)),
+    (frozenset("counted counting tally practised practiced pushups target".split()), ("keep_count", "counted")),
+    (frozenset("rated rating cast stars actor seasons runtime".split()), ("title_facts",)),
     (frozenset("search web google news latest lookup online website article".split()), ("web_search", "web_fetch")),
     (frozenset("forget remember memory memories know saved earlier previously conversation conversations discussed talked".split()), ("search_conversations", "recent_conversations", "asked_lately")),
     (frozenset("why explain undo rollback trust audit activity did".split()), ("explain_recent_action", "rollback_last_action", "trust_ledger")),

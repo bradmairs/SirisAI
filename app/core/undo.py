@@ -225,6 +225,12 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     if name == "forget_phrase" and isinstance(result, dict) and result.get("was"):
         was = result["was"]
         return f"forgot \"{was['phrase']}\""[:120], [{"tool": "teach_phrase", "arguments": {"phrase": was["phrase"], "means": was["means"], "is_name": was["name"]}}]
+    if name == "keep_count" and isinstance(result, dict) and result.get("forgot"):
+        return f"cleared the count of {result['forgot']}"[:120], [{"tool": name, "arguments": {"action": "restore"}}]
+    if name == "keep_count" and isinstance(result, dict) and result.get("id"):   # NEXT_VERSION
+        if arguments.get("action") == "change":
+            return "changed a count", [{"tool": name, "arguments": {"action": "change", "number": result["was"]}}]
+        return f"counted {result['n']:g} {result['what']}"[:120], [{"tool": name, "arguments": {"action": "remove", "id": result["id"]}}]
     if name == "did_it" and isinstance(result, dict) and result.get("id"):   # 4.100.0
         return f"noted you {result['what']}"[:120], [{"tool": "did_it", "arguments": {"remove": result["id"]}}]
     if name == "health_log" and isinstance(result, dict) and result.get("logged") in ("water", "caffeine", "alcohol") and (result.get("amount") or 0) > 0:

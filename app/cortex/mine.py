@@ -175,15 +175,15 @@ def _subs(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 # ---- what you've done and what's planned ----
 
-_GOALS = _rx(r"how(?:'re| are| is|'s) (?:my|the) (?:yearly |year's )?goals?(?: (?:going|looking|doing|coming along|tracking))*|am i on (?:track|pace) (?:with|for) my goals|what are my goals(?: this year)?|which goals am i behind on")
-_PLAN = _rx(r"what(?:'s| is) (?:my plan(?: (?:for )?today)?|the plan (?:for )?today)|what should i (?:do|be doing|work on) (?:next|now|today)|what's next on my plan")
+_GOALS = _rx(r"how(?:'re| are| is|'s) (?:my|the) (?:yearly |year's )?goals?(?: (?:going|looking|doing|coming along|tracking))*|(?:what(?:'s| is) )?my goals? progress|am i on (?:track|pace) (?:with|for) my goals|what are my goals(?: this year)?|which goals am i behind on")
+_PLAN = _rx(r"what(?:'s| is) (?:my plan(?: (?:for )?today)?|the plan (?:for )?today)|what should i (?:do|be doing|work on|focus on|do first) (?:next|now|today)|what(?:'s| is) (?:the |my )?(?:most important|main|top|number one) (?:thing|task|job|priority)(?: (?:for |to do )?today)?|what's next on my plan")
 _DID = _rx(rf"what did (?:i|we) (?:do|get up to|get done)(?: on)? (?P<when>today|yesterday|(?:on |last )?{_DAY}|this week|last week|last weekend|this weekend)")
 _WALKED = _rx(rf"how (?:far|much) (?:have|did) i walk(?:ed)?(?: (?P<when>{_PERIOD}))|how many (?:walks|hikes) (?:have i (?:done|been on)|did i do)(?: (?P<when2>{_PERIOD}))")
 _LAST = _rx(r"(?:when(?:'s| is| was) the last time (?:i|we)|when did (?:i|we) last|how long (?:ago did (?:i|we)(?: last)?|since (?:i|we)(?: last)?|has it been since (?:i|we)(?: last)?)) (?P<what>[\w' &-]{3,60}?)")
 _OFTEN = _rx(r"how often do (?:i|we) (?P<what>[\w' &-]{3,60}?)")
 _DUE = _rx(r"what (?:am i|are we) (?:due|overdue) (?:to do|for)(?: around the house)?|what (?:jobs|chores) (?:are|am i) (?:due|overdue|behind on)(?: around the house)?|what have i been putting off")
 _SEEN = re.compile(r"^(?:see|saw|seen|catch up with|caught up with|visit|visited|talk(?:ed)? to|sp(?:eak|oke) (?:to|with)|have (?:lunch|dinner|coffee) with) (?P<who>[a-z][\w' -]+)$", re.I)
-_NOT_JOBS = re.compile(r"^(?:drink|have a (?:drink|coffee|shower)|sleep|slept|eat|ate|wake|woke|poo|weigh|email|e-mail|reply|hear|water the plants?|watch|say|said|ask|tell|talk to you|update you)\b", re.I)
+_NOT_JOBS = re.compile(r"^(?:drink|have a (?:drink|coffee|shower)|sleep|slept|eat|ate|wake|woke|poo|weigh|email|e-mail|reply|hear|watch|say|said|ask|tell|talk to you|update you)\b", re.I)
 
 
 def _goals(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -514,7 +514,7 @@ SHAPES = [("spent", _SPENT, _spent), ("budget", _BUDGET, _budget), ("left in", _
 # ---- telling it ----
 
 _N = r"(?P<n>\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|half a|another|a couple of)"
-_LOG = r"(?:(?:log|add|record|track|note)(?: that)? |i(?:'ve)? (?:just )?(?:had|drank|drunk|have had|have drunk) |i have (?:just )?(?:had|drunk) )"
+_LOG = r"(?:(?:log|add|record|track|note)(?: that)?(?: i(?:'ve)? (?:just )?(?:had|drank|drunk))? |i(?:'ve)? (?:just )?(?:had|drank|drunk|have had|have drunk) |i have (?:just )?(?:had|drunk) )"
 _WATER = re.compile(rf"^(?:{_LOG})(?:another )?{_N} ?(?P<unit>ml|mls|millilit(?:re|er)s?|l|lit(?:re|er)s?|glass(?:es)?|cups?)(?: of)?(?: water)$", re.I)
 _CAFFEINE = re.compile(rf"^(?!add )(?:{_LOG})(?:my )?{_N} (?:more )?(?P<what>coffees?|flat whites?|lattes?|cappuccinos?|long blacks?|espressos?|short blacks?|(?:cups? of )?(?:coffee|tea)|teas?|green teas?|energy drinks?|red bulls?)(?: today| this morning)?$", re.I)
 _DRINKS = re.compile(rf"^(?!add )(?:{_LOG})(?:my )?{_N} (?:more )?(?:(?:glass(?:es)?|pints?|cans?|bottles?) of )?(?P<what>beers?|wines?|red wine|white wine|ciders?|gins?(?: and tonics?)?|whisk(?:e?y|ies)|cocktails?|(?:alcoholic )?drinks|standard drinks?)(?: tonight| today)?$", re.I)
@@ -522,7 +522,7 @@ _RATE = re.compile(r"^(?:(?:log|record|set) )?(?:my )?(?P<kind>mood|energy)(?: l
 _WEIGHED = re.compile(r"^(?:i (?:weigh|weighed(?: in at)?|weighed myself at)|(?:log|record|add) (?:my )?weight(?: (?:as|at|of))?|my weight(?: today)? is|(?:log|record) (?:me at )?)(?: just)? (?P<n>\d{2,3}(?:\.\d{1,2})?) ?(?P<unit>kg|kgs|kilos?|kilograms?)?(?: (?:today|this morning))?$|^(?:i'm|i am|log|record) (?P<n2>\d{2,3}(?:\.\d{1,2})?) ?(?:kg|kgs|kilos?|kilograms?)(?: (?:today|this morning))?$", re.I)
 _TOOK = re.compile(r"^(?:(?:log|note|record) that )?i(?:'ve)? (?:just )?(?:took|had|have taken|taken) (?:my |some |a |two |an )?(?P<what>vitamins?|(?:vitamin|fish|cod liver|omega)[\w ]{1,15}|magnesium|creatine|protein powder|supplements?|(?P<med>panadols?|panadeine|paracetamol|nurofen|ibuprofen|aspirin|antihistamines?|voltaren|medication|meds|medicine|antibiotics?))(?: (?:today|this morning|tonight|for [\w' ]+))?$", re.I)
 _SYMPTOM = re.compile(r"^(?:log|note|record)(?: that i have| i have| i've got)? (?:a |an |my )?(?P<what>(?:bad |slight |mild )?(?:headache|migraine|cold|cough|sore throat|fever|sore [\w ]{3,20}|back pain|stomach ache|hay ?fever|nausea|blocked nose|runny nose))(?: today)?$", re.I)
-_CHORE = (r"(?:changed|replaced|cleaned|descaled|serviced|mowed|vacuumed|mopped|swept|fertili[sz]ed|flushed|emptied|washed|defrosted|deep cleaned|pumped up|topped up|refilled|rotated|oiled|sharpened|trimmed|"
+_CHORE = (r"(?:changed|watered|replaced|cleaned|descaled|serviced|mowed|vacuumed|mopped|swept|fertili[sz]ed|flushed|emptied|washed|defrosted|deep cleaned|pumped up|topped up|refilled|rotated|oiled|sharpened|trimmed|"
           r"pruned|weeded|dusted|wormed|treated|bathed|scrubbed|wiped down|backed up|sprayed|drained|polished|sealed|repainted|unblocked|tidied|steamed|flipped|turned over|calibrated)")
 _CHORED = re.compile(rf"^(?:i|we)(?:'ve| have)? (?:just )?(?P<what>{_CHORE} (?:the |my |our |all |some )?[\w' -]{{3,50}}|(?:took|put) (?:the |our )?(?:bins?|rubbish|recycling|garbage|trash) out|(?:took|put) out (?:the |our )?(?:bins?|rubbish|recycling|garbage|trash)"
                       r"|vacuumed|mopped|mowed|dusted|(?:called|rang|phoned|visited) (?!it\b|in\b|off\b|out\b|back\b|you\b|them\b|him\b|her\b|the\b|an?\b|for\b|about\b)(?:my )?[a-z][\w'-]+(?: [a-z][\w'-]+)?(?: (?:today|yesterday|last night|this morning|on \w+day|\d+ days ago))?)$", re.I)   # 4.105.0: the bins, and a job that needs no object

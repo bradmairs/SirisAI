@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 _THING = r"(?:notification|alert|message|push|buzz|ping)"
 _THAT = _rx(rf"what (?:was|is|did) (?:that|the|my) (?:last |latest )?{_THING}(?: (?:about|for|say|from you|i (?:just )?got|you (?:just )?sent)(?: me)?)*|what did (?:you|my phone) (?:just |last )*(?:send|tell|notify|alert|buzz|ping|say)(?: (?:me|to me))?(?: (?:just now|about|for))*|why did (?:i (?:just )?get (?:that|a|an|the)(?: last)? {_THING}|you (?:just )?(?:send|notify|alert|message|ping|buzz) me(?: (?:that|just now))?|my phone (?:just )?(?:buzz|go off|ping))(?: just now)?")
-_SENT = _rx(rf"what (?:notifications?|alerts?|messages) (?:did (?:i get|you send(?: me)?)|have (?:i had|you sent(?: me)?)|were (?:there|sent))(?: (?P<when>today|yesterday|last night|overnight|lately))?|(?:did i miss|have i missed|show me|list) (?:any |my |the )?(?:recent |last |latest )?(?:notifications|alerts)(?: (?P<when2>today|yesterday|last night|overnight|lately))?")
+_SENT = _rx(rf"what (?:notifications?|alerts?|messages) (?:did (?:i get|you send(?: me)?)|have (?:i had|you sent(?: me)?)|were (?:there|sent))(?: (?P<when>today|yesterday|last night|overnight|lately))?|(?:did i miss|have i missed|show me|list|(?:are there |do i have |have i got )?(?=any)) ?(?:any |my |the )?(?:new |recent |last |latest )?(?:notifications|alerts)(?: (?P<when2>today|yesterday|last night|overnight|lately))?")
 
 
 def _line(siris: "SirisAI", row: dict[str, Any]) -> str:
