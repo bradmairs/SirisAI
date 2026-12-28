@@ -212,8 +212,10 @@ def _brightness(siris: "SirisAI", up: bool, where: str | None) -> "Question | Qu
     from app.cortex.quick import QuickPlan
 
     if where is None:
+        if not up:
+            return None   # app/cortex/comforts.py asks about the ones that are lit
         if not by_room(siris, on_only=True):
-            return _which(siris, "on") if up else None
+            return _which(siris, "on")
         # NEXT_VERSION: some are on, so it could be any room: the lit ones brighter, the dark ones on
         rooms = [(r, p) for r in by_room(siris) if isinstance(p := _brightness(siris, up, r), QuickPlan)]
         if len(rooms) == 1:
