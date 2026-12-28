@@ -367,7 +367,7 @@ def _loans(siris: "SirisAI", m: re.Match[str]) -> Instant:
 # ---- what it's been told ----
 
 _REMEMBER = re.compile(r"^(?:remember|note|keep in mind|don't forget|make a note)(?: down)? that (?P<what>.+)$", re.I)
-_TAKE_NOTE = re.compile(r"^(?:take|make|write|jot down|add|save) (?:me )?a (?:quick |new )?note(?: down)?(?: to self)?(?: ?[:,-] ?| that | saying | to say | about )(?P<what>.+)$", re.I)   # 4.105.0
+_TAKE_NOTE = re.compile(r"^(?:note(?: to self)?(?: ?[:,-] ?| that )|(?:take|make|write|jot down|add|save) (?:me )?a (?:quick |new )?note(?: down)?(?: to self)?(?: ?[:,-] ?| that | saying | to say | about ))(?P<what>.+)$", re.I)   # 4.105.0
 _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|pins?|codes?|combination|api key|token|birthday|appointment|meeting|flight|party|bill|due)\b|\bat \d|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 _ABOUT = _rx(r"what (?:do you (?:remember|know)|have i told you|did i (?:tell you|say)) about (?:the |my |our )?(?P<what>[\w' \-]+?)")
 _FORGET_IT = re.compile(r"^(?:forget (?:that|it|what i (?:just )?said)|don't remember that|scratch that)$", re.I)

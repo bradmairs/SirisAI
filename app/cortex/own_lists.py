@@ -7,6 +7,7 @@ one of Home Assistant's lists stays there: this is for the ones that aren't.
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ _SKIP = re.compile(r"^(?:no|nope|nah|skip(?: (?:it|that|that one))?|not yet|late
 _STOP = re.compile(r"^(?:stop|stop there|that's (?:enough|all|it)(?: for now)?|pause(?: the list)?|leave it there|never mind|finish|i'll finish later)$", re.I)
 _GO_BACK = re.compile(r"^(?:go back|back|previous|the last one|undo that)$", re.I)
 _REPEAT = re.compile(r"^(?:what|say that again|repeat(?: that)?|what was that|again|pardon|sorry)$", re.I)
+_RESUME = re.compile(rf"^(?:continue|resume|carry on|keep going|go on|back to|go back to)(?: with)? (?:going through )?(?:the |my |our )?(?:[\w'&\- ]+ )?{_L}$", re.I)
 _NOT_ITEMS = re.compile(r"^(?:what|how|why|who|when|where|which|turn|switch|play|set|remind|tell|can|could|is|are|do|does|did|will|would|should|no|nope|yes|yep|nothing|never|stop|cancel|forget|thanks?|ok|okay|pause|open|close|lock|show|read|go|call|hey|hi|hello|good|i|i'm|it|it's|that|that's|let|let's|you|we|make|start|find|search|give)\b|\?", re.I)
 
 
@@ -66,7 +68,35 @@ def _theirs(siris: "SirisAI", name: str | None) -> bool:
         return False
 
 
-def command(siris: "SirisAI", text: str) -> "QuickPlan | None":
+def _being_asked(siris: "SirisAI", conversation_id: str | None) -> bool:
+    """Whether the last thing said here was the list's question: "yes" after anything else, or in another conversation,
+    is the answer to something else."""
+    from app.cortex.instant import _last_said
+    from app.household import own_lists as lists
+
+    now = lists.walking(siris)
+    if now is None:
+        return False
+    if conversation_id is None:
+        return True
+    items, last = lists.every(siris)[now["id"]]["items"], _last_said(siris, conversation_id) or ""
+    return now["walk"] < len(items) and last.rstrip().endswith(f"{items[now['walk']]['text']}?")
+
+
+def _house_list(siris: "SirisAI") -> bool:
+    """Home Assistant has lists too, so "the list" means one of these only straight after it was used."""
+    from app.cortex import clarify
+    from app.household import own_lists as lists
+
+    if lists.current(siris, timedelta(minutes=5)) is not None:
+        return False
+    try:
+        return any(s["entity_id"].startswith("todo.") for s in clarify.states(siris))
+    except Exception:  # noqa: BLE001 - Home Assistant is away: its lists are too
+        return False
+
+
+def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | None":
     from app.cortex import jot
     from app.cortex.quick import QuickPlan
     from app.household import own_lists as lists
@@ -78,10 +108,12 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | None":
         return QuickPlan("my_lists", {"action": action, **{k: v for k, v in more.items() if v}}, None)
 
     text = " ".join(text.replace("\u2019", "'").split()).strip(" .!?,")
-    if lists.walking(siris) is not None:
+    if _being_asked(siris, conversation_id):
         for shape, how in ((_YES, "yes"), (_SKIP, "skip"), (_STOP, "stop"), (_GO_BACK, "back"), (_REPEAT, "again")):
             if shape.match(text):
                 return QuickPlan("my_lists", {"action": "walk", "reply": how}, None)
+    if lists.walking(siris) is not None and _RESUME.match(text):
+        return QuickPlan("my_lists", {"action": "walk", "reply": "again"}, None)
     if re.search(r"list|pack", text, re.I):
         if _ALL.match(text):
             return do("all")
@@ -102,7 +134,7 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | None":
             if m is None:
                 continue
             name = _called(m)
-            if _theirs(siris, name):
+            if _theirs(siris, name) or name is None and not m.groupdict().get("it") and _house_list(siris):
                 return None
             known = lists.find(siris, name)
             if action == "make":

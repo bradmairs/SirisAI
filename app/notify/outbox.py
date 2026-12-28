@@ -27,6 +27,14 @@ _WAITS = (1, 2, 5, 10, 15)   # minutes until the next try
 _lock = threading.RLock()
 
 
+def _fewer(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Over a long outage the ordinary ones go before the pressing ones, the oldest first (NEXT_VERSION)."""
+    while len(rows) > MOST:
+        low = min(r["level"] for r in rows)
+        rows.remove(next(r for r in rows if r["level"] == low))
+    return rows
+
+
 def _state(siris: Any) -> dict[str, Any]:
     state = getattr(siris, "state", None)
     return dict((state.get(KEY) if state is not None else None) or {})
@@ -40,7 +48,7 @@ def waiting(siris: Any, now: datetime | None = None) -> list[dict[str, Any]]:
     return _live(_state(siris).get("rows") or [], now or datetime.now(UTC))
 
 
-def keep(siris: Any, title: str | None, message: str, priority: Any = None, why: str = "", now: datetime | None = None) -> bool:
+def keep(siris: Any, title: str | None, message: str, priority: Any = None, why: str = "", now: datetime | None = None, buttons: bool = False) -> bool:
     """One that couldn't be sent. False when there's nowhere to keep it."""
     from app.core import secrets_guard
     from app.notify.client import _ntfy_priority
@@ -48,6 +56,8 @@ def keep(siris: Any, title: str | None, message: str, priority: Any = None, why:
     if getattr(siris, "state", None) is None or not message:
         return False
     now = now or datetime.now(UTC)
+    if buttons:   # they carry a key for one press, so they aren't kept
+        message = f"{message}\n(Open SirisOS or SirisAI to answer.)"
     row = {"at": now.isoformat(timespec="seconds"), "title": secrets_guard.redact(title or "")[:120], "message": secrets_guard.redact(message)[:3000], "level": _ntfy_priority(priority) or 3}
     with _lock:
         got = _state(siris)
@@ -55,7 +65,7 @@ def keep(siris: Any, title: str | None, message: str, priority: Any = None, why:
         if not any((r["title"], r["message"]) == (row["title"], row["message"]) for r in rows):   # tried again by whoever sent it
             rows.append(row)
         tries = int(got.get("tries") or 0)
-        siris.state.set(KEY, {"rows": rows[-MOST:], "tries": tries, "next": got.get("next") or (now + timedelta(minutes=_WAITS[0])).isoformat(), "why": why[:200] or got.get("why") or ""})
+        siris.state.set(KEY, {"rows": _fewer(rows), "tries": tries, "next": got.get("next") or (now + timedelta(minutes=_WAITS[0])).isoformat(), "why": why[:200] or got.get("why") or ""})
     _card(siris, now)
     return True
 

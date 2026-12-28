@@ -63,15 +63,37 @@ class PhoneBatteryTool(Tool):
         return phones.battery(self._siris, who)
 
 
+class MyPlacesTool(Tool):
+    name = "my_places"
+    description = ("Places the user goes, so the drive there can be worked out with trip_time. action: 'save' with name ('airport', \"Mum's place\") and where (a town or suburb, or a street address ending in one), "
+                   "'forget' with name, or 'all'.")
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {"type": "object", "properties": {"action": {"type": "string", "enum": ["save", "forget", "all"]}, "name": {"type": "string"}, "where": {"type": "string"}}, "required": ["action"]}
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, action: str = "", name: str = "", where: str = "", **kwargs: Any) -> Any:
+        from app.household import places
+
+        if action == "save":
+            return places.save(self._siris, name, where)
+        if action == "forget":
+            return places.forget(self._siris, name)
+        if action == "all":
+            return places.every(self._siris)
+        raise ValueError("action is save, forget or all.")
+
+
 class TripTimeTool(Tool):
     name = "trip_time"
     description = (
         "How far someone in the household is from a saved place and how long the drive takes ('how long to get to work', 'when "
-        "will Sam be home', 'how's the traffic'). `traffic` false means the minutes are a rough guess from the distance. Only "
-        "places saved as zones in Home Assistant."
+        "will Sam be home', 'how's the traffic'). `traffic` false means the minutes are a rough guess from the distance. `to` is a "
+        "zone in Home Assistant, a place saved with my_places, or a town."
     )
     permission = ToolPermission.READ
-    parameters = {"type": "object", "properties": {"to": {"type": "string", "description": "home, work, or another saved place. Defaults to home."}, "who": _WHO}, "required": []}
+    parameters = {"type": "object", "properties": {"to": {"type": "string", "description": "home, work, another saved place, or a town. Defaults to home."}, "who": _WHO}, "required": []}
 
     def __init__(self, siris: "SirisAI") -> None:
         self._siris = siris

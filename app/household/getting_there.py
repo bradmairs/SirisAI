@@ -1,6 +1,6 @@
 """How far, and how long by car (4.105.0): "how long to get to work?", "when will Sam be home?", "how's the traffic?".
 
-Places are the zones saved in Home Assistant. With "When to leave" set to waze (app/meetings/leave.py), a trip between two
+Places are the zones saved in Home Assistant, the ones you've told it about and towns (app/household/places.py). With "When to leave" set to waze (app/meetings/leave.py), a trip between two
 saved places is looked up with today's traffic. As there, Waze is only ever given saved places: when someone is out
 somewhere else, how long they'll take is worked out here from the distance, and said as a rough guess.
 """
@@ -61,6 +61,22 @@ def place(states: list[dict[str, Any]], said: str) -> dict[str, Any] | None:
     return exact[0] if len(exact) == 1 else None
 
 
+def anywhere(siris: "SirisAI", states: list[dict[str, Any]], said: str) -> dict[str, Any] | None:
+    """{label, at, entity, send} for a zone, a place you've told it about, or a town (NEXT_VERSION, app/household/places.py)."""
+    from app.household import places
+
+    if (zone := place(states, said)) is not None:
+        return {"label": label(zone), "at": _at(zone), "entity": zone["entity_id"], "send": None}
+    if plain_home := re.fullmatch(r"(?:the |my |our )?(?:home|house|work|office|my place)", said.strip(), re.I):
+        if places.plain(plain_home.group(0)) not in places.known(siris):
+            return None   # never a town called Home
+    row = places.resolve(siris, said)
+    return {"label": row["name"], "at": (row["lat"], row["lon"]), "entity": None, "send": row["address"]} if row else None
+
+
+TOO_FAR = 2500   # km: further than anyone's asking how long the drive is
+
+
 def trip(siris: "SirisAI", to: str = "home", who: str | None = None) -> dict[str, Any]:
     """From where someone is (you, with no name) to a saved place."""
     from app.household import phones
@@ -68,31 +84,31 @@ def trip(siris: "SirisAI", to: str = "home", who: str | None = None) -> dict[str
 
     client = phones._client(siris)  # noqa: SLF001
     states = client.list_states()
-    end = place(states, to)
+    end = anywhere(siris, states, to)
     if end is None:
         known = [label(z) for z in zones(states)]
-        raise ValueError(f"I only know the way to places saved as zones in Home Assistant: {', '.join(known) or 'there are none'}.")
+        raise ValueError(f"I don't know where {to} is. Save it with my_places, or name a town. I know: {', '.join(known) or 'no zones in Home Assistant yet'}.")
     found = phones.person(siris, who)
     if found is None:
         raise ValueError("I don't know who that is." if who else "I don't know which person in Home Assistant you are.")
     one, is_me = found
     name, zone = phones._name(one), str(one.get("state") or "")  # noqa: SLF001
-    out: dict[str, Any] = {"who": name, "you": is_me, "to": label(end), "there": False, "at": None, "km": None, "minutes": None, "usual_minutes": None, "traffic": False}
+    out: dict[str, Any] = {"who": name, "you": is_me, "to": end["label"], "there": False, "at": None, "km": None, "minutes": None, "usual_minutes": None, "traffic": False}
     start = next((z for z in zones(states) if zone == "home" and z["entity_id"] == "zone.home" or zone != "home" and zone.lower() == label(z).lower()), None)
     if start is not None:
         out["at"] = label(start)
-        if start["entity_id"] == end["entity_id"]:
+        if start["entity_id"] == end["entity"]:
             return out | {"there": True, "km": 0}
     here = _at(start) if start is not None else _at(one) if zone not in ("unknown", "unavailable", "") else None
     if here is None:
         return out   # no location shared
-    goal = _at(end)
+    goal = end["at"]
     assert goal is not None
     out["km"] = round(km(here, goal), 1)
     if start is None and out["km"] <= CLOSE_KM:
         return out | {"there": True}
-    if start is not None and siris.settings.leave_by == "waze":
-        a, b = (f"{p[0]:.5f},{p[1]:.5f}" for p in (here, goal))
+    if start is not None and siris.settings.leave_by == "waze" and out["km"] <= TOO_FAR:
+        a, b = f"{here[0]:.5f},{here[1]:.5f}", end["send"] or f"{goal[0]:.5f},{goal[1]:.5f}"
         try:
             minutes = leave.drive(siris, a, b)
             usual = leave.drive(siris, a, b, realtime=False) if minutes is not None else None
@@ -100,4 +116,4 @@ def trip(siris: "SirisAI", to: str = "home", who: str | None = None) -> dict[str
             minutes = usual = None
         if minutes is not None:
             return out | {"minutes": round(minutes), "usual_minutes": round(usual) if usual is not None else None, "traffic": True}
-    return out | {"minutes": guess(out["km"])}
+    return out | {"minutes": guess(out["km"]) if out["km"] <= TOO_FAR else None}

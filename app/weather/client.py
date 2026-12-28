@@ -163,11 +163,11 @@ class WeatherClient:
                for i, day in enumerate(d.get("time") or [])]
         return {"latitude": self._latitude, "longitude": self._longitude, "hours": hours, "sun": sun}
 
-    def elsewhere(self, place: str) -> dict:
-        """4.103.0: the weather in another town, found by its name. {} when there's no such place."""
+    def find_place(self, place: str) -> dict | None:
+        """A town by its name: {name, admin1, country, latitude, longitude, ...}. None when there's no such place."""
         name = " ".join(str(place).split())
         if not name:
-            return {}
+            return None
         response = self._client.get(GEOCODING_URL, params={"name": name.split(",")[0].strip(), "count": 10, "language": "en"})
         response.raise_for_status()
         rows = [r for r in response.json().get("results") or [] if r.get("latitude") is not None and r.get("longitude") is not None]
@@ -175,9 +175,15 @@ class WeatherClient:
             more = name.split(",", 1)[1].strip().lower()
             rows = [r for r in rows if more in f"{r.get('admin1')} {r.get('country')}".lower()] or rows
         if not rows:
-            return {}
+            return None
         # The Newcastle that's meant is the big one or the near one: people weighed against distance.
-        there = max(rows, key=lambda r: ((r.get("population") or 500) / (300 + self._km(r["latitude"], r["longitude"]))))
+        return max(rows, key=lambda r: ((r.get("population") or 500) / (300 + self._km(r["latitude"], r["longitude"]))))
+
+    def elsewhere(self, place: str) -> dict:
+        """4.103.0: the weather in another town, found by its name. {} when there's no such place."""
+        there = self.find_place(place)
+        if there is None:
+            return {}
         client = WeatherClient.__new__(WeatherClient)   # the same connection, asked about there
         client.__dict__ = {**self.__dict__, "_latitude": there["latitude"], "_longitude": there["longitude"]}
         days = client.forecast(days=3)

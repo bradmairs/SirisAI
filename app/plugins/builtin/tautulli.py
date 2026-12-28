@@ -157,6 +157,33 @@ class TautulliRecentHistoryTool(_Mine, Tool):
                 **({} if rows else {"note": f"{', '.join(names)} hasn't watched anything Tautulli has recorded."})}
 
 
+class TautulliWatchedTool(_Mine, Tool):
+    name = "tautulli_watched"
+    description = ("Whether someone has watched one film or show on Plex, when, and how far they got ('have I seen Dune?', 'when did Dom last watch The Office?', 'what episode am I up to?'). "
+                   "Newest first. It covers only what was played on this Plex server.")
+    permission = ToolPermission.READ
+    parameters = {"type": "object", "properties": {"title": {"type": "string"}, "user": {"type": "string", "description": _PERSON}}, "required": ["title"]}
+
+    def __init__(self, client: TautulliClient, my_username: str | Callable[[], str] = "") -> None:
+        self._init_me(client, my_username)
+
+    def run(self, title: str = "", user: str | None = "me", **kwargs: Any) -> Any:
+        who, ids = (user or "").strip(), None
+        if not title.strip():
+            raise ValueError("Say which film or show.")
+        if identity.is_me(who):
+            who, ids = self._mine()
+            if not ids:
+                raise ValueError("I couldn't find your account in Tautulli: check your Plex username under Your accounts.")
+        elif who and who.lower() not in ("all", "everyone", "anyone"):
+            ids, names, missing = _person(self._client, who)
+            if missing:
+                return missing
+            who = ", ".join(names)
+        rows = self._client.plays_of(title.strip(), ids)
+        return {"title": title.strip(), "user": who or "everyone", "times": sum(1 for r in rows if r["finished"]), "episodes": len({(r.get("season"), r.get("episode")) for r in rows if r.get("show")}), "plays": rows[:12]}
+
+
 class TautulliHomeStatsTool(_Mine, Tool):
     name = "tautulli_home_stats"
     description = (

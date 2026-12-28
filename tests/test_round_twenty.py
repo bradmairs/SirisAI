@@ -228,7 +228,7 @@ def test_a_guest_gets_none_of_it(home: Any) -> None:
 def test_a_rough_guess_says_it_is_one(home: Any) -> None:
     said = _ask(home, "how long to get to work?")
     assert said == "Roughly 16 minutes to Work by car, going by the distance (8.8 km). I can't see the traffic: for that, set \"When to leave\" to waze in SirisAI's settings."
-    assert _ask(home, "how far is it to work") == "You're about 8.8 km from Work in a straight line."
+    assert _ask(home, "how far is it to work") == "You're about 8.8 km from Work in a straight line. Roughly 16 minutes by car."
     assert _ask(home, "how long to get home") == "You're home already."
     assert _ask(home, "how far is Sydney from Melbourne") is None and _ask(home, "how long to boil an egg") is None and not home.house.sent
 

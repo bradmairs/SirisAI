@@ -144,12 +144,27 @@ def _traffic_said(found: dict[str, Any]) -> str:
     return " The traffic's fine."
 
 
-def _trip(siris: "SirisAI", to: str, about: str) -> Instant | None:
+_GOING = re.compile(r"\b(?:get to|drive|driving|far|traffic|commute|trip)\b", re.I)
+_NOT_A_PLACE = re.compile(r"\b(?:moon|sun|mars|venus|jupiter|saturn|mercury|space|stars?|to|from|and|payday|christmas|weekend)\b", re.I)
+
+
+def _trip(siris: "SirisAI", to: str, about: str, going: bool = True, asked: str = "") -> Instant | None:
     """`about`: "long", "far" or "traffic"."""
     from app.household import getting_there
 
-    if not _has(siris, "trip_time") or getting_there.place(_states(siris), to) is None:
+    if not _has(siris, "trip_time"):
         return None
+    if getting_there.place(_states(siris), to) is None:
+        from app.cortex import places as other
+        from app.household import places
+
+        if not going and places.plain(to) not in places.known(siris) or _NOT_A_PLACE.search(to) or len(to.split()) > 5:
+            return None   # "how long does it take to boil an egg?"
+        if whose := re.search(rf"\b(the|my) {re.escape(to)}\b", asked, re.I):
+            to = f"{whose.group(1)} {to}"   # "the beach" is one you go to, not a town called Beach
+        ok, instead = other._goes(siris, to)  # noqa: SLF001
+        if not ok or instead:
+            return instead
     if unknown := _nobody_picked(siris):
         return unknown
 
@@ -160,7 +175,9 @@ def _trip(siris: "SirisAI", to: str, about: str) -> Instant | None:
         if found["km"] is None:
             return "I can't tell where you are: your phone isn't sharing its location with Home Assistant."
         if about == "far":
-            return f"You're about {_far(found['km'])} from {where} in a straight line."
+            return f"You're about {_far(found['km'])} from {where} in a straight line." + (f" Roughly {_long(found['minutes'])} by car." if found["minutes"] and not found["traffic"] else f" It's {_long(found['minutes'])} by car right now." if found["minutes"] else "")
+        if found["minutes"] is None:
+            return f"{where[0].upper()}{where[1:]} is {_far(found['km'])} away, too far to drive."
         if not found["traffic"]:
             rough = f"Roughly {_long(found['minutes'])} to {where} by car, going by the distance ({_far(found['km'])})."
             if siris.settings.leave_by != "waze":
@@ -179,11 +196,11 @@ def _states(siris: "SirisAI") -> list[dict[str, Any]]:
 
 
 def _how_long(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    return _trip(siris, m.group("to") or "work", "long")
+    return _trip(siris, m.group("to") or "work", "long", bool(_GOING.search(m.group(0))), m.group(0))
 
 
 def _how_far(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    return _trip(siris, _group(m, "to") or "", "far")
+    return _trip(siris, _group(m, "to") or "", "far", True, m.group(0))
 
 
 def _traffic(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -193,7 +210,7 @@ def _traffic(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if to is None:   # the way you'd be going
         me = phones.person(siris) if _has(siris, "trip_time") else None
         to = "work" if me is not None and me[0].get("state") == "home" else "home"
-    return _trip(siris, to, "traffic")
+    return _trip(siris, to, "traffic", True, m.group(0))
 
 
 def _when_home(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
