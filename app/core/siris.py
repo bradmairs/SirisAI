@@ -262,7 +262,7 @@ from app.plugins.builtin.servers import (
     SshWakeTool,
 )
 from app.plugins.builtin.household import AuditDigestTool, CameraSummaryTool, EnergyByDeviceTool, EnergyReportTool
-from app.plugins.builtin.life import BillsUpcomingTool, DocumentsSearchTool, TravelUpcomingTool
+from app.plugins.builtin.life import BillPaidTool, BillsUpcomingTool, DocumentsSearchTool, TravelUpcomingTool
 from app.plugins.builtin.undo import UndoLastTool
 from app.plugins.builtin.household_more import (
     NewsBriefTool,
@@ -413,7 +413,7 @@ _CATEGORY_PREFIXES: list[tuple[str, str]] = [
     ("health_", "health"),
     ("gym_", "health"),
     ("documents_", "documents"),
-    ("bills_", "bills"),
+    ("bill", "bills"),   # bills_upcoming, bill_paid
     ("travel_", "travel"),
     ("things_", "things"),
     ("people_", "people"),
@@ -1306,6 +1306,7 @@ class SirisAI:
             self.tools.register(NewsBriefTool(self))
         if self.email_client is not None:
             self.tools.register(BillsUpcomingTool(self))
+            self.tools.register(BillPaidTool(self))
         if self.calendar is not None:
             self.tools.register(TravelUpcomingTool(self))
         if self._home_assistant_client is not None:

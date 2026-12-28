@@ -344,7 +344,7 @@ def _extreme(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 _ROOM_TEMPLATE = ("{% set ns = namespace(d={}) %}{% for a in areas() %}{% set ns.d = dict(ns.d, **{area_name(a): area_entities(a)}) %}{% endfor %}{{ ns.d | to_json }}")
 _ROOMS_KEY, _ROOMS_KEEP = "home:rooms", timedelta(hours=1)
-_IN_ROOM = _rx(r"what(?:'s| is)(?: still| left)? on in (?:the |my )?(?P<room>[\w' ]+?)|is anything(?: still| left)? on in (?:the |my )?(?P<room2>[\w' ]+?)")
+_IN_ROOM = _rx(r"what(?:'s| is)(?: still| left)? on (?:in (?:the |my )?)?(?P<room>(?<=in )[\w' ]+?|(?<=in the )[\w' ]+?|(?<=in my )[\w' ]+?|upstairs|downstairs)|is anything(?: still| left)? on in (?:the |my )?(?P<room2>[\w' ]+?)")
 _ROOM_OFF = _rx(r"(?:turn|switch) (?:off )?everything(?: off)? in (?:the |my )?(?P<room>[\w' ]+?)(?: off)?|(?:turn|switch) (?:the |my )?(?P<room2>[\w' ]+?) off completely|everything off in (?:the |my )?(?P<room3>[\w' ]+?)|(?:turn|switch) (?:off )?everything (?:off )?(?P<room4>downstairs|upstairs)(?: off)?|everything (?P<room5>downstairs|upstairs) off")
 
 
@@ -374,6 +374,10 @@ def in_room(siris: "SirisAI", room: str) -> list[dict[str, Any]]:
     placed = rooms(siris)
     named = [ids for name, ids in placed.items() if [w for w in name.lower().split() if w != "room"] == words]
     inside = {e for ids in named for e in ids}
+    if not named and placed:   # NEXT_VERSION: "upstairs" is every room on that floor
+        from app.cortex import here
+
+        inside = here.inside(siris, room) or set()
     anywhere = {e for ids in placed.values() for e in ids}
     return [s for s in states if s["entity_id"] in inside or (s["entity_id"] not in anywhere and words and set(words) <= set(re.findall(r"[a-z0-9']+", clarify.label(s).lower())))]
 
@@ -397,6 +401,8 @@ def _what_is_on(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if on is None or siris.tools.get("home_assistant_get_state") is None:
         return None
     names = [f"the {clarify.label(s)}" for s in on]
+    if room in ("upstairs", "downstairs"):
+        return Instant([], lambda: f"{room.capitalize()}: {_join(names)}." if names else f"Nothing's on {room}.")
     return Instant([], lambda: f"In the {room}: {_join(names)}." if names else f"Nothing's on in the {room}.")
 
 
@@ -413,7 +419,7 @@ def room_off(siris: "SirisAI", text: str) -> "Any | None":
     if on is None:
         return None
     if not on:
-        return QuickPlan("home_assistant_get_state", {"entity_id": in_room(siris, room)[0]["entity_id"]}, f"Nothing's on in the {room}.")
+        return QuickPlan("home_assistant_get_state", {"entity_id": in_room(siris, room)[0]["entity_id"]}, f"Nothing's on {room if room in ('upstairs', 'downstairs') else f'in the {room}'}.")
     steps = []
     for domain in ("light", "switch", "fan", "climate"):
         ids = [s["entity_id"] for s in on if s["entity_id"].startswith(f"{domain}.")]

@@ -148,6 +148,7 @@ class WhenHappensTool(Tool):
             "do": {"type": "array", "items": {"type": "object"}, "description": "What to do: [{'tool': 'home_assistant_call_service', 'arguments': {...}}]."},
             "what": {"type": "string", "description": "What that does, in words: 'turn the Hall Light on'."},
             "tell": {"type": "string", "description": "Or the message to send."},
+            "until": {"type": "string", "description": "Optional: stop waiting then, ISO 8601, e.g. for 'tonight'."},
         },
         "required": ["entities", "when"],
     }
@@ -156,7 +157,7 @@ class WhenHappensTool(Tool):
         self._siris = siris
 
     def run(self, entities: Any = None, when: str = "", do: Any = None, what: str = "", tell: str = "", to_state: Any = None, not_state: Any = None,
-            above: float | None = None, below: float | None = None, attribute: str = "", minutes: float = 0, any_of: bool = False, next_time: bool | None = None, **kwargs: Any) -> Any:
+            above: float | None = None, below: float | None = None, attribute: str = "", minutes: float = 0, any_of: bool = False, next_time: bool | None = None, until: str = "", **kwargs: Any) -> Any:
         from app.cortex import whenever
 
         def many(value: Any) -> list[str]:
@@ -167,7 +168,7 @@ class WhenHappensTool(Tool):
         test = {"entities": many(entities), "is": many(to_state), "not": many(not_state), "above": None if above is None else float(above), "below": None if below is None else float(below),
                 "attribute": str(attribute or ""), "for": float(minutes or 0) or None, "any": bool(any_of) or None,
                 "edge": (next_time if next_time is not None else not minutes and above is None and below is None) or None}
-        return whenever.add(self._siris, test, str(when or "it happens"), steps, str(tell or ""), str(what or ""))
+        return whenever.add(self._siris, test, str(when or "it happens"), steps, str(tell or ""), str(what or ""), until=str(until or ""))
 
 
 class ScheduleChangeTool(Tool):

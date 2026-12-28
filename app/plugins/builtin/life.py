@@ -60,6 +60,43 @@ class BillsUpcomingTool(Tool):
         return [{k: b[k] for k in ("label", "kind", "service", "amount", "due_date")} for b in service.upcoming(self._siris)]
 
 
+class BillPaidTool(Tool):
+    """NEXT_VERSION: SirisAI's own list only. It can't pay anything."""
+
+    name = "bill_paid"
+    description = ("Mark a bill found in email as paid, or as not paid after all (paid: false). It only changes SirisAI's own list: it can't pay a bill. "
+                   "For 'I paid the power bill'. Get bill_id from the name with `service` instead when you don't have it.")
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {
+        "type": "object",
+        "properties": {
+            "service": {"type": "string", "description": "Whose bill, e.g. 'City Power' or 'power'."},
+            "bill_id": {"type": "integer", "description": "Its id, when known."},
+            "paid": {"type": "boolean", "description": "False puts it back on the list."},
+        },
+        "required": [],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, service: str = "", bill_id: int | None = None, paid: bool = True, **kwargs: Any) -> Any:
+        from app.bills import service as bills
+        from app.cortex import owing
+
+        if bill_id is None:
+            rows = owing.named(self._siris, service, closed=not paid)
+            if len(rows) != 1:
+                raise ValueError(f"{'No' if not rows else 'More than one'} bill matches '{service}'." + (f" There's {', '.join(r['label'] for r in rows[:4])}." if rows else ""))
+            bill_id = rows[0]["id"]
+        try:
+            row = bills.set_status(self._siris, int(bill_id), "done" if paid else "open")
+        except KeyError as exc:
+            raise ValueError("That bill isn't on the list any more.") from exc
+        bills.check(self._siris)   # its card goes, or comes back
+        return {"bill": row["service"], "due": row["due_date"], "paid": paid}
+
+
 class TravelUpcomingTool(Tool):
     name = "travel_upcoming"
     description = (

@@ -99,7 +99,7 @@ def _look(client: Any, tests: list[dict[str, Any]]) -> dict[str, dict[str, Any] 
     return {e: client.get_state_or_none(e) for e in wanted}
 
 
-def add(siris: "SirisAI", test: dict[str, Any], when: str, steps: list[dict[str, Any]], tell: str = "", what: str = "", now: datetime | None = None) -> dict[str, Any]:
+def add(siris: "SirisAI", test: dict[str, Any], when: str, steps: list[dict[str, Any]], tell: str = "", what: str = "", now: datetime | None = None, until: str = "") -> dict[str, Any]:
     """`test`: entities with one of is, not, above or below; `for` minutes; `edge` when it mustn't count as so already.
     `steps`: [{"tool", "arguments"}] to do; `tell`: what to say instead, or as well."""
     from app.core.user_context import get_current_user_id
@@ -120,6 +120,15 @@ def add(siris: "SirisAI", test: dict[str, Any], when: str, steps: list[dict[str,
     if already and (test.get("above") is not None or test.get("below") is not None) and not test.get("for") and not test.get("edge"):
         seen = _value(states[test["entities"][0]] or {}, test.get("attribute"))
         return {"set": False, "now": seen, "message": f"It's already so: it's {float(seen):g} now. I haven't set anything up."}
+    ends = now + KEEP
+    if until:   # NEXT_VERSION: "tonight"
+        try:
+            ends = datetime.fromisoformat(until.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("until is a time, such as 2026-12-31T23:00.") from exc
+        ends = min(ends if ends.tzinfo else ends.replace(tzinfo=clock.get_zone(siris.settings.timezone)), now + KEEP)
+        if ends <= now:
+            raise ValueError("That time has gone.")
     doing = what or tell or steps[0]["tool"].replace("_", " ")
     with later._lock:  # noqa: SLF001
         items = waiting(siris)
@@ -127,13 +136,13 @@ def add(siris: "SirisAI", test: dict[str, Any], when: str, steps: list[dict[str,
             raise ValueError(f"There are already {MOST} things waiting for something to happen; cancel one first.")
         entry = {"id": (siris.state.get(f"{later.KEY}:last") or 0) + 1, "test": test, "when": when, "steps": steps, "tell": tell, "what": f"{doing} when {when}"[:200], "do": doing[:160],
                  "last": already, "since": _since(test, states, now).isoformat() if already and not test.get("edge") else None,
-                 "looked": now.isoformat(), "until": (now + KEEP).isoformat(), "user": get_current_user_id(), "created": now.isoformat()}
+                 "looked": now.isoformat(), "until": ends.astimezone(UTC).isoformat(), "short": bool(until), "user": get_current_user_id(), "created": now.isoformat()}
         if test.get("any") and test.get("edge"):
             entry["each"] = {x: _one(test, states[x]) for x in test["entities"]}
         siris.state.set(f"{later.KEY}:last", entry["id"])
         siris.state.set(KEY, [*items, entry])
     promise = f"remind you {'' if tell[10:].startswith('about ') else 'to '}{tell[10:]}" if tell.startswith("Reminder: ") else "tell you" if tell else doing
-    return {"set": True, "id": entry["id"], "what": entry["what"], "until": entry["until"], "message": f"Okay, I'll {promise} when {when}."}
+    return {"set": True, "id": entry["id"], "what": entry["what"], "until": entry["until"], "message": f"Okay, I'll {promise} when {when}{f', up to {later.said_when(ends, now, clock.get_zone(siris.settings.timezone)).removeprefix("at ")}' if until else ''}."}
 
 
 def _came_and_went(client: Any, test: dict[str, Any], states: dict[str, dict[str, Any] | None], looked: datetime, now: datetime) -> bool:
@@ -209,7 +218,8 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
         logger.debug("Couldn't look at what's being waited for", exc_info=True)
         client, states = None, {}
     done: list[tuple[dict[str, Any], datetime]] = []
-    over, changed = [], {}
+    over: list[dict[str, Any]] = []
+    changed: dict[int, dict[str, Any]] = {}
     for e in items:
         test, looked = e["test"], datetime.fromisoformat(e["looked"])
         is_so = so(test, states) if client is not None else None
@@ -252,7 +262,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, Any]]
         siris.state.set(KEY, [{**e, **changed.get(e["id"], {})} for e in waiting(siris) if e["id"] not in gone])
     for e in over:
         if e["id"] in still:
-            siris.attention.raise_item(f"later:{e['id']}", "alert", f"I've stopped waiting to {e['what']}"[:200], source="later", severity="info", body="It didn't happen within a week.")
+            siris.attention.raise_item(f"later:{e['id']}", "alert", f"I've stopped waiting to {e['what']}"[:200], source="later", severity="info", body="It didn't happen by then." if e.get("short") else "It didn't happen within a week.")
     return [_happened(siris, e, at, now) for e, at in done if e["id"] in still]
 
 
@@ -398,6 +408,8 @@ def _number_test(text: str, states: list[dict[str, Any]]) -> tuple[dict[str, Any
     elif not found:
         found = [s for s in clarify.matching(live, bare, ("climate",)) if (s.get("attributes") or {}).get("current_temperature") is not None]
         attribute = "current_temperature"
+    if not found and bare in ("outside", "outdoors", "outdoor"):   # NEXT_VERSION: no sensor out there: Home Assistant's weather
+        found, attribute = [s for s in live if s["entity_id"].startswith("weather.") and (s.get("attributes") or {}).get("temperature") is not None][:1], "temperature"
     if len(found) != 1:
         return None
     current = float(_value(found[0], attribute))
@@ -410,7 +422,7 @@ def _number_test(text: str, states: list[dict[str, Any]]) -> tuple[dict[str, Any
     unit = str((found[0].get("attributes") or {}).get("unit_of_measurement") or "°").replace("°C", "°")
     where = clarify.label(found[0]) if attribute is None and re.search(r"humidity|battery|power|level|usage", name) else bare
     return ({"entities": [found[0]["entity_id"]], way: to, **({"attribute": attribute} if attribute else {})},
-            f"the {where} {'gets up' if way == 'above' else 'gets down'} to {to:g}{unit}")
+            f"it gets {'up' if way == 'above' else 'down'} to {to:g}{unit} outside" if attribute == "temperature" else f"the {where} {'gets up' if way == 'above' else 'gets down'} to {to:g}{unit}")
 
 
 def understood(siris: "SirisAI", text: str) -> tuple[dict[str, Any], str] | None:
@@ -425,7 +437,75 @@ def understood(siris: "SirisAI", text: str) -> tuple[dict[str, Any], str] | None
     states = clarify.states(siris)
     if minutes:
         return _state_test(text, states, minutes)
-    return _people_test(siris, text, states) or _done_test(text, states) or _number_test(text, states) or _state_test(text, states, 0)
+    return _rain_test(text, states) or _people_test(siris, text, states) or _place_test(siris, text, states) or _done_test(text, states) or _number_test(text, states) or _state_test(text, states, 0)
+
+
+# ---- NEXT_VERSION: the rain, a place, and "it" ----
+
+_RAIN = re.compile(r"^it(?:'s| is)? (?P<how>rains?|raining|starts? (?:to rain|raining)|begins? (?:to rain|raining)|stops? raining)$", re.I)
+_WET = ("rainy", "pouring", "lightning-rainy", "snowy-rainy")
+_PLACE = re.compile(r"^(?P<who>[\w' \-]+?) (?P<how>gets? (?:to|in to|into)|arrives? (?:at|to)|leaves?) (?:the |my )?(?P<to>(?!home\b|house\b)[\w' \-]+)$", re.I)
+_IT = re.compile(r"^it(?:'s| is)? (?P<rest>(?:gets?|goes|drops?|falls?|rises?|reaches|hits|is|(?:above|below|over|under|colder|hotter|warmer|cooler)).*?\d.*?)(?P<out> outside)?$", re.I)
+_ONLY = re.compile(r" (?:(?:at any time )?(?P<when>tonight|today|this (?:morning|afternoon|evening)|overnight|tomorrow night))$", re.I)
+
+
+def _rain_test(text: str, states: list[dict[str, Any]]) -> tuple[dict[str, Any], str] | None:
+    """By Home Assistant's own weather."""
+    m = _RAIN.match(text)
+    sky = next((s for s in states if s["entity_id"].startswith("weather.") and s.get("state") not in _UNKNOWN), None)
+    if m is None or sky is None:
+        return None
+    if m.group("how").lower().startswith("stop"):
+        return {"entities": [sky["entity_id"]], "not": list(_WET), "edge": True}, "it stops raining"
+    return {"entities": [sky["entity_id"]], "is": list(_WET), "edge": True}, "it starts raining"
+
+
+def _place_test(siris: "SirisAI", text: str, states: list[dict[str, Any]]) -> tuple[dict[str, Any], str] | None:
+    """"I leave work", "Sam gets to the gym": a place saved in Home Assistant."""
+    from app.cortex import clarify
+    from app.household import getting_there
+    from app.hub import homewatch
+
+    m = _PLACE.match(text)
+    where = getting_there.place(states, m.group("to")) if m else None
+    if m is None or where is None or where["entity_id"] == "zone.home":
+        return None
+    who = m.group("who").lower().strip()
+    people = [s for s in states if s["entity_id"].startswith("person.")]
+    found = [p for p in [homewatch.me(siris, people)] if p] if who == "i" else [p for p in people if who in (clarify.label(p).lower(), clarify.label(p).lower().split()[0])]
+    if len(found) != 1:
+        return None
+    there, leaving = getting_there.label(where), m.group("how").lower().startswith("leave")
+    name = "you" if who == "i" else clarify.label(found[0])
+    verb = ("leave" if name == "you" else "leaves") if leaving else ("get to" if name == "you" else "gets to")
+    return {"entities": [found[0]["entity_id"]], ("not" if leaving else "is"): [there], "edge": True}, f"{name} {verb} {there}"
+
+
+def _about_it(siris: "SirisAI", words: str, step: "QuickPlan | None") -> str:
+    """"If it gets below 15": outside when that's said, or the room of what's to be turned on."""
+    from app.cortex import clarify, house_history
+
+    m = _IT.match(words)
+    if m is None:
+        return words
+    if m.group("out"):
+        return f"outside {m.group('rest')}"
+    entity = step.arguments.get("entity_id") if step is not None else None
+    if not isinstance(entity, str):
+        return words
+    room = next((r for r, ids in house_history.rooms(siris).items() if entity in ids), None)
+    own = next((s for s in clarify.states(siris) if s["entity_id"] == entity), None)
+    if own is not None and entity.startswith("climate.") and (own.get("attributes") or {}).get("current_temperature") is not None:
+        return f"{clarify.label(own)} {m.group('rest')}"
+    return f"{room} {m.group('rest')}" if room else words
+
+
+def _until(siris: "SirisAI", said: str) -> str:
+    """When "tonight" or "this afternoon" is over, as local time."""
+    now = clock.now_local(siris.settings.timezone)
+    hour = {"this morning": 12, "this afternoon": 18, "this evening": 23, "today": 23}.get(said.lower())
+    at = now.replace(hour=hour, minute=59 if hour == 23 else 0, second=0, microsecond=0) if hour else (now + timedelta(days=(2 if said.lower().startswith("tomorrow") else 1) if now.hour >= 6 else 0)).replace(hour=6, minute=0, second=0, microsecond=0)
+    return at.isoformat() if at > now else ""
 
 
 def _args(test: dict[str, Any]) -> dict[str, Any]:
@@ -459,6 +539,8 @@ def plan(siris: "SirisAI", text: str, doing: Any) -> "QuickPlan | None":
         return _always(siris, m.group("when") or m.group("when2"), m.group("do") or m.group("do2"), doing)
     if siris.tools.get("when_happens") is None:
         return _every_day(siris, text, doing)
+    if m := re.match(rf"^remind me (?P<when>{_WHEN} .+?) (?P<do>(?:to|about) .+)$", text, re.I):   # NEXT_VERSION: "remind me when I get home to feed the cat"
+        text = f"remind me {m.group('do')} {m.group('when')}"
     if sun := _at_sun(siris, text, doing):
         return sun
     for shape in (_FIRST, _FIRST_BARE, _LAST):
@@ -468,13 +550,21 @@ def plan(siris: "SirisAI", text: str, doing: Any) -> "QuickPlan | None":
         do, words = m.group("do").strip(" ,"), m.group("when")
         tell = re.fullmatch(_TELL, do, re.I)
         remind = re.match(r"^remind me (?:(?P<to>to )|about )(?P<what>.+)$", do, re.I)
+        until = ""
+        if only := _ONLY.search(words):   # NEXT_VERSION: "if it gets below 15 tonight"
+            words, until = words[:only.start()], _until(siris, only.group("when"))
+        if remind and re.match(r"^it(?:'s| is| has)? (?:finish|done|stop)", words, re.I) and (wash := re.search(r"\b(washing|laundry|dishes|dryer|dishwasher)\b", remind.group("what"), re.I)):
+            words = f"the {({'washing': 'washing machine', 'laundry': 'washing machine', 'dishes': 'dishwasher'}).get(wash.group(1).lower(), wash.group(1))} finishes"
+        if _IT.match(words):
+            first = doing(do) if not tell and not remind else None
+            words = _about_it(siris, words, first if isinstance(first, QuickPlan) else None)
         found = understood(siris, words)
         if found is None:
             continue
         test, when = found
         if test.get("edge") and re.search(r"(?:^|, |tell me |let me know )if ", text, re.I) and re.search(r"(?:'s|\bis|\bare) ", words, re.I):
             return None   # "tell me if the garage is open": they want to know now
-        args = {**_args(test), "when": when}
+        args: dict[str, Any] = {**_args(test), "when": when} | ({"until": until} if until else {})
         if tell or remind:
             say = happened(when) if tell else f"Reminder: {'' if remind.group('to') else 'about '}{remind.group('what')}" if remind else ""
             return QuickPlan("when_happens", {**args, "tell": say}, None)

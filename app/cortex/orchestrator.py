@@ -77,7 +77,7 @@ from app.cortex import history as conversation_history
 from app.cortex import away, card_reply, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, second_go, talk, taught, timings, trial, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.home_assistant import came_true
-from app.learning import from_chat, stumbles
+from app.learning import from_chat, stumbles, to_model
 from app.llm import cloud
 from app.notify.confirmation import notify_confirmation_needed
 from app.llm.streaming import EventCallback, generate_with_events, written_call
@@ -362,6 +362,11 @@ class Cortex:
             except Exception:  # noqa: BLE001
                 logger.info("Offering a hidden tool again failed", exc_info=True)
         result.timings = timings.record(siris, self.timer)
+        if not result.error and not result.pending_confirmation and result.model_role != "clarify":   # NEXT_VERSION
+            try:
+                await asyncio.to_thread(to_model.note, siris, as_said, self.timer.path, float(result.timings.get("total") or 0), self.timer.tools)
+            except Exception:  # noqa: BLE001 - never in the way of an answer
+                logger.info("Keeping what went to the model failed", exc_info=True)
         await self._emit({"type": "final", "result": result})
         if not by_code:   # 4.67: nothing about the user in a reading, and it may be private
             await self._maybe_extract_memory(siris, conversation_id, prompt, result)
@@ -686,7 +691,7 @@ class Cortex:
                 name, arguments, conversation_id=conversation_id, trigger="chat: everyday question (no model needed)"))
             answers.append(text or "I couldn't find out the other part. Ask me that by itself.")
             for name, arguments, output in looked:
-                mine = private and name in PRIVATE_TOOLS | mine.PRIVATE | {"bills_upcoming"}
+                mine = private and name in PRIVATE_TOOLS | mine.PRIVATE | {"bills_upcoming", "bill_paid"}
                 hidden = hidden or mine
                 siris.conversation.add_message(conversation_id, role="tool", content=json.dumps({"private": f"{name} result kept on this computer"} if mine else output),
                                                tool_name=name, tool_arguments=arguments)
@@ -856,7 +861,7 @@ class Cortex:
         self.timer.path = "quick"
         # Health and money aren't kept in the conversation when a later question could send it to a hosted model
         # (as _private_answer does for the model's own answers).
-        private = [n for n, _, _ in ran if n in PRIVATE_TOOLS | mine.PRIVATE | {"bills_upcoming"}] if siris.settings.health_private and _may_leave(siris) else []
+        private = [n for n, _, _ in ran if n in PRIVATE_TOOLS | mine.PRIVATE | {"bills_upcoming", "bill_paid"}] if siris.settings.health_private and _may_leave(siris) else []
         for name, arguments, output in ran:
             kept = {"private": f"{name} result kept on this computer"} if name in private else output
             siris.conversation.add_message(conversation_id, role="tool", content=json.dumps(kept), tool_name=name, tool_arguments=arguments)

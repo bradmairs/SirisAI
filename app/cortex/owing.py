@@ -15,6 +15,8 @@ from app.cortex.mine import _asks, _money
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+    from app.cortex.clarify import Question
+    from app.cortex.quick import QuickPlan
 
 _B = r"(?:the |my |our )?(?:(?:last|latest|next|current) )?(?P<{0}>[\w'&+ \-]+?)"
 _ONE = _rx(rf"how much (?:is|was) {_B.format('n')} (?:bill|invoice|renewal)(?: this (?:month|time|quarter))?|when(?:'s| is| was| did) {_B.format('n2')} (?:bill|invoice|renewal) (?:due|come|arrive|renew)|(?:has|did) {_B.format('n3')} (?:bill|invoice) (?:come|arrived?)(?: in| yet)*"
@@ -149,6 +151,120 @@ def _than(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("sirisos_facts", {"topic": "spending", "period": "this-month"}), ("sirisos_facts", {"topic": "spending", "start": end.replace(day=1).isoformat(), "end": same.isoformat()})], say)
 
 
-SHAPES = [("owe", _OWE, _owe), ("one bill", _ONE, _one), ("top spending", _TOP, _top), ("than last month", _THAN, _than)]
+# ---- NEXT_VERSION: paid ----
 
-__all__ = ["SHAPES"]
+_BILL = r"(?:the |my |our )?(?:(?:last|latest) )?(?P<{0}>(?!it\b|that\b|this\b|them\b)[\w'&+ \-]+?) (?:bill|invoice)"
+_PAID = re.compile(rf"^(?:i(?:'ve| have)?|we(?:'ve| have)?) (?:just |already )?paid {_BILL.format('n')}$|^{_BILL.format('n2')} (?:is|has been|'s been|was) (?:now |already )?paid$|^mark {_BILL.format('n3')} (?:as )?(?:paid|done)$", re.I)
+_NOT_PAID = re.compile(rf"^(?:i|we) (?:haven't|have not|didn't) (?:actually )?(?:paid|pay) {_BILL.format('n')}(?: yet)?$|^{_BILL.format('n2')} (?:isn't|is not|hasn't been|wasn't) (?:actually )?paid(?: yet)?$|^mark {_BILL.format('n3')} (?:as )?(?:unpaid|not paid)$", re.I)
+_DID = _rx(rf"(?:did|have) (?:i|we) (?:pay|paid) {_BILL.format('n')}(?: yet| already)?|(?:is|has|was) {_BILL.format('n2')} (?:been )?paid(?: yet)?")
+_PAY = _rx(rf"pay {_BILL.format('n')}(?: for me)?")
+_UNPAID = _rx(r"(?:which|what) bills (?:are|do i have|have i got|haven't i paid|are still)(?: still)?(?: (?:unpaid|to pay|outstanding|not paid|owing))?|(?:do i have |are there )?any (?:unpaid|outstanding) bills|what do i (?:still )?(?:have|need) to pay")
+_WERE_PAID = _rx(r"(?:which|what) bills (?:have (?:i|we) paid|did (?:i|we) pay|are paid)")
+
+
+def named(siris: "SirisAI", name: str, closed: bool = False) -> list[dict[str, Any]]:
+    """The bill those words mean: of several from one place, the open one due first, or the paid one due last."""
+    from app.bills import service
+
+    rows = [b for b in service.upcoming(siris, include_closed=True) if b["kind"] in ("bill_due", "renewal", "trial_ending") and (b["status"] == "done") == closed and b["status"] != "ignored" and _fits(b, _words(name))]
+    by: dict[str, list[dict[str, Any]]] = {}
+    for b in rows:
+        by.setdefault(str(b["service"]).lower(), []).append(b)
+    today = _now(siris).date()
+    recent = (today - timedelta(days=45)).isoformat()
+    return [r[-1] if closed else next((b for b in r if (b["due_date"] or "9999") >= recent), r[-1]) for r in by.values()]
+
+
+def _name(m: re.Match[str]) -> str:
+    return next((v for v in m.groupdict().values() if v), "").strip()
+
+
+def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
+    from app.cortex.clarify import MOST, Option, Question
+    from app.cortex.quick import QuickPlan
+
+    m, paid = (_PAID.match(text), True) if _PAID.match(text) else (_NOT_PAID.match(text), False)
+    if m is None or siris.tools.get("bill_paid") is None:
+        return None
+    rows = named(siris, _name(m), closed=not paid)
+
+    def step(b: dict[str, Any]) -> QuickPlan:
+        cost = f", {_cost(b)}" if b.get("amount") else ""
+        return QuickPlan("bill_paid", {"bill_id": b["id"], "paid": paid}, f"Okay, {b['service']}{cost} is marked as paid." if paid else f"Okay, {b['service']}{cost} is back on the list.")
+
+    if len(rows) == 1:
+        return step(rows[0])
+    if 2 <= len(rows) <= MOST:
+        return Question([Option(str(b["service"]), p.tool, p.arguments, p.reply) for b in rows for p in [step(b)]])
+    return None
+
+
+def _due(b: dict[str, Any], today: date) -> str:
+    if not b.get("due_date"):
+        return ""
+    on = date.fromisoformat(b["due_date"][:10])
+    gone = on < today
+    return f"{'was due' if gone else 'due'} {_day(on, today) if abs((on - today).days) < 7 else f'on {on:%-d %B}'}"
+
+
+def _did(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    name = _name(m)
+    if name.lower() in _PLAIN or not _asks(siris, "bills_upcoming"):
+        return None
+
+    def say(_found: Any) -> str:
+        today = _now(siris).date()
+        still, done = named(siris, name), named(siris, name, closed=True)
+        if not still and not done:
+            return f"I haven't seen a {name} bill in your email, so I can't tell."
+        if still:
+            b = still[0]
+            due = _due(b, today)
+            return f"Not that you've told me: {b['service']}{f', {_cost(b)}' if b.get('amount') else ''}{f', {due}' if due else ''}. Say \"I paid the {name} bill\" when it's done."
+        b = done[0]
+        return f"Yes, you've marked {b['service']}{f', {_cost(b)}' if b.get('amount') else ''}, as paid."
+
+    return Instant([("bills_upcoming", {})], say)
+
+
+def _cant_pay(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if not _asks(siris, "bills_upcoming") or not (rows := named(siris, _name(m))):
+        return None
+    b = rows[0]
+    due = _due(b, _now(siris).date())
+    return Instant([("bills_upcoming", {})], lambda _f: f"I can't pay bills. {b['service']} is {_cost(b) if b.get('amount') else 'without an amount I can read'}{f', {due}' if due else ''}. Tell me once you've paid it and I'll take it off the list.")
+
+
+def _unpaid(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if not _asks(siris, "bills_upcoming"):
+        return None
+
+    def say(_found: Any) -> str:
+        from app.bills import service
+
+        today = _now(siris).date()
+        recent = (today - timedelta(days=45)).isoformat()
+        rows = [b for b in service.upcoming(siris, include_closed=True) if b["status"] == "open" and b["kind"] == "bill_due" and (b["due_date"] or "9999") >= recent]
+        if not rows:
+            return "None that I know of, by your email."
+        return f"{_some([' '.join(x for x in (str(b['service']), _cost(b) if b.get('amount') else '', _due(b, today)) if x) for b in rows], 6)}. That's by your email, and what you've told me you've paid."
+
+    return Instant([("bills_upcoming", {})], say)
+
+
+def _were_paid(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if not _asks(siris, "bills_upcoming"):
+        return None
+
+    def say(_found: Any) -> str:
+        from app.bills import service
+
+        rows = [b for b in service.upcoming(siris, include_closed=True) if b["status"] == "done"][-6:]
+        return f"{_some([f'{b["service"]}{f" {_cost(b)}" if b.get("amount") else ""}' for b in reversed(rows)], 6)}." if rows else "None that you've told me about."
+
+    return Instant([("bills_upcoming", {})], say)
+
+
+SHAPES = [("were paid", _WERE_PAID, _were_paid), ("unpaid", _UNPAID, _unpaid), ("bill paid", _DID, _did), ("pay bill", _PAY, _cant_pay), ("owe", _OWE, _owe), ("one bill", _ONE, _one), ("top spending", _TOP, _top), ("than last month", _THAN, _than)]
+
+__all__ = ["SHAPES", "command", "named"]
