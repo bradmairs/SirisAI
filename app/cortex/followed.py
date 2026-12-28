@@ -105,7 +105,7 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
             tried += [re.sub(rf"\b({_TIME})$", rf"in {new} \1", other, flags=re.I)] if at_end else [f"{other} in {new}"]
         from app.cortex import compare
 
-        tried += compare.instead(whole, new)   # NEXT_VERSION: "compare my sleep this week with last week" "And my steps?"
+        tried += compare.instead(whole, new)   # 4.137.0: "compare my sleep this week with last week" "And my steps?"
     return next((t for t in tried if t.lower() != whole.lower() and find(t) is not None), None)
 
 

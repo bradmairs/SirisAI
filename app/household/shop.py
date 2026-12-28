@@ -118,7 +118,7 @@ def _from(section: str) -> str:
 # ---- one section at a time ----
 
 def just_over(siris: "SirisAI") -> list[str] | None:
-    """What was still to get when a trip ended in the last quarter of an hour: whoever it was is probably still there (NEXT_VERSION)."""
+    """What was still to get when a trip ended in the last quarter of an hour: whoever it was is probably still there (4.137.0)."""
     was = siris.state.get(OVER_KEY)
     return was["left"] if was and trip(siris) is None and datetime.now(UTC) - datetime.fromisoformat(was["at"]) <= OVER_FOR else None
 

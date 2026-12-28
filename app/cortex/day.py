@@ -105,7 +105,7 @@ def _coming(siris: "SirisAI", m: re.Match[str]) -> Instant:
         for e in _rows(found):
             if e.get("start"):
                 on, at = _at(siris, str(e["start"]))
-                if at is not None and at.tzinfo is not None and at <= _now(siris):   # NEXT_VERSION: it's started, so it isn't next
+                if at is not None and at.tzinfo is not None and at <= _now(siris):   # 4.137.0: it's started, so it isn't next
                     continue
                 rows.append((max(on, today), at is not None, at, str(e.get("summary") or "something without a title").strip()))
         rows.sort(key=lambda r: (r[0], r[1], str(r[2])))
@@ -120,7 +120,7 @@ _COSTS = _rx(r"how much(?:'s| is| was) (?:my |the |our )?(?P<name>[\w'& +-]{2,40
 
 
 def _costs(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"How much is city power?" (NEXT_VERSION), when there's a bill by that name; anything else goes on."""
+    """"How much is city power?" (4.137.0), when there's a bill by that name; anything else goes on."""
     words = set(re.findall(r"[a-z0-9]+", m.group("name").lower()))
 
     def say(found: Any) -> str:

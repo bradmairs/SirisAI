@@ -89,7 +89,7 @@ def span(siris: "SirisAI", said: str | None, usual: int = 7) -> tuple[date, date
 
 
 def _nights(start: date, end: date, label: str) -> tuple[date, date, str]:
-    """A night is kept under the morning after, and named by the evening it began (NEXT_VERSION): "on Saturday" is Saturday night's
+    """A night is kept under the morning after, and named by the evening it began (4.137.0): "on Saturday" is Saturday night's
     sleep, not Friday's."""
     if start != end or label in ("today", "last night"):
         return start, end, label
@@ -209,7 +209,7 @@ def _trend(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         if (today - now_start).days < 3:
             now_start = today - timedelta(days=6)
             end = min(end, now_start - timedelta(days=1))
-            if against.group(1).lower() == "last week":   # NEXT_VERSION: on a Tuesday, what was left of last week was two days
+            if against.group(1).lower() == "last week":   # 4.137.0: on a Tuesday, what was left of last week was two days
                 start, label = end - timedelta(days=6), "the 7 days before"
         then = label
     else:

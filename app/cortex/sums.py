@@ -120,7 +120,7 @@ def _how_many(said: str) -> float:
 
 
 def cups(text: str) -> str | None:
-    """"How many grams in 2 cups of flour?", "how many cups is 300 g of sugar?", "a tablespoon of butter in grams" (NEXT_VERSION)."""
+    """"How many grams in 2 cups of flour?", "how many cups is 300 g of sugar?", "a tablespoon of butter in grams" (4.137.0)."""
     said = re.sub(r"[?.!]+$", "", text.strip().lower())
     said = re.sub(r"\b(?:a|one|(\d+)) (cup|tablespoon|teaspoon)s? and a half of", lambda m: f"{m[1] or 'one'} and a half {m[2]}s of", said)
     measure = {"cup": 1.0, "tablespoon": .08, "tbsp": .08, "teaspoon": .02, "tsp": .02}

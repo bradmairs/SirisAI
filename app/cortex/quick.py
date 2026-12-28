@@ -528,7 +528,7 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
 
 
 def _just_did(siris: "SirisAI", conversation_id: str | None) -> bool:
-    """Something was done here in the last minute and a half, and nothing has been asked since: "actually, no" means that (NEXT_VERSION)."""
+    """Something was done here in the last minute and a half, and nothing has been asked since: "actually, no" means that (4.137.0)."""
     from app.core import undo
     from app.cortex.instant import _last_said
 
@@ -544,7 +544,7 @@ def _just_did(siris: "SirisAI", conversation_id: str | None) -> bool:
 
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """What to do for `text`, a question back, or None for the model. "Actually, no" that nothing else has a use for puts back
-    what was just done (NEXT_VERSION)."""
+    what was just done (4.137.0)."""
     found = _plan(siris, text, conversation_id)
     if found is None and siris.settings.quick_commands and _NOT_THAT.match(text.strip()) and siris.tools.get("undo_last") is not None and _just_did(siris, conversation_id):
         return QuickPlan("undo_last", {}, None)

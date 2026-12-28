@@ -902,7 +902,7 @@ _WITH = _rx(r"who am i (?:having |getting |going to |doing |at )?(?P<name>(?:the
 
 
 def _with_whom(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"Who am I having lunch with?" (NEXT_VERSION): whoever the event names, in its title or its guests."""
+    """"Who am I having lunch with?" (4.137.0): whoever the event names, in its title or its guests."""
     name = re.sub(r"^(?:the|my) ", "", m.group("name") or m.group("name2"), flags=re.I)
 
     def say(found: Any) -> str:

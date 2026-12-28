@@ -1,4 +1,4 @@
-"""One stretch of time against another, without the model (NEXT_VERSION).
+"""One stretch of time against another, without the model (4.137.0).
 
 "How did I sleep on Saturday compared to Sunday?", "did I train more this month than last month?", "compare this week with
 last week", "what did I weigh in November?", "what was my best day for steps this month?", "do I sleep better on

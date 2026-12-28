@@ -8,6 +8,20 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.0 — 2026-12-28
+
+- **Compare any two times.** "Did I sleep better this week than last week?", "how did I sleep on Saturday compared to Sunday?", "compare November and December", "was last week better than the week before?", "how did I go this month?". It covers sleep, steps, resting heart rate, readiness, workouts, weight, power and, for this month, spending. "And my steps?" carries on from the last comparison.
+- **Fair comparisons.** A day that isn't over is left out of daily averages, totals are held against the same point last month, and early in a week it takes the last 7 days against the 7 before. With only a few days to go on, it says so.
+- **Patterns.** "Do I sleep better on weekends?", "what day do I walk the most?", "do I sleep worse on Sundays?", "which month did I sleep best?".
+- **Looking back.** "What was my worst night this month?", "when did I last sleep more than 8 hours?", "what did I weigh in November?", "what time did I go to bed on Saturday?", "what time do I usually wake up on weekends?".
+- **Sleep, tonight.** "Am I getting enough sleep?", "what's my sleep debt?", "what time should I go to bed?", "can I still have a coffee?".
+- A night is now always named by the evening it began: "how did I sleep on Saturday?" means Saturday night, not the night that ended on Saturday morning.
+- **In the kitchen:** "how many grams in 2 cups of flour?", "how many cups is 300 g of sugar?" and "start a 12 minute timer called pasta".
+- **"Actually, no"** straight after something was done puts it back.
+- **At the shops:** "what's left?" and "add chocolate" work during a trip and for a while after it, and "skip" after the last section no longer skips the song. "Bread and butter" goes on the list as two things.
+- "How long until the dentist?", "who am I having lunch with?" and "how much is Netflix?" are answered. "What's next in my calendar?" leaves out what has already started.
+- Yes, No and the other small buttons on SirisAI's page are bigger on a phone.
+
 ## 4.136.0 — 2026-12-28
 
 - **It does the shopping with you.** Say "I'm at the shops" and the list is read one section at a time, in the order of the shop. Answer "got them", "got the milk", "they didn't have any bananas", "skip" or "stop", and it ticks things off as you go. What you didn't get stays on the list, and something added at home meanwhile is included.

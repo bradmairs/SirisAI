@@ -60,7 +60,7 @@ def _asked(siris: "SirisAI", conversation_id: str | None) -> bool:
     from app.household import shop
 
     now = shop.trip(siris)
-    if now is not None and conversation_id:   # NEXT_VERSION: "what's left?" in the middle doesn't lose the place
+    if now is not None and conversation_id:   # 4.137.0: "what's left?" in the middle doesn't lose the place
         said = [str(m.get("content") or "") for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == "user"][-2:]
         if any(_WHAT_LEFT.match(s.strip(" .!?")) for s in said):
             return True
@@ -87,7 +87,7 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
         from app.cortex import jot
 
         return jot._add(siris, f"add {m.group('x')} to the shopping list")  # noqa: SLF001
-    if (left := shop.just_over(siris)) is not None:   # NEXT_VERSION: "that's the lot, except milk", and the shopper's still there
+    if (left := shop.just_over(siris)) is not None:   # 4.137.0: "that's the lot, except milk", and the shopper's still there
         from app.cortex import jot, later
 
         ended = "That's the lot" in (_last_said(siris, conversation_id) or "")
