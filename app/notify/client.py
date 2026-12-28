@@ -113,7 +113,7 @@ class NotifyClient:
         if title:
             payload["title"] = title
         if actions:
-            payload["actions"] = actions
+            payload["actions"] = actions[:3]   # ntfy refuses the whole notification when there are more
         level = _ntfy_priority(priority)
         if level is not None:
             payload["priority"] = level

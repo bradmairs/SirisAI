@@ -209,7 +209,9 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | None":
     if len(bad) != 1 or not bad[0].get("id"):
         return None
     row = bad[0]
-    again = _AS_GOOD not in row["problem"] and _BY_HAND not in row["problem"]   # those would only find the same thing
+    from app.homelab import trouble
+
+    again = trouble.again(row["problem"])
     return QuickPlan(f"{row['from']}_remove_queue_item", {"queue_id": row["id"], "blocklist": again, "name": row["called"]},
                      f"Done, {row['called']} is gone{' and another copy is being looked for' if again else ''}.")
 

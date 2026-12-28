@@ -7,6 +7,7 @@ to need an external cron job. One asyncio task started with the app
 import asyncio
 import json
 import logging
+import re
 import sys
 import threading
 import time
@@ -185,6 +186,11 @@ def run_self_healing(siris: "SirisAI") -> None:
         _failed("Scheduled self-healing check failed")
 
 
+def _same(line: str) -> str:
+    """The same thing said six hours later: "last successful run was 32 hours ago" is still that backup."""
+    return re.sub(r"\d+", "#", line)
+
+
 def run_security_watch(siris: "SirisAI") -> dict | None:
     """security_briefing on a schedule, acting only on problems: an urgent
     push for failed/stale backups or a certificate about to expire, a note
@@ -195,11 +201,17 @@ def run_security_watch(siris: "SirisAI") -> dict | None:
         _failed("Scheduled security check failed")
         return None
     trigger = "security watch: automated schedule"
-    if report["urgent"]:
+    # NEXT_VERSION: once a day for each thing. This runs every six hours, and a backup that failed on Friday was pushed
+    # as urgent four times a day until somebody was home to fix it.
+    now = datetime.now(UTC)
+    told = {line: at for line, at in (siris.state.get("security:urgent") or {}).items() if now - datetime.fromisoformat(at) < timedelta(hours=23)}
+    fresh = [line for line in report["urgent"] if _same(line) not in told]
+    siris.state.set("security:urgent", told | {_same(line): now.isoformat() for line in fresh})
+    if fresh:
         if siris.tools.get("notify") is not None:
-            siris.run_tool("notify", {"title": "SirisAI: security", "message": "; ".join(report["urgent"]), "priority": "urgent"}, trigger=trigger, evidence=report["urgent"])
+            siris.run_tool("notify", {"title": "SirisAI: security", "message": "; ".join(fresh), "priority": "urgent"}, trigger=trigger, evidence=fresh)
         else:
-            for line in report["urgent"]:
+            for line in fresh:
                 siris.pending_notifications.queue(line, severity="urgent", category="security")
     unread = (report.get("backups") or {}).get("unread")
     told = siris.state.get("security:unread") or {}
@@ -637,6 +649,7 @@ def _jobs(interval_seconds: float) -> list[Job]:
         Job("today", lambda s: _quiet(s, "app.triage.today", "check"), lambda _s: 600),  # 4.85.0
         Job("email_events", lambda s: _quiet(s, "app.calendar.from_email", "check") if s.settings.email_events_minutes > 0 else None, _settings_every("email_events_minutes", 60)),
         Job("leave_by", lambda s: _quiet(s, "app.meetings.leave", "check") if s.settings.leave_by != "off" else None, lambda _s: 300),
+        Job("trouble", lambda s: _quiet(s, "app.homelab.trouble", "check"), lambda _s: 1800, at_boot=False),   # NEXT_VERSION: stuck downloads, the NAS
         Job("devices", lambda s: run_device_watch(s), _settings_every("network_device_watch_minutes", 60)),
         Job("camera_digest", lambda s: run_camera_digest(s), every_tick),
         Job("health_checks", lambda s: run_health_checks(s), lambda _s: 300),

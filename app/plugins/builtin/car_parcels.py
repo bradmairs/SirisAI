@@ -62,7 +62,10 @@ class ParcelAddTool(Tool):
         parcel = self._siris.parcels.add(tracking_number, label, carrier)
         tracker = self._siris.parcel_tracker
         if tracker is not None:
-            tracker.register(parcel["tracking_number"])
+            try:
+                tracker.register(parcel["tracking_number"])
+            except ValueError as exc:   # kept by hand, and said
+                return {**parcel, "note": f"{exc} It's on the list, but its progress won't be followed."}
             parcels.refresh(self._siris.parcels, tracker)
             parcel = next(p for p in self._siris.parcels.active() if p["id"] == parcel["id"])
         return parcel
