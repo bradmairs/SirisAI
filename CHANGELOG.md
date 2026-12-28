@@ -8,6 +8,18 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.115.0 — 2026-12-28
+
+- **SirisAI can change your task list now.** It's the one in SirisOS and Apple Reminders. It can add a task, tick one off and move one. It can't delete a task or change its words. Needs SirisOS 12.98.0 or later.
+- **Adding:** "add a task to call the bank on Friday at 2", "add book the car in to my to-do list for tomorrow", "add tasks to buy stamps, ring Sam and book the car in tomorrow", "add a task to do my timesheet every Friday". With no day, it's for today.
+- **Ticking off:** "tick off call the bank", or just "I've called the bank". Said in passing like that, only the whole task by name counts.
+- **Moving:** "move the bank task to Friday", "push it back a week", "move the report to 3 pm".
+- **All at once:** "move everything overdue to tomorrow". It reads them out and waits for a yes.
+- **The one you mean:** after "what's overdue?", say "move the second one to Friday" or "tick it off". If two tasks fit, it asks which.
+- **From an email:** "make a task from that email for tomorrow".
+- **Asking:** "when is the passport task due?", "what have I ticked off today?", "which tasks have no date?".
+- "Undo that" puts back a move. Adding and ticking off are undone on SirisOS's Changes page.
+
 ## 4.114.0 — 2026-12-28
 
 - **Name it on a new device's card names it in UniFi.** It used to take the device's hostname or maker, tell only SirisAI, and close.

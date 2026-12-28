@@ -6,7 +6,7 @@ Chartered and registration, competency evidence, goals).
 
 Authenticates with SirisOS's service key (`Authorization: Bearer
 <SIRISOS_SERVICE_KEY>`, matched by SIRISAI_SIRISOS_SERVICE_KEY here), which
-SirisOS accepts only on these read and compute routes, and (NEXT_VERSION, at
+SirisOS accepts only on these read and compute routes, and (4.115.0, at
 Brad's word) for adding, ticking off and moving a task. Nothing else that
 changes its data, and no deleting."""
 

@@ -1207,7 +1207,7 @@ class SirisAI:
             self.tools.register(CareerChartershipStatusTool(self._sirisos_client))
             self.tools.register(EngineeringCalcNoteTool(self._sirisos_client, brain=self.second_brain))
             self.tools.register(SirisOSFactsTool(self._sirisos_client))
-            for task_tool in (TaskAddTool, TaskDoneTool, TaskMoveTool):   # NEXT_VERSION
+            for task_tool in (TaskAddTool, TaskDoneTool, TaskMoveTool):   # 4.115.0
                 self.tools.register(task_tool(self))
 
         if self.settings.frigate_base_url:

@@ -1,4 +1,4 @@
-"""Tools for the task list in SirisOS, which is Apple Reminders (NEXT_VERSION, app/cortex/tasks.py). Brad asked for these
+"""Tools for the task list in SirisOS, which is Apple Reminders (4.115.0, app/cortex/tasks.py). Brad asked for these
 three: add, tick off, move. There's none that deletes a task or changes its words, and SirisOS refuses those to SirisAI."""
 
 from typing import Any
