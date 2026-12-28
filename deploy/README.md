@@ -248,7 +248,7 @@ All of these are on the Settings page too.
 
 - **Energy report:** every Monday, from Home Assistant's energy and power
   sensors. Set `SIRISAI_ENERGY_METER_ENTITY_ID` to the house meter for the
-  total, and `SIRISAI_ENERGY_FLAT_RATE` if there's no price sensor. Leave the
+  total (or in Settings, Home), and `SIRISAI_ENERGY_FLAT_RATE` if there's no price sensor. Leave the
   fridge out of "left on overnight" with `SIRISAI_ENERGY_IGNORE`.
 - **Away mode:** when presence says everyone's out, SirisAI offers the
   `away` protocol (or runs it with `SIRISAI_AWAY_MODE=auto`) and undoes it

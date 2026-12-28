@@ -138,6 +138,8 @@ EDITABLE: dict[str, tuple[str, str, str, bool]] = {
     "camera_digest_push": ("Home", "Send the camera digest to my phone", "", False),
     "energy_report_hour_local": ("Home", "Weekly energy report, Mondays (hour)", "Blank: off", False),
     "energy_flat_rate": ("Home", "Electricity price per kWh", "Used when there's no price sensor; 0: no cost", False),
+    "energy_meter_entity_id": ("Home", "Whole-house kWh meter", "A Home Assistant sensor, such as sensor.house_energy. Blank: only the devices that measure their power are counted", False),
+    "energy_grid_entity_id": ("Home", "Whole-house power sensor", "A Home Assistant sensor in W or kW, such as sensor.house_power", False),
     "energy_cheap_windows": ("Home", "When electricity is cheap", "Such as 23:00-06:00, comma-separated for more than one", False),
     "energy_overnight_watts": ("Home", "Left on overnight means more than (W)", "", False),
     "energy_ignore": ("Home", "Leave these out of the energy report", "Entity ids or names, comma-separated", False),

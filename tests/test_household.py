@@ -107,6 +107,18 @@ def test_counting_up_meters_survive_resets() -> None:
     assert sum(d for _, d in energy.deltas(pts, t0 - timedelta(hours=1), NOW)) == 2 + 1 + 3
 
 
+def test_a_week_of_next_to_nothing_gets_no_card() -> None:
+    """An idle plug said "0 kWh, 367% more than last week" (Brad, 2026-12-28)."""
+    start = NOW - timedelta(days=15)
+    siris = SirisAI(settings=Settings(timezone="Australia/Melbourne"))
+    states = [_sensor("sensor.blanket", "Blanket", "energy", "kWh"), _sensor("sensor.fridge_saved", "Fridge Energy saved", "energy", "kWh")]
+    siris._home_assistant_client = FakeHA(states, {"sensor.blanket": _meter(start, 15, 0.005), "sensor.fridge_saved": _meter(start, 15, 9.0)})  # type: ignore[assignment]
+    r = energy.weekly(siris, NOW)
+    assert r["kwh"] < 0.1 and r["change_percent"] is None and "%" not in r["text"]
+    assert not _items(siris, "energy-weekly")
+    assert energy.change_percent(3.0, 0.4) is None and energy.change_percent(1.5, 1.0) == 0 and energy.change_percent(30, 20) == 50
+
+
 def test_the_weekly_energy_report(monkeypatch: pytest.MonkeyPatch) -> None:
     start = NOW - timedelta(days=15)
     states = [
@@ -136,7 +148,8 @@ def test_the_weekly_energy_report(monkeypatch: pytest.MonkeyPatch) -> None:
     assert r["left_on_overnight"] == [{"entity_id": "sensor.office_pc_power", "name": "Office PC", "nights": 7, "watts": 85}]
     assert r["text"].startswith(f"Energy last week: {r['kwh']:g} kWh ($")
     assert "Left on overnight: Office PC (7 nights, about 85 W)." in r["text"]
-    assert next(iter(_items(siris, "energy-weekly").values()))["severity"] == "attention"
+    card = next(iter(_items(siris, "energy-weekly").values()))
+    assert card["severity"] == "attention" and "not the whole house" in card["body"]
 
     flat = SirisAI(settings=Settings(timezone="Australia/Melbourne", energy_flat_rate=0.25, energy_meter_entity_id="sensor.pool_pump_energy"))
     flat._home_assistant_client = FakeHA(states, history)  # type: ignore[assignment]

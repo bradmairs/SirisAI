@@ -2188,6 +2188,32 @@
           "description": "SIRISAI_ENERGY_METER_ENTITY_ID: the whole house's kWh meter, if set.",
           "title": "House Meter"
         },
+        "house_power": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SIRISAI_ENERGY_GRID_ENTITY_ID: which power sensor is the whole house, if set (NEXT_VERSION).",
+          "title": "House Power"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The electricity price per kWh from Settings, if set (NEXT_VERSION).",
+          "title": "Rate"
+        },
         "power": {
           "default": [],
           "items": {
