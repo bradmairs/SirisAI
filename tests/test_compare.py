@@ -183,3 +183,24 @@ def test_actually_no_means_what_was_just_done(client: TestClient) -> None:
         assert quick.plan(s, "actually no", other) is None
     finally:
         s.state.set(undo.KEY, before)
+
+
+def test_a_house_not_answering_after_a_trip_stops_nothing_else(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.cortex import quick, shopping
+    from app.household import usuals
+
+    s = get_siris()
+
+    def down(*_a: Any) -> None:
+        raise ValueError("I can't find a shopping list in Home Assistant.")
+
+    monkeypatch.setattr(shopping, "_on_it", down)
+    monkeypatch.setattr(usuals, "_the_list", down)
+    monkeypatch.setattr(s, "_home_assistant_client", object(), raising=False)
+    try:
+        s.state.set(shop.OVER_KEY, {"at": datetime.now(UTC).isoformat(), "left": ["Milk"]})
+        assert shopping.command(s, "set a timer for 5 minutes") is None
+        found = quick.plan(s, "set a timer for 5 minutes")
+        assert found is not None and found.tool == "set_reminder"
+    finally:
+        s.state.set(shop.OVER_KEY, None)

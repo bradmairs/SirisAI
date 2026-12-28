@@ -33,6 +33,7 @@ _MOVE = re.compile(rf"^(?:move|shift|put|switch|swap) (?:the |my )?(?P<x>.+?) (?
 _OFF = re.compile(rf"^(?:take|remove|delete|scratch) (?:the )?(?P<x>.+?) (?:off|from)(?: of)? (?P<l>{_LIST}|the list)$|^(?:take|remove) off (?:the )?(?P<x2>.+?) from {_LIST}$", re.I)
 _DONT = re.compile(rf"^(?:(?:i|we) don't (?:need|want) (?:any )?(?P<x>[\w' \-]+?)(?: any ?more| after all| now)|don't (?:buy|get) (?:any |the )?(?P<x2>[\w' \-]+?))$", re.I)
 _PLACE = re.compile(r"^(?!what|where|which|is |are |do )(?:put |list )?(?:the )?(?P<x>[\w' \-]+?) (?:goes|go|belongs|belong|is|are)?(?: kept| found)? ?(?:under|in|with) (?:the )?(?P<s>[\w' \-&]+?) (?:section|aisle|department)(?: (?:of|on|in) (?:the )?(?:shop|shopping list|supermarket))?$", re.I)
+_WHAT_LEFT = re.compile(r"^(?:what(?:'s| is) (?:still )?left|what else(?: is there| do i need)?|(?:read|show) (?:it|them|me)(?: all)?(?: out| again)?|what (?:did i miss|am i missing|haven't i got)|anything else)$", re.I)
 _IT = frozenset("it that this them those these all everything nothing anything none one ones".split())
 
 
@@ -59,11 +60,14 @@ def _asked(siris: "SirisAI", conversation_id: str | None) -> bool:
     from app.household import shop
 
     now = shop.trip(siris)
+    if now is not None and conversation_id:   # NEXT_VERSION: "what's left?" in the middle doesn't lose the place
+        said = [str(m.get("content") or "") for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == "user"][-2:]
+        if any(_WHAT_LEFT.match(s.strip(" .!?")) for s in said):
+            return True
     return now is not None and (conversation_id is None or (_last_said(siris, conversation_id) or "").rstrip().endswith(f"{now['line'].split(': ', 1)[1]}?"))
 
 
 _JUST_ADD = re.compile(r"^(?:oh |and |also |plus )*add (?P<x>(?!.*\b(?:to|on|in|onto|at|for|minutes?|hours?)\b)[a-z][\w' ,\-]{1,60}?)(?: (?:too|as well))?$", re.I)
-_WHAT_LEFT = re.compile(r"^(?:what(?:'s| is) (?:still )?left|what else(?: is there| do i need)?|(?:read|show) (?:it|them|me)(?: all)?(?: out| again)?|what (?:did i miss|am i missing|haven't i got)|anything else)$", re.I)
 
 
 def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | None":
@@ -89,8 +93,10 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
         ended = "That's the lot" in (_last_said(siris, conversation_id) or "")
         if _WHAT_LEFT.match(text) or ended and _NEXT.match(text) and re.match(r"next|skip|keep|go on", text, re.I):   # not the song
             return do("by_section")
-        on = [n for n in left if _on_it(siris, [n])]
-        if on and (len(on) == 1 or re.search(r"\b(?:them|those|both|all)\b", text, re.I)) and (ended or re.search(r"\b(?:them|all)\b", text, re.I)) and _GOT.match(text):
+        # The list is only looked at for "got it": this runs before every command, and the house may not be answering.
+        many = bool(re.search(r"\b(?:them|those|both|all)\b", text, re.I))
+        on = [n for n in left if _on_it(siris, [n])] if left and _GOT.match(text) and (many or ended and len(left) == 1) and usuals._the_list(siris) else []  # noqa: SLF001
+        if on:
             steps = [jot._tick(siris, f"tick {n} off the shopping list") for n in on]  # noqa: SLF001
             if all(steps):
                 return steps[0] if len(steps) == 1 else later.Several(steps, f"Ticked off {shop.join(on)}.")

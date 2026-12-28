@@ -18,7 +18,7 @@ from tests.test_round_twelve import _call, _tool, _turn
 from tests.test_six_467 import _siris
 
 MELB = ZoneInfo("Australia/Melbourne")
-KEYS = (shop.TRIP_KEY, aisles.OWN_KEY, usuals.SEEN_KEY, usuals.BOUGHT_KEY, own_lists.KEY, own_lists.OPEN_KEY, own_lists.GONE_KEY)
+KEYS = (shop.TRIP_KEY, shop.OVER_KEY, aisles.OWN_KEY, usuals.SEEN_KEY, usuals.BOUGHT_KEY, own_lists.KEY, own_lists.OPEN_KEY, own_lists.GONE_KEY)
 
 
 class House:
