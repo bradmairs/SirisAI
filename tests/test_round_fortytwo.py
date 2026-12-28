@@ -187,6 +187,12 @@ def test_what_has_been_seen(monkeypatch: pytest.MonkeyPatch) -> None:
         assert _watched(text, [], monkeypatch) is None, text
 
 
+def test_a_guest_is_not_told_what_anyone_watched() -> None:
+    from app.core import guest
+
+    assert all(guest.is_personal_tool(n, None) for n in ("tautulli_watched", "tautulli_recent_history", "tautulli_home_stats", "tautulli_get_users"))
+
+
 # ---- lists and alerts, gone over again ----
 
 def test_yes_is_for_the_list_only_when_it_was_just_asked(siris: Any) -> None:

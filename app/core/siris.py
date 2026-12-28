@@ -465,7 +465,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "phone_battery": "phones",
     "trip_time": "phones",
     "my_places": "phones",
-    "public_holidays": "calendar",
+    "public_holidays": "weather",
     "look_into": "web",
     "errands": "web",
     "cancel_errand": "web",
