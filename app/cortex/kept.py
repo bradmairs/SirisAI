@@ -104,7 +104,7 @@ def _forget(siris: "SirisAI", what: str) -> "QuickPlan | Question | None":
     elif _NOT_MEMORIES.search(re.sub(r"^that ", "", what)) or len(what) > 100:
         return None
     else:
-        hits = _fits(rows, _stems(re.sub(r"^(?:where|what|which|who|when)\b", "", what, flags=re.I)))
+        hits = _fits(rows, _stems(re.sub(r"^(?:where|what|which|who|when)\b|\b(?:(?:due|expiry|renewal) )?date$", "", what, flags=re.I)))
     if not hits or len(hits) > MOST:
         return None
     notes = " It may still be in your Siris notes." if getattr(siris, "second_brain", None) is not None else ""

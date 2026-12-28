@@ -74,7 +74,7 @@ from app.context.engine import OPEN_QUESTION
 from app.core.user_context import get_turn_question, get_turn_role, set_turn_question
 from app.cortex import follow_up
 from app.cortex import history as conversation_history
-from app.cortex import away, card_reply, carry_on, clarify, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, voiced, why, without_model
+from app.cortex import ask_again, away, card_reply, carry_on, clarify, here, instant, later, mine, misheard, mixed, numbers, offer, persona, quick, reading, reworded, second_go, talk, taught, timings, trial, voiced, why, without_model
 from app.cortex.guards import ERROR_NUDGE as _ERROR_NUDGE, failed as _failed, is_question, fallback_answer as _fallback_answer, for_model, real_name, refusal, settle_device
 from app.home_assistant import came_true
 from app.learning import from_chat, stumbles, to_model
@@ -607,6 +607,22 @@ class Cortex:
         await self._emit({"type": "content", "delta": told})
         return CortexResult(conversation_id=conversation_id, response=told, model_role="instant")
 
+    async def _model_down(self, siris: "SirisAI", conversation_id: str, model_role: str, prompt: str) -> CortexResult:
+        """4.88.0: what's wrong and what still works. NEXT_VERSION: for a question, with an offer to answer it when the model is back."""
+        if (joke := await asyncio.to_thread(without_model.instead, siris, prompt)) is not None:
+            siris.conversation.add_message(conversation_id, role="assistant", content=joke)
+            await self._emit({"type": "content", "delta": joke})
+            return CortexResult(conversation_id=conversation_id, response=joke, model_role="instant")
+        said = await asyncio.to_thread(without_model.say, siris, prompt)
+        if not await asyncio.to_thread(ask_again.can, siris, conversation_id, prompt):
+            return CortexResult(conversation_id=conversation_id, model_role=model_role, model_down=True, error=said)
+        await asyncio.to_thread(offer.make, siris, conversation_id, [quick.QuickPlan("answer_when_back", {"question": prompt, "conversation_id": conversation_id}, None)])
+        aloud = without_model.SAYS if here.aloud() else said
+        text = voiced.put(siris.settings, f"{aloud} Shall I answer it when it's back?")
+        siris.conversation.add_message(conversation_id, role="assistant", content=text)
+        await self._emit({"type": "content", "delta": text})
+        return CortexResult(conversation_id=conversation_id, response=text, model_role=model_role, model_down=True)
+
     async def _quick(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
         """A plain home command answered without the model (app/cortex/quick.py)."""
         try:
@@ -658,7 +674,7 @@ class Cortex:
         said, ran, failed, only = await self._steps(siris, conversation_id, several.steps)
         if only is not None:
             return only
-        text = several.reply if several.reply and not failed else later.together(said)
+        text = several.reply if several.reply and not failed else later.together([s for s in said if s.strip()])   # a step with nothing to say for itself
         if self._not_so:
             if several.reply and not failed:   # its own words cover all the steps, and the steps' aren't for saying
                 text = f"{'Sorry. ' if several.reply.startswith('Sorry') else ''}{' '.join(self._bad)}"
@@ -902,7 +918,11 @@ class Cortex:
             found = await asyncio.to_thread(instant.match, siris, prompt, conversation_id)
         except Exception:  # noqa: BLE001 - Home Assistant down, say: the model explains
             logger.info("Recognising an everyday question failed", exc_info=True)
-            return None
+            quiet = away.who_is_silent(siris)
+            if quiet is None or "Home Assistant" in quiet or not is_question(prompt):   # that one's _house_away's
+                return None
+            told = away.cannot_tell(quiet)   # NEXT_VERSION
+            found = instant.Instant([], lambda: told)
         if found is None:
             return None
         for i, (name, arguments) in enumerate(found.calls):
@@ -918,7 +938,7 @@ class Cortex:
             quiet = await asyncio.to_thread(away.who_is_silent, siris)
             if quiet is None:
                 return None
-            text = f"I can't tell: {quiet} isn't answering. Try again in a few minutes."
+            text = away.cannot_tell(quiet)
         if self._reworded is not None:
             text = self._reworded(text)
         if found.offer is not None:
@@ -1121,7 +1141,7 @@ class Cortex:
             logger.exception("LLM generate() failed")
             hosted = cloud.fallback(siris, prompt) if resolved_role != "cloud" else None
             if hosted is None:
-                return CortexResult(conversation_id=conversation_id, model_role=resolved_role, model_down=True, error=await asyncio.to_thread(without_model.say, siris, prompt))
+                return await self._model_down(siris, conversation_id, resolved_role, prompt)
             try:   # 7.27: the local model is down; the hosted one answers (SIRISAI_CLOUD_LLM_WHEN)
                 cloud.count(siris)
                 with self.timer.stage("model"):
@@ -1129,7 +1149,7 @@ class Cortex:
                 resolved_role, llm_client = "cloud", hosted
             except Exception:
                 logger.exception("Hosted model fallback failed too")
-                return CortexResult(conversation_id=conversation_id, model_role=resolved_role, model_down=True, error=await asyncio.to_thread(without_model.say, siris, prompt))
+                return await self._model_down(siris, conversation_id, resolved_role, prompt)
 
         if result.tool_calls:
             call = result.tool_calls[0]
@@ -1502,7 +1522,7 @@ class Cortex:
             )
         except Exception:
             logger.exception("Planner's LLM generate() failed")
-            return CortexResult(conversation_id=conversation_id, model_role=model_role, model_down=True, error=await asyncio.to_thread(without_model.say, siris, get_turn_question()))
+            return await self._model_down(siris, conversation_id, model_role, get_turn_question())
 
         for step in plan_result.steps:
             siris.conversation.add_message(

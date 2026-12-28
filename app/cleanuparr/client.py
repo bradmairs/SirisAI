@@ -3,12 +3,14 @@
 
 import httpx
 
+from app.core import patience
+
 
 class CleanuparrClient:
     def __init__(
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
     ) -> None:
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(called="Cleanuparr",
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"X-Api-Key": api_key}, transport=transport
         )
 

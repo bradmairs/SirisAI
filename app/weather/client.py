@@ -9,6 +9,8 @@ from datetime import datetime
 
 import httpx
 
+from app.core import patience
+
 _WMO_WEATHER_CODES = {
     0: "clear sky",
     1: "mainly clear",
@@ -57,7 +59,7 @@ class WeatherClient:
     ) -> None:
         self._latitude = latitude
         self._longitude = longitude
-        self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
+        self._client = patience.PatientClient(quick=lambda r: r.method == "GET" and "geocoding" not in r.url.host, called="the weather service", base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
         self._kept: dict[str, tuple[float, dict]] = {}
         self._lock = threading.Lock()
 

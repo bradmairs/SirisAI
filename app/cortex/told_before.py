@@ -10,6 +10,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core.clock import get_zone
+from app.core.user_context import DEFAULT_USER_ID, get_current_user_id
 from app.cortex.instant import Instant, _day, _now, _rx
 
 if TYPE_CHECKING:
@@ -64,7 +65,8 @@ def _said(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     def say(_told: Any, rows: Any) -> str | None:
         own = [r for r in _own_words(rows, wanted) if not any(kept._stems(str(k["content"])) <= kept._stems(r["text"]) for k in known)]  # noqa: SLF001
         parts = [f"You told me: {'. '.join(kept._said(k) for k in known[:3])}."] if known else []  # noqa: SLF001
-        short = [f"{_on(siris, r['when'])} you said: \"{r['text'][:160].rstrip(' .')}{'...' if len(r['text']) > 160 else ''}\"." for r in own[:1 if known else 2]]
+        me = "you said" if get_current_user_id() == DEFAULT_USER_ID else "this was said"   # conversations don't say whose they were
+        short = [f"{_on(siris, r['when'])} {me}: \"{r['text'][:160].rstrip(' .')}{'...' if len(r['text']) > 160 else ''}\"." for r in own[:1 if known else 2]]
         if m.group("when") and own:
             return short[0]
         if not parts and not short:

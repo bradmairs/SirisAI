@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from app.core import patience
 from app.core.clock import get_zone
 
 
@@ -91,7 +92,7 @@ class RadarrClient:
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None, timezone: str = "UTC"
     ) -> None:
         self._timezone = timezone
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(quick=lambda r: r.method == "GET" and not r.url.path.endswith("/lookup"), called="Radarr",
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"X-Api-Key": api_key}, transport=transport
         )
 

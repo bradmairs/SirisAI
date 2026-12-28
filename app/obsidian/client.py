@@ -11,6 +11,8 @@ the plugin's own settings pane.
 import io
 
 import httpx
+
+from app.core import patience
 from pypdf import PdfReader
 
 
@@ -23,7 +25,7 @@ class ObsidianClient:
         verify_ssl: bool = False,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(quick=lambda r: r.method == "GET", called="Obsidian",
             base_url=base_url.rstrip("/"),
             timeout=timeout,
             headers={"Authorization": f"Bearer {api_key}"},

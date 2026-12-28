@@ -400,14 +400,14 @@ def _meant(entry: dict[str, Any], which: int | str) -> bool:
 
 def cancel(siris: "SirisAI", which: int | str) -> list[dict[str, Any]]:
     """By number, or by words in what it does ("heater"); what's waiting for something to happen too (4.94.0)."""
-    from app.cortex import away, whenever
+    from app.cortex import ask_again, away, whenever
 
     with _lock:
         items = waiting(siris)
         gone = [e for e in items if _meant(e, which)]
         if gone:
             siris.state.set(KEY, [e for e in items if e not in gone])
-    return gone + whenever.cancel(siris, which) + away.cancel(siris, lambda e: _meant(e, which))
+    return gone + whenever.cancel(siris, which) + away.cancel(siris, lambda e: _meant(e, which)) + ask_again.cancel(siris, lambda e: _meant(e, which))
 
 
 def _at_clock(at: datetime) -> str:

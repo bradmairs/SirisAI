@@ -17,8 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from app.core import outcome
-
+from app.core import outcome, patience
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -80,11 +79,12 @@ def silent(siris: "SirisAI") -> BaseException | None:
 
 def who_is_silent(siris: "SirisAI") -> str | None:
     """What was asked for this message and hasn't answered, by name (4.131.0)."""
-    if silent(siris) is not None:
-        return "Home Assistant"
-    client = getattr(getattr(siris, "_sirisos_client", None), "_client", None)
-    said = getattr(client, "silent", None)
-    return "SirisOS" if callable(said) and said() is not None else None
+    names = patience.names()
+    return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0] if names else None
+
+
+def cannot_tell(quiet: str) -> str:
+    return f"I can't tell: {quiet} {'aren' if ' and ' in quiet else 'isn'}'t answering. Try again in a few minutes."
 
 
 def answer(siris: "SirisAI", conversation_id: str, text: str, exc: BaseException) -> str | None:

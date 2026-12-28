@@ -10,19 +10,21 @@ HomeAssistantClient. Supports both a Unix socket (the host's
 
 import httpx
 
+from app.core import patience
+
 
 class DockerClient:
     def __init__(self, base_url: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None) -> None:
         if transport is not None:
-            self._client = httpx.Client(base_url="http://docker", transport=transport, timeout=timeout)
+            self._client = patience.PatientClient(called="Docker", base_url="http://docker", transport=transport, timeout=timeout)
         elif base_url.startswith("unix://"):
             socket_path = base_url.removeprefix("unix://")
             uds_transport = httpx.HTTPTransport(uds=socket_path)
             # Docker ignores the host on a unix socket; httpx still needs
             # *some* scheme+host in base_url to resolve relative paths against.
-            self._client = httpx.Client(base_url="http://docker", transport=uds_transport, timeout=timeout)
+            self._client = patience.PatientClient(called="Docker", base_url="http://docker", transport=uds_transport, timeout=timeout)
         else:
-            self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
+            self._client = patience.PatientClient(called="Docker", base_url=base_url.rstrip("/"), timeout=timeout)
 
     def list_containers(self, all_containers: bool = True) -> list[dict]:
         response = self._client.get("/containers/json", params={"all": "true" if all_containers else "false"})

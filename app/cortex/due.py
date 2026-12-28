@@ -80,6 +80,19 @@ def _name(m: re.Match[str]) -> tuple[str, str]:
     return name.strip(), (got.get("w") or got.get("w4") or "").strip()
 
 
+_THEIRS = re.compile(r"^(?!(?:The|My|Our|It|What|That|Here|There)'?s?\b)([A-Z][a-z]+)'s\b")
+_YEARLY = re.compile(r"\b(?:rego|registration|insurance|membership|service|check-?up|vaccinations?|vet|dentist|test|fee|licen[cs]e fee)\b", re.I)
+_ABOUT = re.compile(r"\b(?:due|expir|run|renew|end|up for|service|valid)", re.I)
+
+
+def _known(siris: "SirisAI", wanted: set[str]) -> list[dict[str, Any]]:
+    """What it's been told about when `wanted` is due, the newest first. Somebody else's only when they were named."""
+    from app.cortex import kept
+
+    rows = [r for r in kept._every(siris) if wanted <= kept._stems(str(r["content"])) and _ABOUT.search(str(r["content"]))]  # noqa: SLF001
+    return [r for r in rows if not (whose := _THEIRS.match(str(r["content"]))) or kept._stems(whose.group(1)) <= wanted]  # noqa: SLF001
+
+
 def _when(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import kept
     from app.cortex.mine import _asks
@@ -89,7 +102,7 @@ def _when(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if not wanted or _NOT_THINGS.search(name) or _ELSEWHERE.search(name):
         return None
     today = _now(siris).date()
-    told = [r for r in (kept._every(siris) if _asks(siris, "recall") else []) if wanted <= kept._stems(str(r["content"])) and re.search(r"\b(?:due|expir|run|renew|end|up for|service|valid)", str(r["content"]), re.I)]  # noqa: SLF001
+    told = _known(siris, wanted) if _asks(siris, "recall") else []
     full = f"{name} {extra}".strip()
 
     def fits(text: Any) -> bool:
@@ -134,12 +147,17 @@ def _when(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _tell(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    from app.cortex import kept
     from app.cortex.quick import QuickPlan
 
     today = _now(siris).date()
     name = m.group("n")
     found = _day(m.group("d"), today, (m.group("edge") or "").lower() or None)
-    if found is None or _NOT_THINGS.search(name) or (found[0] - today).days <= SOON:
+    if found is None or _NOT_THINGS.search(name):
+        return None
+    before_that = _replaced(siris, name)
+    old = [kept._said(r) for r in _known(siris, kept._stems(name) - _SMALL)] if before_that else []  # noqa: SLF001
+    if (found[0] - today).days <= SOON and not (before_that and found[0] >= today):
         return None
     day, written = found
     content = f"{name[0].upper()}{name[1:]} {m.group('how')} {written}"
@@ -152,9 +170,125 @@ def _tell(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     def offer() -> tuple[list[Any], str]:
         if siris.tools.get("set_reminder") is None:
             return [], ""
-        return [QuickPlan("set_reminder", {"message": message, "at": before.strftime("%Y-%m-%dT%H:%M")}, f"Okay, I'll remind you on {sums._said(before.date(), today)}.")], f"Shall I remind you a {'month' if month else 'week'} before?"  # noqa: SLF001
+        step = QuickPlan("set_reminder", {"message": message, "at": before.strftime("%Y-%m-%dT%H:%M")}, f"Okay, I'll remind you on {sums._said(before.date(), today)}.")  # noqa: SLF001
+        asks = f"Shall I remind you a {'month' if month else 'week'} before"
+        if gone := _old_reminder(siris, old):   # only with a yes to exactly this
+            return [step, QuickPlan("task_delete", {"task": gone["title"], "id": gone["id"]}, " ")], f"{asks}, and delete the old reminder, \"{gone['title']}\"?"
+        return [step], f"{asks}?"
 
-    return Instant([("remember", {"content": content})], lambda _f: f"I'll remember: {yours} {m.group('how')} {written}, {_away(day, today, written.startswith('in'))}.", offer=offer)
+    return Instant([("remember", {"content": content}), *before_that], lambda *_f: f"I'll remember: {yours} {m.group('how')} {written}, {_away(day, today, written.startswith('in'))}{', instead of what you told me before' if before_that else ''}.",
+                   offer=offer if (day - today).days > SOON else None)
 
 
-SHAPES = [("told due", _TOLD, _tell), ("when due", _WHEN, _when)]
+def _old_reminder(siris: "SirisAI", old: list[str]) -> dict[str, Any] | None:
+    """The one in Apple Reminders made from what's now out of date, when there's exactly one with those very words."""
+    from app.cortex import tasks
+
+    if not old or siris.tools.get("task_delete") is None or "task_delete" in siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools():  # noqa: SLF001
+        return None
+    try:
+        same = [r for r in tasks.named(siris, old[0]) if str(r["title"]).strip().lower() == old[0].lower() and r.get("id")]
+    except Exception:  # noqa: BLE001 - SirisOS isn't there: the new reminder is still offered
+        return None
+    return same[0] if len(same) == 1 else None
+
+
+def _replaced(siris: "SirisAI", name: str) -> list[tuple[str, dict[str, Any]]]:
+    """NEXT_VERSION: the calls that take away what it was told before, and the reminder made from it. Only a memory this
+    file wrote itself, about exactly this: one with more in it is somebody's own note."""
+    from app.cortex import kept
+    from app.cortex.mine import _asks
+
+    wanted = kept._stems(name) - _SMALL  # noqa: SLF001
+    if not wanted or not _asks(siris, "recall", "delete_memory"):
+        return []
+    out: list[tuple[str, dict[str, Any]]] = []
+    pending = siris.reminders.list_pending() if siris.tools.get("cancel_reminder") is not None else []
+    for r in _known(siris, wanted):
+        own = _TOLD.match(str(r["content"]))
+        if own is None or kept._stems(own.group("n")) - _SMALL != wanted:  # noqa: SLF001
+            continue
+        out.append(("delete_memory", {"memory_id": r["id"]}))
+        out += [("cancel_reminder", {"reminder_id": p["id"]}) for p in pending if str(p["message"]).lower() == kept._said(r).lower()]  # noqa: SLF001
+    return out[:6]
+
+
+_DONE = _rx(r"(?:i|we)(?:'ve| have)?(?: just)? (?:renewed|paid(?: for)?|sorted(?: out)?) (?P<n>(?:my|the|our|[a-z]+'s) [\w' \-]{2,40}?)(?: today| this morning| yesterday)?"
+            r"|(?P<n2>(?:my|the|our|[a-z]+'s) [\w' \-]{2,40}?)(?:'s| is| has| was)?(?: just)?(?: been)? (?:renewed|paid|sorted)(?: now| today| yesterday)?")
+
+
+def _renewed(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"I've renewed my rego": a yearly one is offered for the same day next year. Only for something it was told about."""
+    from app.cortex import kept
+    from app.cortex.mine import _asks
+    from app.cortex.quick import QuickPlan
+
+    name = (m.group("n") or m.group("n2")).strip()
+    today, wanted = _now(siris).date(), kept._stems(name) - _SMALL  # noqa: SLF001
+    known = _known(siris, wanted) if wanted and _asks(siris, "recall", "remember", "delete_memory") else []
+    own = _TOLD.match(str(known[0]["content"])) if known else None
+    if own is None:
+        return None
+    was = _dated(str(known[0]["content"]), today)
+    yours = re.sub(r"^my\b", "your", name, flags=re.I)
+    if was is None or not _YEARLY.search(name) or not -60 <= (was - today).days <= 90:
+        return Instant([], lambda: f"Good. When is it next due? Say \"{name} is due on\" and the date, and I'll remember that instead.")
+    year = was.year + 1
+    day = was.replace(year=year, day=min(was.day, 28) if was.month == 2 else was.day)
+    by_month = re.search(r"\bon (?:the )?\d", str(known[0]["content"])) is None
+    written = f"in {day:%B %Y}" if by_month else f"on {day.day} {day:%B %Y}"
+    content = f"{own.group('n')[0].upper()}{own.group('n')[1:]} {own.group('how')} {written}"
+
+    def offer() -> tuple[list[Any], str]:
+        steps = [QuickPlan("remember", {"content": content}, f"Okay, I'll remember: {yours} {own.group('how')} {written}.")]
+        steps += [QuickPlan(tool, arguments, " ") for tool, arguments in _replaced(siris, name)]
+        if siris.tools.get("set_reminder") is not None:
+            before = datetime.combine(day - timedelta(days=7), datetime.min.time()).replace(hour=9)
+            steps.append(QuickPlan("set_reminder", {"message": f"{yours[0].upper()}{yours[1:]} {own.group('how')} {written}", "at": before.strftime("%Y-%m-%dT%H:%M")}, "I'll remind you a week before."))
+            return steps, f"Shall I put {yours} down as due again {written}, and remind you a week before?"
+        return steps, f"Shall I put {yours} down as due again {written}?"
+
+    return Instant([], lambda: "Good.", offer=offer)
+
+
+_ALL_DUE = _rx(r"what(?:(?: things)? (?:have i got|do i have))?(?:'s| is| are)? (?:due|expiring|coming up for renewal)(?: (?:for renewal|to be renewed))? (?:this year|next year|in the next (?:few|couple of|\d+) months|in the coming months)"
+               r"|what(?:'s| is| are)?(?: things)? expir(?:es|ing)(?: soon| next| this year)?|what (?:needs|do i need to|will i need to) renew(?:ing)?(?: soon| next| this year)?|what renewals (?:have i got|do i have|are)(?: coming up| next| this year)*|(?:list|show(?: me)?|what are) my (?:due dates|renewals|expiry dates)")
+
+
+def _all_due(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """Everything it's been told is due or expires, the soonest first (NEXT_VERSION)."""
+    from app.cortex import kept
+    from app.cortex.instant import _join
+    from app.cortex.mine import _asks
+
+    if not _asks(siris, "recall"):
+        return None
+    today = _now(siris).date()
+    said_ = m.group(0).lower()
+    reach = 190 if "months" in said_ else 366 if "this year" in said_ else 100000
+    rows = []
+    for r in kept._every(siris):  # noqa: SLF001
+        own = _TOLD.match(str(r["content"]))
+        if own is not None and (on := _dated(str(r["content"]), today)) is not None and -60 <= (on - today).days <= reach:
+            rows.append((on, re.sub(r"^my\b", "your", own.group("n"), flags=re.I), re.search(r"\bon (?:the )?\d", str(r["content"])) is None))
+    rows.sort()
+    seen: dict[str, date] = {}
+    for on, name, by_month in rows:
+        said = f"{name[0].lower() if name.lower().startswith(('your', 'the', 'our')) else name[0]}{name[1:]} {'was due ' if on < today else ''}{'in ' + format(on, '%B %Y') if by_month else f'on {on.day} {on:%B %Y}'} ({_away(on, today, by_month)})"
+        seen.setdefault(said, on)
+
+    def say(bills: Any) -> str:
+        soon = [b for b in bills if isinstance(b, dict) and b.get("due_date") and b.get("kind") == "renewal"] if isinstance(bills, list) else []
+        for b in soon[:4]:
+            d = date.fromisoformat(str(b["due_date"])[:10])
+            seen.setdefault(f"{b.get('service') or b.get('label')} on {d.day} {d:%B} ({_away(d, today)})", d)
+        both = sorted(seen, key=lambda s: seen[s])[:10]
+        if not both:
+            return "Nothing that I've been told about. Say something like \"my rego is due on 3 March\" and I'll keep track of it."
+        text = _join(both)
+        return f"{text[0].upper()}{text[1:]}."
+
+    return Instant([("bills_upcoming", {})], say, optional=True)
+
+
+SHAPES = [("told due", _TOLD, _tell), ("all due", _ALL_DUE, _all_due), ("when due", _WHEN, _when), ("renewed", _DONE, _renewed)]

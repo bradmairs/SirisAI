@@ -17,6 +17,8 @@ on its "search wanted" button.
 
 import httpx
 
+from app.core import patience
+
 
 SEARCHES = {"wanted_search_missing_subtitles_series": "shows", "wanted_search_missing_subtitles_movies": "films"}
 
@@ -29,7 +31,7 @@ class BazarrClient:
     def __init__(
         self, base_url: str, api_key: str, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
     ) -> None:
-        self._client = httpx.Client(
+        self._client = patience.PatientClient(called="Bazarr",
             base_url=base_url.rstrip("/"), timeout=timeout, headers={"X-API-KEY": api_key}, transport=transport
         )
 
