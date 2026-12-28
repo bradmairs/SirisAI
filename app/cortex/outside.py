@@ -425,13 +425,14 @@ def _uv(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 # ---- somewhere else ----
 
 _ELSEWHERE = re.compile(r"^(?:what(?:'s| is|'ll| will) (?:the )?(?:weather|temperature|forecast)(?: going to)?(?: be)?(?: like)?|how(?:'s| is) the weather|how (?:hot|cold|warm) is it|is it (?P<wet>raining)|will it (?P<rain>rain)|what(?:'s| is) it like)"
-                        r"(?: (?P<when>today|tomorrow))? in (?P<place>(?!the\b|my\b|our\b|here\b|there\b|an?\b|\d)[a-z][\w'.\- ]{2,40}?)(?:,? (?P<when2>right now|now|at the moment|today|tomorrow|this week))?$", re.I)
+                        r"(?: (?P<when>today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))? in (?P<place>(?!the\b|my\b|our\b|here\b|there\b|an?\b|\d)[a-z][\w'.\- ]{2,40}?)(?:,? (?P<when2>right now|now|at the moment|today|tomorrow|this week|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))?$", re.I)
 
 
 def _elsewhere(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import clarify, here
 
-    place, when = m.group("place").strip(), (m.group("when") or m.group("when2") or "").lower()
+    place, when = m.group("place").strip(), (m.group("when") or m.group("when2") or "").lower().removeprefix("on ")
+    on = (("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday").index(when) - _local(siris).weekday()) % 7 if when.endswith("day") and when != "today" else 1   # NEXT_VERSION: a day by name
     if here.inside(siris, place) is not None or any(re.search(rf"\b{re.escape(place)}\b", clarify.label(s), re.I) for s in clarify.states(siris)):
         return None   # "how hot is it in Tom's room"
 
@@ -439,12 +440,15 @@ def _elsewhere(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         if not isinstance(found, dict) or not found.get("place"):
             return f"I couldn't find a place called {place}."
         now, days = found.get("now") or {}, found.get("days") or []
-        if when == "tomorrow" or m.group("rain"):
-            d = days[1] if when == "tomorrow" and len(days) > 1 else days[0]
+        ahead = when == "tomorrow" or when.endswith("day") and when != "today"
+        if ahead and len(days) <= on:
+            return f"The forecast for {found['place']} doesn't reach {when.capitalize()} yet."
+        if ahead or m.group("rain"):
+            d = days[on] if ahead else days[0]
             chance = d.get("rain_chance_percent") or 0
             if m.group("rain"):
-                return f"{'Yes, probably' if chance >= 60 else 'Maybe' if chance >= 30 else 'Unlikely'}: {chance}% chance in {found['place']} {when or 'today'}."
-            return f"{found['place']} tomorrow: {d.get('conditions')}, high {round(d['high_c'])} °C, low {round(d['low_c'])}" + (f", {chance}% chance of rain" if chance >= 20 else "") + "."
+                return f"{'Yes, probably' if chance >= 60 else 'Maybe' if chance >= 30 else 'Unlikely'}: {chance}% chance in {found['place']} {'on ' + when.capitalize() if ahead and when != 'tomorrow' else when or 'today'}."
+            return f"{found['place']} {when if when == 'tomorrow' else 'on ' + when.capitalize()}: {d.get('conditions')}, high {round(d['high_c'])} °C, low {round(d['low_c'])}" + (f", {chance}% chance of rain" if chance >= 20 else "") + "."
         if now.get("temperature_c") is None:
             raise _Miss
         if m.group("wet"):

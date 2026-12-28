@@ -192,7 +192,7 @@ class WeatherClient:
             return {}
         client = WeatherClient.__new__(WeatherClient)   # the same connection, asked about there
         client.__dict__ = {**self.__dict__, "_latitude": there["latitude"], "_longitude": there["longitude"]}
-        days = client.forecast(days=3)
+        days = client.forecast(days=7)
         region = there.get("admin1") if there.get("admin1") != there["name"] else None
         return {"place": there["name"], "region": region, "country": there.get("country"), "now": client.current(), "days": days}
 

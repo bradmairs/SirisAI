@@ -31,6 +31,10 @@ MOST = 10
 _THING = r"(?:the |my |all )[\w' \-]+"
 _DO = re.compile(rf"^(?:(?:turn|switch) (?:on|off) .+|(?:turn|switch) {_THING} (?:on|off)|(?:dim|brighten) .+|(?:open|close|shut|lock) {_THING}|(?:set|turn|put) {_THING} (?:to|up|down|at).*|start the vacuum.*|vacuum .+)$", re.I)
 _ASK = re.compile(rf"^(?:is|are) {_THING} (?:on|off|open|closed|shut|locked|unlocked)$|^(?:what(?:'s| is)(?: still| left)? on(?: in .+)?|is anything (?:still |left )?on|what lights are on|which lights are on|is the house locked(?: up)?)$", re.I)
+# NEXT_VERSION: said only once it's known not to have answered, so they cost nothing the rest of the time.
+_ASK_MORE = re.compile(rf"^(?:who(?:'s| is)(?: at)? home|is (?:anyone|anybody|someone) (?:at )?home|is {_THING} (?:at )?home|(?:what(?:'s| is) the temperature|how (?:hot|warm|cold|humid) is it)(?: in(?:side)?(?: .+)?)?|"
+                       rf"what(?:'s| is) playing(?: .+)?|(?:is|are) .+ (?:warmer|hotter|colder|cooler) than .+|what(?:'s| is) {_THING} (?:set to|at)|did i (?:leave|lock|close|shut|turn) .+|is {_THING} (?:done|finished|running|charging))$", re.I)
+_LIST = re.compile(r"^(?:add|put|take|remove|tick) .+ (?:to|on|onto|off|from) (?:the |my |our )?(?:[\w' \-]+ )?list$", re.I)
 _NOT_THE_HOUSE = re.compile(r"\b(?:timers?|alarm|reminders?|schedules?|automations?|guest mode|notifications?|calendar|protocol|when|if|every|tasks?|goals?|server|container|plex)\b", re.I)
 
 
@@ -68,6 +72,21 @@ def looks(siris: "SirisAI", text: str) -> BaseException | None:
     return None
 
 
+def silent(siris: "SirisAI") -> BaseException | None:
+    """Home Assistant was asked for this very message, and hasn't answered (NEXT_VERSION)."""
+    said = getattr(getattr(siris, "_home_assistant_client", None), "silent", None)
+    return said() if callable(said) else None
+
+
+def who_is_silent(siris: "SirisAI") -> str | None:
+    """What was asked for this message and hasn't answered, by name (NEXT_VERSION)."""
+    if silent(siris) is not None:
+        return "Home Assistant"
+    client = getattr(getattr(siris, "_sirisos_client", None), "_client", None)
+    said = getattr(client, "silent", None)
+    return "SirisOS" if callable(said) and said() is not None else None
+
+
 def answer(siris: "SirisAI", conversation_id: str, text: str, exc: BaseException) -> str | None:
     from app.cortex import offer
     from app.cortex.quick import QuickPlan
@@ -75,9 +94,11 @@ def answer(siris: "SirisAI", conversation_id: str, text: str, exc: BaseException
     if not _unreachable(siris, exc):
         return None
     plain = _plain(text)
+    if _LIST.match(plain):
+        return "Home Assistant isn't answering, so I can't get to its lists now. Try again in a few minutes."
     if _NOT_THE_HOUSE.search(plain):
         return None
-    if _ASK.match(plain):
+    if _ASK.match(plain) or _ASK_MORE.match(plain):
         return "I can't tell: Home Assistant isn't answering. It may be restarting, so try again in a few minutes."
     if not _DO.match(plain) or "home_assistant_call_service" in siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools():  # noqa: SLF001
         return None

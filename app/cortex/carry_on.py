@@ -443,7 +443,7 @@ def _knows(siris: "SirisAI", words: str, conversation_id: str | None = None) -> 
 
 def whole(siris: "SirisAI", conversation_id: str | None, text: str) -> "str | Several | None":
     """The whole request `text` stands for, or the steps it comes to; None when it's whole already or isn't known."""
-    from app.cortex import corrected, spoken
+    from app.cortex import corrected, leaning, spoken
 
     if not conversation_id or not siris.settings.quick_commands or len(text) > 120:
         return None
@@ -460,7 +460,7 @@ def whole(siris: "SirisAI", conversation_id: str | None, text: str) -> "str | Se
             return ways
         if (timer := _timed(turn, plain)) is not None:
             return timer
-        for rule in (_all_lights, _thing, _lists, _boxes, _sums, _clocks, _one_thing, _asked):
+        for rule in (_all_lights, _thing, _lists, _boxes, _sums, _clocks, _one_thing, _asked, leaning.ways):   # NEXT_VERSION: the last
             ways = ways or rule(turn, plain)
     for words in ways:
         if words.lower() != plain.lower() and _knows(siris, words, conversation_id):

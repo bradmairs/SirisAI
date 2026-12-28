@@ -19,6 +19,9 @@ _IS = _rx(rf"is (?:it|today) (?:a |an )?{_H}(?P<now> today)?|(?:is|will) (?:it )
 _WITHIN = _rx(rf"(?:(?:is there|are there|do we have|have we got|what) )?(?:any |a )?{_H}(?: (?:is there|are there|do we have))? (?:(?:in|for|during) )?(?P<when>this week|next week|this month|next month|this year|next year|[a-z]+)|(?:what are |list )?(?:the |all the )?{_H} (?:in |for )?(?P<when2>this week|next week|this month|next month|this year|next year|[a-z]+)")
 _NAMED = _rx(r"(?:when(?:'s| is)|what (?:day|date) is) (?:the )?(?P<name>labou?r day|(?:the )?(?:king|queen)'?s'? birthday(?: holiday)?|melbourne cup(?: day)?|cup day|canberra day|reconciliation day|(?:afl )?grand final (?:friday|holiday|day)|western australia day|wa day|adelaide cup(?: day)?|"
              r"picnic day|eight hours day|matariki|juneteenth|thanksgiving|memorial day|martin luther king(?: jr)?(?: day)?|presidents'? day|canada day|victoria day)(?: (?:public )?holiday)?(?: this year)?")
+_NTH = _rx(rf"when(?:'s| is) the (?P<n>2nd|3rd|4th|5th|second|third|fourth|fifth) next {_H}|when(?:'s| is) the {_H} after next")   # NEXT_VERSION
+_LONG = _rx(rf"is the (?:(?P<n>2nd|3rd|4th|5th) )?next {_H} a long weekend|when(?:'s| is) (?:the|our) next (?P<w>long weekend)|how long (?:until|till) the next (?P<w2>long weekend)")
+_COUNT = {"2nd": 2, "3rd": 3, "4th": 4, "5th": 5, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
 _MONTHS = "january february march april may june july august september october november december".split()
 
 
@@ -46,6 +49,61 @@ def _next(siris: "SirisAI", m: re.Match[str]) -> Instant:
         days = (date.fromisoformat(rows[0]["date"]) - today).days
         away = "tomorrow" if days == 1 else f"{days} days away"
         return f"{_capital(away)}: {_said(rows[0], today)}." if long else f"{_capital(_said(rows[0], today))}, {away}."
+
+    return Instant([("public_holidays", {})], say)
+
+
+def _nth(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    n = _COUNT[(m.group("n") or "2nd").lower()]
+
+    def say(found: Any) -> str:
+        today, rows = _now(siris).date(), found["holidays"]
+        days = list(dict.fromkeys(r["date"] for r in rows))
+        if len(days) < n:
+            return f"That's the last one in {found['where']} in the next year that I know of."
+        names = [r for r in rows if r["date"] == days[n - 1]]
+        return f"{_capital(_said(names[0], today))}, {(date.fromisoformat(days[n - 1]) - today).days} days away."
+
+    return Instant([("public_holidays", {})], say)
+
+
+def _runs(rows: list[dict[str, str]]) -> list[tuple[date, date, str]]:
+    """The long weekends: (first day off, last, what for). Days off in a row, weekends in, that come to three or more."""
+    off = {date.fromisoformat(r["date"]): r["name"] for r in reversed(rows)}
+    out: list[tuple[date, date, str]] = []
+    for day in sorted(off):
+        if out and day <= out[-1][1]:
+            continue
+        first = last = day
+        while (before := first - timedelta(days=1)) in off or before.weekday() > 4:
+            first = before
+        while (after := last + timedelta(days=1)) in off or after.weekday() > 4:
+            last = after
+        if (last - first).days >= 2 and any(d.weekday() < 5 for d in off if first <= d <= last):
+            out.append((first, last, off[day]))
+    return out
+
+
+def _long(siris: "SirisAI", m: re.Match[str]) -> Instant:
+    today = _now(siris).date()
+
+    def say(found: Any) -> str | None:
+        rows, runs = found["holidays"], _runs(found["holidays"])
+        if m.group("w") or m.group("w2"):
+            run = next((r for r in runs if r[1] >= today), None)
+            if run is None:
+                return f"There isn't one in {found['where']} in the next year that I know of."
+            if run[0] <= today:
+                return f"It's one now: {run[2]}, until {sums._said(run[1], today)}."  # noqa: SLF001
+            gap = (run[0] - today).days
+            return f"{sums._said(run[0], today)} to {sums._said(run[1], today)}, for {run[2]}: {'tomorrow' if gap == 1 else f'{gap} days away'}."  # noqa: SLF001
+        days = list(dict.fromkeys(r["date"] for r in rows))
+        n = _COUNT.get((m.group("n") or "").lower(), 1)
+        if len(days) < n:
+            return None
+        day = date.fromisoformat(days[n - 1])
+        run = next((r for r in runs if r[0] <= day <= r[1]), None)
+        return f"Yes: {sums._said(run[0], today)} to {sums._said(run[1], today)}." if run else f"No, it's a {day:%A}."  # noqa: SLF001
 
     return Instant([("public_holidays", {})], say)
 
@@ -112,4 +170,4 @@ def _named(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("public_holidays", {})], say)
 
 
-SHAPES = [("next holiday", _NEXT, _next), ("holidays within", _WITHIN, _within), ("is it a holiday", _IS, _is), ("named holiday", _NAMED, _named)]
+SHAPES = [("next holiday", _NEXT, _next), ("nth holiday", _NTH, _nth), ("long weekend", _LONG, _long), ("holidays within", _WITHIN, _within), ("is it a holiday", _IS, _is), ("named holiday", _NAMED, _named)]

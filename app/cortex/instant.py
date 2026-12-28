@@ -1280,7 +1280,11 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     text = carry_on.asked_first(siris, conversation_id, text.strip(" .!?")) or text
     if found := _find(siris, outside.same(spoken.tidy(text)), outside.SHAPES):   # 4.103.0: "this afternoon", before it's put as "today"
         return found
-    text = carry_on.named_days(everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))), _now(siris).date())
+    plain = spoken.tidy(text)
+    of_it = spoken.asked_of_it(siris, conversation_id, plain)
+    if of_it != plain and conversation_id:
+        carry_on.remember(siris, conversation_id, said_, of_it)   # NEXT_VERSION: "is it on?", then "what about the office one?"
+    text = carry_on.named_days(everyday.same(of_it), _now(siris).date())
     if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in
         return found
     if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
@@ -1308,9 +1312,9 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
 
 def _all_shapes() -> list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], Instant | None]]]:
-    from app.cortex import agenda, anchored, cooking, scripts, shelf, around, back_then, cause, comforts, day, devices, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, owing, phones, places, holidays, watched, premises, recap, rooms, screens, spaces, tagged, tasks, taught, trends, warming, worked
+    from app.cortex import agenda, anchored, cooking, scripts, shelf, around, back_then, cause, comforts, day, devices, due, everyday, facts, house_history, kept, lately, learned, machine_runs, machines, mine, not_here, noticed, outside, overall, own_lists, owing, phones, places, holidays, watched, premises, recap, rooms, screens, spaces, tagged, tasks, taught, told_before, trends, warming, worked
 
-    return [*taught.SHAPES, *places.SHAPES, *holidays.SHAPES, *watched.SHAPES, *cooking.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *scripts.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST]
+    return [*taught.SHAPES, *due.SHAPES, *places.SHAPES, *holidays.SHAPES, *watched.SHAPES, *cooking.SHAPES, *overall.SHAPES, *anchored.SHAPES, *cause.SHAPES, *warming.SHAPES, *back_then.SHAPES, *noticed.SHAPES, *spaces.SHAPES, *worked.SHAPES, *owing.SHAPES, *lately.SHAPES, *machine_runs.SHAPES, *kept.SHAPES, *tagged.SHAPES, *learned.SHAPES, *shelf.SHAPES, *scripts.SHAPES, *tasks.SHAPES, *agenda.SHAPES, *trends.SHAPES, *machines.SHAPES, *rooms.SHAPES, *outside.SHAPES, *facts.SHAPES, *screens.SHAPES, *premises.SHAPES, *mine.SHAPES, *day.SHAPES, *house_history.SHAPES, *not_here.SHAPES, *recap.SHAPES, *around.SHAPES, *everyday.SHAPES, *_SHAPES, *phones.SHAPES, *devices.SHAPES, *comforts.SHAPES, *kept.WHICH, *tasks.LAST, *told_before.SHAPES, *own_lists.SHAPES]
 
 
 def _find(siris: "SirisAI", text: str, shapes: list[Any] | None = None) -> Instant | None:

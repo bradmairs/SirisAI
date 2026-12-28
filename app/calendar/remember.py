@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 FRESH_SECONDS = 60.0
 STALE_SECONDS = 900.0
+FAILED_SECONDS = 10.0   # how long a read that failed isn't tried again
 WINDOW_BEFORE = timedelta(days=35)
 WINDOW_AFTER = timedelta(days=400)
 
@@ -45,6 +46,7 @@ class RememberedCalendar:
         self._reading = threading.Lock()  # one read of the calendar at a time
         self._kept: tuple[float, datetime, datetime, list[dict[str, Any]]] | None = None
         self._forgotten = 0
+        self._failed: tuple[float, Exception] | None = None   # NEXT_VERSION
 
     def events_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         now = datetime.now(UTC)
@@ -64,10 +66,17 @@ class RememberedCalendar:
             kept = self._kept
             if kept is not None and kept[0] != newer_than and self._clock() - kept[0] <= FRESH_SECONDS:
                 return kept
+            if self._failed is not None and self._clock() - self._failed[0] < FAILED_SECONDS:
+                raise self._failed[1]   # the ones who waited behind that read, and the next question in the same breath
             before = self._forgotten
             started, now = self._clock(), datetime.now(UTC)
             first, last = now - WINDOW_BEFORE, now + WINDOW_AFTER
-            fresh = (started, first, last, self.live.events_between(first, last))
+            try:
+                fresh = (started, first, last, self.live.events_between(first, last))
+            except Exception as exc:
+                self._failed = (self._clock(), exc)
+                raise
+            self._failed = None
             with self._lock:
                 if before == self._forgotten:  # an event added meanwhile isn't in this read
                     self._kept = fresh
@@ -76,6 +85,7 @@ class RememberedCalendar:
     def forget(self) -> None:
         with self._lock:
             self._kept = None
+            self._failed = None
             self._forgotten += 1
 
     def create_event(self, *args: Any, **kwargs: Any) -> dict[str, Any]:

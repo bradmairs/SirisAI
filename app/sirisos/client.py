@@ -16,6 +16,10 @@ from typing import Any
 
 import httpx
 
+from app.core import patience
+
+IN_A_TURN = 10.0   # NEXT_VERSION: somebody is waiting for the answer
+
 
 class SirisOSError(RuntimeError):
     pass
@@ -24,10 +28,11 @@ class SirisOSError(RuntimeError):
 class SirisOSClient:
     def __init__(self, base_url: str, service_key: str, timeout: float = 20.0, transport: httpx.BaseTransport | None = None) -> None:
         headers = {"Authorization": f"Bearer {service_key}", "X-Siris-Client": "SirisAI"} if service_key else {"X-Siris-Client": "SirisAI"}
-        self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, headers=headers, transport=transport)
+        self._usual = timeout
+        self._client = patience.PatientClient(quick=lambda r: r.method == "GET" and "/sirishydro/" not in r.url.path, base_url=base_url.rstrip("/"), timeout=timeout, headers=headers, transport=transport)
 
     def _get(self, path: str, timeout: float | None = None, **params: Any) -> Any:
-        return self._handle(self._client.get(path, params={k: v for k, v in params.items() if v is not None}, timeout=timeout or self._client.timeout))
+        return self._handle(self._client.get(path, params={k: v for k, v in params.items() if v is not None}, timeout=timeout or (min(self._usual, IN_A_TURN) if patience.waiting() else self._usual)))
 
     def _post(self, path: str, body: dict[str, Any]) -> Any:
         return self._handle(self._client.post(path, json=body))

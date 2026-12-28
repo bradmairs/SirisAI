@@ -283,7 +283,7 @@ def test_asking(os_: Any) -> None:
     os_.has("Renew the passport", "2027-02-01")
     os_.has("Paint the fence")
     assert say(os_, "when is the passport task due?") == "\"Renew the passport\" is on your list for Monday 1 February."
-    assert say(os_, "when is renew the passport due?") == "\"Renew the passport\" is on your list for Monday 1 February."
+    assert say(os_, "when is renew the passport due?") == "\"Renew the passport\" is on your list for Monday 1 February 2027, in about 5 weeks."
     assert say(os_, "is call the bank on my to-do list?") == "\"Call the bank\" is 3 days overdue."
     assert say(os_, "do I have a task to mow the lawn?") == "There's nothing like \"mow the lawn\" on your list."
     assert say(os_, "what have I ticked off today?") == "Nothing ticked off yet today. 1 still to go."
