@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.117.0 — 2026-12-28
+
+- "Delete the bank task", "cancel the call Mum reminder", "take it off my list" or "cancel that" now deletes a task or reminder from Apple Reminders, through SirisOS. Needs SirisOS 12.99.0.
+- One that repeats is asked about first: just this time, or for good?
+- "Undo that" puts back what it deleted. If the task had notes or was in another list, it says to use Undo on SirisOS's Changes page, which brings the notes back.
+- "Undo that" after "remind me to..." or "add a task" now takes it off again. A task that was already on your list is never deleted that way.
+- It deletes one at a time, and only when you ask. If the model or a routine thinks of it, it waits for your OK. "Delete all my tasks" is refused.
+
 ## 4.116.0 — 2026-12-28
 
 - "Remind me to call the bank tomorrow at 5" now goes into Apple Reminders, through SirisOS, instead of a separate list in SirisAI.

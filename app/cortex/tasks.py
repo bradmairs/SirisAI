@@ -1,4 +1,4 @@
-"""Adding, ticking off, moving and deleting your tasks (4.115.0, deleting since NEXT_VERSION).
+"""Adding, ticking off, moving and deleting your tasks (4.115.0, deleting since 4.117.0).
 
 "Add a task to call the bank on Friday", "tick off call the bank", "I've booked the car in", "move the report to Monday",
 "push everything overdue to tomorrow", "delete the bank task". The list is SirisOS's, which is Apple Reminders. These are all

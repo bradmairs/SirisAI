@@ -1703,7 +1703,7 @@ class SirisAI:
         # 4.105.2: everything of a kind at once ("all", or no device named) is never the model's own idea to act on. Asked to
         # leave the heater on, it turned off every light. What you say plainly ("turn off all the lights") doesn't come this way.
         at_once = not confirmed and not call_needs_confirmation and _all_at_once(name, arguments) and (trigger or "").startswith(("chat: model chose", "planner:"))
-        # NEXT_VERSION: a task is deleted straight away only when your own words named it. Anything else that thinks of it asks.
+        # 4.117.0: a task is deleted straight away only when your own words named it. Anything else that thinks of it asks.
         not_asked = not confirmed and name == "task_delete" and not (trigger or "").startswith(_YOU_ASKED)
         call_needs_confirmation = call_needs_confirmation or at_once or not_asked
         role = get_turn_role()

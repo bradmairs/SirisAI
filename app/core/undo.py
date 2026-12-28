@@ -163,7 +163,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return f"added {result.get('title', '')}"[:120], [{"tool": "task_delete", "arguments": {"task": result["title"], "id": result["id"]}}]
     if name == "task_done" and isinstance(result, dict):   # 4.115.0: it can't untick one
         return f"ticked off {result.get('title', '')}"[:120], [{"unsafe": "I can't untick a task. SirisOS can: it's on its Changes page, with Undo."}]
-    if name == "task_delete" and isinstance(result, dict) and result.get("deleted"):   # NEXT_VERSION
+    if name == "task_delete" and isinstance(result, dict) and result.get("deleted"):   # 4.117.0
         if not result.get("plain"):   # notes, another list or an unusual repeat: adding it again would lose them
             return f"deleted {result['title']}"[:120], [{"unsafe": "It had more to it than I can put back. SirisOS can: it's on its Changes page, with Undo."}]
         kept = {k: v for k, v in (result.get("was") or {}).items() if v and v != "none"}

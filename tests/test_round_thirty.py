@@ -1,4 +1,4 @@
-"""NEXT_VERSION: SirisAI deletes a task or reminder when you ask it to."""
+"""4.117.0: SirisAI deletes a task or reminder when you ask it to."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
