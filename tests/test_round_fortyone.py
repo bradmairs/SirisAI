@@ -68,7 +68,7 @@ def test_a_packing_list_starts_from_the_trip(siris: Any, monkeypatch: pytest.Mon
 
 @pytest.mark.parametrize("text", [
     "add milk to the shopping list", "what's on my to-do list?", "make a list of movies to watch", "make a packing list with everything I need for the snow", "yes", "next", "stop",
-    "what's on my camping list?", "tick off call the bank", "clear the shopping list", "delete the watch list", "show me the parcels list", "turn off the lights", "and the lounge lamp",
+    "what's on my camping list?", "tick off call the bank", "clear the shopping list", "delete the watch list", "show me the parcels list", "turn off the lights", "and the lounge lamp", "add tea to the list to the jobs list",
 ])
 def test_what_is_not_about_these_lists(siris: Any, text: str) -> None:
     assert chat.command(siris, text) is None and chat.told(siris, text) is None

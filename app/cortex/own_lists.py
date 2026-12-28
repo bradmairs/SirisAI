@@ -58,7 +58,7 @@ def _theirs(siris: "SirisAI", name: str | None) -> bool:
 
     if not name:
         return False
-    if _NOT_OURS.search(name):
+    if _NOT_OURS.search(name) or len(re.findall(r"\blists?\b", name, re.I)) > 1 or re.match(r"(?:the )?lists? (?!for\b)", name, re.I):
         return True
     try:
         return jot.the_list(siris, re.sub(r" list\b.*", "", name)) is not None
