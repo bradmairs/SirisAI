@@ -64,6 +64,12 @@
     <p id="stumbles-say" role="status">Write what one should do, the way you'd ask for it, and I'll do that whenever you say it.</p>
     <ul id="stumbles"></ul>
   </section>
+  <section class="glass" id="rewordings-box">
+    <div class="top"><h2>Other ways of saying it</h2><button id="rewordings-test">Test the model</button></div>
+    <p id="rewordings-say" role="status"></p>
+    <details id="rewordings-more" hidden><summary>What it got wrong or missed</summary><ul id="rewordings-wrong"></ul></details>
+    <ul id="rewordings"></ul>
+  </section>
   <section class="glass" id="tomodel-box" hidden>
     <div class="top"><h2>Went to the model</h2><button id="tomodel-copy">Copy the list</button></div>
     <p id="tomodel-say" role="status">What SirisAI couldn't answer straight away, the most time spent waiting first. Copy the list into a chat with Claude to have these made instant. It may hold private questions, so remove any you don't want to share. Nothing is sent from here.</p>
@@ -185,16 +191,40 @@
   $("stumbles").onclick = (e) => { if (e.target.dataset?.drop) settle({ said: e.target.dataset.drop }); };
   $("stumbles").onsubmit = (e) => { e.preventDefault(); const means = e.target.querySelector("input").value.trim(); if (means) settle({ said: e.target.dataset.said, means }); };
 
+  const open_ = (t) => esc(t).replace(/\{(\w+)\}/g, (_, n) => `[${n === "when" || n === "past" ? "day" : n === "on" ? "what on" : n}]`);
+  function rewordings(r) {
+    const x = r.exam;
+    $("rewordings-say").textContent = "When you ask an everyday question in words SirisAI doesn't know, the model picks which one you meant, and it's remembered. "
+      + (!r.wanted ? "This is turned off in Settings." : x ? x.message : "It's off until the model has passed a test, which runs tonight, or now if you press the button. It takes a minute or so.");
+    const bad = x ? [...x.wrong.map((w) => `${w.said}: it took that as "${w.took_it_as}"`), ...x.missed.map((m) => `${m}: not recognised`)] : [];
+    $("rewordings-more").hidden = !bad.length;
+    $("rewordings-wrong").innerHTML = bad.map((b) => `<li class="muted">${esc(b)}</li>`).join("");
+    $("rewordings").innerHTML = r.items.map((i) => `<li class="row"><b>${open_(i.said)}</b><button class="plain" data-drop="${esc(i.said)}" aria-label="Forget ${esc(i.said)}">Forget</button>
+      <span class="more muted">Means: ${open_(i.means)}${i.times > 1 ? `. ${i.times} times` : ""}</span></li>`).join("");
+  }
+  const badly = (e) => { $("rewordings-say").textContent = e.message; };
+  $("rewordings").onclick = (e) => { if (e.target.dataset?.drop) api(`rewordings?said=${encodeURIComponent(e.target.dataset.drop)}`, "DELETE").then(rewordings).catch(badly); };
+  $("rewordings-test").onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = "Testing...";
+    await api("rewordings/test", "POST").then(rewordings).catch(badly);
+    e.target.disabled = false; e.target.textContent = "Test the model";
+  };
+
   let waited = [];
   function toModel(t) {
     waited = t.items;
     $("tomodel-box").hidden = !waited.length;
     $("tomodel").innerHTML = waited.slice(0, 60).map((r) => `<li class="row"><b>${esc(r.said)}</b><button class="plain" data-drop="${esc(r.said)}" aria-label="Remove ${esc(r.said)}">Remove</button>
-      <span class="more muted">${r.times > 1 ? `${r.times} times, ` : ""}${secs(r.ms / r.times)}${r.tools.length ? `. Used ${r.tools.map(words).join(", ")}` : ""}</span></li>`).join("")
+      <span class="more muted">${r.times > 1 ? `${r.times} times, ` : ""}${secs(r.ms / r.times)}${r.tools.length ? `. Used ${r.tools.map(words).join(", ")}` : ""}</span>
+      <form class="more" data-said="${esc(r.said)}"><input type="text" maxlength="400" aria-label="What ${esc(r.said)} should mean" placeholder="Or teach it: another way of asking that works"><button>Teach</button></form></li>`).join("")
       + (waited.length > 60 ? `<li class="muted">And ${waited.length - 60} more, which the copy includes.</li>` : "");
   }
   const forgetIt = (said) => api(`to-model${said ? `?said=${encodeURIComponent(said)}` : ""}`, "DELETE").then(toModel).catch((e) => { $("tomodel-say").textContent = e.message; });
   $("tomodel").onclick = (e) => { if (e.target.dataset?.drop) forgetIt(e.target.dataset.drop); };
+  $("tomodel").onsubmit = (e) => {
+    e.preventDefault(); const said = e.target.dataset.said, means = e.target.querySelector("input").value.trim();
+    if (means) api("stumbles", "POST", { said, means }).then((s) => forgetIt(said).then(() => { $("tomodel-say").textContent = s.message; })).catch((x) => { $("tomodel-say").textContent = x.message; });
+  };
   $("tomodel-clear").onclick = () => { if (confirm("Clear the whole list?")) forgetIt(""); };
   $("tomodel-copy").onclick = async () => {
     const text = `What my SirisAI still sent to the model:\n${waited.map((r) => `- ${r.said} (${r.times}x, ${(r.ms / r.times / 1000).toFixed(1)} s${r.tools.length ? `, ${r.tools.join(", ")}` : ""})`).join("\n")}`;
@@ -282,6 +312,7 @@
   api("replays").then(again).catch(() => {});
   api("stumbles").then(stumbles).catch(() => {});
   api("to-model").then(toModel).catch(() => {});
+  api("rewordings").then(rewordings).catch(() => { $("rewordings-box").hidden = true; });
   api("tools").then(tools).catch((e) => { $("tools-say").textContent = e.message; });
   api("cards").then(cards).catch((e) => { $("cards-say").textContent = e.message; });
   api("live-check").then(services).catch((e) => { $("services-say").textContent = e.message; });

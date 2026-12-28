@@ -213,6 +213,47 @@ def _reminder(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Questi
     return _build(siris, said.got, what[0].upper() + what[1:], f"Okay, I'll remind you {word} {yours}", "", now, False)
 
 
+_OFTEN = r"every (?:(?P<n>\d{1,3}|two|three|four|six) )?(?P<unit>min(?:ute)?s?|hours?)|(?P<hourly>hourly)"
+_UNTIL = r"(?: (?:until|till) (?P<until>\d{1,2}(?:[:.][0-5]\d)? ?(?:[ap]\.?m\.?)?|midday|noon))"
+_HOURLY = [re.compile(rf"^remind me (?:{_OFTEN}){_UNTIL}? (?P<w>to|about) (?P<what>.+?){_UNTIL.replace('<until>', '<until2>')}?$", re.I),
+           re.compile(rf"^remind me (?P<w>to|about) (?P<what>.+?) (?:{_OFTEN}){_UNTIL}?$", re.I)]
+
+
+def _through_the_day(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
+    """"Remind me every 2 hours to stretch" (NEXT_VERSION): in waking hours, every day, or only today with an "until"."""
+    from app.cortex.quick import QuickPlan
+
+    m = next((m for shape in _HOURLY if (m := shape.match(text))), None)
+    if m is None:
+        return None
+    zone = clock.get_zone(siris.settings.timezone)
+    local, what, got = now.astimezone(zone), m.group("what").strip(), m.groupdict()
+    n = {None: 1, "two": 2, "three": 3, "four": 4, "six": 6}.get(got["n"]) or int(got["n"] or 1)
+    minutes = n if (got["unit"] or "h").lower().startswith("m") else n * 60
+    if _HANGING.search(what) or _LEFT_OVER.search(what) or minutes < repeat.LEAST or minutes > 720:
+        return None
+    first = (local + timedelta(minutes=minutes)).replace(second=0, microsecond=0)
+    lead = f"Okay, I'll remind you {m.group('w').lower()} {re.sub(r'\bmy\b', 'your', what, flags=re.I)}"
+    until = got.get("until") or got.get("until2")
+    if until:
+        hours = _hours({"time": until.lower()}, False)
+        if hours is None:
+            return None
+        ends = [t for h in sorted(hours[0]) if (t := local.replace(hour=h, minute=hours[1], second=0, microsecond=0)) > local]
+        if not ends or first > ends[0]:
+            return None
+        rule = f"every {minutes} minutes from {local:%H:%M} to {ends[0]:%H:%M} only on {local.date().isoformat()}"
+        tail = "."
+    else:
+        rule = f"every {minutes} minutes from {repeat.WAKING[0]} to {repeat.WAKING[1]}"
+        first = repeat.following(repeat.rule(rule, first), first.astimezone(UTC) - timedelta(seconds=61), zone).astimezone(zone)
+        tail = f". To end it, say \"cancel the {re.sub(r'^(?:the|my|a) ', '', what, flags=re.I)} reminder\"."
+    said = repeat.words(repeat.rule(rule, first))
+    day = "" if first.date() == local.date() else " tomorrow"
+    return QuickPlan("set_reminder", {"message": what[0].upper() + what[1:], "at": first.strftime("%Y-%m-%dT%H:%M"), "repeat": rule},
+                     f"{lead} {said}, starting{day} {later.said_when(first.astimezone(UTC), first.astimezone(UTC), zone)}{tail}")
+
+
 def _alarm(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | None":
     from app.cortex import jot
     from app.cortex.quick import QuickPlan
@@ -283,7 +324,7 @@ def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan
     now = now or datetime.now(UTC)
     if found := _stop_alarm(siris, text) or _snooze(siris, text, now):
         return found
-    return (_alarm(siris, text, now) or _reminder(siris, text, now)) if siris.tools.get("set_reminder") is not None else None
+    return (_through_the_day(siris, text, now) or _alarm(siris, text, now) or _reminder(siris, text, now)) if siris.tools.get("set_reminder") is not None else None
 
 
 __all__ = ["plan", "take"]

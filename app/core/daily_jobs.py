@@ -200,6 +200,12 @@ def _replay(siris: "SirisAI", now: datetime) -> Any:
     return replay.run(siris, now)
 
 
+def _rewordings(siris: "SirisAI", now: datetime) -> Any:
+    from app.cortex import reworded
+
+    return reworded.nightly(siris, now)
+
+
 def _model_trial(siris: "SirisAI", now: datetime) -> Any:
     from app.upkeep import models
 
@@ -344,6 +350,7 @@ JOBS: list[DailyJob] = [
     DailyJob("self_test", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _self_test),
     DailyJob("top_20", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _top_20),
     DailyJob("replay", lambda s: s.settings.self_test_hour_local if s.settings.llm_provider != "none" else None, _replay),
+    DailyJob("rewordings", lambda s: s.settings.self_test_hour_local if s.settings.quick_commands and s.settings.understand_rewordings and "ollama" in (s.settings.llm_provider, s.settings.fast_llm_provider) else None, _rewordings),
     DailyJob("model_trial", lambda s: s.settings.model_trial_hour_local if s.settings.candidate_models else None, _model_trial, weekday=lambda s: s.settings.model_trial_day),
     # Last, so the self-tests at the same hour are done before the restart.
     DailyJob("update_check", lambda s: s.settings.update_check_hour_local if s.settings.update_mode != "off" else None, _update_check, again=False),

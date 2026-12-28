@@ -112,6 +112,8 @@ class ReminderStore:
         was = row.due_at.replace(tzinfo=UTC)
         try:
             at = repeat.following(row.repeat, max(was, datetime.now(UTC)), get_zone(self.timezone), was)
+        except repeat.Finished:   # "until 6", and it's 6
+            return None
         except ValueError:
             logger.exception("Reminder %s can't repeat", row.id)
             return None

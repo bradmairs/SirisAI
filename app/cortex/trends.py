@@ -179,14 +179,16 @@ def _against(avg: float, before: Rows, metric: str, name: str, unit: str) -> str
 # ---- better or worse ----
 
 _TREND = _rx(rf"(?:is|has|are|have) my (?P<what>{_M}) (?:been )?(?:going |gone |getting |got |trending )?(?:(?P<way>up|down|better|worse|higher|lower|improving|improved|dropping|dropped|rising|risen|falling|fallen|increasing|decreasing|changed?|changing))(?: (?:lately|recently|at all))?(?: (?:than|since|from|compared (?:to|with)) (?:{_P}))?"
-             rf"|(?:am i|have i been) (?P<do>sleeping|walking)(?: any)? (?P<way2>better|worse|more|less|longer)(?: (?:lately|recently))?(?: than (?:usual|before|{_P}))?|how(?:'s| is| are) my (?P<what3>{_M}) (?:trending|tracking|changing)")
+             rf"|(?:am i|have i been) (?P<do>sleeping|walking)(?: any)? (?P<way2>better|worse|more|less|longer)(?: (?:lately|recently))?(?: than (?:usual|before|{_P}))?|how(?:'s| is| are) my (?P<what3>{_M}) (?:trending|tracking|changing)"
+             rf"|(?:did|have) i (?P<do2>walk|walked|sleep|slept) (?P<way3>more|less|better|worse|longer)(?: (?:this|so far this) (?:week|month|year))? than last (?:week|month|year)"
+             rf"|(?:compare|how (?:do|does|did)) (?:my )?(?:this (?:week|month|year)(?:'s)? )?(?P<what4>{_M})(?: this (?:week|month|year))? (?:compare )?(?:to|with|and|against) last (?:week|month|year)(?:'s)?")
 
 
 def _trend(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    metric, name, unit, better, steady = which(m.group("what") or m.group("what3") or {"sleeping": "sleep", "walking": "steps"}[m.group("do").lower()])
-    way = (m.group("way") or m.group("way2") or "").lower()
+    metric, name, unit, better, steady = which(m.group("what") or m.group("what3") or m.group("what4") or ("sleep" if (m.group("do") or m.group("do2")).lower().startswith("sl") else "steps"))
+    way = (m.group("way") or m.group("way2") or m.group("way3") or "").lower()
     today = _now(siris).date()
-    against = re.search(r"\b(?:than|since|from|to|with) (last (?:week|month|year))$", m.group(0), re.I)
+    against = re.search(r"\b(?:than|since|from|to|with|and|against) (last (?:week|month|year))(?:'s)?$", m.group(0), re.I)
     if against:   # this month against last, unless this one has hardly begun
         start, end, label = span(siris, against.group(1))
         now_start = {"week": today - timedelta(days=today.weekday()), "month": today.replace(day=1), "year": date(today.year, 1, 1)}[against.group(1).split()[1].lower()]

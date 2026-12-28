@@ -1,0 +1,63 @@
+{"say": "am I going to get wet tomorrow", "means": ["will it rain tomorrow", "do I need an umbrella tomorrow"]}
+{"say": "should I take a brolly", "means": ["will it rain today"]}
+{"say": "how chilly is it out", "means": ["what's the temperature outside", "what's the weather"]}
+{"say": "is it blowing a gale out there", "means": ["how windy is it"]}
+{"say": "am I going to get burnt out there today", "means": ["what's the uv today"]}
+{"say": "what's it like out", "means": ["what's the weather", "what's the temperature outside"]}
+{"say": "when does it get dark", "means": ["when is sunset"]}
+{"say": "how toasty is the house", "means": ["what's the temperature inside"]}
+{"say": "where's the hottest spot in the house", "means": ["which room is the warmest"]}
+{"say": "have I left stuff running", "means": ["did I leave anything on", "what's still on"]}
+{"say": "are we all locked up", "means": ["is the house locked", "are all the doors locked"]}
+{"say": "what's chewing through all the electricity", "means": ["what's using the most power"]}
+{"say": "how much juice are we drawing", "means": ["how much power are we using"]}
+{"say": "is the laundry finished", "means": ["is the washing machine done", "when did the washing machine finish"]}
+{"say": "who's around at the house", "means": ["who's home"]}
+{"say": "I can't remember where I left the car", "means": null}
+{"say": "whereabouts did I leave the car", "means": ["where did I park"]}
+{"say": "what have I got happening tomorrow", "means": ["what's on tomorrow", "what do I need to do tomorrow"]}
+{"say": "how's my friday looking", "means": ["what's on friday", "what do I need to do friday", "when am I free friday"]}
+{"say": "when's my next catch up with people", "means": ["when is my next meeting"]}
+{"say": "how early do I have to be going tomorrow", "means": ["what time do I start tomorrow", "when is my first meeting tomorrow"]}
+{"say": "which jobs am I behind on", "means": ["what's overdue"]}
+{"say": "what's left for me to get done", "means": ["what's on my to do list", "what do I need to do today", "how many tasks do I have"]}
+{"say": "what do we need from the supermarket", "means": ["what's on the shopping list"]}
+{"say": "what am I eating tonight", "means": ["what's for dinner tonight", "what's for dinner"]}
+{"say": "has anyone written to me", "means": ["any new emails"]}
+{"say": "is anything turning up in the post", "means": ["any parcels coming"]}
+{"say": "is it a recycling week", "means": ["which bin is it this week"]}
+{"say": "who do I still owe money to", "means": ["how much do I owe in bills", "which bills are unpaid", "what bills are due"]}
+{"say": "how much did I blow yesterday", "means": ["what did I spend yesterday"]}
+{"say": "how much have I dropped on coffee this month", "means": ["what did I spend on coffee this month"]}
+{"say": "what's eating up my cash", "means": ["where is my money going", "what did I spend the most on"]}
+{"say": "how much more can I spend this month", "means": ["how much do I have left to spend this month"]}
+{"say": "did I get a decent night's kip", "means": ["how did I sleep last night"]}
+{"say": "how far have I walked today", "means": ["how many steps have I done today"]}
+{"say": "am I getting any lighter", "means": ["am I losing weight"]}
+{"say": "how heavy am I", "means": ["what's my weight"]}
+{"say": "am I fit to lift today", "means": ["should I train today", "what's my readiness"]}
+{"say": "what's this tune", "means": ["what song is this", "what's playing"]}
+{"say": "what's worth putting on the telly tonight", "means": ["what should I watch tonight"]}
+{"say": "how's the server coping", "means": ["is everything ok with the server"]}
+{"say": "is the net down", "means": ["is the internet working"]}
+{"say": "how many gadgets are connected", "means": ["how many devices are on the wifi"]}
+{"say": "has anything stuffed up today", "means": ["what went wrong today", "is anything broken"]}
+{"say": "what have you been up to for me this week", "means": ["what have you done for me this week"]}
+{"say": "fill me in on what I missed", "means": ["did I miss anything", "what needs my attention", "what happened while I was out"]}
+{"say": "who invented the telephone", "means": null}
+{"say": "how long do I boil an egg for", "means": null}
+{"say": "what's the weather like on mars", "means": null}
+{"say": "how do I clean a dishwasher filter", "means": null}
+{"say": "what's a good name for a dog", "means": null}
+{"say": "how much does a new fridge cost", "means": null}
+{"say": "is it legal to park on a nature strip", "means": null}
+{"say": "how many people live in japan", "means": null}
+{"say": "what should I name my server", "means": null}
+{"say": "who won the footy", "means": null}
+{"say": "how do I fall asleep faster", "means": null}
+{"say": "what's the best way to save money", "means": null}
+{"say": "is coffee bad for sleep", "means": null}
+{"say": "how does a heat pump work", "means": null}
+{"say": "how much should I weigh", "means": null}
+{"say": "what's the fastest internet you can get", "means": null}
+{"say": "which movie won best picture", "means": null}

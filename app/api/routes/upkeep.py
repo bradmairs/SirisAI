@@ -263,6 +263,33 @@ def to_model_drop(said: str = "", siris: SirisAI = Depends(get_siris)) -> dict[s
     return to_model_list(siris)
 
 
+@router.get("/rewordings")
+def rewordings_list(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Other wordings SirisAI has worked out, and how the model did in its test (NEXT_VERSION, app/cortex/reworded.py)."""
+    from app.cortex import reworded
+
+    exam = siris.state.get(reworded.EXAM_KEY) or None
+    return {"items": [{**r, "means": r["means"].lstrip("!")} for r in reworded.every(siris)], "on": reworded.ready(siris), "wanted": siris.settings.understand_rewordings, "exam": exam}
+
+
+@router.delete("/rewordings")
+def rewordings_drop(said: str, siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    from app.cortex import reworded
+
+    if not reworded.forget(siris, said):
+        raise HTTPException(status_code=404, detail="That one isn't on the list any more.")
+    return rewordings_list(siris)
+
+
+@router.post("/rewordings/test")
+async def rewordings_test(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
+    """Test the model on wordings with known answers. It only picks from lists: nothing is looked up or done."""
+    from app.cortex import reworded
+
+    await reworded.exam(siris, budget=100.0)
+    return rewordings_list(siris)
+
+
 @router.get("/tools")
 def tools_overview(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
     """The tools nobody uses, and the ones hidden from the chat model (4.67, app/upkeep/tool_usage.py)."""

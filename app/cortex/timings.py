@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
 
-STAGES = ("context", "tools", "model", "tool", "answer", "first_word", "total")
+STAGES = ("wording", "context", "tools", "model", "tool", "answer", "first_word", "total")
 _RECENT: deque[dict[str, Any]] = deque(maxlen=200)
 
 
@@ -93,6 +93,7 @@ def summary(siris: "SirisAI", limit: int = 200) -> dict[str, Any]:
 
 # What each part of a turn is, in plain words, and what makes it quicker (4.66, the checks page).
 _PARTS = {
+    "wording": ("Checking for a question it knows in other words", "Turn off \"Understand other wordings\" in Settings if it hardly ever finds one."),
     "context": ("Looking in your notes and memories", "Check SIRISAI_BRAIN_KEEP_WARM is on and the embedding model is loaded."),
     "tools": ("Choosing which tools to offer", "Keep the embedding model loaded on the Ollama machine."),
     "model": ("The model deciding what to do", "A quicker model, or keeping it loaded (SIRISAI_OLLAMA_WARM_HOURS), helps most. Compare models shows both."),
