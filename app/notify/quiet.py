@@ -62,7 +62,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> str | None:
         logger.info("Couldn't send what was held", exc_info=True)
         from app.notify import outbox
 
-        if any(r["message"] == text for r in outbox.waiting(siris)):   # NEXT_VERSION: it's tried again from there
+        if any(r["message"] == text for r in outbox.waiting(siris)):   # 4.128.0: it's tried again from there
             return None
         for h in held:
             siris.pending_notifications.queue(h["message"], h["severity"], CATEGORY)
@@ -72,7 +72,7 @@ def check(siris: "SirisAI", now: datetime | None = None) -> str | None:
 
 def overnight(siris: "SirisAI", now: datetime | None = None) -> str | None:
     """With no morning briefing to read them out, what was held overnight is sent when the quiet hours end
-    (NEXT_VERSION). It used to wait for a briefing that never came."""
+    (4.128.0). It used to wait for a briefing that never came."""
     from app.notify import routing
 
     if siris.settings.briefing_hour_local is not None or siris.tools.get("notify") is None or routing.in_quiet_hours(siris, now) or until(siris, now) is not None:

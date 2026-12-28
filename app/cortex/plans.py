@@ -114,7 +114,7 @@ def said(rows: list[dict[str, Any]]) -> str:
 
 
 def said_now(siris: "SirisAI") -> str:
-    """And when Home Assistant can't be asked, that the standing ones are missing from it (NEXT_VERSION)."""
+    """And when Home Assistant can't be asked, that the standing ones are missing from it (4.128.0)."""
     rows = everything(siris)
     if _made(siris) and not any(r["kind"] == "every" for r in rows):
         client = getattr(siris.tools.get("home_assistant_create_automation"), "_client", None)

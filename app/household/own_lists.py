@@ -1,4 +1,4 @@
-"""Your own lists (NEXT_VERSION): a packing list, a camping checklist, presents, things to ask the builder.
+"""Your own lists (4.128.0): a packing list, a camping checklist, presents, things to ask the builder.
 
 The shopping list and to-do lists are Home Assistant's and Apple Reminders'. Any other list had nowhere to live: "add
 sunscreen to the packing list" went to the model, which said it had and kept nothing. These are kept by SirisAI, ticked

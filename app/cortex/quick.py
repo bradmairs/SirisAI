@@ -544,7 +544,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     try:
         if (step := cooking.command(siris, text) or cooking.command(siris, spoken.tidy(text))) is not None:   # 4.127.0: "next", with a recipe open
             return step if not ({o.tool for o in step.options} if isinstance(step, Question) else {step.tool}) & excluded else None
-        if (listed := own_lists.command(siris, text) or own_lists.command(siris, spoken.tidy(text))) is not None:   # NEXT_VERSION: "add sunscreen to the packing list"
+        if (listed := own_lists.command(siris, text) or own_lists.command(siris, spoken.tidy(text))) is not None:   # 4.128.0: "add sunscreen to the packing list"
             return listed if listed.tool not in excluded else None
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
         text = carry_on.first(siris, conversation_id, text) or text   # 4.119.0: "stop it", straight after a timer

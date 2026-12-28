@@ -54,7 +54,7 @@ def _find_list(siris: "SirisAI", setting: str, words: tuple[str, ...]) -> str | 
 
 
 def _items(siris: "SirisAI", entity_id: str | None, unread: list[str] | None = None) -> list[str]:
-    """What's on it. One that can't be read is named in `unread`, since that isn't an empty pantry (NEXT_VERSION)."""
+    """What's on it. One that can't be read is named in `unread`, since that isn't an empty pantry (4.128.0)."""
     if not entity_id or _ha(siris) is None:
         return []
     try:

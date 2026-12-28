@@ -1,4 +1,4 @@
-"""Alerts the phone never got (NEXT_VERSION).
+"""Alerts the phone never got (4.128.0).
 
 A push was tried once. With the internet or ntfy down it went onto one card, which the next failure wrote over and the
 next success closed, so what it said was gone. Now each one waits here and is tried again; once the phone can be reached

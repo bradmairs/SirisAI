@@ -8,6 +8,19 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.128.0 — 2026-12-28
+
+- **Your own lists.** "Make a packing list for Bali", "make a camping checklist", "add sunscreen to it", "tick off the torch", "what's left to pack?", "I've packed the keys", "delete the camping list" and "bring it back". SirisAI keeps them itself, so they work with Home Assistant or the model off. Shopping and to-do lists stay where they are
+- "Go through my packing list" asks about one thing at a time: say yes, skip, go back or stop. "Start it again" unticks everything for next time
+- A packing list starts from your trip in the calendar and the weather there, or from the last one you made
+- **Alerts your phone never got now arrive late instead of never.** They were tried once, and with the internet or ntfy down, what they said was lost. They wait, are tried again, and arrive together with their times. "Time to go" isn't sent late. The Inbox card lists everything that's waiting
+- A reminder that couldn't be sent three times in a row (over in a couple of minutes) still arrives once your phone can be reached
+- What's held in quiet hours is sent when they end if you have the morning briefing turned off. It waited for a briefing that never came
+- Recipes on a speaker: the ingredients are read a few at a time ("go on" for more), and "1 1/2 tsp" is said as "1 and a half teaspoons"
+- "Next" in another room is that room's music, not the recipe being cooked in the kitchen
+- Questions about the recipe that's open ("can I use margarine?") are answered with the recipe in view
+- A pantry list, calendar, forecast, film library or Home Assistant that couldn't be read is said to be unread, not empty
+
 ## 4.127.0 — 2026-12-28
 
 - Cook along, hands free. "How do I make pancakes?", "let's cook a lamb roast", "find me a recipe for banana bread" or "let's cook dinner" (tonight's meal plan) finds a recipe on the web and says what you'll need. Then "next", "go back", "say that again", "step 3", "how much flour?", "make it for 6", "halve it", "start the timer" (the time in the step you're on), "add the ingredients to my list" (without what's there or in the pantry), "another one" and "stop cooking".

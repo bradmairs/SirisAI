@@ -23,7 +23,7 @@ def for_speech(text: str) -> str:
     return measures(text)
 
 
-# NEXT_VERSION: "1 1/2 tsp" and "350°F (175°C)" were read out as they're written.
+# 4.128.0: "1 1/2 tsp" and "350°F (175°C)" were read out as they're written.
 _GLYPHS = {"½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8"}
 _PARTS = {"1/2": "a half", "1/4": "a quarter", "3/4": "three quarters", "1/3": "a third", "2/3": "two thirds", "1/8": "an eighth"}
 _UNITS = {"tsp": "teaspoon", "tsps": "teaspoon", "tbsp": "tablespoon", "tbsps": "tablespoon", "tbs": "tablespoon", "g": "gram", "kg": "kilo", "mg": "milligram", "ml": "mil", "l": "litre", "cm": "centimetre", "mm": "millimetre",

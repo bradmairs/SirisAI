@@ -46,7 +46,7 @@ def _client(siris: "SirisAI", kind: str) -> Any:
     return getattr(siris.tools.get("radarr_list_movies" if kind == "film" else "sonarr_list_series"), "_client", None)
 
 
-_unread: dict[tuple[int, str], float] = {}   # NEXT_VERSION: when it last didn't answer, so "not here" isn't said of a library nobody read
+_unread: dict[tuple[int, str], float] = {}   # 4.128.0: when it last didn't answer, so "not here" isn't said of a library nobody read
 
 
 def _library(siris: "SirisAI", kind: str) -> list[dict[str, Any]]:

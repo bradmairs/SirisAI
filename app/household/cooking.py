@@ -52,7 +52,7 @@ def current(siris: "SirisAI", within: timedelta = KEPT_FOR) -> dict[str, Any] | 
 def _keep(siris: "SirisAI", now: dict[str, Any]) -> None:
     from app.cortex import here
 
-    room = here.room() or now.get("room")   # NEXT_VERSION: where it's being cooked, so "next" in another room isn't about it
+    room = here.room() or now.get("room")   # 4.128.0: where it's being cooked, so "next" in another room isn't about it
     siris.state.set(NOW_KEY, {**now, "touched": datetime.now(UTC).isoformat(), **({"room": room} if room else {})})
 
 
@@ -171,7 +171,7 @@ AT_ONCE = 5   # ingredients said at a time, out loud
 
 
 def _needs(now: dict[str, Any], start: int = 0) -> str:
-    """All of them to read; a few at a time to listen to (NEXT_VERSION)."""
+    """All of them to read; a few at a time to listen to (4.128.0)."""
     from app.cortex import here
 
     rows = lines(now)

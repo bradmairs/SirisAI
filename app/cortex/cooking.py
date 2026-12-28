@@ -80,7 +80,7 @@ def command(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     if cooking.current(siris, SOON) is None:
         return None
     if here.room() and now.get("room") and here.room() != now["room"]:
-        return None   # NEXT_VERSION: "next" in the lounge is a song, while somebody's cooking in the kitchen
+        return None   # 4.128.0: "next" in the lounge is a song, while somebody's cooking in the kitchen
     if now.get("told") and _MORE.match(text):
         return cook("more")
     if _NEXT.match(text) or _NEXT_ASKED.match(text) and cooking.current(siris, JUST) is not None:

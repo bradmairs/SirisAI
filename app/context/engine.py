@@ -105,7 +105,7 @@ def _earlier_chats(siris: "SirisAI", prompt: str, limit: int = 3) -> list[str]:
 
 
 def _in_hand(siris: "SirisAI") -> list[str]:
-    """The recipe that's open, or the list being gone through (NEXT_VERSION): "can I use margarine?" is about it."""
+    """The recipe that's open, or the list being gone through (4.128.0): "can I use margarine?" is about it."""
     try:
         from app.household import cooking, own_lists
 

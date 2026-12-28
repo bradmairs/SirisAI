@@ -52,7 +52,7 @@ def room() -> str | None:
 
 
 def set_aloud(on: bool) -> None:
-    """Whether this turn's answer is spoken, so a long list is given a few at a time (NEXT_VERSION)."""
+    """Whether this turn's answer is spoken, so a long list is given a few at a time (4.128.0)."""
     _aloud.set(on)
 
 

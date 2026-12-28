@@ -1,4 +1,4 @@
-"""The `my_lists` tool (NEXT_VERSION) -- see app/household/own_lists.py."""
+"""The `my_lists` tool (4.128.0) -- see app/household/own_lists.py."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Your own lists, by voice and without the model (NEXT_VERSION, app/household/own_lists.py).
+"""Your own lists, by voice and without the model (4.128.0, app/household/own_lists.py).
 
 "Make a packing list for Bali", "add sunscreen to it", "what's left to pack?", "go through my packing list". A name that's
 one of Home Assistant's lists stays there: this is for the ones that aren't.
