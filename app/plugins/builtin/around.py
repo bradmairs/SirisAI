@@ -1,6 +1,7 @@
 """Around the house by voice (4.98.0): phrases you teach it, announcements, quiet for a while, what's lent and borrowed, a stopwatch.
 
 - **teach_phrase / taught_phrases / forget_phrase**: "when I say movie time, dim the lounge lights" (app/cortex/taught.py).
+- **set_manner**: "bring Jarvis back", "talk plainly", "call me Alex" (app/cortex/manner.py).
 - **announce**: "tell everyone dinner's ready", on every voice satellite, or in one room.
 - **be_quiet**: "don't disturb me for an hour" (app/notify/quiet.py). Reminders and anything urgent still come through.
 - **lend / lent_and_borrowed / returned**: "I lent the drill to Sam", "who has my drill?" (app/household/loans.py).
@@ -66,6 +67,19 @@ class ForgetPhraseTool(_Mine):
         from app.cortex import taught
 
         return taught.forget(self._siris, phrase)
+
+
+class SetMannerTool(_Mine):
+    name = "set_manner"   # NEXT_VERSION
+    description = ("Change how SirisAI talks to the user, only when they ask: its Jarvis personality on or off ('bring Jarvis back', 'talk plainly'), "
+                   "or what it calls them ('call me Alex', 'stop calling me sir').")
+    permission = ToolPermission.SAFE_ACTION
+    parameters = _args(style={"type": "string", "enum": ["jarvis", "plain"]}, call_me=_text("A name, 'sir', or empty for nothing. Leave out to keep it."))
+
+    def run(self, style: str = "", call_me: str | None = None, **kwargs: Any) -> Any:
+        from app.cortex import manner
+
+        return manner.change(self._siris, style, call_me)
 
 
 class AnnounceTool(_Mine):
@@ -158,4 +172,4 @@ class StopwatchTool(_Mine):
         return {"message": f"{gone[0].upper()}{gone[1:]} so far."}
 
 
-AROUND_TOOLS = (TeachPhraseTool, TaughtPhrasesTool, ForgetPhraseTool, BeQuietTool, LendTool, LentAndBorrowedTool, ReturnedTool, StopwatchTool)
+AROUND_TOOLS = (SetMannerTool, TeachPhraseTool, TaughtPhrasesTool, ForgetPhraseTool, BeQuietTool, LendTool, LentAndBorrowedTool, ReturnedTool, StopwatchTool)

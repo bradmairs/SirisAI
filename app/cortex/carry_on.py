@@ -88,7 +88,7 @@ class _Turn:
     """What was said just before, what it ran, and what was answered."""
 
     def __init__(self, siris: "SirisAI", conversation_id: str, text: str) -> None:
-        from app.cortex import followed
+        from app.cortex import followed, voiced
 
         self.siris, self.conversation_id = siris, conversation_id
         self.said = followed.earlier(siris, conversation_id, text)
@@ -106,7 +106,7 @@ class _Turn:
             if m["role"] == "tool":
                 self.ran.insert(0, m)
             elif m["role"] == "assistant" and not self.answer:
-                self.answer = str(m.get("content") or "")
+                self.answer = voiced.plain(str(m.get("content") or ""))
 
     @property
     def was(self) -> str:

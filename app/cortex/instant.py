@@ -38,6 +38,7 @@ class Instant:
     optional: bool = False   # several calls: answer from whichever are set up
     skipped: list[int] = field(default_factory=list)
     offer: Callable[[], tuple[list[Any], str]] | None = None   # 4.88.0: what a "yes" would do, and the question (app/cortex/offer.py)
+    as_is: bool = False   # NEXT_VERSION: someone else's words, or ones already said: nothing is added (app/cortex/voiced.py)
 
 
 class _Miss(Exception):
@@ -1093,6 +1094,7 @@ _ABILITIES = [
     (("sirisos_facts",), "Your money and your year", ["what did I spend on fuel last month?", "what's left in groceries?", "how are my goals going?", "what did I do last Saturday?"]),
     (("health_log",), "Logging", ["I had a coffee", "log 500 ml of water", "I weigh 82.5"]),
     (("did_it",), "When you last did it", ["I changed the water filter", "when did I last change the water filter?"]),
+    (("set_manner",), "How I talk to you", ["bring Jarvis back", "talk plainly", "call me Alex"]),
     (("lend",), "Who has what", ["I lent the drill to Sam", "who has my drill?"]),
     (("teach_phrase",), "Your own phrases", ["when I say movie time, dim the lounge lights", "what couldn't you do this week?"]),
     (("plex_search", "sonarr_queue", "radarr_queue"), "TV and films", ["what's playing on Plex?", "what's downloading?"]),
@@ -1226,7 +1228,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in
         return found
     if _AGAIN.match(text) and (last := _last_said(siris, conversation_id)):   # 4.91.0
-        return Instant([], lambda: last)
+        return Instant([], lambda: last, as_is=True)
     if _WHAT_HEARD.match(text) and (before := _last_said(siris, conversation_id, "user")):   # 4.99.0
         return Instant([], lambda: f"I heard: \"{before}\".")
     if (worked := sums.answer(text, _now(siris).date()) or sums.chance(text) or sums.clock_left(text, _now(siris))) is not None:   # 4.87.0

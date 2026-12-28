@@ -25,6 +25,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from app.cortex import voiced
 from app.notify import quiet
 
 if TYPE_CHECKING:
@@ -103,7 +104,8 @@ def announce(siris: "SirisAI", event: dict[str, Any], camera: str) -> dict[str, 
             ).get("description") or ""
         except Exception:
             description = ""
-    sir = " sir," if (siris.settings.persona_style or "").lower() == "jarvis" else ""
+    who = voiced.called(siris.settings) if voiced.on(siris.settings) else ""
+    sir = f" {who}," if who else ""
     where = camera.replace("_", " ")
     message = f"Someone's at the {where}" + (f":{sir} {description.strip()}" if description else ".")
     parcel = expected_parcel(siris, description)

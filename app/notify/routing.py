@@ -22,6 +22,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from app.cortex import voiced
 from app.core import clock
 from app.notify import quiet
 from app.notify.client import NotifyClient, _ntfy_priority
@@ -114,7 +115,8 @@ class RoutedNotifyClient:
     def _announce(self, message: str, title: str | None, priority: str | None) -> None:
         aid = next(_ids)
         with self._lock:
-            self._announcements[aid] = {"id": aid, "title": title or "", "message": message, "at": datetime.now(UTC).isoformat()}
+            self._announcements[aid] = {"id": aid, "title": title or "", "message": message, "at": datetime.now(UTC).isoformat(),
+                                        "say": voiced.aloud(self._siris.settings, message, title)}
         timer = threading.Timer(SPOKEN_TIMEOUT, self._fall_back, args=(aid, priority))
         timer.daemon = True
         timer.start()

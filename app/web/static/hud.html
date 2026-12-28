@@ -443,7 +443,7 @@
       announced.add(a.id);
       if (recording) stopRecording(true);   // don't transcribe ourselves
       try {
-        const text = a.title && !a.title.startsWith("SirisAI") ? `${a.title}. ${a.message}` : a.message;
+        const text = a.say || (a.title && !a.title.startsWith("SirisAI") ? `${a.title}. ${a.message}` : a.message);
         const response = await fetch("/siris/voice/speak", {
           method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ text }),
         });

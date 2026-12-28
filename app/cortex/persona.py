@@ -5,7 +5,8 @@ SIRISAI_PERSONA_STYLE picks a built-in voice ("jarvis", the default, or
 Both are on the Settings page. The Jarvis style is modelled on the film
 assistant's manner, not its words: brief, unflappable, quietly witty,
 British in register, addressing the user as "sir", and reporting what's been
-done rather than asking whether to proceed. It also says, in plain terms,
+done rather than asking whether to proceed. Replies worded without the model get
+the same manner in app/cortex/voiced.py. It also says, in plain terms,
 never to show tool calls, JSON or code unless asked: the main way a small
 local model gave itself away.
 """
@@ -13,6 +14,8 @@ local model gave itself away.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+from app.cortex import voiced
 
 if TYPE_CHECKING:
     from app.core.config import Settings
@@ -54,7 +57,7 @@ FILLERS = {
 
 def filler(settings: "Settings", turn: int = 0) -> str:
     lines = FILLERS.get((settings.persona_style or "").strip().lower(), FILLERS["plain"])
-    return lines[turn % len(lines)]
+    return voiced.to_them(settings, lines[turn % len(lines)])
 
 
 # 7.17: what's said when you cut a reply off with "stop".
@@ -62,4 +65,4 @@ STOPPED = {"jarvis": "Of course, sir.", "plain": "Okay."}
 
 
 def stopped(settings: "Settings") -> str:
-    return STOPPED.get((settings.persona_style or "").strip().lower(), STOPPED["plain"])
+    return voiced.to_them(settings, STOPPED.get((settings.persona_style or "").strip().lower(), STOPPED["plain"]))
