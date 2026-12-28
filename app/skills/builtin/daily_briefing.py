@@ -134,10 +134,11 @@ class DailyBriefingSkill(Skill):
             from datetime import UTC, datetime, timedelta
 
             from app.core.clock import get_zone
+            from app.reminders import apple
 
             zone = get_zone(siris.settings.timezone)
             end_of_day = datetime.now(zone).replace(hour=23, minute=59, second=59).astimezone(UTC)
-            due = [r for r in siris.reminders.list_pending() if datetime.fromisoformat(r["due_at"]).replace(tzinfo=UTC) <= end_of_day]
+            due = [r for r in apple.every(siris) if datetime.fromisoformat(r["due_at"]).replace(tzinfo=UTC) <= end_of_day]
             if due:
                 briefing["reminders_today"] = [r["message"] for r in due]
         except Exception:

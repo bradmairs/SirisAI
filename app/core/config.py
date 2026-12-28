@@ -652,6 +652,9 @@ class Settings(BaseSettings):
     # An everyday question in words SirisAI doesn't know: the local model picks which known one it is (app/cortex/reworded.py).
     # Only once that model has passed a test here.
     understand_rewordings: bool = True
+    # "Remind me to..." goes on the task list in SirisOS, which is Apple Reminders (app/reminders/apple.py). Timers,
+    # alarms and what doesn't fit there stay here. False: every reminder is SirisAI's own.
+    reminders_in_apple: bool = True
     # Also match tools by meaning when an embedding model is configured
     # (SIRISAI_EMBEDDING_PROVIDER=ollama) -- see app/plugins/selector.py.
     tool_selection_semantic: bool = True

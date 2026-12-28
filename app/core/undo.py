@@ -134,14 +134,19 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     """(what was done, the steps that undo it) or None when it can't be undone."""
     if name == "home_assistant_call_service":
         return _reverse_several(arguments, result, prior) if isinstance(prior, list) else _reverse_service_call(arguments, result, prior)
+    if name in ("set_reminder", "reminder_to_apple") and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):   # NEXT_VERSION
+        return f"put a reminder in Apple Reminders: {result.get('title') or result.get('message', '')}"[:120], [{"unsafe": "I can't take one off Apple Reminders. Delete it there or in SirisOS."}]
+    if name == "change_reminder" and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):
+        was = result.get("was") or {}
+        return (f"moved {was['message']}"[:120], [{"tool": "task_move", "arguments": {"task": was["message"], "id": result["id"], "due": was["due"], "time": was["time"], "back": True}}]) if was.get("due") and was.get("time") else None
     if name in ("set_reminder", "snooze_reminder") and isinstance(result, dict) and result.get("id") is not None:
-        back = [{"tool": "set_reminder", "arguments": {"message": r["message"], "at": f"{r['due_at']}+00:00"}} for r in result.get("instead_of") or []]
+        back = [{"tool": "set_reminder", "arguments": {"message": r["message"], "at": f"{r['due_at']}+00:00", "here": True}} for r in result.get("instead_of") or []]
         return (f"set a reminder: {result.get('message', '')}"[:120], [{"tool": "cancel_reminder", "arguments": {"reminder_id": result["id"]}}, *back])
     if name in ("cancel_reminder", "change_reminder") and isinstance(result, dict) and isinstance(result.get("was"), dict):   # 4.90.0
         was = result["was"]
         ends = [{"tool": "cancel_reminder", "arguments": {"reminder_id": i}} for i in (result.get("id"), result.get("next_id")) if i and name == "change_reminder"]
         return (f"{'cancelled' if name == 'cancel_reminder' else 'changed'} a reminder: {was['message']}"[:120],
-                [{"tool": "set_reminder", "arguments": {"message": was["message"], "at": f"{was['due_at']}+00:00", **({"repeat": was["repeats"]} if was.get("repeats") else {})}}, *ends])
+                [{"tool": "set_reminder", "arguments": {"message": was["message"], "at": f"{was['due_at']}+00:00", "here": True, **({"repeat": was["repeats"]} if was.get("repeats") else {})}}, *ends])
     if name.startswith("calendar_") and isinstance(result, dict):   # 4.91.0
         title, was = result.get("summary") or arguments.get("summary"), result.get("was") or {}
         if name == "calendar_create_event" and result.get("start"):

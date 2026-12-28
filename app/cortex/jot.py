@@ -138,13 +138,18 @@ def timers_left(rows: list[dict[str, Any]], what: str = "", now: datetime | None
 
 
 def _cancel(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
+    from app.cortex import change
     from app.cortex.quick import QuickPlan
+    from app.reminders import apple
 
     m = _CANCEL.match(text)
     if m is None or siris.tools.get("cancel_reminder") is None:
         return None
     timer, what = m.group("kind").lower() == "timer", (m.group("what") or m.group("what2") or "")
     rows = _named([r for r in siris.reminders.list_pending() if _is_timer(r) == timer], what)
+    if not rows and not timer and what:   # it's in Apple Reminders, where it can only be ticked off
+        there = _named(apple.rows(siris), what)
+        return change.cant_cancel(there[0]) if len(there) == 1 else None
     if not 1 <= len(rows) <= 5:
         return None
 

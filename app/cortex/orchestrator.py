@@ -615,6 +615,7 @@ class Cortex:
                 output = result.tool_call.result
                 reply = ((output or {}).get("message") or (output or {}).get("text")) if isinstance(output, dict) else None
                 reply = reply or "Done."
+            reply = quick.told(reply, result.tool_call.result)
             if (check := outcome.take(planned.tool)) is not None:   # 4.107.0: not "Done" when it isn't
                 reply = f"{outcome.instead(reply, check)} {outcome.promise(self._again(siris, planned.tool, planned.arguments))}"
             result.response = reply
@@ -667,7 +668,7 @@ class Cortex:
                 self._bad.append(check.detail)
                 self._not_so = "again" if self._again(siris, step.tool, step.arguments) or self._not_so == "again" else "look"
                 continue
-            said.append(step.reply or (str(output["message"]) if isinstance(output, dict) and output.get("message") else "Done."))
+            said.append(quick.told(step.reply or (str(output["message"]) if isinstance(output, dict) and output.get("message") else "Done."), output))
         return said, ran, failed, None
 
     async def _mixed(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
@@ -841,7 +842,7 @@ class Cortex:
             if (check := outcome.take(option.tool)) is not None:   # 4.107.0
                 said.append(f"{outcome.instead(option.reply or '', check)} {outcome.promise(self._again(siris, option.tool, option.arguments))}")
                 continue
-            said.append(option.reply if option.reply and option.reply != "Done." else str(told) if told else f"Done, the {option.label}.")
+            said.append(quick.told(option.reply if option.reply and option.reply != "Done." else str(told) if told else f"Done, the {option.label}.", result.tool_call.result))
         if len(options) == 1 and phrase:
             try:
                 quick.learn(siris, phrase, options[0].tool, options[0].arguments)

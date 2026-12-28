@@ -46,6 +46,7 @@ _PERSONAL_TOOLS = {
     "errands",  # what you asked it to look into
     "planned_actions", "cancel_planned_action", "schedule_change", "schedule_move",  # 4.103.0: when the house does what, as in SirisOS's list
     "task_add", "task_done", "task_move",  # 4.115.0
+    "reminder_to_apple",
     "sirisos_facts",  # 4.100.0: spending, goals, where you've been
 }
 

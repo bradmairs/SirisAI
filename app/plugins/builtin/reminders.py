@@ -3,12 +3,16 @@ scheduler's job (app/core/scheduler.py), which pushes a notification when a
 reminder comes due."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.core.clock import get_zone, to_local
 from app.plugins.base import Tool, ToolPermission
+from app.reminders import apple
 from app.reminders import repeat as repeating
 from app.reminders.service import ReminderStore, parse_when
+
+if TYPE_CHECKING:
+    from app.core.siris import SirisAI
 
 SNOOZE_MINUTES = 10
 SNOOZE_WITHIN = timedelta(hours=6)
@@ -17,7 +21,7 @@ SNOOZE_WITHIN = timedelta(hours=6)
 class SetReminderTool(Tool):
     name = "set_reminder"
     description = (
-        "Set a reminder or timer that sends the user a push notification when it comes due. "
+        "Set a reminder or timer that alerts the user when it comes due. A reminder goes into their Apple Reminders when it can. "
         "For 'set a timer for 10 minutes' or 'remind me in an hour' pass in_minutes. For 'remind me at "
         "7pm' or 'tomorrow at 07:30' pass at (a clock time like '19:00' or '7:30pm', or a date-time like "
         "'2026-09-27T07:30' in the user's timezone -- work the date out from the current date/time you were given). "
@@ -36,11 +40,12 @@ class SetReminderTool(Tool):
         "required": ["message"],
     }
 
-    def __init__(self, store: ReminderStore, timezone: str) -> None:
+    def __init__(self, store: ReminderStore, timezone: str, siris: "SirisAI | None" = None) -> None:
         self._store = store
         self._timezone = timezone
+        self._siris = siris
 
-    def run(self, message: str = "", in_minutes: float | None = None, at: str | None = None, repeat: str | None = None, **kwargs: Any) -> Any:
+    def run(self, message: str = "", in_minutes: float | None = None, at: str | None = None, repeat: str | None = None, here: bool = False, **kwargs: Any) -> Any:
         if (in_minutes is None) == (not at):
             raise ValueError("Give exactly one of in_minutes or at.")
         now = datetime.now(UTC)
@@ -57,27 +62,39 @@ class SetReminderTool(Tool):
             zone = get_zone(self._timezone)
             kept = repeating.rule(repeat, due.astimezone(zone))
             due = repeating.following(kept, due - timedelta(seconds=61), zone)   # the first day it fits, from the one given
+        note = None
+        # `here` is for putting back one that was SirisAI's own ("undo that").
+        if not here and message and self._siris is not None and apple.on(self._siris) and not apple.stays(message) and (kept or due > now + apple.SOON):
+            if apple.repeats(kept) is None:
+                note = apple.WONT_REPEAT
+            elif (there := apple.put(self._siris, message, due, kept)) is not None:
+                return {**there, "due_local": to_local(there["due_at"], self._timezone)}
+            else:
+                note = apple.DIDNT_TAKE
         reminder = self._store.create(message or "Reminder", due, kept)
-        return {**reminder, "due_local": to_local(reminder["due_at"], self._timezone)}
+        return {**reminder, "due_local": to_local(reminder["due_at"], self._timezone), **({"note": note} if note else {})}
 
 
 class ListRemindersTool(Tool):
     name = "list_reminders"
-    description = "List pending reminders and timers, soonest first."
+    description = "List pending reminders and timers, soonest first. Ones marked in Apple Reminders are on the user's own list there."
     permission = ToolPermission.READ
     parameters = {"type": "object", "properties": {}, "required": []}
 
-    def __init__(self, store: ReminderStore, timezone: str) -> None:
+    def __init__(self, store: ReminderStore, timezone: str, siris: "SirisAI | None" = None) -> None:
         self._store = store
         self._timezone = timezone
+        self._siris = siris
 
-    def run(self, **kwargs: Any) -> Any:
-        return [{**r, "due_local": to_local(r["due_at"], self._timezone)} for r in self._store.list_pending()]
+    def run(self, only_here: bool = False, **kwargs: Any) -> Any:
+        """`only_here`: timers and alarms are never in Apple Reminders, so nothing is asked of SirisOS."""
+        rows = self._store.list_pending() if only_here or self._siris is None else apple.every(self._siris)
+        return [{**r, "due_local": to_local(r["due_at"], self._timezone)} for r in rows]
 
 
 class CancelReminderTool(Tool):
     name = "cancel_reminder"
-    description = "Cancel a pending reminder or timer by its id (from list_reminders). A repeating one stops for good."
+    description = "Cancel a pending reminder or timer by its id (from list_reminders). A repeating one stops for good. Not one in Apple Reminders: tick that off with task_done if it's done."
     permission = ToolPermission.SAFE_ACTION
     parameters = {
         "type": "object",
@@ -89,6 +106,8 @@ class CancelReminderTool(Tool):
         self._store = store
 
     def run(self, reminder_id: int = 0, **kwargs: Any) -> Any:
+        if apple.is_one(reminder_id):
+            raise ValueError(apple.CANT_DELETE)
         was = self._store.get(reminder_id)
         if not self._store.cancel(reminder_id):
             raise ValueError(f"No pending reminder with id {reminder_id}.")
@@ -106,7 +125,7 @@ class ChangeReminderTool(Tool):
     parameters = {
         "type": "object",
         "properties": {
-            "reminder_id": {"type": "integer", "description": "The reminder's id, from list_reminders."},
+            "reminder_id": {"type": ["integer", "string"], "description": "The reminder's id, from list_reminders."},
             "at": {"type": "string", "description": "The new time: '19:00', '7:30pm' (next occurrence) or an ISO date-time. Leave out to keep it."},
             "message": {"type": "string", "description": "What it should say instead. Leave out to keep it."},
             "repeat": {"type": "string", "description": "How it should repeat, e.g. 'every tuesday', or 'never' to stop repeating. Leave out to keep it."},
@@ -115,11 +134,20 @@ class ChangeReminderTool(Tool):
         "required": ["reminder_id"],
     }
 
-    def __init__(self, store: ReminderStore, timezone: str) -> None:
+    def __init__(self, store: ReminderStore, timezone: str, siris: "SirisAI | None" = None) -> None:
         self._store = store
         self._timezone = timezone
+        self._siris = siris
 
-    def run(self, reminder_id: int = 0, at: str | None = None, message: str | None = None, repeat: str | None = None, only_this_time: bool = False, **kwargs: Any) -> Any:
+    def run(self, reminder_id: int | str = 0, at: str | None = None, message: str | None = None, repeat: str | None = None, only_this_time: bool = False, **kwargs: Any) -> Any:
+        if apple.is_one(reminder_id):
+            if self._siris is None or not apple.on(self._siris):
+                raise ValueError(f"No pending reminder with id {reminder_id}.")
+            there = parse_when(at, self._timezone, datetime.now(UTC)) if at else None
+            if there is not None and there <= datetime.now(UTC):
+                raise ValueError("That time has already passed. Give a future time.")
+            return apple.change(self._siris, str(reminder_id), there, message, repeat)
+        reminder_id = int(reminder_id)
         was = self._store.get(reminder_id)
         if was is None or was["status"] != "pending":
             raise ValueError(f"No pending reminder with id {reminder_id}.")
@@ -180,3 +208,20 @@ class SnoozeReminderTool(Tool):
         again = self._store.create(last["message"], now + timedelta(minutes=float(in_minutes)))
         return {**again, "due_local": to_local(again["due_at"], self._timezone),
                 **({"instead_of": [{"message": r["message"], "due_at": r["due_at"]} for r in before]} if before else {})}
+
+
+class ReminderToAppleTool(Tool):
+    name = "reminder_to_apple"
+    description = "Move one of SirisAI's own reminders into the user's Apple Reminders, when they ask for that. Its id comes from list_reminders."
+    permission = ToolPermission.SAFE_ACTION
+    parameters = {
+        "type": "object",
+        "properties": {"reminder_id": {"type": "integer", "description": "The reminder's id, from list_reminders."}},
+        "required": ["reminder_id"],
+    }
+
+    def __init__(self, siris: "SirisAI") -> None:
+        self._siris = siris
+
+    def run(self, reminder_id: int = 0, **kwargs: Any) -> Any:
+        return apple.bring(self._siris, int(reminder_id))

@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 # name -> (group, label, help, needs a restart)
 EDITABLE: dict[str, tuple[str, str, str, bool]] = {
+    "reminders_in_apple": ("Life admin", "Put reminders in Apple Reminders", "Through SirisOS. Timers and alarms stay here", False),
     "bills_hour_local": ("Life admin", "Check email for bills (hour)", "Blank: off", False),
     "things_email_hour_local": ("Life admin", "Check email for receipts (hour)", "Blank: off", False),
     "bills_warn_days": ("Life admin", "Warn about bills (days ahead)", "", False),

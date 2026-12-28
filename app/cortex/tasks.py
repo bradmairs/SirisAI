@@ -364,13 +364,19 @@ def _add(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPlan
     return _adding(siris, _title(w.rest), w) if w is not None else None
 
 
+def _told(siris: "SirisAI", said: str, conversation_id: str | None) -> dict[str, Any] | None:
+    """The task "it" is: one just listed, or a reminder just set, when that's in Apple Reminders."""
+    known = that.one(siris, conversation_id, said, "task", "reminder")
+    return known if known is None or known.get("title") else {**known, "title": known.get("message")} if str(known.get("id")).startswith("sirisos:") else None
+
+
 def _found(siris: "SirisAI", said: str, conversation_id: str | None) -> list[dict[str, Any]]:
     """The open tasks `said` could be: one it has just told you about, or by name."""
-    if _IT.match(said) and (known := that.one(siris, conversation_id, said, "task")) is not None:
+    if _IT.match(said) and (known := _told(siris, said, conversation_id)) is not None:
         return [known]
     if _PLAIN_IT.match(said) or re.fullmatch(that._NTH, said, re.I):  # noqa: SLF001
         return []
-    return named(siris, re.sub(r"^(?:the|my) | (?:task|one)$", "", said.strip(), flags=re.I))
+    return named(siris, re.sub(r"^(?:the|my) | (?:task|one|reminder)$", "", said.strip(), flags=re.I))
 
 
 def _choose(found: list[dict[str, Any]], build: Any) -> "QuickPlan | Question | None":
@@ -412,7 +418,7 @@ def _tick(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPla
     rest = said[len(verb):].strip()
     if verb in ("done", "did", "finished", "completed") and rest:
         if _IT.match(rest):
-            known = that.one(siris, conversation_id, rest, "task")
+            known = _told(siris, rest, conversation_id)
             return _ticking(known) if known else None
         found = [r for r in named(siris, rest) if words(rest) in (words(r["title"]), words(r["title"]) - {"do", "finish"})]
         return _ticking(found[0]) if len(found) == 1 else None
@@ -575,7 +581,52 @@ def _undated(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("sirisos_facts", {"topic": "tasks"})], say)
 
 
-SHAPES = [("move everything", _EVERYTHING, _everything), ("task due", _WHEN_DUE, _when_due), ("ticked off", _DID, _did), ("no date", _UNDATED, _undated)]
+_BRING = _rx(r"(?:move|put|send|copy|bring|transfer)(?: over)? (?:all (?:of )?)?(?:my|the|your|those|these)(?: old| other| existing| sirisai)* reminders (?:over )?(?:to|into|in|onto) (?:my )?(?:apple )?reminders(?: app)?|(?:move|put) (?:all (?:of )?)?(?:my|the|your)(?: old| other| existing)* reminders (?:into|in|to) apple")
+
+
+def _bring(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """The reminders set before they went to Apple Reminders. Read out first; each is only ended here once it's there."""
+    from app.cortex.quick import QuickPlan
+    from app.reminders import apple
+
+    if not apple.on(siris) or not _ready(siris, "reminder_to_apple"):
+        return None
+    picked: list[dict[str, Any]] = []
+
+    def say(found: Any) -> str:
+        mine = [r for r in (found if isinstance(found, list) else []) if not apple.stays(str(r["message"]))]
+        picked[:] = [r for r in mine if apple.movable(r)][:MOST]
+        rest = [r for r in mine if r not in picked]
+        left = f" {_count(len(rest), 'other')} would stay with me: {_some([str(r['message']) for r in rest], 4)}. They're due very soon, or repeat in a way that doesn't fit there." if rest else ""
+        return (f"{_count(len(picked), 'reminder')} can move: {_some([str(r['message']) for r in picked], 8)}." if picked else "I'm not holding any reminders that could move." if rest else "I'm not holding any reminders.") + left
+
+    def offer() -> tuple[list[Any], str]:
+        steps = [QuickPlan("reminder_to_apple", {"reminder_id": r["id"]}, None) for r in picked]
+        return steps, f"Shall I move {'it' if len(steps) == 1 else 'them'} to Apple Reminders?" if steps else ""
+
+    return Instant([("list_reminders", {"only_here": True})], say, offer=offer)
+
+
+_REMIND = re.compile(r"^remind me (?:(?P<first>.+?) )?to (?P<what>.+)$", re.I)
+_WAITS = re.compile(r"\b(?:when|whenever|if|unless|once|until|till|before|after|as soon as|while|every|each|daily|weekly|monthly)\b", re.I)
+
+
+def remind(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
+    """"Remind me to buy milk", "remind me next week to paint the fence": no time, so it's a task for the day. Anything
+    with a time is set_reminder's (app/cortex/jot.py and dated.py), and comes first."""
+    from app.reminders import apple
+
+    m = _REMIND.match(text)
+    if m is None or _WAITS.search(text) or re.search(r"\b(?:at|in) \d", text) or not apple.on(siris) or not _ready(siris, "task_add"):
+        return None
+    try:
+        w = when(siris, f"{m.group('what')} {m.group('first') or ''}".strip())
+        return _adding(siris, _title(w.rest), w) if w is not None and not w.at and not w.repeat and w.due != [None] else None
+    except Exception:  # noqa: BLE001 - as `command`
+        return None
+
+
+SHAPES = [("reminders to Apple", _BRING, _bring), ("move everything", _EVERYTHING, _everything), ("task due", _WHEN_DUE, _when_due), ("ticked off", _DID, _did), ("no date", _UNDATED, _undated)]
 LAST = [("maybe a task due", _WHEN_DUE, _maybe_due)]
 
-__all__ = ["LAST", "SHAPES", "add", "command", "done", "matching", "move", "named", "rows", "when"]
+__all__ = ["LAST", "SHAPES", "add", "command", "done", "matching", "move", "named", "remind", "rows", "when"]

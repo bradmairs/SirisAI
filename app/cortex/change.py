@@ -16,13 +16,14 @@ from typing import TYPE_CHECKING, Any
 from app.core import clock
 from app.cortex import dated, later, spoken
 from app.cortex.clarify import Option, Question
-from app.reminders import repeat
+from app.reminders import apple, repeat
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
     from app.cortex.quick import QuickPlan
 
 _OURS = ("set_reminder", "change_reminder", "snooze_reminder")
+_THEIRS = (*_OURS, "task_add", "task_move")   # "no, make it 3", after "add a task to call the bank at 2"
 _SPAN = r"(?:(?:\d{1,3}|half an|an?|another|\d{1,3} more) ?-?(?:sec(?:ond)?|min(?:ute)?|hour|hr|day|week)s?(?: and a half)?(?: and (?:a half|\d{1,2} min(?:ute)?s?))?)"
 _IT = r"(?:it|that|this|that one|the time)"
 _NAMED = r"(?:the |my |that )(?:(?P<what>[\w' -]+?) )?(?P<kind>reminder|alarm|timer)(?: (?:to|about|for) (?P<what2>[\w' -]+?))?"
@@ -65,7 +66,24 @@ def last_result(siris: "SirisAI", conversation_id: str | None, names: tuple[str,
 
 def _just_dealt_with(siris: "SirisAI", conversation_id: str | None, pending: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
     result = last_result(siris, conversation_id, _OURS, now)
+    if result and apple.is_one(result.get("id")):
+        return _there(siris, result, now)
     return next((r for r in pending if result and r["id"] == result.get("id")), None)
+
+
+def _there(siris: "SirisAI", result: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """The one in Apple Reminders that a tool's result is about, while it's still to come."""
+    from app.cortex import jot
+
+    r = apple.row(siris, {**result, "title": result.get("title") or result.get("message")}) if apple.on(siris) else None
+    if r is not None and result.get("repeats"):
+        r["repeats"] = result["repeats"]
+    return r if r is not None and jot._due(r) > now else None  # noqa: SLF001
+
+
+def cant_cancel(r: dict[str, Any]) -> "Question":
+    """SirisAI can't take one off Apple Reminders, but it can tick it off."""
+    return Question([Option("tick it off instead", "task_done", {"task": r["message"], "id": r["id"]}, None)], text=f"{apple.CANT_DELETE} Shall I tick off \"{r['message']}\" instead?")
 
 
 def _which(siris: "SirisAI", m: re.Match[str], pending: list[dict[str, Any]], it: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -232,7 +250,11 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
     now = now or datetime.now(UTC)
     zone = clock.get_zone(siris.settings.timezone)
     pending = [r for r in siris.reminders.list_pending() if jot._due(r) > now]  # noqa: SLF001
-    it = next((r for r in pending if chosen and r["id"] == chosen["id"]), None) or _just_dealt_with(siris, conversation_id, pending, now)
+    it = next((r for r in pending if chosen and r["id"] == chosen["id"]), None) or (chosen if chosen and apple.is_one(chosen["id"]) else None) or _just_dealt_with(siris, conversation_id, pending, now)
+    if it is None and re.match(rf"^{_SAID_NO}make\b|^(?:no|sorry|wait|oops)\b", text, re.I) and (last := last_result(siris, conversation_id, _THEIRS, now)) and apple.is_one(last.get("id")):
+        it = _there(siris, last, now)
+    if any((m.groupdict().get("kind") or "").lower() == "reminder" for _, m in shapes):   # named: it may be in either place
+        pending = [*pending, *(r for r in apple.rows(siris, now) if it is None or r["id"] != it["id"]), *([it] if it and apple.is_one(it["id"]) else [])]
 
     def shifted(days: int, span: timedelta) -> Any:
         def work(r: dict[str, Any]) -> list[datetime]:
@@ -246,6 +268,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
         if kind == "drop":
             if it is None:
                 return None
+            if apple.is_one(it["id"]):
+                return cant_cancel(it)
             name = re.sub(r"\s+finished$", "", str(it["message"]))
             return QuickPlan("cancel_reminder", {"reminder_id": it["id"]}, f"Okay, cancelled: {name}.")
         rows = _which(siris, m, pending, it)

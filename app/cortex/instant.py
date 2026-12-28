@@ -555,7 +555,7 @@ def _reminders(siris: "SirisAI", m: re.Match[str]) -> Instant:
             return f"{_count(len(parts), 'alarm')}: {'; '.join(p.split(', ', 1)[1] for p in parts[:6])}." if parts else "No alarms set here. I can't see the ones in your phone's clock."
         return (f"{_count(len(parts), 'reminder')}: {'; '.join(parts[:6])}{f'; and {len(parts) - 6} more' if len(parts) > 6 else ''}." if parts else "No reminders set.") + (f" {_left(siris, _rows(found))}" if any(jot._is_timer(r) for r in _rows(found)) else "")  # noqa: SLF001
 
-    return Instant([("list_reminders", {})], say)
+    return Instant([("list_reminders", {"only_here": True} if only else {})], say)
 
 
 def _bills(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -906,7 +906,7 @@ def _left(siris: "SirisAI", rows: list[dict[str, Any]], what: str = "") -> str:
 def _timer_left(siris: "SirisAI", m: re.Match[str]) -> Instant:
     from app.cortex import jot
 
-    return Instant([("list_reminders", {})], lambda found: _left(siris, _rows(found), m.group("what") or ""))
+    return Instant([("list_reminders", {"only_here": True})], lambda found: _left(siris, _rows(found), m.group("what") or ""))
 
 
 def _degrees(value: Any) -> float:
