@@ -544,7 +544,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     try:
         if (step := cooking.command(siris, text) or cooking.command(siris, spoken.tidy(text))) is not None:   # 4.127.0: "next", with a recipe open
             return step if not ({o.tool for o in step.options} if isinstance(step, Question) else {step.tool}) & excluded else None
-        if (present := presents.command(siris, text)) is not None:   # NEXT_VERSION: "gift idea for Jo: a cookbook", "add the usual"
+        if (present := presents.command(siris, text)) is not None:   # 4.133.0: "gift idea for Jo: a cookbook", "add the usual"
             return present if all(_allowed(siris, s, excluded) for s in (present.steps if isinstance(present, later.Several) else [present])) else None
         if (listed := own_lists.command(siris, text, conversation_id) or own_lists.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.128.0: "add sunscreen to the packing list"
             return listed if listed.tool not in excluded else None

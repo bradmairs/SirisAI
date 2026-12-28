@@ -109,7 +109,7 @@ def check(siris: "SirisAI", now: datetime | None = None, raise_feed: bool = True
         pulled_as = {d.split("@", 1)[1] for d in local.get("RepoDigests") or [] if "@" in d}
         return (info["Config"]["Image"], local, pulled_as) if pulled_as else "built locally"
 
-    # Together (NEXT_VERSION): thirty containers asked one by one, each through its registry, took the best part of a minute.
+    # Together (4.133.0): thirty containers asked one by one, each through its registry, took the best part of a minute.
     running = together.each(listed, here)
     refs = list(dict.fromkeys(r[0] for r in running if isinstance(r, tuple)))
     remotes = dict(zip(refs, together.each(refs, client.remote_digest), strict=True))

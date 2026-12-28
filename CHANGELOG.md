@@ -8,6 +8,15 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.133.0 — 2026-12-28
+
+- Presents: say "gift idea for Jo: a cookbook" and it's kept, comes up when you ask "what can I get Jo?" and on the card before their birthday. "I gave Jo a scarf for Christmas" is kept too, so "what did I give Jo last year?" has an answer. Nobody else in the house is told
+- The usual shopping: SirisAI learns how often you buy things from what's ticked off your shopping list. After three times it can answer "what am I running low on?", "what do I usually buy?" and "when did I last buy milk?", and "add the usual to the shopping list" adds what's due. Nothing is added by itself
+- The web page has Yes and No buttons under a "Shall I…?" question
+- "Any container updates?" asks about every container at once, so it's three times quicker or more, and "How's everything?" no longer waits for each hanging service in turn: nine seconds at most
+- Fixed: "add the usual to the shopping list" put an item called "usual" on it
+- Fixed: a question kept for when the model is back lost what came before it ("is it any good?"), and two people asking the same thing lost one of them
+
 ## 4.132.0 — 2026-12-28
 
 - **"Shall I answer it when it's back?"** When the model isn't answering and you've asked a question, SirisAI offers to answer it later. Say yes and it keeps the question for up to three hours, then sends the answer to your phone and adds it to the conversation. An answer about your health, money or anything else personal isn't put in the notification, which only says it's ready. It can only look things up while doing that, never change anything. "What's planned?" lists it, and it can be cancelled

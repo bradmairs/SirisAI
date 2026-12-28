@@ -1,4 +1,4 @@
-"""Presents: ideas for people, and what you've given them (NEXT_VERSION).
+"""Presents: ideas for people, and what you've given them (4.133.0).
 
 "Gift idea for Jo: a cookbook" is kept with their name, comes up when you ask and on the card before their birthday, and is
 taken as used once you say you gave it. "What did I give Jo last year?" stops the same scarf twice.

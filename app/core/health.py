@@ -92,7 +92,7 @@ def check_integrations(
         except Exception as exc:  # noqa: BLE001 - any failure to connect is the finding
             return {"name": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}"[:160], "ms": None}
 
-    # Together (NEXT_VERSION): several that hang cost one wait, not one each.
+    # Together (4.133.0): several that hang cost one wait, not one each.
     results: list[dict[str, Any]] = together.each(_integration_targets(settings), reach, workers=16)
 
     docker_url = settings.docker_base_url

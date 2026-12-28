@@ -1,4 +1,4 @@
-"""Gifts and the usual shopping, without the model (NEXT_VERSION): app/people/gifts.py and app/household/usuals.py.
+"""Gifts and the usual shopping, without the model (4.133.0): app/people/gifts.py and app/household/usuals.py.
 
 "Gift idea for Jo: a cookbook", "what can I get Jo?", "what did I give Jo last year?"; "what am I running low on?", "how
 often do I buy milk?", "add the usual to the shopping list".

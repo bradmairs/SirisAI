@@ -1,4 +1,4 @@
-"""What you usually buy, and what's probably running low (NEXT_VERSION).
+"""What you usually buy, and what's probably running low (4.133.0).
 
 It looks at the shopping list every quarter of an hour. Something that was on it and has been ticked off, or has gone, was
 bought that day. After three times it knows about how often you buy it, so "what am I running low on?" can name the things
