@@ -88,7 +88,7 @@ def cancel_all(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     was = [{"message": r["message"], "at": f"{r['due_at']}+00:00"} for r in going]
     if not names:
         return {"cancelled": 0, "message": "There's no timer running."}
-    return {"cancelled": len(names), "was": was, "message": f"Okay, the {names[0]} is cancelled." if len(names) == 1 else f"Okay, all {len(names)} timers are cancelled: {', '.join(names[:-1])} and {names[-1]}."}
+    return {"cancelled": len(names), "was": was, "message": f"Okay, the {names[0]} is cancelled." if len(names) == 1 else f"Okay, {'both' if len(names) == 2 else f'all {len(names)}'} timers are cancelled: {', '.join(names[:-1])} and {names[-1]}."}
 
 
 def said(siris: "SirisAI", what: str = "", now: datetime | None = None) -> str:

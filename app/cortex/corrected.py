@@ -29,7 +29,7 @@ _DONT = re.compile(rf"^(?:{_NO}[,. ]+)*(?:don't(?: do (?:that|it))?|leave (?:it|
 _MIDWAY = re.compile(r"^(?P<a>.{8,80}?)[,. ]+(?:no wait|wait,? no|no,? sorry|sorry,? no|sorry,? i mean|no,? i mean|i mean|scratch that|no)[,. ]+(?P<b>(?!i (?:said|meant)\b).{2,60})$", re.I)
 _WRONG = re.compile(rf"^(?:{_NO}[,. ]*)*(?:not (?:that|this)(?: one)?|(?:the )?wrong (?:one|light|room|list|thing)|that's (?:wrong|not (?:it|right|the one|what i (?:said|meant)))|i didn't (?:say|mean) that|not what i (?:said|meant|asked for))$", re.I)
 _TAKE_OFF = re.compile(rf"^(?:{_NO}[, ]+)*(?:take|scratch|scrap|remove|delete|cancel) (?:that|it)(?: (?:back )?off(?: (?:the|my) [\w' ]*list| again)?| from (?:the|my) [\w' ]*list)?$", re.I)
-_DEVICE = re.compile(r"^(?P<verb>(?:turn|switch) (?:on|off)|dim|brighten|set|pause|play|mute|unmute|make) (?P<the>the |my )?(?P<name>.+?)(?P<to> to .+| (?:brighter|dimmer|darker))?$", re.I)
+_DEVICE = re.compile(r"^(?P<verb>(?:turn|switch) (?:on|off)|dim|brighten|set|pause|play|mute|unmute|make) (?P<the>the |my )?(?P<name>.+?)(?P<to> to .+|(?: a (?:little |tiny )?(?:bit|little|lot|touch))? (?:brighter|dimmer|darker)| (?:warm white|cool white|white|red|orange|yellow|green|blue|purple|pink))?$", re.I)
 _LIST = re.compile(r"^(?:add|put) (?P<item>.+?) (?P<to>to|on|onto) (?:the |my )?(?P<list>.+?)$", re.I)
 _TOOLS = ("home_assistant_call_service", "home_assistant_media_control", "home_assistant_add_todo_item")
 
@@ -127,7 +127,7 @@ def _whole(siris: "SirisAI", was: str, new: str) -> tuple[str, list[Any], str] |
 
 def plan(siris: "SirisAI", text: str, conversation_id: str | None, now: datetime | None = None) -> "Several | None":
     """`text` as app/cortex/spoken.py's `tidy` leaves it, but with its "no" and "sorry"."""
-    from app.cortex import later, quick, spoken
+    from app.cortex import carry_on, later, quick, spoken
 
     if (part := _MIDWAY.match(text)) and (words := _whole(siris, spoken.command(part.group("a")), part.group("b"))):   # "the kitchen light, no wait, the lamp"
         return later.Several(words[1], words[2])
@@ -161,7 +161,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None, now: datetime
         if not ran or not set(ran) <= set(_TOOLS):
             return None
         settled = (siris.state.get(RIGHT) or {}).get(conversation_id) or {}
-        was = str(settled["whole"]) if settled.get("said") == spoken.tidy(before[0]) else spoken.command(before[0])
+        was = str(settled["whole"]) if settled.get("said") == spoken.tidy(before[0]) else spoken.command(carry_on.in_full(siris, conversation_id, before[0]))   # NEXT_VERSION: "too bright", "no, I meant the office"
         found = _put_back(siris, before[2])
         if found is None:
             return None

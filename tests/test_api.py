@@ -25,7 +25,7 @@ def test_siris_status(client: TestClient) -> None:
 
 def test_chat_without_llm_backend_returns_502(client: TestClient) -> None:
     # Default test config has llm_provider="none" -> NullLLMClient.
-    response = client.post("/siris/chat", json={"prompt": "hello"})
+    response = client.post("/siris/chat", json={"prompt": "tell me a story"})
     assert response.status_code == 502
 
 
@@ -84,10 +84,10 @@ def _override_llm(llm: object) -> SirisAI:
 def test_chat_with_backend_configured(client: TestClient) -> None:
     _override_llm(_FakeTextLLMClient())
     try:
-        response = client.post("/siris/chat", json={"prompt": "hello"})
+        response = client.post("/siris/chat", json={"prompt": "tell me a story"})
         assert response.status_code == 200
         body = response.json()
-        assert body["response"] == "echo: hello"
+        assert body["response"] == "echo: tell me a story"
         assert body["tool_call"] is None
         assert isinstance(body["conversation_id"], str) and body["conversation_id"]
     finally:

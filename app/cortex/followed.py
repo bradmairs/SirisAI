@@ -26,6 +26,8 @@ _NAMES = ("name", "name2", "name3", "room", "room2", "room3", "who", "city", "ci
 _COMMAND = re.compile(r"^(?P<verb>(?:turn|switch) (?:on|off)|dim|brighten|open|close|shut|lock|play|pause|mute|restart) (?:the |my )?(?P<name>.+?)$", re.I)
 _LEVEL = re.compile(r"^(?P<verb>set|dim|turn) (?:the |my )?(?P<name>.+?) (?P<to>to .+)$", re.I)
 
+_MADE = re.compile(r"^(?P<verb>make) (?:the |my )?(?P<name>.+?) (?P<to>(?:a (?:little |tiny )?(?:bit|little|lot|touch) )?(?:brighter|dimmer|darker|warm white|cool white|white|red|orange|yellow|green|blue|purple|pink))$", re.I)
+
 
 _KIND_WORDS = re.compile(r"^(?:(?:that's |thats |ok(?:ay)? |oh )*(?:perfect|great|nice|good|lovely|awesome|excellent|brilliant|cool|beautiful|better|much better|ok(?:ay)?|thanks?|thank you|cheers|ta)(?: (?:one|job|siris|mate|thanks|thank you|a lot|so much))*)$", re.I)
 
@@ -53,7 +55,7 @@ def question(siris: "SirisAI", conversation_id: str | None, text: str, find: Cal
     """The whole question `text` stands for. `find` says whether one is known."""
     from app.cortex import spoken
 
-    if not _ASKED.match(text):
+    if not _ASKED.match(text) or re.match(r"^\W*and (?:another|one more)\b", text, re.I):
         return None
     whole: str | None = None
     today = clock.now_local(siris.settings.timezone).date()
@@ -85,6 +87,8 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
             if (was := shape.match(whole)) is None:
                 continue
             tried += [f"{whole[:was.start(g)]}{new}{whole[was.end(g):]}" for g in _NAMES if g in was.re.groupindex and was.group(g)]
+        if top := re.match(rf"^what(?:'s| is) my biggest expense(?P<t> {_TIME})?$", whole, re.I):   # NEXT_VERSION: "on what?" "And groceries?"
+            tried.append(f"how much have i spent on {new}{top.group('t') or ''}")
         if re.search(r"\bspen[dt]\b", whole, re.I) and not re.search(r"\b(?:on|at) ", whole, re.I):   # 4.119.0
             tried += [f"{whole} on {new}", re.sub(rf"\b({_TIME})$", rf"on {new} \1", whole, flags=re.I)]
         if (side := re.fullmatch(r"(inside|outside|upstairs|downstairs)", new, re.I)) and re.search(r"\b(?:in|out|up|down)(?:side|stairs)\b", whole, re.I):
@@ -108,7 +112,7 @@ def command(siris: "SirisAI", conversation_id: str | None, text: str) -> str | N
     new_ = next(g for g in (m.group("new"), m.group("new2"), m.group("new3")) if g).strip().lower()
     if before and new_ in ("upstairs", "downstairs") and re.search(r"\b(?:up|down)stairs\b", before[-1], re.I):   # 4.119.0
         return re.sub(r"\b(?:up|down)stairs\b", new_, before[-1], flags=re.I)
-    was = (_LEVEL.match(before[-1]) or _COMMAND.match(before[-1])) if before else None
+    was = (_LEVEL.match(before[-1]) or _MADE.match(before[-1]) or _COMMAND.match(before[-1])) if before else None
     if was is None or re.search(r"\b(?:when|if|every|at \d|in \d+ (?:min|hour|sec))", before[-1], re.I):
         return None
     new = next(g for g in (m.group("new"), m.group("new2"), m.group("new3")) if g).strip()

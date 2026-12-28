@@ -143,7 +143,7 @@ def test_after_ten_minutes_its_a_new_conversation(chat: Any, monkeypatch: pytest
 
 
 def test_yes_to_what_it_said_you_could_say(chat: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(carry_on, "_knows", lambda s, words: True)
+    monkeypatch.setattr(carry_on, "_knows", lambda s, words, c=None: True)
 
     def after(answer: str, text: str) -> Any:
         c = chat.siris.conversation.create_conversation()

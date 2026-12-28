@@ -154,11 +154,11 @@ def test_base_class_stream_generate_default_wraps_generate() -> None:
 
     class Simple(LLMClient):
         async def generate(self, messages: list[dict[str, Any]], *, tools: Any = None, **kwargs: object) -> LLMResponse:
-            return LLMResponse(text="hello")
+            return LLMResponse(text="tell me a story")
 
     chunks = _collect(Simple().stream_generate([]))
-    assert [c.content for c in chunks] == ["hello", ""]
-    assert chunks[-1].response is not None and chunks[-1].response.text == "hello"
+    assert [c.content for c in chunks] == ["tell me a story", ""]
+    assert chunks[-1].response is not None and chunks[-1].response.text == "tell me a story"
 
 
 def test_metered_client_records_usage_from_a_streamed_response() -> None:
@@ -240,7 +240,7 @@ def _post_stream(client: TestClient, llm: object, path: str, body: dict[str, Any
 
 
 def test_stream_endpoint_sends_status_thinking_content_then_final(client: TestClient) -> None:
-    response = _post_stream(client, _StreamingTextLLM(), "/siris/chat/stream", {"prompt": "hello"})
+    response = _post_stream(client, _StreamingTextLLM(), "/siris/chat/stream", {"prompt": "tell me a story"})
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -264,7 +264,7 @@ def test_stream_endpoint_falls_back_for_clients_that_cannot_stream(client: TestC
         async def aclose(self) -> None:
             pass
 
-    events = _events(_post_stream(client, Plain(), "/siris/chat/stream", {"prompt": "hi"}))
+    events = _events(_post_stream(client, Plain(), "/siris/chat/stream", {"prompt": "tell me a story"}))
 
     assert events[-1]["type"] == "final"
     assert events[-1]["response"]["response"] == "plain"
@@ -292,7 +292,7 @@ def test_stream_endpoint_matches_non_streaming_response_shape(client: TestClient
 
 
 def test_stream_endpoint_emits_error_event_when_llm_fails(client: TestClient) -> None:
-    events = _events(_post_stream(client, _FailingLLM(), "/siris/chat/stream", {"prompt": "hi"}))
+    events = _events(_post_stream(client, _FailingLLM(), "/siris/chat/stream", {"prompt": "tell me a story"}))
 
     assert events[-1]["type"] == "error" and events[-1]["status"] == 502 and events[-1]["detail"].startswith("My model isn't answering right now")
     assert not any(e["type"] == "final" for e in events)

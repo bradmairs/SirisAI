@@ -258,6 +258,9 @@ def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     if kind == "open":
         named = [s for s in named if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in _OPENINGS]
     lights = len(named) > 4 and all(s["entity_id"].startswith("light.") for s in named)   # "are the lounge lights on?"
+    if not named and kind == "locked" and len(m.group("name").split()) <= 3 and (locks := [clarify.label(s) for s in states if s["entity_id"].startswith("lock.")]) and re.search(r"\b(?:door|gate|garage)\b", m.group("name"), re.I):
+        name = m.group("name")   # NEXT_VERSION: the model, asked instead, said it was locked
+        return Instant([], lambda: f"There's no lock on the {name} that I know of, only on {_join([f'the {n}' for n in locks[:4]])}.")
     if not 1 <= len(named) <= (10 if lights else 4):
         return None
     word = {"on": "on", "off": "off", "locked": "locked", "unlocked": "unlocked", "open": "open", "closed": "closed", "opening": "opening", "closing": "closing",
@@ -302,7 +305,7 @@ def _who(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("home_assistant_list_entities", {"domain": "person"})], say)
 
 
-_SUN = _rx(r"(?:when(?:'s| is| does)|what time(?:'s| is| does)|how long (?:until|till|to|before)) (?:the )?(?:sun ?(?P<way>set|rise|sets|rises|go(?:es)? down|come(?:s)? up)|(?P<dark>it (?:get|gets) dark|dark))(?: (?:today|tonight))?")
+_SUN = _rx(r"(?:when(?:'s| is| does)|what time(?:'s| is| does)|how long (?:until|till|to|before)) (?:the )?(?:sun ?(?P<way>set|rise|sets|rises|go(?:es)? down|come(?:s)? up)|(?P<dark>it (?:get|gets) dark|dark))(?: (?:today|tonight|(?P<next>tomorrow)))?")
 
 
 def _sun(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
@@ -313,6 +316,10 @@ def _sun(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         at = datetime.fromisoformat(str(found["attributes"]["next_rising" if rising else "next_setting"]).replace("Z", "+00:00"))
         now = _now(siris)
         local = at.astimezone(now.tzinfo)
+        if m.group("next"):   # NEXT_VERSION: a day either way moves it by a minute or two
+            if local.date() == now.date():
+                return f"Sun{'rise' if rising else 'set'} tomorrow is at about {_clock(local)}."
+            return f"Sun{'rise' if rising else 'set'} is at {_clock(local)} tomorrow."
         minutes = round((at - now).total_seconds() / 60)
         away = f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} minutes"
         return f"Sun{'rise' if rising else 'set'} is at {_clock(local)}{'' if local.date() == now.date() else ' tomorrow'}, in {away}."
@@ -835,6 +842,15 @@ def _fit(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("calendar_find_free_time", asked)], say)
 
 
+def _been(siris: "SirisAI", name: str) -> list[str]:
+    """What was on earlier today by that name (NEXT_VERSION): the search only looks ahead."""
+    from app.plugins.builtin.calendar import named
+
+    now = _now(siris)
+    rows = named(siris.calendar.events_between(now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC), now.astimezone(UTC)), name) if getattr(siris, "calendar", None) is not None else []   # type: ignore[union-attr]
+    return [f"{r['summary']} was today at {_clock(at)}" for r in rows for _, at in [_at(siris, str(r["start"]))] if at is not None]
+
+
 def _when_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     """"When's my dentist appointment?" (4.91.0). With nothing of that name it's the model's: it may be in an email."""
     from app.plugins.builtin.calendar import _GENERIC
@@ -852,6 +868,8 @@ def _when_is(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             on, at = _at(siris, str(r["start"]))
             gap = (on - today).days
             parts.append(f"{title} is {_day(on, today)}{f' at {_clock(at)}' if at else ''}{f', in {gap} days' if gap > 1 else ''}")
+        if not parts:
+            parts = _been(siris, m.group("name"))
         if not parts:
             raise _Miss
         return f"{'; '.join(parts[:3])}."
@@ -1055,6 +1073,26 @@ _SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|
               (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
 
 
+_HELLO = re.compile(r"^(?:(?:hi|hello|hey|heya|g'?day|howdy|good (?:morning|afternoon|evening)|morning|afternoon|evening)(?: there| again| siris| sirisai| jarvis| mate)*)$", re.I)
+_HOW_YOU = re.compile(r"^(?:(?:hi|hello|hey)[, ]+)?how(?:'s it going| are you(?: going| doing)?(?: today| going)?| are things with you)(?: siris| jarvis| mate)?$", re.I)
+_WHO_YOU = re.compile(r"^(?:who are you|what are you|what(?:'s| is) your name|are you (?:jarvis|siris|a robot|an ai|real))$", re.I)
+
+
+def _small_talk(siris: "SirisAI", text: str) -> str | None:
+    """NEXT_VERSION: "hello", without waking the model for it."""
+    hour = _now(siris).hour
+    if _HELLO.match(text):
+        part = re.search(r"morning|afternoon|evening", text, re.I)
+        if part and _own(siris, part.group(0).lower(), f"good_{part.group(0).lower()}"):
+            return None   # a routine of yours goes by that name
+        return f"Good {'morning' if 4 <= hour < 12 else 'afternoon' if 12 <= hour < 17 else 'evening'}. What can I do for you?"
+    if _HOW_YOU.match(text):
+        return "All in order here, thank you. What can I do for you?"
+    if _WHO_YOU.match(text):
+        return "I'm SirisAI, your assistant. I look after the house, the servers and your day. Ask \"what can you do?\" for some of it."
+    return None
+
+
 _NO = re.compile(r"^(?:no|nope|nah|no,? thanks?|no,? thank you)$", re.I)
 
 
@@ -1216,12 +1254,15 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     for shape, reply in _SAID_BACK:
         if shape.match(text.strip(" .!")):
             return Instant([], lambda said=reply: said)
+    if (chat := _small_talk(siris, text.strip(" .!?"))) is not None:
+        return Instant([], lambda: chat)
     if _NO.match(text.strip(" .!")):
         return Instant([], lambda: _said_no(siris, conversation_id))
     from app.cortex import carry_on, everyday, here, spoken, sums
 
     from app.cortex import outside
 
+    text = carry_on.asked_first(siris, conversation_id, text.strip(" .!?")) or text
     if found := _find(siris, outside.same(spoken.tidy(text)), outside.SHAPES):   # 4.103.0: "this afternoon", before it's put as "today"
         return found
     text = carry_on.named_days(everyday.same(spoken.asked_of_it(siris, conversation_id, spoken.tidy(text))), _now(siris).date())

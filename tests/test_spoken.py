@@ -192,7 +192,7 @@ def test_a_group_can_be_undone(client: TestClient) -> None:
     ("set a timer for an hour and a half", {"message": "Timer finished", "in_minutes": 90.0}, "Okay, 1 hour and 30 minutes, until 3:30 pm."),
     ("timer 90 seconds", {"message": "Timer finished", "in_minutes": 1.5}, "Okay, 1 minute and 30 seconds, until 2:01 pm."),
     ("set a pasta timer for 8 minutes", {"message": "Pasta timer finished", "in_minutes": 8.0}, "Okay, 8 minutes for pasta, until 2:08 pm."),
-    ("set a timer for 1 hour and 15 minutes for the roast", {"message": "Roast timer finished", "in_minutes": 75.0}, "Okay, 1 hour and 15 minutes for roast, until 3:15 pm."),
+    ("set a timer for 1 hour and 15 minutes for the roast", {"message": "Roast timer finished", "in_minutes": 75.0}, "Okay, 1 hour and 15 minutes for the roast, until 3:15 pm."),
     ("remind me to call my mum at 5", {"message": "Call my mum", "at": "2026-09-27T17:00"}, "Okay, I'll remind you to call your mum at 5:00 pm."),
     ("remind me in twenty minutes to check the oven", {"message": "Check the oven", "in_minutes": 20.0}, "Okay, I'll remind you to check the oven at 2:20 pm."),
     ("remind me to take the bins out tomorrow at 7am", {"message": "Take the bins out", "at": "2026-09-28T07:00"}, "Okay, I'll remind you to take the bins out tomorrow at 7:00 am."),

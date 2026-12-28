@@ -43,6 +43,11 @@ def timers(siris: "SirisAI", text: str) -> "QuickPlan | Question | None":
     if "timer" not in text.lower() or siris.tools.get("timer_control") is None:
         return None
     if re.search(r"\btimers\b|\b(?:all|every|both)\b", text, re.I) and _ALL.match(text):
+        going = paused.running(siris)
+        if re.search(r"\bboth\b", text, re.I) and len(going) + len(paused.every(siris)) > 2:   # NEXT_VERSION: with three going, two of them were meant
+            names = [paused.name_of(r["message"]) for r in going]
+            return Question([Option(n, "cancel_reminder", {"reminder_id": r["id"]}, f"Okay, the {n} is cancelled.") for n, r in zip(names, going, strict=True)],
+                            text=f"There are {len(names)} going: {', '.join(names[:-1])} and {names[-1]}. Which one shall I stop first?") if 2 <= len(names) <= 6 else None
         return QuickPlan("timer_control", {"action": "cancel_all"}, None)
     held = paused.every(siris)
     if (m := _DROP.match(text)) and held and not paused.running(siris):

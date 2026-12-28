@@ -227,6 +227,30 @@ def _to(siris: "SirisAI", rows: list[dict[str, Any]], work: Any, now: datetime) 
                     text=f"Just this time, or every time? It's {r['repeats']}.")
 
 
+def _which_of_them(siris: "SirisAI", conversation_id: str | None, now: datetime) -> "Question | None":
+    """"Delete it", after several reminders were read out (NEXT_VERSION): which one?"""
+    from app.cortex import jot, that
+
+    every = that.all_told(siris, conversation_id, now)
+    if not every or every[0].kind != "reminder" or not every[0].fresh or not 2 <= len(every[0].items) <= 6:
+        return None
+    zone, ids = clock.get_zone(siris.settings.timezone), {i.get("id") for i in every[0].items}
+    options, names = [], []
+    for r in [*siris.reminders.list_pending(), *(apple.rows(siris, now) if any(apple.is_one(i) for i in ids) else [])]:
+        if r["id"] not in ids or jot._due(r) <= now:  # noqa: SLF001
+            continue
+        step = cancelled(siris, r) if apple.is_one(r["id"]) else None
+        name, when = re.sub(r"\s+finished$", "", str(r["message"])), dated._said_at(jot._due(r), now, zone)  # noqa: SLF001
+        if isinstance(step, Question):
+            return None
+        options.append(Option(f"{name} {when}", step.tool, step.arguments, step.reply) if step else
+                       Option(f"{name} {when}", "cancel_reminder", {"reminder_id": r["id"]}, f"Okay, cancelled: {name}."))
+        names.append(f"{name} {when}")
+    if len(options) != len(ids):
+        return None
+    return Question(options, text=f"Which one: {', '.join(names[:-1])} or {names[-1]}?")
+
+
 def _timer_of(siris: "SirisAI", r: dict[str, Any], n: int, now: datetime) -> "QuickPlan | None":
     """The timer `n` long instead, in whichever unit it was set, from when it was set."""
     began = datetime.fromisoformat(str(r["created_at"]))
@@ -277,7 +301,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None, now: d
         said = m.groupdict()
         if kind == "drop":
             if it is None:
-                return None
+                return _which_of_them(siris, conversation_id, now)
             if apple.is_one(it["id"]):
                 return cancelled(siris, it)
             name = re.sub(r"\s+finished$", "", str(it["message"]))

@@ -532,7 +532,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
 
     if not siris.settings.quick_commands:
         return None
-    text = " ".join(text.strip().split())
+    text = raw = " ".join(text.strip().split())
     if text and len(text) <= 500 and (lesson := taught.command(siris, spoken.apostrophes(text), lambda words: plan(siris, words) is not None or instant.match(siris, words) is not None)) is not None:
         hidden = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
         return lesson if _allowed(siris, lesson, hidden) else None   # 4.98.0: "when I say movie time, ..."
@@ -581,6 +581,8 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         found = found or schedules.tell(siris, tidy)   # 4.103.0: "tell me the weather every weekday at 7"
         found = found or whenever.plan(siris, tidy, commands)   # 4.94.0: "when Sam gets home..."
         found = found or anchored.shift(siris, tidy) or anchored.remind(siris, tidy) or anchored.plan(siris, tidy, commands) or warming.command(siris, tidy) or spaces.command(siris, tidy) or owing.command(siris, tidy) or tasks.command(siris, tidy, conversation_id) or kept.command(siris, tidy) or mine.command(siris, tidy, conversation_id) or comforts.timers(siris, tidy) or rooms.command(siris, tidy) or jot.plan(siris, tidy) or tasks.remind(siris, tidy) or comforts.when_cheap(siris, tidy, commands) or everyday.command(siris, tidy) or errands.plan(siris, tidy) or commands(said)
+        if found is not None and conversation_id and said != tidy:   # NEXT_VERSION: what "a bit dimmer" was, for "the kitchen too"
+            carry_on.remember(siris, conversation_id, raw, spoken.command(said))
         found = found or _am_or_pm(tidy, lambda words: schedules.tell(siris, words) or whenever.plan(siris, words, commands) or commands(words))
         if isinstance(found, QuickPlan):
             found = _switched_too(siris, found)
