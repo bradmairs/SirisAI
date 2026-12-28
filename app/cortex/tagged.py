@@ -1,4 +1,4 @@
-"""What your sleep tags say, without the model (NEXT_VERSION): "what affects my sleep?", "does alcohol affect my sleep?",
+"""What your sleep tags say, without the model (4.122.0): "what affects my sleep?", "does alcohol affect my sleep?",
 "do I sleep better with my Sleepbuds?", "how often do I have a busy mind?", "why did I sleep badly?".
 
 The figures and the words are app/health/sleep_factors.py's and tag_lessons.py's. Only a name that is one of your tags is

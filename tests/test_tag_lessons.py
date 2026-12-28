@@ -1,4 +1,4 @@
-"""NEXT_VERSION: what your sleep tags have taught, only what's clear of chance, and asked about in plain words."""
+"""4.122.0: what your sleep tags have taught, only what's clear of chance, and asked about in plain words."""
 
 import random
 from datetime import date, timedelta

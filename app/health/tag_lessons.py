@@ -1,4 +1,4 @@
-"""What your sleep tags have taught (NEXT_VERSION), for a question about one tag, last night, or what's new.
+"""What your sleep tags have taught (4.122.0), for a question about one tag, last night, or what's new.
 
 `one` is a single tag: the clear difference it makes, that there's none to speak of, or how many more evenings it needs.
 `last_night` sets the night beside your usual and says which of that evening's tags are known to go with worse sleep for

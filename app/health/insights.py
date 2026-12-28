@@ -313,7 +313,7 @@ def compute(siris: "SirisAI", now: datetime | None = None, nights: int = 60) -> 
         if len(yes) < MIN_NIGHTS or len(no) < MIN_NIGHTS:
             continue
         diff = round((mean(yes) - mean(no)) * 60)
-        if abs(diff) < MIN_MINUTES or not clear_of_chance(yes, no):   # NEXT_VERSION: nights differ by this much anyway
+        if abs(diff) < MIN_MINUTES or not clear_of_chance(yes, no):   # 4.122.0: nights differ by this much anyway
             continue
         found.append({
             "factor": factor, "minutes": diff, "nights_with": len(yes), "nights_without": len(no), "kind": "sleep", "good": diff > 0,
@@ -648,7 +648,7 @@ def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
                                    severity="info", body=f"{g['percent']}% done; by now you'd want {g['expected_by_now']:,.0f}.")
     from app.health import tag_lessons
 
-    if learned := tag_lessons.news(siris):   # NEXT_VERSION: what your tags made clear, each once
+    if learned := tag_lessons.news(siris):   # 4.122.0: what your tags made clear, each once
         siris.attention.raise_item(f"health:tag:{learned['tag']}", "notice", f"Learned from your sleep tags: {learned['text']}", source="health",
                                    severity="info", body="A pattern in your nights, not proof of cause. Ask \"what affects my sleep?\" for the rest.")
     return {"insights": found, "goals": goals, "learned": learned}

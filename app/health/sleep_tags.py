@@ -32,7 +32,7 @@ it does for you; woke with a headache belongs to the night. Both are his to tap,
 4.121.1: Sleepbuds became "No sleepbuds" (he wears them most nights, so the tag is for the nights he doesn't). It means
 the opposite, so nothing kept under the old name is rewritten: `yours` reads it the other way round. From the day the new
 tag joins your list, a night you left it alone counts as one with them in, if you used the tags or rated your sleep that
-morning; untagged nights before then still say nothing either way. NEXT_VERSION: the same goes for every tag (`left_alone`).
+morning; untagged nights before then still say nothing either way. 4.122.0: the same goes for every tag (`left_alone`).
 
 Kept per person in state, `health_tags_list:<user>`.
 """
@@ -226,7 +226,7 @@ def left_alone(kept: dict[str, Any], key: str, day: str, m: dict[str, float], ra
     """A tag you could have tapped and didn't: "no", from the day it joined your list, on a day you looked. One Apple Health
     fills in isn't guessed at: nothing from it means not known.
 
-    Every tag since NEXT_VERSION (No sleepbuds first, 4.121.1). SirisOS sends a tap as yes and nothing for the rest, so the
+    Every tag since 4.122.0 (No sleepbuds first, 4.121.1). SirisOS sends a tap as yes and nothing for the rest, so the
     ones only you can tap had no evenings without them, and were never weighed at all."""
     theirs = _BY_KEY[key][3] is not None and key in kept.get("known", [])
     since = kept["since"].get(key) if key in kept["active"] and not theirs else None

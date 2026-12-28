@@ -27,7 +27,7 @@ They come as `night` factors, and one of them at most is among the clearest, so 
 4.84.0: a factor without 4 evenings each way in the 6 weeks is looked for over the last year instead, and says so. The
 iPhone app sends every night your Watch recorded, so a drink now and then, or a trip, can be weighed too.
 
-NEXT_VERSION: only what stands clear of your usual ups and downs is in `factors` (`clear_of_chance`): with thirty-odd tags
+4.122.0: only what stands clear of your usual ups and downs is in `factors` (`clear_of_chance`): with thirty-odd tags
 weighed, a few look costly by luck alone. What was weighed and made no clear difference is in `unclear`, and tags still
 short of evenings are in `waiting`. A tag you left alone on a day you looked counts as an evening without it.
 """
@@ -156,7 +156,7 @@ def find(siris: "SirisAI", on: date | None = None) -> dict[str, Any]:
     short: dict[str, dict[str, Any]] = {}
     results = _weigh(DAYS, on, data, ready, late, rested, night, keys, kept, short)
     known = {r["factor"] for r in results if r["sure"]}
-    # The year settles what six weeks can't: too few evenings, or (NEXT_VERSION) no clear difference in them.
+    # The year settles what six weeks can't: too few evenings, or (4.122.0) no clear difference in them.
     year = [r for r in _weigh(YEAR, on, data, ready, late, rested, night, keys, kept, short) if r["factor"] not in known]
     weighed = {r["factor"] for r in results}
     results = [r for r in results if r["sure"] or not any(y["factor"] == r["factor"] and y["sure"] for y in year)]
