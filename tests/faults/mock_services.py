@@ -182,6 +182,8 @@ def tau(p):
         rows = [
             {
                 "full_title": f"MobLand - Ep {i}",
+                "title": f"Ep {i}",
+                "percent_complete": 97,
                 "user": n.lower() + "99",
                 "friendly_name": n,
                 "user_id": u,
@@ -195,7 +197,7 @@ def tau(p):
             }
             for i in range(6)
             for n, u, _ in PEOPLE
-            if uid in (None, str(u))
+            if uid is None or str(u) in uid.split(",")
         ]
         return {"data": rows, "recordsFiltered": len(rows)}
     if cmd == "get_home_stats":

@@ -8,6 +8,7 @@ integration here uses -- Tautulli's own API shape, not a deviation from
 this codebase's convention.
 """
 
+import re
 from typing import Any
 
 import httpx
@@ -80,6 +81,28 @@ class TautulliClient:
             if r.get("media_type") == "episode":  # 7.27: which show, season and episode
                 row.update({"show": r.get("grandparent_title"), "season": r.get("parent_media_index"), "episode": r.get("media_index")})
             out.append(row)
+        return out
+
+    def plays_of(self, title: str, user_ids: list[int] | None = None, length: int = 500) -> list[dict]:
+        """Every play of one film or show, newest first (NEXT_VERSION). Tautulli's search also looks at the player and
+        the person, and finds the words anywhere, so the title is held to what was asked for here."""
+        def plain(text: Any) -> str:
+            return re.sub(r"^(?:the|a|an) ", "", " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower().replace("'", "").replace("&", " and "))))
+
+        wanted = plain(title)
+        who = {"user_id": ",".join(map(str, user_ids))} if user_ids else {}
+        words = max(re.findall(r"[\w]+", title), key=len, default=title)   # one word of it, so "Mr & Mrs Smith" finds "Mr. and Mrs. Smith"
+        rows = [r for r in self._call("get_history", length=length, search=words, **who).get("data") or [] if r.get("media_type") in ("movie", "episode")]
+        named = [(plain(r.get("grandparent_title") if r["media_type"] == "episode" else r.get("title") or r.get("full_title")), r) for r in rows]
+        hits = [r for n, r in named if n == wanted]
+        if not hits:   # "Dune" for "Dune: Part Two", when it can only be one
+            near = {n for n, _ in named if n.startswith(f"{wanted} ")}
+            hits = [r for n, r in named if n in near] if len(near) == 1 else []
+        out = []
+        for r in sorted(hits, key=lambda r: r.get("date") or 0, reverse=True):
+            episode = r["media_type"] == "episode"
+            out.append({"title": r.get("full_title"), "date": r.get("date"), "finished": float(r.get("watched_status") or 0) >= 1, "percent": int(r.get("percent_complete") or 0), "name": r.get("friendly_name") or r.get("user"),
+                        **({"show": r.get("grandparent_title"), "season": r.get("parent_media_index"), "episode": r.get("media_index"), "episode_title": r.get("title")} if episode else {"title": r.get("title") or r.get("full_title")})})
         return out
 
     def home_stats(self, days: int = 30, count: int = 5, user_id: int | None = None) -> list[dict]:

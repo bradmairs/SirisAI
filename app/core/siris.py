@@ -223,6 +223,7 @@ from app.plugins.builtin.tautulli import (
     TautulliGetUsersTool,
     TautulliHomeStatsTool,
     TautulliRecentHistoryTool,
+    TautulliWatchedTool,
     TautulliTerminateSessionTool,
 )
 from app.plugins.builtin.unifi import (
@@ -238,7 +239,7 @@ from app.plugins.builtin.web import WebFetchTool, WebSearchTool
 from app.websearch.client import WebSearchClient
 from app.plugins.builtin.conversations import RecentConversationsTool, SearchConversationsTool
 from app.plugins.builtin.currency import CurrencyConvertTool
-from app.plugins.builtin.phones import PhoneBatteryTool, PhoneMessageTool, PhoneRingTool, TripTimeTool
+from app.plugins.builtin.phones import MyPlacesTool, PhoneBatteryTool, PhoneMessageTool, PhoneRingTool, TripTimeTool
 from app.plugins.builtin.weather import WeatherCurrentTool, WeatherElsewhereTool, WeatherForecastTool, WeatherHoursTool
 from app.plugins.builtin.reminders import CancelReminderTool, ChangeReminderTool, ListRemindersTool, ReminderToAppleTool, SetReminderTool, SnoozeReminderTool
 from app.plugins.builtin.integration_health import IntegrationHealthTool
@@ -463,6 +464,8 @@ _CATEGORY_NAMES: dict[str, str] = {
     "phone_message": "phones",
     "phone_battery": "phones",
     "trip_time": "phones",
+    "my_places": "phones",
+    "public_holidays": "weather",
     "look_into": "web",
     "errands": "web",
     "cancel_errand": "web",
@@ -892,7 +895,7 @@ class SirisAI:
                 HomeAssistantGetHistoryTool(self._home_assistant_client)
             )
             self.tools.register(HomeHistoryTool(self._home_assistant_client, self.settings.timezone))
-            for phone_tool in (PhoneRingTool, PhoneMessageTool, PhoneBatteryTool, TripTimeTool):   # 4.105.0
+            for phone_tool in (MyPlacesTool, PhoneRingTool, PhoneMessageTool, PhoneBatteryTool, TripTimeTool):   # 4.105.0
                 self.tools.register(phone_tool(self))
             self.tools.register(
                 HomeAssistantRenderTemplateTool(self._home_assistant_client)
@@ -1109,6 +1112,7 @@ class SirisAI:
             my_plex = lambda: ", ".join(identity.names(self.settings, "plex"))  # noqa: E731 -- 7.17: "me" on Plex
             self.tools.register(TautulliCurrentActivityTool(self._tautulli_client, my_plex))
             self.tools.register(TautulliRecentHistoryTool(self._tautulli_client, my_plex))
+            self.tools.register(TautulliWatchedTool(self._tautulli_client, my_plex))
             self.tools.register(TautulliHomeStatsTool(self._tautulli_client, my_plex))
             self.tools.register(TautulliTerminateSessionTool(self._tautulli_client))
             self.tools.register(TautulliGetUsersTool(self._tautulli_client))
@@ -1295,6 +1299,9 @@ class SirisAI:
 
         from app.plugins.builtin.meals import MEAL_TOOLS
 
+        from app.plugins.builtin.holidays import PublicHolidaysTool
+
+        self.tools.register(PublicHolidaysTool(self))
         for meal_tool in MEAL_TOOLS:   # 7.6: shopping and meals
             self.tools.register(meal_tool(self))
         for everyday_tool in EVERYDAY_TOOLS:

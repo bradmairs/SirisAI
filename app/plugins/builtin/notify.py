@@ -66,7 +66,7 @@ class NotifyTool(Tool):
             # A push that didn't arrive mustn't vanish: it waits, and is sent when the phone can be reached (app/notify/outbox.py).
             if self._siris is not None:
                 try:
-                    outbox.keep(self._siris, title, message, priority, str(exc))
+                    outbox.keep(self._siris, title, message, priority, str(exc), buttons=bool(actions))
                 except Exception:  # noqa: BLE001 - failing to keep it shouldn't hide the original error
                     logger.warning("Keeping an unsent alert failed", exc_info=True)
             raise
