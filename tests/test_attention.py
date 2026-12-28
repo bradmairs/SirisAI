@@ -237,7 +237,7 @@ def test_stream_sends_a_snapshot_then_live_changes(use) -> None:
     assert response.headers["content-type"].startswith("text/event-stream")
     events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
     snapshot, upsert = (c.AttentionEvent.model_validate(e) for e in events)
-    assert snapshot.type == "snapshot" and [i.title for i in snapshot.items] == ["Already here"]
+    assert snapshot.type == "snapshot" and "Already here" in [i.title for i in snapshot.items]   # one that lands as it opens is in both
     assert upsert.type == "upsert" and upsert.items[0].title == "Just happened"
     assert upsert.counts.urgent == 1
     assert siris.attention._subscribers == []  # cleaned up after the stream ended

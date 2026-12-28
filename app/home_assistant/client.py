@@ -134,7 +134,7 @@ class HomeAssistantClient:
         response.raise_for_status()
         return response.json()
 
-    def get_logbook(self, entity_id: str | None = None, since: datetime | None = None) -> list[dict]:
+    def get_logbook(self, entity_id: str | None = None, since: datetime | None = None, until: datetime | None = None) -> list[dict]:
         """Human-readable "what happened and why" -- state changes AND
         the automation/context that caused them, where Home Assistant
         knows one -- not just current state (`get_state`). `since` omitted
@@ -142,7 +142,10 @@ class HomeAssistantClient:
         path = "/api/logbook"
         if since is not None:
             path = f"{path}/{since.isoformat()}"
-        response = self._client.get(path, params={"entity": entity_id} if entity_id else None)
+        params = {"entity": entity_id} if entity_id else {}
+        if until is not None:   # 4.113.0
+            params["end_time"] = until.isoformat()
+        response = self._client.get(path, params=params or None)
         response.raise_for_status()
         return response.json()
 

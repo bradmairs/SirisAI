@@ -80,8 +80,9 @@ _LAST = _rx(r"when (?:did (?:the |my )?(?P<name>.+?) last (?P<did>open|close|shu
 _CAME = _rx(r"(?:when|what time) did (?P<who>i|[a-z][a-z'\-]+) (?:last )?(?P<how>(?:get|come|arrive|got) (?:back )?(?:home|in|back)|arrive|leave(?: home| the house)?|go out)(?: (?:today|last night|yesterday|this morning))?")
 _LONG = _rx(rf"how long (?:has|have) (?:the |my )?(?P<name>.+?) been (?P<state>{_ON}|home|at home|out|gone|away)")
 _TOTAL = _rx(rf"how (?P<much>long|many times|often) (?:was|were|has|have|did) (?:the |my )?(?P<name>.+?)(?: been)? (?P<state>on|open|opened|running|playing|open(?:ed)?|turn(?:ed)? on|come on|run) {_PERIOD}")
-_DID_IT = _rx(rf"(?P<much>did) (?:the |my )?(?P<name>.+?) (?P<state>open|turn on|come on) {_PERIOD}")   # 4.105.2
+_DID_IT = _rx(rf"(?P<much>did) (?:the |my )?(?P<name>.+?) (?P<state>open|turn on|come on|run|go on) {_PERIOD}")   # 4.105.2
 _EXTREME = _rx(rf"how (?P<how>hot|warm|cold|cool|high|low|humid) did (?:it get in )?(?:the |my )?(?P<room>.+?)(?: get| go)? {_PERIOD}"
+               rf"|(?:what(?:'s| was| is) the|how) (?P<how3>coldest|warmest|hottest|lowest|highest|cold|hot|warm|low|high) (?:did )?it (?:got|get|was|went|go) (?:{_PERIOD.replace('<period>', '<period3>')} in (?:the |my )?(?P<room3>[\w' ]+?)|in (?:the |my )?(?P<room4>[\w' ]+?) {_PERIOD.replace('<period>', '<period4>')})"
                rf"|what(?:'s| was| is) the (?P<how2>hottest|warmest|highest|coldest|coolest|lowest|maximum|minimum|max|min)(?: temperature)?(?: (?:it got )?in)? (?:the |my )?(?P<room2>.+?) {_PERIOD.replace('<period>', '<period2>')}")
 
 _KINDS = {"on": ("light", "switch", "fan", "media_player", "climate", "input_boolean"), "open": ("cover", "binary_sensor"), "locked": ("lock",)}
@@ -137,6 +138,9 @@ def _which(siris: "SirisAI", name: str, word: str) -> dict[str, Any] | None:
         sets = [s for s in clarify.matching(states, "tv", ("media_player",)) if s["entity_id"].startswith("media_player.")]
         return sets[0] if len(sets) == 1 else None
     found = (clarify.aircon(states, name) if kind == "on" else []) or clarify.matching(states, name, _KINDS[kind])
+    if len(found) > 1 and re.search(r"\bheat(?:er|ing)$", name, re.I) and "water" not in name.lower():   # 4.113.0: not the hot water
+        dry = [s for s in found if not re.search(r"\bwater\b", f"{clarify.label(s)} {s['entity_id'].replace('_', ' ')}", re.I)]
+        found = dry or found
     if kind == "open":
         found = [s for s in found if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in instant._OPENINGS]  # noqa: SLF001
     return found[0] if len(found) == 1 else None
@@ -321,10 +325,10 @@ def _total(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 def _extreme(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import clarify
 
-    room, how = (m.group("room") or m.group("room2")).lower(), (m.group("how") or m.group("how2")).lower()
+    room, how = next(m.group(g) for g in ("room", "room2", "room3", "room4") if m.group(g)).lower(), next(m.group(g) for g in ("how", "how2", "how3") if m.group(g)).lower()
     if room in ("it", "outside", "today"):
         return None
-    start, end, said = _span(siris, m.group("period") or m.group("period2"))
+    start, end, said = _span(siris, next(m.group(g) for g in ("period", "period2", "period3", "period4") if m.group(g)))
     humid = how == "humid" or "humidity" in room
     sensors = [s for s in clarify.states(siris) if (s.get("attributes") or {}).get("device_class") == ("humidity" if humid else "temperature")]
     bare = re.sub(r" (?:temperature|humidity)$", "", room)

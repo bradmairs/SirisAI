@@ -61,3 +61,7 @@
 {"say": "how much should I weigh", "means": null}
 {"say": "what's the fastest internet you can get", "means": null}
 {"say": "which movie won best picture", "means": null}
+{"say": "what did my phone just buzz at me for", "means": ["what was that notification"]}
+{"say": "has anything been going on in the last hour", "means": ["what changed in the last hour"]}
+{"say": "is the radiator even making a dent", "means": ["is the heater working"]}
+{"say": "why is the sea so cold", "means": null}

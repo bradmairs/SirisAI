@@ -42,6 +42,7 @@ _PERSONAL_TOOLS = {
     "career_chartership_status",
     "home_recap",
     "home_history",  # when everyone came and went
+    "home_why", "home_then", "home_warmth", "notifications_lately",  # 4.113.0
     "errands",  # what you asked it to look into
     "planned_actions", "cancel_planned_action", "schedule_change", "schedule_move",  # 4.103.0: when the house does what, as in SirisOS's list
     "sirisos_facts",  # 4.100.0: spending, goals, where you've been

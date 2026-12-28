@@ -478,6 +478,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "asked_lately": "memory",
     "notify": "notify",
     "list_pending_notifications": "notify",
+    "notifications_lately": "notify",
     "system_info": "system",
     "run_speed_test": "system",
     "explain_recent_action": "audit",
@@ -1291,6 +1292,14 @@ class SirisAI:
 
             for follow_through in FOLLOW_THROUGH_TOOLS:   # 4.107.0
                 self.tools.register(follow_through(self))
+            from app.plugins.builtin.house_past import HOUSE_TOOLS
+
+            for house_tool in HOUSE_TOOLS:   # 4.113.0
+                self.tools.register(house_tool(self))
+        if self._notify_client is not None:
+            from app.plugins.builtin.house_past import NotificationsLatelyTool
+
+            self.tools.register(NotificationsLatelyTool(self))
         from app.plugins.builtin.around import AROUND_TOOLS, AnnounceTool
         from app.plugins.builtin.days import DAY_TOOLS
         from app.plugins.builtin.done_log import DidItTool, WhenLastTool
