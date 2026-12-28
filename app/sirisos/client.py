@@ -6,8 +6,9 @@ Chartered and registration, competency evidence, goals).
 
 Authenticates with SirisOS's service key (`Authorization: Bearer
 <SIRISOS_SERVICE_KEY>`, matched by SIRISAI_SIRISOS_SERVICE_KEY here), which
-SirisOS accepts only on these read and compute routes -- not for anything
-that changes its data."""
+SirisOS accepts only on these read and compute routes, and (NEXT_VERSION, at
+Brad's word) for adding, ticking off and moving a task. Nothing else that
+changes its data, and no deleting."""
 
 from __future__ import annotations
 
@@ -69,6 +70,21 @@ class SirisOSClient:
     def facts(self, topic: str, q: str | None = None, period: str | None = None, start: str | None = None, end: str | None = None) -> dict[str, Any]:
         """SirisOS's own data (SirisOS 11.3): spending, budget, subscriptions, meals, goals or today's plan."""
         return self._get("/api/v1/facts", topic=topic, q=q, period=period, start=start, end=end)
+
+    def _change(self, path: str, body: dict[str, Any]) -> Any:
+        response = self._client.post(path, json=body)
+        if response.status_code == 403:   # the key is right, or the list couldn't have been read
+            raise SirisOSError("SirisOS doesn't let me change your tasks yet: it needs its next update first.")
+        return self._handle(response)
+
+    def task_add(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._change("/api/v1/tasks", body)
+
+    def task_done(self, task_id: str) -> dict[str, Any]:
+        return self._change(f"/api/v1/tasks/{task_id}/done", {})
+
+    def task_move(self, task_id: str, due: str, at: str | None = None) -> dict[str, Any]:
+        return self._change(f"/api/v1/tasks/{task_id}/snooze", {"until": due, **({"time": at} if at else {})})
 
     def health_week(self) -> dict[str, Any]:
         """The week's recovery, training, sleep and body measurements together, and what stands out (SirisOS 12.78 or later)."""

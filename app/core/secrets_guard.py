@@ -96,7 +96,7 @@ def holds_secret(value: Any) -> bool:
 # Tools that write text somewhere it stays, beyond the recording ones (app/cortex/guards.RECORDING_TOOLS).
 KEEPING_TOOLS = frozenset({
     "obsidian_create_or_update_note", "brain_merge_notes", "calendar_create_event", "home_assistant_add_todo_item",
-    "set_reminder", "create_goal", "add_goal_objective", "engineering_calc_note", "meal_plan_save", "create_protocol",
+    "set_reminder", "task_add", "create_goal", "add_goal_objective", "engineering_calc_note", "meal_plan_save", "create_protocol",
     "create_routine", "create_state_reminder", "create_geofence_reminder",
 })
 

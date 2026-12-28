@@ -28,11 +28,11 @@ STILL = timedelta(minutes=10)
 TURNS = 4   # how many things you've said since; after that "the second one" could be anything
 _KINDS = {"calendar_upcoming_events": "event", "calendar_find_event": "event", "calendar_check_conflicts": "event", "calendar_create_event": "event", "calendar_move_event": "event",
           "email_list_unread": "email", "email_search": "email", "email_waiting": "email", "email_read": "email", "list_reminders": "reminder", "set_reminder": "reminder",
-          "change_reminder": "reminder", "home_assistant_get_todo_items": "todo", "parcel_list": "parcel"}
-_NAME = {"event": ("summary",), "email": ("subject", "who", "from"), "reminder": ("message",), "todo": ("name",), "parcel": ("label",)}
+          "change_reminder": "reminder", "home_assistant_get_todo_items": "todo", "parcel_list": "parcel", "sirisos_facts": "task", "task_add": "task", "task_move": "task"}
+_NAME = {"event": ("summary",), "email": ("subject", "who", "from"), "reminder": ("message",), "todo": ("name",), "parcel": ("label",), "task": ("title",)}
 _PLACES = {"first": 0, "1st": 0, "top": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3, "fifth": 4, "5th": 4, "sixth": 5, "6th": 5, "last": -1, "next": -2}
-_NOUN = {"event": r"(?:event|meeting|appointment|booking)", "email": r"(?:email|mail|message)", "reminder": r"(?:reminder)", "todo": r"(?:item|thing)", "parcel": r"(?:parcel|package|delivery|order)"}
-_ANY = r"(?:one|event|meeting|appointment|booking|email|mail|message|reminder|item|thing|parcel|package|delivery|order)"
+_NOUN = {"event": r"(?:event|meeting|appointment|booking)", "email": r"(?:email|mail|message)", "reminder": r"(?:reminder)", "todo": r"(?:item|thing)", "parcel": r"(?:parcel|package|delivery|order)", "task": r"(?:task|to-?do|job|item|thing)"}
+_ANY = r"(?:one|event|meeting|appointment|booking|email|mail|message|reminder|item|thing|parcel|package|delivery|order|task|to-?do|job)"
 _IT = r"(?:it|that|this|that one|this one)"
 _NTH = rf"(?:the |that )?(?:{'|'.join(_PLACES)})(?: {_ANY})?"
 WHICH = rf"(?:{_IT}|{_NTH}|(?:the |that )[\w':. &-]{{1,40}}? {_ANY}|the {_ANY} (?:from|about|with|at|on|to) [\w':. &-]{{1,40}}?|that {_ANY})"
@@ -58,6 +58,9 @@ def _items(kind: str, found: Any) -> list[dict[str, Any]]:
         lists = found if isinstance(found, list) else []
         return [{"name": str(i.get("summary") or i.get("item") or "") if isinstance(i, dict) else str(i), "list": row.get("list") or row.get("entity_id") or row.get("name")}
                 for row in lists if isinstance(row, dict) for i in row.get("items") or []] if len(lists) == 1 else []
+    if kind == "task":
+        tasks = [r for g in ("overdue", "today", "week", "later", "someday") for r in found.get(g) or []] if isinstance(found, dict) and "overdue" in found else [found]
+        return [r for r in tasks if isinstance(r, dict) and r.get("id") and r.get("title")]
     if isinstance(found, dict) and ("waiting_on" in found or "to_answer" in found):
         return [r for key in ("to_answer", "waiting_on") for r in found.get(key) or [] if r.get("uid")]
     rows = [found] if isinstance(found, dict) else found if isinstance(found, list) else []
@@ -102,7 +105,7 @@ def all_told(siris: "SirisAI", conversation_id: str | None, now: datetime | None
             answers.append(str(m.get("content") or ""))
         elif m["role"] == "tool":
             kind = _KINDS.get(str(m.get("tool_name")))
-            if kind is None:
+            if kind is None or (kind == "task" and m.get("tool_name") == "sirisos_facts" and (m.get("tool_arguments") or {}).get("topic") != "tasks"):
                 others = True
                 continue
             try:

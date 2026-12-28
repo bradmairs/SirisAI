@@ -351,6 +351,7 @@ from app.plugins.builtin.sirisos import (
     SirisOSAppsStatusTool,
     SirisOSFactsTool,
 )
+from app.plugins.builtin.tasks import TaskAddTool, TaskDoneTool, TaskMoveTool
 from app.sirisos.client import SirisOSClient
 from app.plugins.builtin.car_parcels import CarPreconditionTool, CarStatusTool, ParcelAddTool, ParcelDoneTool, ParcelListTool
 from app.plugins.builtin.health_data import HEALTH_TOOLS, HealthSummaryTool
@@ -503,6 +504,7 @@ _CATEGORY_NAMES: dict[str, str] = {
     "be_quiet": "notify",
     "lend": "things",
     "did_it": "things",
+    "task_add": "reminders", "task_done": "reminders", "task_move": "reminders",
     "when_last": "things",
     "lent_and_borrowed": "things",
     "returned": "things",
@@ -1205,6 +1207,8 @@ class SirisAI:
             self.tools.register(CareerChartershipStatusTool(self._sirisos_client))
             self.tools.register(EngineeringCalcNoteTool(self._sirisos_client, brain=self.second_brain))
             self.tools.register(SirisOSFactsTool(self._sirisos_client))
+            for task_tool in (TaskAddTool, TaskDoneTool, TaskMoveTool):   # NEXT_VERSION
+                self.tools.register(task_tool(self))
 
         if self.settings.frigate_base_url:
             self._frigate_client = FrigateClient(

@@ -159,8 +159,6 @@ def test_tasks(ask: Any) -> None:
     assert ask("how many tasks do I have?").startswith("4 tasks with a date: 1 overdue, 2 due today and 1 later this week. Call the bank (3 days late), ")
     assert ask("what's due this week?") == "Send the report (at 10:30 am), Buy stamps and Book the car in (Friday at 9 am). Bills: Power $212 due Thu 10 Dec."
     assert ask("what tasks are due tomorrow?") == "Nothing's due tomorrow."
-    assert "can only read your tasks" in ask("mark call the bank as done")
-    assert ask("add a task to call the plumber").endswith("say \"remind me to call the plumber tomorrow at 9\".")
 
 
 def test_tasks_with_sirisos_away(ask: Any) -> None:
