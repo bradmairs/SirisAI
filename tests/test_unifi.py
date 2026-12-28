@@ -691,3 +691,40 @@ def test_block_and_unblock_by_mac_through_the_hub(client) -> None:
         assert client.post("/siris/hub/v1/network/not-a-mac/block", json={"blocked": True}).status_code == 422
     finally:
         app.dependency_overrides.pop(get_siris, None)
+
+
+def _classic(name: str | None, put_status: int = 200, keeps: bool = True, known: bool = True):
+    """UniFi's classic API for one client: stat/user by MAC, then rest/user by id."""
+    record = {"_id": "abc123", "mac": "aa:bb:cc:dd:ee:ff", "name": name}
+    calls: list[tuple[str, str, dict | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else None
+        calls.append((request.method, request.url.path, body))
+        if request.url.path == "/proxy/network/api/s/default/stat/user/aa:bb:cc:dd:ee:ff":
+            if not known:
+                return httpx.Response(400, json={"meta": {"rc": "error", "msg": "api.err.UnknownUser"}, "data": []})
+            return httpx.Response(200, json={"meta": {"rc": "ok"}, "data": [dict(record)]})
+        assert (request.method, request.url.path) == ("PUT", "/proxy/network/api/s/default/rest/user/abc123")
+        if put_status == 200 and keeps:
+            record["name"] = body["name"]
+        return httpx.Response(put_status, json={"meta": {"rc": "ok" if put_status == 200 else "error"}, "data": []})
+
+    return handler, calls
+
+
+def test_rename_client_writes_the_name_and_reads_it_back() -> None:
+    handler, calls = _classic(None)
+    assert _mock_client(handler).rename_client("AA:BB:CC:DD:EE:FF", "Lounge TV") == {"mac": "aa:bb:cc:dd:ee:ff", "name": "Lounge TV"}
+    assert [c[0] for c in calls] == ["GET", "PUT", "GET"] and calls[1][2] == {"_id": "abc123", "name": "Lounge TV"}
+
+
+@pytest.mark.parametrize(("setup", "said"), [
+    ({"put_status": 403}, "can only view"), ({"put_status": 400}, "didn't accept"), ({"keeps": False}, "didn't change"), ({"known": False}, "doesn't know"),
+])
+def test_rename_client_says_why_it_did_not_work(setup: dict, said: str) -> None:
+    from app.unifi.client import RenameRefused
+
+    handler, _ = _classic(None, **setup)
+    with pytest.raises(RenameRefused, match=said):
+        _mock_client(handler).rename_client("aa:bb:cc:dd:ee:ff", "Lounge TV")

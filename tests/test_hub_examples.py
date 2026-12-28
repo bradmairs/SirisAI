@@ -138,6 +138,7 @@ def produced(client: TestClient) -> dict[str, Any]:
         out["sensors"] = c.SensorStates(sensors=[c.SensorState(entity_id="sensor.bedroom_temperature", name="Bedroom temperature", state="24.5",
             unit="°C", device_class="temperature", updated="2026-11-21T21:00:00+00:00")]).model_dump(mode="json")
         out["network_block"] = c.NetworkBlockResult(id="aa:bb:cc:dd:ee:01", blocked=True).model_dump(mode="json")
+        out["network_name"] = c.NetworkNameResult(id="aa:bb:cc:dd:ee:01", name="Lounge TV").model_dump(mode="json")
         from tests.test_hub_energy_usage import FakeHA as EnergyHA
 
         energy_siris = full_siris(energy_grid_entity_id="sensor.house_power")
