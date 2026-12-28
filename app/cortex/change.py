@@ -228,7 +228,7 @@ def _to(siris: "SirisAI", rows: list[dict[str, Any]], work: Any, now: datetime) 
 
 
 def _which_of_them(siris: "SirisAI", conversation_id: str | None, now: datetime) -> "Question | None":
-    """"Delete it", after several reminders were read out (NEXT_VERSION): which one?"""
+    """"Delete it", after several reminders were read out (4.121.0): which one?"""
     from app.cortex import jot, that
 
     every = that.all_told(siris, conversation_id, now)

@@ -1,4 +1,4 @@
-"""NEXT_VERSION: more of what follows on in a conversation, "hello", and a few answers that were about the wrong thing."""
+"""4.121.0: more of what follows on in a conversation, "hello", and a few answers that were about the wrong thing."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

@@ -87,7 +87,7 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
             if (was := shape.match(whole)) is None:
                 continue
             tried += [f"{whole[:was.start(g)]}{new}{whole[was.end(g):]}" for g in _NAMES if g in was.re.groupindex and was.group(g)]
-        if top := re.match(rf"^what(?:'s| is) my biggest expense(?P<t> {_TIME})?$", whole, re.I):   # NEXT_VERSION: "on what?" "And groceries?"
+        if top := re.match(rf"^what(?:'s| is) my biggest expense(?P<t> {_TIME})?$", whole, re.I):   # 4.121.0: "on what?" "And groceries?"
             tried.append(f"how much have i spent on {new}{top.group('t') or ''}")
         if re.search(r"\bspen[dt]\b", whole, re.I) and not re.search(r"\b(?:on|at) ", whole, re.I):   # 4.119.0
             tried += [f"{whole} on {new}", re.sub(rf"\b({_TIME})$", rf"on {new} \1", whole, flags=re.I)]

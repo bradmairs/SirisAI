@@ -259,7 +259,7 @@ def _is_it(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         named = [s for s in named if not s["entity_id"].startswith("binary_sensor.") or (s.get("attributes") or {}).get("device_class") in _OPENINGS]
     lights = len(named) > 4 and all(s["entity_id"].startswith("light.") for s in named)   # "are the lounge lights on?"
     if not named and kind == "locked" and len(m.group("name").split()) <= 3 and (locks := [clarify.label(s) for s in states if s["entity_id"].startswith("lock.")]) and re.search(r"\b(?:door|gate|garage)\b", m.group("name"), re.I):
-        name = m.group("name")   # NEXT_VERSION: the model, asked instead, said it was locked
+        name = m.group("name")   # 4.121.0: the model, asked instead, said it was locked
         return Instant([], lambda: f"There's no lock on the {name} that I know of, only on {_join([f'the {n}' for n in locks[:4]])}.")
     if not 1 <= len(named) <= (10 if lights else 4):
         return None
@@ -316,7 +316,7 @@ def _sun(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         at = datetime.fromisoformat(str(found["attributes"]["next_rising" if rising else "next_setting"]).replace("Z", "+00:00"))
         now = _now(siris)
         local = at.astimezone(now.tzinfo)
-        if m.group("next"):   # NEXT_VERSION: a day either way moves it by a minute or two
+        if m.group("next"):   # 4.121.0: a day either way moves it by a minute or two
             if local.date() == now.date():
                 return f"Sun{'rise' if rising else 'set'} tomorrow is at about {_clock(local)}."
             return f"Sun{'rise' if rising else 'set'} is at {_clock(local)} tomorrow."
@@ -843,7 +843,7 @@ def _fit(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 
 
 def _been(siris: "SirisAI", name: str) -> list[str]:
-    """What was on earlier today by that name (NEXT_VERSION): the search only looks ahead."""
+    """What was on earlier today by that name (4.121.0): the search only looks ahead."""
     from app.plugins.builtin.calendar import named
 
     now = _now(siris)
@@ -1079,7 +1079,7 @@ _WHO_YOU = re.compile(r"^(?:who are you|what are you|what(?:'s| is) your name|ar
 
 
 def _small_talk(siris: "SirisAI", text: str) -> str | None:
-    """NEXT_VERSION: "hello", without waking the model for it."""
+    """4.121.0: "hello", without waking the model for it."""
     hour = _now(siris).hour
     if _HELLO.match(text):
         part = re.search(r"morning|afternoon|evening", text, re.I)

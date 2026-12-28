@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.121.0 — 2026-12-28
+
+- **More of a conversation stays quick.** After a light: "no, just the kitchen", "the kitchen too", "half", "full brightness", and "no, I meant the office" after a short one like "too bright". After a timer: "and another for 5 minutes for the eggs", "how long on the oven?". After spending: "on what?", "and groceries?". After emails: "anything else?", "the important ones". After a meeting: "when does it finish?", "who's going?", "how long will it take to get there?". After steps or sleep: "is that normal?".
+- **"Delete it" after your reminders are read out asks which one**, instead of leaving it to the model.
+- **New things to ask:** "hello", "how are you?", "what did I do today?", "plan my day", "what have I got scheduled?", "read my emails", "what did I spend my money on this week?", "when is sunset tomorrow?", "which containers are running?", "book lunch with Sam on Saturday at 12" (it goes in your calendar).
+- **Fixed:** "how long on the oven?" with only a pasta timer going gave the pasta's time as if it were the oven's; "when does it finish?" after a meeting talked about the rain; "cancel both timers" with three going cancelled all three; a meeting earlier today couldn't be found by name; a door with no lock went to the model, which could guess; "and another for 9 minutes" could snooze the last reminder instead of starting a timer.
+
 ## 4.120.0 — 2026-12-28
 
 - **Jarvis is back in every reply.** Most everyday requests are answered with fixed wording, which is quick but had lost the personality: only the model had it. Those replies now have his manner too: "Done, sir. The Lounge Lamp is off.", "I'm afraid I couldn't find that, sir.", "Certainly, sir. 10 minutes, until 5:26 pm.", with a dry remark now and then. It's plain text work, so it's as quick as before.

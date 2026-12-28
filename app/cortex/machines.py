@@ -48,7 +48,7 @@ def _down(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
             if r.get("state") not in ("running", "restarting"):
                 code = re.search(r"exited \((\d+)\)", str(r.get("status") or ""), re.I)
                 (failed if code and code.group(1) not in ("0", "137", "143") else stopped).append(name(r))
-        if m.group("run"):   # NEXT_VERSION
+        if m.group("run"):   # 4.121.0
             off = len(every) - len(up)
             return f"{len(up)} running: {_some(sorted(map(name, up)), 12)}." + (f" {off} {'is' if off == 1 else 'are'} stopped." if off else "")
         if m.group(0).lower().startswith("how many"):

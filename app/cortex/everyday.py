@@ -541,7 +541,7 @@ def _outside(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
 _LINE = r"(?:the |my |our )?(?:internet|wi-?fi|nbn|connection|network)"
 _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^what(?:'s| is) my recovery(?: (?:score|today|like))*$|^how(?:'s| is) my recovery(?: today)?$|^how recovered am i$", "what's my readiness"),
-    # NEXT_VERSION, from here to the servers
+    # 4.121.0, from here to the servers
     (r"^(?:what did (?:i|we) (?:do|get (?:done|up to)|get up to|accomplish|achieve)|what have i (?:got done|achieved|accomplished|been up to)) (?P<d>today|this week)$", "how was {d}"),
     (r"^(?:(?:can you |help me )?plan my day|what do i do today|what(?:'s| is) (?:first|important|on my list)(?: today)?|where (?:do|should) i start(?: today)?)$", "what do i need to do today"),
     (r"^(?:can you |help me )?plan my day(?: for)? tomorrow$", "what do i need to do tomorrow"),

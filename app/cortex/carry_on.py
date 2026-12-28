@@ -189,7 +189,7 @@ def _thing(turn: _Turn, text: str) -> list[str]:
         if not things or not (m.group("when") or re.search(r"\b(?:on|off|up|down|bright|dim|set|make)", turn.was, re.I)):
             return []
         return [f"turn {m.group('state').lower()} the {' and the '.join(n for _, n in things)}{m.group('when') or ''}"] if len(things) <= 4 else []
-    if (m := _JUST.match(text)) and 2 <= len(things) <= 4 and (last := re.findall(r"\b(on|off)\b", turn.was, re.I)):   # NEXT_VERSION: "no, just the kitchen"
+    if (m := _JUST.match(text)) and 2 <= len(things) <= 4 and (last := re.findall(r"\b(on|off)\b", turn.was, re.I)):   # 4.121.0: "no, just the kitchen"
         kept = [n for _, n in things if set(m.group("x").lower().split()) <= set(n.lower().split())]
         rest = [n for _, n in things if n not in kept]
         return [f"turn {'off' if last[-1].lower() == 'on' else 'on'} the {' and the '.join(rest)}"] if len(kept) == 1 else []
@@ -362,7 +362,7 @@ def _one_thing(turn: _Turn, text: str) -> list[str]:
     x = f"{born[0]}'s birthday" if len(set(born)) == 1 else m.group("x") if m else ""
     if len(set(born)) == 1 and _WHEN_BORN.match(text):
         return [f"when is {x}"]
-    if _GET_THERE.match(text) and (not x or re.match(r"(?:it|that|this|they|next)\b", x, re.I)):   # NEXT_VERSION: "when's my next meeting?" first
+    if _GET_THERE.match(text) and (not x or re.match(r"(?:it|that|this|they|next)\b", x, re.I)):   # 4.121.0: "when's my next meeting?" first
         from app.cortex import that
 
         event = that.one(turn.siris, turn.conversation_id, "it", "event")
@@ -371,7 +371,7 @@ def _one_thing(turn: _Turn, text: str) -> list[str]:
         return []
     if _GET_THERE.match(text):
         return [f"when should i leave for {x}" if text.lower().startswith("when") else f"how long will it take to get to {x}", f"how long will it take to get to the {x}"]
-    if a := _ABOUT_IT.match(text):   # NEXT_VERSION
+    if a := _ABOUT_IT.match(text):   # 4.121.0
         return [f"{a.group('q')} the {x}{a.group('more') or ''}"]
     if b := _REMIND_BEFORE.match(text):
         return [f"remind me {(b.group('len') + ' ') if b.group('len') else ''}before {x}"]
@@ -379,7 +379,7 @@ def _one_thing(turn: _Turn, text: str) -> list[str]:
 
 
 def _clocks(turn: _Turn, text: str) -> list[str]:
-    """"And another for 5 minutes for the pasta", "how long on the oven?" (NEXT_VERSION)."""
+    """"And another for 5 minutes for the pasta", "how long on the oven?" (4.121.0)."""
     if not any(re.search(r"\btimer\b", s, re.I) for s in turn.said[-4:]):
         return []
     if m := _TIMER_TOO.match(text):
@@ -483,7 +483,7 @@ def first(siris: "SirisAI", conversation_id: str | None, text: str) -> str | Non
     if _STOP_IT.match(plain):
         done = change.last_result(siris, conversation_id, ("set_reminder", "change_reminder"), datetime.now(UTC))
         return "cancel that" if done and re.search(r"\btimer\b", str(done.get("message") or ""), re.I) else None
-    if _TIMER_TOO.match(plain) and re.search(r"\bfor\b", plain, re.I):   # NEXT_VERSION: not a snooze of whatever went off last
+    if _TIMER_TOO.match(plain) and re.search(r"\bfor\b", plain, re.I):   # 4.121.0: not a snooze of whatever went off last
         return next(iter(_clocks(_Turn(siris, conversation_id, text), plain)), None)
     if m := _TURN_IT.match(plain):
         turn = _Turn(siris, conversation_id, text)
@@ -495,7 +495,7 @@ def first(siris: "SirisAI", conversation_id: str | None, text: str) -> str | Non
 
 
 def asked_first(siris: "SirisAI", conversation_id: str | None, text: str) -> str | None:
-    """"When does it finish?" just after a meeting is the meeting, not the rain (NEXT_VERSION)."""
+    """"When does it finish?" just after a meeting is the meeting, not the rain (4.121.0)."""
     if not conversation_id or not re.match(r"^when (?:does|will|is) (?:it|that) (?:finish|end|over|be over|be done)(?: at)?$", text, re.I):
         return None
     turn = _Turn(siris, conversation_id, text)

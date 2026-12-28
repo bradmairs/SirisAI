@@ -45,7 +45,7 @@ class Told:
     items: list[dict[str, Any]]                                # in the order they were said
     focus: list[dict[str, Any]] = field(default_factory=list)   # the ones the latest answer named
     fresh: bool = True                                          # nothing else was done or looked up since
-    whole: list[dict[str, Any]] = field(default_factory=list)   # NEXT_VERSION: all there were, said or not
+    whole: list[dict[str, Any]] = field(default_factory=list)   # 4.121.0: all there were, said or not
 
 
 def _names(kind: str, item: dict[str, Any]) -> list[str]:
@@ -268,7 +268,7 @@ def _event(siris: "SirisAI", conversation_id: str | None, what: str, m: re.Match
     # Only when the calendar has it: "where's the drill" and "how long is the Nile" are other questions.
     if not named(siris.calendar.events_between(now.astimezone(UTC), now.astimezone(UTC) + timedelta(days=180)), name):   # type: ignore[union-attr]
         earlier = named(siris.calendar.events_between(now.replace(hour=0, minute=0, second=0).astimezone(UTC), now.astimezone(UTC)), name)   # type: ignore[union-attr]
-        if len(earlier) == 1:   # NEXT_VERSION: it's been and gone today
+        if len(earlier) == 1:   # 4.121.0: it's been and gone today
             gone = earlier[0]
             return Instant([], lambda: _told_of(siris, what, gone).replace(" is today at ", " was today at ", 1))
         return None
@@ -287,7 +287,7 @@ _READ = _rx(rf"(?:read|open|show)(?: me)?(?: out)? (?P<which>{WHICH})(?: (?:out|
 _READ_FROM = _rx(r"(?:read|open|show)(?: me)?(?: out)? (?:the |my )?(?:last |latest |newest |most recent )?(?:email|message|mail) from (?P<who>[\w .'-]+?)|(?:read|open|show)(?: me)? (?P<who2>[\w-]+)'s (?:last |latest )?email|what (?:did|does) (?P<who3>[\w-]+)(?:'s)?(?: (?:last|latest))? email say|what did (?P<who4>[\w-]+) say in (?:the|their|his|her) (?:last |latest )?email")
 _LATEST = _rx(r"(?:read|open|show)(?: me)?(?: out)? (?:my |the )?(?:last|latest|newest|most recent|new|unread) (?:email|mail|message)")
 _REST = _rx(r"(?:read (?:me )?(?:the rest|more|on)|(?:keep|carry on|go on) reading|what(?:'s| does) the rest(?: say| of it)?|is there more|go on|more)")
-_OTHERS = _rx(r"who are the others from")   # NEXT_VERSION: app/cortex/carry_on.py puts "anything else?" this way
+_OTHERS = _rx(r"who are the others from")   # 4.121.0: app/cortex/carry_on.py puts "anything else?" this way
 _WHO_FROM = _rx(rf"who(?:'s| is| are| was) (?P<which>they|those|it|that|{WHICH}) from|what are (?:they|those)(?: about)?|(?:which|what) (?:ones|emails)(?: are they)?|(?:read|list|show me)(?: out)? (?:them|the list|all of them)")
 READ_OUT = 700
 _QUOTED = re.compile(r"^\s*(?:>.*|On .{5,120} wrote:|-{2,} ?(?:Original|Forwarded) message ?-{2,}.*|_{10,}|From: .+|--\s*|Sent from my \w+.*|Get Outlook for .*)$", re.I)
@@ -392,7 +392,7 @@ def question(siris: "SirisAI", conversation_id: str | None, text: str) -> Instan
     if "email_read" not in hidden and (found := _email(siris, conversation_id, text)) is not None:
         return found
     if "calendar_upcoming_events" in hidden or siris.tools.get("calendar_upcoming_events") is None:
-        at = _ABOUT[1][1].match(text) if "list_reminders" not in hidden else None   # NEXT_VERSION: a reminder needs no calendar
+        at = _ABOUT[1][1].match(text) if "list_reminders" not in hidden else None   # 4.121.0: a reminder needs no calendar
         latest = all_told(siris, conversation_id) if at else []
         return _event(siris, conversation_id, "start", at) if at and latest and latest[0].kind == "reminder" else None
     for what, shape in _ABOUT:

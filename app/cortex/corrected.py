@@ -161,7 +161,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None, now: datetime
         if not ran or not set(ran) <= set(_TOOLS):
             return None
         settled = (siris.state.get(RIGHT) or {}).get(conversation_id) or {}
-        was = str(settled["whole"]) if settled.get("said") == spoken.tidy(before[0]) else spoken.command(carry_on.in_full(siris, conversation_id, before[0]))   # NEXT_VERSION: "too bright", "no, I meant the office"
+        was = str(settled["whole"]) if settled.get("said") == spoken.tidy(before[0]) else spoken.command(carry_on.in_full(siris, conversation_id, before[0]))   # 4.121.0: "too bright", "no, I meant the office"
         found = _put_back(siris, before[2])
         if found is None:
             return None

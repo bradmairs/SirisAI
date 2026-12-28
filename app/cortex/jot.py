@@ -130,7 +130,7 @@ def timers_left(rows: list[dict[str, Any]], what: str = "", now: datetime | None
     if not running:
         return "There's no timer running."
     chosen = _named(running, what) or running
-    # NEXT_VERSION: "how long on the oven?" with only a pasta timer going isn't the pasta's answer.
+    # 4.121.0: "how long on the oven?" with only a pasta timer going isn't the pasta's answer.
     said, none = [], f"There's no {what.lower()} timer. " if what and not _named(running, what) and len(what.split()) <= 3 else ""
     for r in chosen[:5]:
         name = re.sub(r"\s*timer(?: finished| done| is up)?\W*$", "", str(r["message"]), flags=re.I).strip()
