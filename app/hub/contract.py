@@ -520,11 +520,22 @@ class SleepTags(_Model):
     night: str | None = Field(None, description="How broken that night was, in a line (4.82.0): wake-ups, the longest and the time awake")
     suggest: dict[str, Any] | None = Field(None, description="{key, label, auto}: a tag to try, when one has gone (4.72)")
     removed: list[dict[str, Any]] | None = Field(None, description="[{key, label, on}]: taken off as never used, and when (4.72)")
+    first: str | None = Field(None, description="The earliest evening that can be looked at and changed")
+    yours: bool | None = Field(None, description="You set at least one of these tags yourself")
+
+
+class SleepTagsHistory(_Model):
+    """Earlier evenings and their tags, newest first, to look back at and change."""
+
+    guest_mode: bool
+    first: str | None = Field(None, description="The earliest evening that can be looked at and changed")
+    evenings: list[dict[str, Any]] | None = Field(None, description="[{date, tags: [{key, label, source, night}] that were on, yours, sleep_h, readiness, rested}]: "
+                                                  "the last three are the night and morning that followed")
 
 
 class SleepTagsChange(_Model):
     date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="The evening; yesterday when left out")
-    tags: dict[str, bool] = Field(max_length=20, description="key: on, for the tags you set")
+    tags: dict[str, bool | None] = Field(max_length=40, description="key: on, for the tags you set; null takes back what you said")
 
 
 class SleepTagsListChange(_Model):

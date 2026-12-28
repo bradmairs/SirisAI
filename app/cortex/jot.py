@@ -266,6 +266,24 @@ _BUDS = re.compile(r"^(?:(?P<no>i (?:didn't|did not|haven't|forgot to|won't|will
                    r"i (?:wore|used|had|slept with|put in)|i'm wearing)(?: (?:my|the|any))? (?:(?:bose|ozlo) )?sleep ?buds(?: in)?(?: (?:last night|yesterday|(?P<today>tonight)))?$", re.I)   # 4.121.1
 
 
+def _tag_earlier(siris: "SirisAI", text: str) -> "QuickPlan | None":
+    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (NEXT_VERSION)."""
+    from app.cortex import tagged
+    from app.cortex.quick import QuickPlan
+    from app.health import overview, sleep_tags
+
+    m = re.match(rf"^(?:tag|mark) (?P<w>{tagged.WHEN})(?:'s)?(?: night| evening)? (?:as|with) (?P<t>.+)$|^(?:add|put|(?P<off>take|remove)) (?P<t2>.+?)(?: tag)? (?:to|on|off|from) (?P<w2>{tagged.WHEN})(?:'s)? (?:night|evening|sleep|tags)(?:'s)?(?: tags| sleep)?$", text, re.I)
+    if m is None or siris.tools.get("health_sleep_tag") is None:
+        return None
+    today = overview.today(siris)
+    found, on = sleep_tags.meant(m.group("t") or m.group("t2")), tagged.evening(m.group("w") or m.group("w2"), today)
+    if found is None or on is None:
+        return None
+    yes = found[1] != bool(m.group("off"))
+    when, name = f"{on:%A} {on.day} {on:%B}", sleep_tags.label(found[0]).lower()
+    return QuickPlan("health_sleep_tag", {"tag": found[0], "date": on.isoformat(), **({} if yes else {"on": False})}, f"Okay, the night of {when} is tagged: {name}." if yes else f"Okay, the night of {when} counts as one without: {name}.")
+
+
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
     """"Tag last night as busy mind", "I had a blocked nose last night" (4.93.0, app/health/sleep_tags.py)."""
     from app.cortex.quick import QuickPlan
@@ -308,7 +326,7 @@ def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan
         return found
     if found := dated.plan(siris, text, now):   # 4.89.0: another day, every week, an alarm, a snooze
         return found
-    return _cancel(siris, text) or _add(siris, text) or _tick(siris, text) or _clear(siris, text) or _tag(siris, text)
+    return _cancel(siris, text) or _add(siris, text) or _tick(siris, text) or _clear(siris, text) or _tag(siris, text) or _tag_earlier(siris, text)
 
 
 __all__ = ["items", "length", "plan", "the_list", "timers_left"]

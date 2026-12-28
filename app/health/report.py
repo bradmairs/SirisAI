@@ -18,6 +18,7 @@ from statistics import mean
 from typing import TYPE_CHECKING
 
 from app.health import overview, scores
+from app.health.logged import drinks
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -70,8 +71,8 @@ def _avg(data: dict[str, dict], key: str, days: set[str] | None = None) -> tuple
         vals = [v for d, m in data.items() if (days is None or d in days) and (v := mood_of(m)) is not None]
     elif key == "alcohol_week":
         picked = [m for d, m in data.items() if days is None or d in days]
-        logged = [m.get("alcohol_drinks") or 0 for m in picked if any(k in m for k in ("alcohol_drinks", "water_ml", "caffeine_mg"))]
-        return (sum(logged) / len(logged) * 7 if logged else None), len(logged)
+        had = [drinks(m) or 0 for m in picked if any(k in m for k in ("alcohol_drinks", "tag_alcohol", "water_ml", "caffeine_mg"))]
+        return (sum(had) / len(had) * 7 if had else None), len(had)
     else:
         vals = [m[key] for d, m in data.items() if (days is None or d in days) and m.get(key) is not None]
     return (mean(vals) if vals else None), len(vals)

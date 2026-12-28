@@ -168,6 +168,13 @@ def by_day(siris: "SirisAI", since: date, until: date) -> dict[str, Logged]:
     return out
 
 
+def drinks(m: dict[str, float]) -> float | None:
+    """A day's drinks for a report (NEXT_VERSION), by the same rule as readiness: the Alcohol tag turned off is none, on
+    with no number is TAG_DRINKS, and with nothing said it's what was logged, or not known."""
+    had, tag = m.get("alcohol_drinks"), m.get("tag_alcohol")
+    return had if tag is None else 0.0 if not tag else had or TAG_DRINKS
+
+
 def on_top(siris: "SirisAI", mornings: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Each of these mornings with what you logged on top."""
     if not mornings:

@@ -8,7 +8,7 @@ answered here; the rest goes on to whatever else knows it.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.cortex.instant import Instant, _Miss, _now, _rx
@@ -105,6 +105,60 @@ def _why(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("health_sleep_factors", {"about": "last_night"})], say) if _asks(siris, "health_sleep_factors") else None
 
 
-SHAPES = [("what affects sleep", _ALL, _all), ("why slept badly", _WHY, _why), ("one tag", _ONE, _one), ("how often tagged", _OFTEN, _often), ("last tagged", _LAST, _last)]
+# -- an earlier evening (NEXT_VERSION) --
+
+WHEN = (r"(?:(?:the )?night before last|(?:two|three|four|five|six) nights ago|(?:last |on |this )*(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
+        r"(?:on )?(?:the )?(?:\d{1,2}(?:st|nd|rd|th)?(?: of)? [a-z]{3,9}|[a-z]{3,9} \d{1,2}(?:st|nd|rd|th)?)(?: \d{4})?)")
+_AGO = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+
+
+def evening(said: str, today: date) -> date | None:
+    """The evening a night began: "Saturday" is the last one, and "5 December" the one that's been."""
+    from app.cortex import sums
+
+    said = re.sub(r"^(?:(?:the|on|last|this) )+", "", " ".join(said.lower().split()))
+    if said == "night before last":
+        return today - timedelta(days=2)
+    if m := re.match(r"(\w+) nights ago", said):
+        return today - timedelta(days=_AGO[m.group(1)])
+    try:
+        on = sums._the_day(said, today)  # noqa: SLF001
+        if on is None:
+            return None
+        if said.endswith("day"):
+            return on - timedelta(days=14 if on - timedelta(days=7) >= today else 7)
+        return on if on < today else on.replace(year=on.year - 1)
+    except ValueError:
+        return None
+
+
+_HAD = _rx(rf"what (?:sleep )?tags did (?:i|we) (?:have|set|put|use) (?:on |for )?(?P<w>last night|yesterday|{WHEN})(?:'s)?(?: night)?|what(?:'s| was| were| is| are)? ?(?:my |the )?(?:sleep )?tags (?:on|for|from) (?P<w2>last night|yesterday|{WHEN})(?:'s)?(?: night)?"
+           rf"|what (?:did i tag|was tagged|is tagged)(?: on| for)? (?P<w3>last night|yesterday|{WHEN})(?:'s)?(?: night)?(?: (?:as|with))?")
+
+
+def _had(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    said, today = next(g for g in (m.group("w"), m.group("w2"), m.group("w3")) if g), _now(siris).date()
+    on = today - timedelta(days=1) if said.lower() in ("last night", "yesterday") else evening(said, today)
+    if on is None or not _asks(siris, "health_sleep_factors"):
+        return None
+
+    def say(found: Any) -> str:
+        if not isinstance(found, dict) or "tags" not in found:
+            raise _Miss
+        when = _day(siris, found["date"])
+        tags = [t["label"] for t in found["tags"]]
+        night = f" You slept {_hours(found['sleep_h'])}." if found.get("sleep_h") else ""
+        if not tags:
+            return f"No tags {when}.{night} Say \"tag\", the night and what it was to add one."
+        return f"{when[0].upper()}{when[1:]}: {', '.join(tags)}.{night}"
+
+    return Instant([("health_sleep_factors", {"about": "evening", "date": on.isoformat()})], say)
+
+
+def _hours(h: float) -> str:
+    return f"{int(h)} hours{f' {round(h % 1 * 60)} minutes' if round(h % 1 * 60) else ''}"
+
+
+SHAPES = [("an evening's tags", _HAD, _had), ("what affects sleep", _ALL, _all), ("why slept badly", _WHY, _why), ("one tag", _ONE, _one), ("how often tagged", _OFTEN, _often), ("last tagged", _LAST, _last)]
 
 __all__ = ["SHAPES"]
