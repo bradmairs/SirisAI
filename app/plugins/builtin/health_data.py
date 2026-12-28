@@ -485,10 +485,17 @@ class SleepFactorsTool(_HealthTool):
     permission = ToolPermission.READ
     parameters = {"type": "object", "properties": {
         "tag": {"type": "string", "description": "One tag, in a few words. Leave out for everything."},
-        "about": {"type": "string", "enum": ["effect", "how_often", "last_night"], "description": "What to say. Defaults to effect."}}, "required": []}
+        "about": {"type": "string", "enum": ["effect", "how_often", "last_night", "evening"], "description": "What to say. Defaults to effect. evening: the tags one evening had, with `date`."},
+        "date": {"type": "string", "description": "YYYY-MM-DD, the evening the night began, for `about` evening."}}, "required": []}
 
-    def run(self, tag: str | None = None, about: str = "effect", **kwargs: Any) -> Any:
+    def run(self, tag: str | None = None, about: str = "effect", date: str = "", **kwargs: Any) -> Any:
         from app.health import sleep_factors, sleep_tags, tag_lessons
+
+        if about == "evening":
+            on = sleep_tags.parse_day(date, self._siris)
+            if on < sleep_tags.first_day(self._siris):
+                raise ValueError("Tags go back a year.")
+            return sleep_tags.history(self._siris, on, 1)[0]
 
         if about == "last_night":
             return tag_lessons.last_night(self._siris)
@@ -561,6 +568,7 @@ class HealthSleepTagTool(Tool):
             "tag": {"type": "string", "description": "The tag, in a few words."},
             "on": {"type": "boolean", "description": "false to say it wasn't so. Defaults to true."},
             "today": {"type": "boolean", "description": "true for tonight's sleep, not last night's."},
+            "date": {"type": "string", "description": "YYYY-MM-DD, for an earlier night: the evening it began. Up to a year back."},
         },
         "required": ["tag"],
     }
@@ -568,7 +576,7 @@ class HealthSleepTagTool(Tool):
     def __init__(self, siris: "SirisAI") -> None:
         self._siris = siris
 
-    def run(self, tag: str = "", on: bool = True, today: bool = False, **kwargs: Any) -> Any:
+    def run(self, tag: str = "", on: bool = True, today: bool = False, date: str = "", **kwargs: Any) -> Any:
         from datetime import timedelta
 
         from app.health import overview, sleep_tags
@@ -577,7 +585,7 @@ class HealthSleepTagTool(Tool):
         if found is None:
             raise ValueError(f"There's no tag called {tag}. There are: {', '.join(sleep_tags.label(k) for k in sleep_tags.KEYS)}.")
         key, on = found
-        day = overview.today(self._siris) - timedelta(days=0 if today else 1)
+        day = sleep_tags.parse_day(date, self._siris) if date else overview.today(self._siris) - timedelta(days=0 if today else 1)
         if key not in sleep_tags.the_list(self._siris)["active"]:
             sleep_tags.change_list(self._siris, key, "add")
         sleep_tags.save(self._siris, day, {key: bool(on)})

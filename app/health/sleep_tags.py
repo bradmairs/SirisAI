@@ -34,12 +34,21 @@ the opposite, so nothing kept under the old name is rewritten: `yours` reads it 
 tag joins your list, a night you left it alone counts as one with them in, if you used the tags or rated your sleep that
 morning; untagged nights before then still say nothing either way. 4.122.0: the same goes for every tag (`left_alone`).
 
+NEXT_VERSION: any evening in the last year can be looked back at (`history`) and changed. Readiness, sleep factors, what a
+tag has taught and what My SETSTRA is sent all read the tags afresh, so a change counts at once; the weekly insights are the
+one thing kept, and are worked out again after it (`_worked_out_again`). For a tag there are three answers: yes, no, and
+taken back (None), which leaves the evening to Apple Health, or to say nothing. Turned off is a real "no", so an evening whose
+last tag is turned off still counts as one you looked at; one with everything taken back doesn't.
+
 Kept per person in state, `health_tags_list:<user>`.
 """
 
 from __future__ import annotations
 
+import contextvars
+import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import mean, median
@@ -47,6 +56,8 @@ from typing import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+
+logger = logging.getLogger(__name__)
 
 WATER_ML = 2000  # enough water, a day
 LATE_CAFFEINE_MG = 40
@@ -456,15 +467,17 @@ def for_day(siris: "SirisAI", day: date, kept: dict[str, Any] | None = None) -> 
     m = data.get(day.isoformat()) or {}
     on_day = Day(day.isoformat() in _late_workouts(siris, day), hard_day_kcal(data), night)
     out = []
-    evening = [k for k in kept["active"] if k not in NIGHT_KEYS]
+    # What you said that evening shows even when the tag has gone from the list since.
+    keys = [*kept["active"], *(k for k in KEYS if k not in kept["active"] and yours(k, m) is not None)]
+    evening = [k for k in keys if k not in NIGHT_KEYS]
     trying = (day - timedelta(days=MORNINGS)).isoformat()  # asked for, and still having their first mornings: in front, to be seen
-    for key in kept["active"]:
+    for key in keys:
         auto = _BY_KEY[key][3]
         mine = yours(key, m)
         guess = auto(m, on_day) if auto else None
         on = mine >= 0.5 if mine is not None else bool(guess)
         out.append({"key": key, "label": label(key, kept["often"]), "on": on, "source": "you" if mine is not None else "apple_health" if guess is not None else None,
-                    "front": key in NIGHT_KEYS or evening.index(key) < FRONT or (key in ASKED and kept["since"].get(key, "") > trying), "auto": auto is not None, "night": key in NIGHT_KEYS})
+                    "front": key in NIGHT_KEYS or key not in kept["active"] or evening.index(key) < FRONT or (key in ASKED and kept["since"].get(key, "") > trying), "auto": auto is not None, "night": key in NIGHT_KEYS})
     return out
 
 
@@ -493,23 +506,102 @@ def page(siris: "SirisAI", day: date) -> dict[str, Any]:
     """An evening's tags, one to try when the list has room, and the ones that went."""
     kept = the_list(siris)
     offer = next(iter(_pool(kept)), None) if len(kept["active"]) < kept["size"] else None
-    return {"tags": for_day(siris, day, kept), "night": night_text(siris, day),
+    tags = for_day(siris, day, kept)
+    return {"tags": tags, "night": night_text(siris, day),
+            "first": first_day(siris).isoformat(), "yours": any(t["source"] == "you" for t in tags),
             "suggest": {"key": offer, "label": label(offer, kept["often"]), "auto": offer in kept["known"]} if offer else None,
             "removed": [{"key": k, "label": label(k, kept["often"]), "on": d} for k, d in sorted(kept["removed"].items(), key=lambda x: x[1], reverse=True) if k in KEYS]}
 
 
-def save(siris: "SirisAI", day: date, tags: dict[str, bool]) -> list[dict[str, Any]]:
+def first_day(siris: "SirisAI") -> date:
+    """The earliest evening that can be looked at and changed: as far back as sleep factors weigh."""
+    from app.health import overview
+
+    return overview.today(siris) - timedelta(days=LOOK_BACK)
+
+
+def save(siris: "SirisAI", day: date, tags: dict[str, bool | None]) -> list[dict[str, Any]]:
+    """Set an evening's tags: yes, no, or None to take back what you said."""
+    from app.health import overview
+
     for new, old in TURNED.items():   # a page still open from before the change
         if old in tags:
-            tags = {new: not tags[old], **{k: on for k, on in tags.items() if k != old}}
+            was = tags[old]
+            tags = {new: None if was is None else not was, **{k: on for k, on in tags.items() if k != old}}
     unknown = [k for k in tags if k not in KEYS]
     if unknown:
         raise ValueError(f"Unknown tag: {unknown[0]}")
-    if day > date.today() + timedelta(days=1) or day < date.today() - timedelta(days=60):
-        raise ValueError("Tags are for the last 60 days.")
-    if tags:
-        siris.health.record({metric(k): 1.0 if on else 0.0 for k, on in tags.items()}, day.isoformat(), source="sirisos")
+    if day > overview.today(siris):
+        raise ValueError("That evening hasn't happened yet.")
+    if day < first_day(siris):
+        raise ValueError("Tags go back a year.")
+    said = {metric(k): 1.0 if on else 0.0 for k, on in tags.items() if on is not None}
+    back = [metric(name) for k, on in tags.items() if on is None for name in (k, TURNED.get(k)) if name]
+    if said:
+        siris.health.record(said, day.isoformat(), source="sirisos")
+    if back:
+        siris.health.forget(back, day.isoformat(), source="sirisos")
+    if set(tags) & IN_INSIGHTS.keys():
+        _worked_out_again(siris)
     return for_day(siris, day)
+
+
+IN_INSIGHTS = {"alcohol": "alcohol", "lots_caffeine": "caffeine", "late_workout": "late_workout", "late_screen": "late_screen", "warm_room": "warm_bedroom"}
+_again = threading.Lock()
+
+
+def _worked_out_again(siris: "SirisAI") -> None:
+    """The kept insights, in the background: they read the calendar and Home Assistant too, and a tap shouldn't wait on those.
+    A tap while they're being worked out is picked up by one more go."""
+    from app.core.user_context import DEFAULT_USER_ID, get_current_user_id
+    from app.health import insights
+
+    if get_current_user_id() != DEFAULT_USER_ID:   # the kept ones are the owner's
+        return
+    siris._insights_due = True  # type: ignore[attr-defined]  # noqa: SLF001
+    if not _again.acquire(blocking=False):
+        return
+
+    def work() -> None:
+        try:
+            while getattr(siris, "_insights_due", False):
+                siris._insights_due = False  # type: ignore[attr-defined]  # noqa: SLF001
+                insights.compute(siris)
+        except Exception:  # noqa: BLE001 - the weekly job does them again
+            logger.info("Working the insights out again after a tag failed", exc_info=True)
+        finally:
+            _again.release()
+
+    threading.Thread(target=contextvars.copy_context().run, args=(work,), name="insights-again", daemon=True).start()
+
+
+def history(siris: "SirisAI", until: date, days: int = 14) -> list[dict[str, Any]]:
+    """Evenings up to `until`, newest first: the tags each had, and the night that followed (NEXT_VERSION)."""
+    from app.health import overview
+
+    since = max(until - timedelta(days=days - 1), first_day(siris))
+    kept, back = the_list(siris), (since - timedelta(days=43)).isoformat()
+    data = siris.health.days(back, (until + timedelta(days=1)).isoformat())
+    night = nights(data, siris.health.sleep_times(back), kept["often"])
+    late = _late_workouts(siris, since)
+    ready = {d: r.get("score") for d, r in overview.kept_mornings(siris).items() if isinstance(r, dict)}
+    out = []
+    for i in range((until - since).days + 1):
+        on = until - timedelta(days=i)
+        day, morning = on.isoformat(), (on + timedelta(days=1)).isoformat()
+        m, after = data.get(day) or {}, data.get(morning) or {}
+        first = (on - timedelta(days=43)).isoformat()
+        about = Day(day in late, hard_day_kcal({d: v for d, v in data.items() if first <= d <= day}), night(day))
+        tags = []
+        for key in KEYS:
+            mine, auto = yours(key, m), _BY_KEY[key][3]
+            if mine is None and key not in kept["active"]:
+                continue
+            if mine >= 0.5 if mine is not None else auto is not None and auto(m, about):
+                tags.append({"key": key, "label": label(key, kept["often"]), "source": "you" if mine is not None else "apple_health", "night": key in NIGHT_KEYS})
+        out.append({"date": day, "tags": tags, "yours": any(yours(k, m) is not None for k in KEYS), "sleep_h": round(float(after["sleep_hours"]), 2) if after.get("sleep_hours") else None,
+                    "readiness": ready.get(morning), "rested": int(after["rested"]) if after.get("rested") is not None else None})
+    return out
 
 
 def parse_day(text: str | None, siris: "SirisAI") -> date:

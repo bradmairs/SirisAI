@@ -377,6 +377,23 @@ class HealthStore:
             session.commit()
         return {"readings": readings, "workouts": workouts}
 
+    def forget(self, metrics: Iterable[str], day: str, source: str, user_id: str | None = None) -> int:
+        """Take back what one source said about these on a day (NEXT_VERSION). Another source's reading takes over, or
+        there's none."""
+        user_id, gone = user_id or get_current_user_id(), 0
+        with self._session_factory() as session:
+            for metric in metrics:
+                mine = (HealthReading.user_id == user_id, HealthReading.day == day, HealthReading.metric == metric)
+                gone += session.execute(delete(HealthReading).where(*mine, HealthReading.source == source)).rowcount or 0
+                left = session.scalars(select(HealthReading).where(*mine)).all()
+                sample = session.scalars(select(HealthSample).where(HealthSample.user_id == user_id, HealthSample.day == day, HealthSample.metric == metric)).first()
+                if sample is not None and left:
+                    sample.value = self._trusted(metric, list(left)).value
+                elif sample is not None:
+                    session.delete(sample)
+            session.commit()
+        return gone
+
     def export_csv(self, start: str, end: str, user_id: str | None = None) -> str:
         """date, metric, value (the trusted values), then the workouts."""
         out = io.StringIO()

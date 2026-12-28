@@ -57,6 +57,7 @@ screen, daily brief, search, inbox and controls on.
     PUT  /siris/hub/v1/health/charge/app        My SETSTRA's charge today, which energy then shows (4.71)
     GET  /siris/hub/v1/health/tags              an evening's tags (late caffeine, alcohol, ...), yesterday's by default (4.63)
     PUT  /siris/hub/v1/health/tags              set them
+    GET  /siris/hub/v1/health/tags/history      earlier evenings and the night that followed each, back a year
     PUT  /siris/hub/v1/health/tags/list         add a tag to the list, or turn a suggested one down (4.72)
     POST /siris/hub/v1/health/rested            how rested you feel this morning, 1 to 5 (4.49)
     GET  /siris/hub/v1/forecast/hourly          (7.3) hour by hour, sunrise and sunset, rain already fallen (past_days)
@@ -843,6 +844,22 @@ def hub_health_tags(date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$
         return c.SleepTags(guest_mode=True)
     day = sleep_tags.parse_day(date, siris)
     return c.SleepTags(guest_mode=False, date=day.isoformat(), **sleep_tags.page(siris, day))
+
+
+@router.get("/health/tags/history", response_model=c.SleepTagsHistory)
+def hub_health_tags_history(until: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), days: int = Query(14, ge=1, le=62),
+                            siris: SirisAI = Depends(get_siris)) -> c.SleepTagsHistory:
+    """Earlier evenings with their tags and the night that followed (NEXT_VERSION), yesterday back unless `until`."""
+    from app.health import overview, sleep_tags
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.SleepTagsHistory(guest_mode=True)
+    try:
+        day = min(sleep_tags.parse_day(until, siris), overview.today(siris))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="That isn't a date.") from None
+    first = sleep_tags.first_day(siris)
+    return c.SleepTagsHistory(guest_mode=False, first=first.isoformat(), evenings=sleep_tags.history(siris, day, days) if day >= first else [])
 
 
 @router.put("/health/tags", response_model=c.SleepTags)
