@@ -116,7 +116,7 @@ def _bought(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
 
 _LENGTH = r"(?:\d{1,3}|an?|half an) ?-?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)"
 _LESS_TIME = re.compile(rf"^(?:take|knock|remove) (?P<len>{_LENGTH}) (?:off|from) (?:the |my )?(?:(?P<what>[\w' ]+?) )?timer$", re.I)
-_ALARM = _rx(r"(?:when|what time)(?:'s| is) (?:my |the )?(?:next )?alarm(?: set(?: for)?)?|(?:do i have|have i got|is there|did i set) an alarm(?: set)?(?: for (?:tomorrow|the morning))?|what (?:time )?(?:have i set (?:my |the )?alarm for|am i (?:getting|waking) up)")
+_ALARM = _rx(r"(?:(?:when|what time)(?:'s| is)|how long (?:until|till|before)) (?:my |the )?(?:next )?alarm(?: set(?: for)?)?|(?:do i have|have i got|is there|did i set) an alarm(?: set)?(?: for (?:tomorrow|the morning))?|what (?:time )?(?:have i set (?:my |the )?alarm for|am i (?:getting|waking) up)")
 
 
 def _less_time(siris: "SirisAI", text: str) -> "QuickPlan | None":

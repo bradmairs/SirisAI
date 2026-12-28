@@ -105,6 +105,8 @@ def _coming(siris: "SirisAI", m: re.Match[str]) -> Instant:
         for e in _rows(found):
             if e.get("start"):
                 on, at = _at(siris, str(e["start"]))
+                if at is not None and at.tzinfo is not None and at <= _now(siris):   # NEXT_VERSION: it's started, so it isn't next
+                    continue
                 rows.append((max(on, today), at is not None, at, str(e.get("summary") or "something without a title").strip()))
         rows.sort(key=lambda r: (r[0], r[1], str(r[2])))
         if not rows:
@@ -112,6 +114,24 @@ def _coming(siris: "SirisAI", m: re.Match[str]) -> Instant:
         return f"Coming up: {_some([f'{title} {_day(on, today)}' + (f' at {_clock(at)}' if at else '') for on, _, at, title in rows[:4]], 4)}.{_unread(siris)}"
 
     return Instant([("calendar_upcoming_events", {"days_ahead": 14})], say)
+
+
+_COSTS = _rx(r"how much(?:'s| is| was) (?:my |the |our )?(?P<name>[\w'& +-]{2,40}?)(?: (?:bill|renewal|subscription))?(?: (?:this month|this time))?")
+
+
+def _costs(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"How much is city power?" (NEXT_VERSION), when there's a bill by that name; anything else goes on."""
+    words = set(re.findall(r"[a-z0-9]+", m.group("name").lower()))
+
+    def say(found: Any) -> str:
+        today = _now(siris).date()
+        for b in sorted(_rows(found), key=lambda b: str(b.get("due_date") or "9")):
+            if words and b.get("amount") and words <= set(re.findall(r"[a-z0-9]+", f"{b.get('service')} {b.get('label')}".lower())):
+                due = str(b.get("due_date") or "")[:10]
+                return f"{b.get('service')} is {b.get('currency') or '$'}{b['amount']:,.2f}{f', due {_day(date.fromisoformat(due), today)}' if due else ''}."
+        raise _Miss
+
+    return Instant([("bills_upcoming", {})], say)
 
 
 def _bill(siris: "SirisAI", m: re.Match[str]) -> Instant:
@@ -190,6 +210,7 @@ def _workout(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("gym_sessions", {"limit": 1})], say)
 
 
+LAST = [("bill by name", _COSTS, _costs)]   # after everything else that can be "how much is ..."
 SHAPES = [("workout", _WORKOUT, _workout), ("first thing", _START, _first), ("next bill", _NEXT_BILL, _bill), ("coming up", _COMING, _coming), ("reminded", _REMINDED, _reminded), ("asked", _ASKED, _asked),
           ("dinner", _DINNER, _dinner), ("my day", _MINE, _my_day)]
 

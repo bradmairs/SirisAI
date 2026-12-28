@@ -14,6 +14,7 @@ from app.cortex.instant import Instant, _day, _last_said, _Miss, _now, _rx
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
+    from app.cortex import later
     from app.cortex.quick import QuickPlan
 
 _LIST = r"(?:the |my |our )?(?:shopping|grocer(?:y|ies))(?: list)?"
@@ -23,7 +24,7 @@ _START = re.compile(rf"^(?:(?:i'm|i am|we're|we are)(?: now)? (?:at|in) {_SHOPS}
 _GOT = re.compile(r"^(?:(?:i |we |i've |we've )?(?:got|have|found) (?:them|it|those|that|all of (?:them|it|those)|both|both of them|them all|it all|all)|yes|yep|yeah|yup|done|tick|(?:all )?(?:in|done)|sorted|ok(?:ay)?)(?:,? (?:next|thanks|siris))*$", re.I)
 _NEXT = re.compile(r"^(?:next(?: (?:section|aisle|one|bit|lot))?|skip(?: (?:it|that|them|those|this|this (?:section|aisle)))?|(?:move|keep going|go) on|no|nope|nah|not yet|later|(?:i )?(?:didn't|couldn't) (?:get|find) (?:any|them|it|any of (?:them|it|those))|(?:they )?(?:didn't|don't) have (?:any|them|it|any of (?:them|it|those)))$", re.I)
 _AGAIN = re.compile(r"^(?:what|say that again|repeat(?: that)?|what was that|again|pardon|sorry|what(?:'s| is| are) (?:in )?this (?:section|aisle)|where (?:was i|were we)|what(?:'s| is) next)$", re.I)
-_STOP = re.compile(r"^(?:stop(?: there| shopping)?|that's (?:enough|all|it)(?: for now)?|i'm (?:done|finished)(?: shopping)?|(?:i've )?finished(?: shopping)?|never mind|leave it there)$", re.I)
+_STOP = re.compile(r"^(?:stop(?: there| shopping)?|that's (?:enough|all|it|everything)(?: for now)?|i'm (?:done|finished)(?: shopping)?|(?:i've )?finished(?: shopping)?|never mind|leave it there)$", re.I)
 _BUT = r"(?:except(?: for)?|but(?: not)?|apart from|besides|other than|bar|minus)"
 _ALL_BUT = re.compile(rf"^(?:(?:i|we)(?:'ve| have)? )?(?:just )?(?:got|bought|found|picked up|have) (?:everything|it all|them all|all of (?:it|them)|the (?:lot|rest)|all)(?: (?:on|from|off) {_LIST})?,? {_BUT} (?P<x>.+)$|^all {_BUT} (?P<x2>.+)$|^everything {_BUT} (?P<x3>.+)$", re.I)
 _NOT = re.compile(rf"^(?:they're (?:all )?(?:out of|sold out of)|(?:they|the shop|{_SHOPS}) (?:didn't have|don't have|had no|have no|(?:was|were|are|is) out of|(?:has|have)n't got)|(?:i |we )?(?:couldn't|can't|didn't) (?:find|get)|there (?:was|were|is|are|'s) no|no) (?:any |the )?(?P<x>.+)$|^(?:the )?(?P<x2>[\w' \-]+?) (?:is|are|was|were) (?:sold out|out of stock|not there)$", re.I)
@@ -61,7 +62,11 @@ def _asked(siris: "SirisAI", conversation_id: str | None) -> bool:
     return now is not None and (conversation_id is None or (_last_said(siris, conversation_id) or "").rstrip().endswith(f"{now['line'].split(': ', 1)[1]}?"))
 
 
-def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | None":
+_JUST_ADD = re.compile(r"^(?:oh |and |also |plus )*add (?P<x>(?!.*\b(?:to|on|in|onto|at|for|minutes?|hours?)\b)[a-z][\w' ,\-]{1,60}?)(?: (?:too|as well))?$", re.I)
+_WHAT_LEFT = re.compile(r"^(?:what(?:'s| is) (?:still )?left|what else(?: is there| do i need)?|(?:read|show) (?:it|them|me)(?: all)?(?: out| again)?|what (?:did i miss|am i missing|haven't i got)|anything else)$", re.I)
+
+
+def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | None":
     from app.cortex.quick import QuickPlan
     from app.household import own_lists, shop, usuals
 
@@ -74,7 +79,24 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
     text = " ".join(text.replace("\u2019", "'").split()).strip(" .!?,")
     if _START.match(text):
         return do("start") if usuals._the_list(siris) else None  # noqa: SLF001
+    if (m := _JUST_ADD.match(text)) and (shop.trip(siris) or shop.just_over(siris) is not None) and usuals._the_list(siris):  # noqa: SLF001
+        from app.cortex import jot
+
+        return jot._add(siris, f"add {m.group('x')} to the shopping list")  # noqa: SLF001
+    if (left := shop.just_over(siris)) is not None:   # NEXT_VERSION: "that's the lot, except milk", and the shopper's still there
+        from app.cortex import jot, later
+
+        ended = "That's the lot" in (_last_said(siris, conversation_id) or "")
+        if _WHAT_LEFT.match(text) or ended and _NEXT.match(text) and re.match(r"next|skip|keep|go on", text, re.I):   # not the song
+            return do("by_section")
+        on = [n for n in left if _on_it(siris, [n])]
+        if on and (len(on) == 1 or re.search(r"\b(?:them|those|both|all)\b", text, re.I)) and (ended or re.search(r"\b(?:them|all)\b", text, re.I)) and _GOT.match(text):
+            steps = [jot._tick(siris, f"tick {n} off the shopping list") for n in on]  # noqa: SLF001
+            if all(steps):
+                return steps[0] if len(steps) == 1 else later.Several(steps, f"Ticked off {shop.join(on)}.")
     if shop.trip(siris) is not None:
+        if _WHAT_LEFT.match(text):
+            return do("by_section")
         asked = _asked(siris, conversation_id)
         if asked:
             for shape, how in ((_GOT, "got"), (_NEXT, "skip"), (_AGAIN, "again"), (_STOP, "stop")):

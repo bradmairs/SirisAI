@@ -24,7 +24,9 @@ _ONE = _rx(rf"how much (?:is|was) {_B.format('n')} (?:bill|invoice|renewal)(?: t
 _OWE = _rx(r"how much (?:do (?:i|we) owe|(?:is|are) (?:due|coming (?:up|out)))(?: (?:in|on|for) (?:the |my |our )?bills)?(?: (?P<when>this week|this month|soon))?|what do (?:i|we) owe(?: (?:in|on) bills)?|how much are (?:my|our|the) bills(?: (?P<when2>this week|this month))?|what(?:'s| is) (?:my|our) total (?:in )?bills")
 _TOP = _rx(r"what(?:'s| is| was|'ve| have) (?:my |our |the )?(?:biggest|largest|top|main) (?:expenses?|spend(?:ing)?|costs?|purchases?)(?: (?P<when>this month|last month|this week|last week|this year))?|(?:what|where) (?:do|did|have|am) (?:i|we) (?:spend|spent|spending) (?:the )?most(?: (?:money|on|of my money))*(?: (?P<when2>this month|last month|this week|last week|this year))?"
            r"|where(?:'s| is| does| did) (?:all )?(?:my|our) money (?:go(?:ing|ne)?|went)(?: (?P<when3>this month|last month|this week|last week|this year))?")
-_THAN = _rx(r"(?:am i|are we|have i|have we) (?:spending|spent) (?P<way>more|less) (?:this month )?than last month|how does (?:this month|my spending)(?: this month)? compare (?:to|with) last month")
+_THAN = _rx(r"(?:am i|are we|have i|have we) (?:spending|spent) (?P<way>more|less) (?:this month )?than last month|how does my spending(?: this month)? compare (?:to|with) last month"
+            r"|(?:did|have) (?:i|we) (?:spend|spent) (?P<way2>more|less) (?:this month )?than last month|how much (?:did|have) (?:i|we) (?:spend|spent) (?:this month (?:compared )?(?:to|with|against) last month|last month (?:compared )?(?:to|with|against) this month)"
+            r"|compare (?:my |our )?spending(?: this month)? (?:to|with|and|against) last month|compare what (?:i|we)(?:'ve)? spent this month (?:to|with|and|against) last month")
 _SAME = ({"power", "electricity", "energy", "electric"}, {"gas"}, {"phone", "mobile"}, {"internet", "nbn", "broadband", "wifi"}, {"water"}, {"council", "rates"}, {"car", "rego", "registration"})
 _PLAIN = frozenset({"next", "last", "latest", "a", "that", "this", "any", ""})
 
@@ -143,7 +145,7 @@ def _than(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         both = f"{_money(a)} so far this month, against {_money(b)} by the {same.day}{'th' if 10 < same.day < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(same.day % 10, 'th')} last month"
         if abs(a - b) < max(10, b * 0.03):
             return f"About the same: {both}.{note}"
-        way = (m.group("way") or "").lower()
+        way = (m.group("way") or m.group("way2") or "").lower()
         lead = "" if not way else "Yes: " if (a > b) == (way == "more") else "No: "
         gap = f"{_money(abs(a - b))} {'more' if a > b else 'less'}"
         return f"{lead}{gap if lead else gap[0].upper() + gap[1:]}. {both}.{note}"

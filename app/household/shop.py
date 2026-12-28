@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 TRIP_KEY = "shopping:trip"   # {list, at, section, asked: [names], line: what was said last, left: [names passed over]}
 TRIP_FOR = timedelta(minutes=45)
+OVER_KEY, OVER_FOR = "shopping:over", timedelta(minutes=15)   # {at, left: [names]}
 _lock = threading.RLock()
 
 
@@ -116,6 +117,12 @@ def _from(section: str) -> str:
 
 # ---- one section at a time ----
 
+def just_over(siris: "SirisAI") -> list[str] | None:
+    """What was still to get when a trip ended in the last quarter of an hour: whoever it was is probably still there (NEXT_VERSION)."""
+    was = siris.state.get(OVER_KEY)
+    return was["left"] if was and trip(siris) is None and datetime.now(UTC) - datetime.fromisoformat(was["at"]) <= OVER_FOR else None
+
+
 def trip(siris: "SirisAI") -> dict[str, Any] | None:
     now = siris.state.get(TRIP_KEY)
     return now if now and datetime.now(UTC) - datetime.fromisoformat(now["at"]) <= TRIP_FOR else None
@@ -130,6 +137,7 @@ def _ask(siris: "SirisAI", where: str, after: str | None, passed: list[str], ope
     rows = sorted(rows, key=lambda r: (order.index(r[0]) <= order.index(after) if after else False, order.index(r[0])))
     if not rows:
         siris.state.set(TRIP_KEY, None)
+        siris.state.set(OVER_KEY, {"at": datetime.now(UTC).isoformat(), "left": names})
         return {"message": opening + (f"That's the lot, except {join(names)}, still on the list." if names else "That's everything on the list."), "left": names}
     section, here = rows[0]
     line = f"{section}: {join(here)}"

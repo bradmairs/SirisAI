@@ -88,6 +88,16 @@ def span(siris: "SirisAI", said: str | None, usual: int = 7) -> tuple[date, date
     raise _Miss
 
 
+def _nights(start: date, end: date, label: str) -> tuple[date, date, str]:
+    """A night is kept under the morning after, and named by the evening it began (NEXT_VERSION): "on Saturday" is Saturday night's
+    sleep, not Friday's."""
+    if start != end or label in ("today", "last night"):
+        return start, end, label
+    if label == "yesterday":
+        return start, end, f"on {start - timedelta(days=1):%A} night"
+    return start + timedelta(days=1), end + timedelta(days=1), f"{label} night"
+
+
 def rows(siris: "SirisAI", metric: str, start: date, end: date) -> Rows:
     for name in (metric, *_OTHER.get(metric, ())):
         found = [(d, float(v)) for d, v in siris.health.series(name, start.isoformat()) if d <= end.isoformat() and v is not None and (v > 0 or name == "mood")]
@@ -136,6 +146,8 @@ def _been(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         return None   # today's are said elsewhere, with what's usual
     metric, name, unit, _, _ = which(word)
     start, end, label = span(siris, when)
+    if unit == "h":
+        start, end, label = _nights(start, end, label)
     today = _now(siris).date()
 
     def say(_found: Any) -> str:
@@ -152,7 +164,7 @@ def _been(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         if len(found) >= 2:
             low, high = min(found, key=lambda r: r[1]), max(found, key=lambda r: r[1])
             if low[1] != high[1]:
-                text += f", from {said(low[1], metric, unit)} ({_short(low[0], today)}) to {said(high[1], metric, unit)} ({_short(high[0], today)})"
+                text += f", from {said(low[1], metric, unit)} ({_short(low[0], today, unit == 'h')}) to {said(high[1], metric, unit)} ({_short(high[0], today, unit == 'h')})"
         text += f". That's over {_count(len(found), 'night' if unit == 'h' else 'day')}." if len(found) < min(FEW + 1, (end - start).days + 1) else "."
         length = (end - start).days + 1
         before = rows(siris, metric, start - timedelta(days=max(28, length)), start - timedelta(days=1))
@@ -161,8 +173,10 @@ def _been(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return _ready(siris, metric, start, end, say)
 
 
-def _short(iso: str, today: date) -> str:
-    on = date.fromisoformat(iso)
+def _short(iso: str, today: date, night: bool = False) -> str:
+    on = date.fromisoformat(iso) - timedelta(days=night)
+    if night:
+        return "last night" if on == today - timedelta(days=1) else f"{on:%A} night" if (today - on).days < 7 else f"{on:%-d %b}"
     return "today" if on == today else "yesterday" if on == today - timedelta(days=1) else f"{on:%A}" if 0 <= (today - on).days < 7 else f"{on:%-d %b}"
 
 
@@ -195,6 +209,8 @@ def _trend(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         if (today - now_start).days < 3:
             now_start = today - timedelta(days=6)
             end = min(end, now_start - timedelta(days=1))
+            if against.group(1).lower() == "last week":   # NEXT_VERSION: on a Tuesday, what was left of last week was two days
+                start, label = end - timedelta(days=6), "the 7 days before"
         then = label
     else:
         now_start, then = today - timedelta(days=13), "the month before"
@@ -246,7 +262,9 @@ def _best(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         if not found:
             return _none(name, label)
         day, v = (max if top else min)(found, key=lambda r: r[1])
-        on = "last night" if day == today.isoformat() and unit == "h" else f"the night before {_on(day, today)}" if unit == "h" and (today - date.fromisoformat(day)).days == 1 else _on(day, today)
+        from app.cortex.compare import that_day
+
+        on = that_day(day, today, True) if unit == "h" else _on(day, today)
         what = " steps" if metric == "steps" else " active calories" if metric == "active_energy_kcal" else ""
         return f"{said(v, metric, unit)}{what}, {on}. That's the {how if how not in ('most', 'least', 'fewest') else 'highest' if top else 'lowest'} {label}."
 

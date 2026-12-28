@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import UTC, datetime, timedelta
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -127,6 +128,7 @@ _SKIP = re.compile(rf"^{_POLITE}(?P<action>next|skip|previous)(?: (?:track|song)
 _VOLUME = re.compile(rf"^{_POLITE}(?:set|turn) (?:the )?(?:volume (?:on|of) (?:the )?(?P<p1>.+?)|(?P<p2>.+?) volume) to (?P<pct>\d{{1,3}}) ?(?:%|percent)?{_TAIL}$", re.I)
 _CLIMATE = re.compile(rf"^{_POLITE}set (?:the )?(?:heat|heating|heater|thermostat|aircon|air con|ac|a/c|temperature)(?: in (?:the )?(?P<room>.+?))? to (?P<deg>\d{{2}}(?:\.5)?)(?: ?(?:degrees|°c?|c))?{_TAIL}$", re.I)
 _UNDO = re.compile(rf"^{_POLITE}(?:undo(?: that| it| the last (?:thing|one))?|take (?:that|it) back|put (?:that|it) back)[.!]?$", re.I)
+_NOT_THAT = re.compile(r"^(?:(?:oh |wait,? |hang on,? |sorry,? )*(?:actually,? )?(?:no|don't)(?:,? (?:wait|actually|don't(?: do that)?|not that|leave it|never ?mind))+|(?:actually|wait|oh),? (?:no|don't)|(?:no,? )?(?:put|change|turn) (?:it|that) back(?: (?:how|the way) it was)?)[.!]?$", re.I)
 LEARNABLE = {"home_assistant_call_service", "home_assistant_media_control", "run_scene"}
 LEARNED_KEY = "quick:learned"
 LEARN_AFTER = 3
@@ -525,6 +527,21 @@ def _diary(siris: "SirisAI", text: str, conversation_id: str | None) -> "QuickPl
         return None
 
 
+def _just_did(siris: "SirisAI", conversation_id: str | None) -> bool:
+    """Something was done here in the last minute and a half, and nothing has been asked since: "actually, no" means that (NEXT_VERSION)."""
+    from app.core import undo
+    from app.cortex.instant import _last_said
+
+    entry, said = undo.last(siris), _last_said(siris, conversation_id)
+    if not (entry and said and conversation_id) or said.rstrip().endswith("?"):
+        return False
+    asked = [m for m in siris.conversation.get_messages(conversation_id)[-12:] if m["role"] == "user"]   # the last is this one, once it's kept
+    was = asked[-2 if len(asked) > 1 and _NOT_THAT.match(str(asked[-1].get("content") or "").strip()) else -1] if asked else None
+    if was is None or datetime.fromisoformat(was["created_at"]).replace(tzinfo=UTC) > datetime.fromisoformat(entry["at"]):   # that was something since
+        return False
+    return datetime.now(UTC) - datetime.fromisoformat(entry["at"]) <= timedelta(seconds=90)
+
+
 def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "QuickPlan | later.Several | Question | None":
     """The tool call for a quick command, and what to say once done; several of them (4.85.0, app/cortex/later.py); a
     question when two or more things fit (4.67, app/cortex/clarify.py); or None to leave the message to the model."""
@@ -538,7 +555,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         return lesson if _allowed(siris, lesson, hidden) else None   # 4.98.0: "when I say movie time, ..."
     if not text or len(text) > 160:
         return None
-    if _UNDO.match(text):
+    if _UNDO.match(text) or _NOT_THAT.match(text) and _just_did(siris, conversation_id):
         return QuickPlan("undo_last", {}, None) if siris.tools.get("undo_last") is not None else None
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
@@ -551,7 +568,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
         if (counted := counting.command(siris, text, conversation_id) or counting.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.134.0: "I did 30 push ups"
             return counted if _allowed(siris, counted, excluded) else None
         if (shopped := shopping.command(siris, text, conversation_id) or shopping.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.136.0: "I'm at the shops"
-            return shopped if _allowed(siris, shopped, excluded) else None
+            return shopped if all(_allowed(siris, step, excluded) for step in getattr(shopped, "steps", [shopped])) else None
         if (listed := own_lists.command(siris, text, conversation_id) or own_lists.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.128.0: "add sunscreen to the packing list"
             return listed if listed.tool not in excluded else None
         if (saved := places.command(siris, spoken.tidy(text))) is not None:   # 4.129.0: "the gym is in Geelong"

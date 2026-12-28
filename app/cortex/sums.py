@@ -100,6 +100,45 @@ def _convert(text: str) -> str | None:
     return f"{said}."
 
 
+# Grams in a 250 ml cup, as Australian recipes count them. A cup of flour depends on who's scooping: said as "about".
+_CUP_G = {"flour": 150, "plain flour": 150, "self raising flour": 150, "self-raising flour": 150, "wholemeal flour": 160, "cornflour": 150, "sugar": 220, "white sugar": 220, "caster sugar": 220, "castor sugar": 220,
+          "brown sugar": 220, "raw sugar": 220, "icing sugar": 160, "butter": 250, "margarine": 250, "rice": 200, "uncooked rice": 200, "oats": 90, "rolled oats": 90, "honey": 360, "golden syrup": 360, "cocoa": 100,
+          "cocoa powder": 100, "almond meal": 120, "desiccated coconut": 80, "coconut": 80, "grated cheese": 120, "cheese": 120, "breadcrumbs": 100, "milk": 258, "water": 250, "yoghurt": 280, "yogurt": 280,
+          "sour cream": 240, "chocolate chips": 190, "choc chips": 190, "peanut butter": 280, "sultanas": 160, "oil": 230, "olive oil": 230, "pasta": 100}
+_COUNT = r"(?:\d+(?:\.\d+)?(?: \d/\d)?|\d/\d|an?|one|two|three|four|half an?|half|a quarter|quarter|a third|(?:\d+|one|two|three) and a half|(?:a |one )?cup and a half)"
+
+
+def _how_many(said: str) -> float:
+    words = {"a": 1.0, "an": 1.0, "one": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "half": .5, "half a": .5, "half an": .5, "a quarter": .25, "quarter": .25, "a third": 1 / 3}
+    if said in words:
+        return words[said]
+    if whole := re.fullmatch(r"(\w+) and a half", said):
+        return (words.get(whole[1]) or float(whole[1])) + .5
+    if parts := re.fullmatch(r"(?:(\d+) )?(\d)/([1-9])", said):
+        return float(parts[1] or 0) + int(parts[2]) / int(parts[3])
+    return float(said)
+
+
+def cups(text: str) -> str | None:
+    """"How many grams in 2 cups of flour?", "how many cups is 300 g of sugar?", "a tablespoon of butter in grams" (NEXT_VERSION)."""
+    said = re.sub(r"[?.!]+$", "", text.strip().lower())
+    said = re.sub(r"\b(?:a|one|(\d+)) (cup|tablespoon|teaspoon)s? and a half of", lambda m: f"{m[1] or 'one'} and a half {m[2]}s of", said)
+    measure = {"cup": 1.0, "tablespoon": .08, "tbsp": .08, "teaspoon": .02, "tsp": .02}
+    spoon = r"(?P<u>cup|tablespoon|tbsp|teaspoon|tsp)s?"
+    m = (re.fullmatch(rf"(?:how (?:many grams|much)|what)(?: is| are| does| do)?(?: there)?(?: in)? (?P<n>{_COUNT}) {spoon} (?:of )?(?P<x>[a-z\- ]+?)(?P<g> weigh| in grams)?", said)
+         or re.fullmatch(rf"(?:convert )?(?P<n>{_COUNT}) {spoon} (?:of )?(?P<x>[a-z\- ]+?) (?P<g>in|to|into) grams", said))
+    if m and (m["g"] or "grams" in said) and m["x"] in _CUP_G:
+        grams = _how_many(m["n"]) * measure[m["u"]] * _CUP_G[m["x"]]
+        return f"About {round(grams / 5) * 5 if grams >= 40 else round(grams)} g."
+    m = re.fullmatch(rf"how many cups (?:is|are|in|are in|are there in)(?: there)?(?: in)? (?P<n>{_N}) ?(?P<u>g|grams?|kg|kilos?) (?:of )?(?P<x>[a-z\- ]+)", said)
+    if m and m["x"] in _CUP_G:
+        n = _num(m["n"]) * (1000 if m["u"].startswith("k") else 1) / _CUP_G[m["x"]]
+        whole, part = divmod(round(n * 4), 4)
+        shown = " and ".join(x for x in (str(whole) if whole else "", ("", "a quarter", "a half", "three quarters")[part]) if x)
+        return f"About {shown} cup{'s' if n > 1.1 else ''}." if shown else None
+    return None
+
+
 def _easter(year: int) -> date:
     """Easter Sunday (the anonymous Gregorian way of working it out)."""
     a, (b, c) = year % 19, divmod(year, 100)
