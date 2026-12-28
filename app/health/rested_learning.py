@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 DAYS = 90
 MIN_PAIRS = 8
 MIN_EACH = 3
-# NEXT_VERSION: what it takes to say more than "so far": a target to change, or which score to go by.
+# 4.123.0: what it takes to say more than "so far": a target to change, or which score to go by.
 SURE_MORNINGS, SURE_RESTED, SURE_GAP = 20, 8, 0.25
 
 

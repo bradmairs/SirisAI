@@ -51,7 +51,7 @@ class AcceptHabitSuggestionSkill(Skill):
 
 
 class LearningStatusTool(Tool):
-    """NEXT_VERSION: what it has learned by itself, and how much it had to go by."""
+    """4.123.0: what it has learned by itself, and how much it had to go by."""
 
     name = "learning_status"
     description = ("What SirisAI has learned by itself and how much it had to go by: habits around the house, power use kept, the bedroom at night, "

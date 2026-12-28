@@ -703,7 +703,7 @@ SETTLE_SECONDS = 300.0
 
 
 def _since_last(siris: "SirisAI", job: Job, now: datetime | None = None) -> float:
-    """Seconds since a job that doesn't run at startup last ran, through restarts (NEXT_VERSION). Counted only from startup,
+    """Seconds since a job that doesn't run at startup last ran, through restarts (4.123.0). Counted only from startup,
     one that runs each week never did on a server that restarts for its nightly update. One that's overdue waits
     SETTLE_SECONDS after startup, and one that has never run counts from now."""
     try:

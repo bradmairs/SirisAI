@@ -244,7 +244,7 @@ def _read_house(history: dict[str, list[tuple[datetime, str]]], temp_id: str, sc
 
 
 def _ha_factors(siris: "SirisAI", out: dict[str, dict[str, Any]], zone: Any) -> None:
-    """A warm bedroom and a late TV. NEXT_VERSION: each night's is kept, as Home Assistant has only the last ten days or
+    """A warm bedroom and a late TV. 4.123.0: each night's is kept, as Home Assistant has only the last ten days or
     so; and a night it has nothing for counts as neither, not as a cool room with the TV off."""
     from app.core.user_context import get_current_user_id
     from app.health import woke
@@ -352,7 +352,7 @@ def _trends(siris: "SirisAI", on: date) -> list[dict[str, Any]]:
     ]
     for metric, label, threshold, unit, up_is_good, alts in checks:
         lately, earlier = values(metric, 1, 29, *alts), values(metric, 29, 57, *alts)
-        # NEXT_VERSION: and more than two months of the same thing differ by anyway
+        # 4.123.0: and more than two months of the same thing differ by anyway
         if min(len(lately), len(earlier)) < 10 or not (before := mean(earlier)) or not clear_of_chance(lately, earlier):
             continue
         now = mean(lately)
@@ -787,7 +787,7 @@ def explain(siris: "SirisAI", on: date | None = None, days: int = 7) -> dict[str
         for f in m["evening_before"]:
             common[f] = common.get(f, 0) + 1
     fine = [(evenings.get((date.fromisoformat(m["date"]) - timedelta(days=1)).isoformat()) or {}).get("factors") or set() for m in mornings if "why" not in m]
-    # NEXT_VERSION: not what came before the good mornings as often
+    # 4.123.0: not what came before the good mornings as often
     common = {f: n for f, n in common.items() if not fine or f not in FACTOR_TEXT.values() or n / len(low) > sum(f in {FACTOR_TEXT[x] for x in had} for had in fine) / len(fine)}
     if (top := max(common.items(), key=lambda t: t[1], default=None)) and top[1] >= 2:
         lines.append(f"{top[0][0].upper() + top[0][1:]} came before {top[1]} of the low mornings.")

@@ -11,7 +11,7 @@ of the day is found; if it holds that change on at least 60% of the days (and
 at least SIRISAI_HABIT_MIN_DAYS of them, 3 at the weekend), it's a habit:
 "You turn on Kitchen light around 07:10 on weekdays (8 of 10)".
 
-NEXT_VERSION: it had only ever been given one day to look at (see
+4.123.0: it had only ever been given one day to look at (see
 HomeAssistantClient.get_logbook), so it never found any. With the real days:
 
 - each look's days are kept for four weeks, so a habit has more to show for

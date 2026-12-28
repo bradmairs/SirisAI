@@ -56,7 +56,7 @@ def report(siris: "SirisAI", days: int = 30, now: datetime | None = None) -> dic
     prices = [v for t, v in series.get(price_id, []) if t >= start] if price_id else []
     rate = statistics.mean(prices) if prices else (siris.settings.energy_flat_rate or None)
     used = energy_days.usage(siris, found["energy"], series, start, now)
-    # NEXT_VERSION: ten days of readings were shown as thirty, so a month came to a third of what it costs.
+    # 4.123.0: ten days of readings were shown as thirty, so a month came to a third of what it costs.
     covered_days = (now - used["since"]).total_seconds() / 86400 if used["since"] else 0
     known, month = max(1, round(covered_days)), 30 / max(covered_days, 1)
     cur = siris.settings.energy_currency

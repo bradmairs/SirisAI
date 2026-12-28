@@ -152,7 +152,7 @@ def build(siris: "SirisAI", days: int = 7, now: datetime | None = None) -> dict[
             f"Spoken replies typically start after {out['voice']['p50_ms'] / 1000:.1f} s (target "
             f"{out['voice']['target_ms'] / 1000:.1f} s); {out['voice']['within_target_percent']}% were on time."
         )
-    try:   # NEXT_VERSION: learning that has nothing to go by looks just like learning that found nothing
+    try:   # 4.123.0: learning that has nothing to go by looks just like learning that found nothing
         from app.learning import learners
 
         out["problems"] += learners.stuck(siris, now)

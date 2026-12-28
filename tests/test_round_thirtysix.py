@@ -1,4 +1,4 @@
-"""NEXT_VERSION: the things SirisAI learns by itself, against a Home Assistant that answers like the real one."""
+"""4.123.0: the things SirisAI learns by itself, against a Home Assistant that answers like the real one."""
 
 import asyncio
 import random

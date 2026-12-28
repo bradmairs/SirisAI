@@ -1,4 +1,4 @@
-"""What it has noticed, without the model (NEXT_VERSION): "what have you learned?", "what habits have you noticed?",
+"""What it has noticed, without the model (4.123.0): "what have you learned?", "what habits have you noticed?",
 "what could you automate for me?", and then "automate the first one" or "forget the second one".
 
 The habits are app/anticipation/habits.py's and the rest app/learning/learners.py's.

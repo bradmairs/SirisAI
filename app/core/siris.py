@@ -1317,7 +1317,7 @@ class SirisAI:
         from app.plugins.builtin.done_log import DidItTool, WhenLastTool
         from app.plugins.builtin.overall import OVERALL_TOOLS
 
-        self.tools.register(LearningStatusTool(self))   # NEXT_VERSION
+        self.tools.register(LearningStatusTool(self))   # 4.123.0
         for around_tool in (*AROUND_TOOLS, *DAY_TOOLS, *OVERALL_TOOLS, DidItTool, WhenLastTool):   # 4.98.0: phrases you teach it, quiet, who has what
             self.tools.register(around_tool(self))
         if self.settings.tts_provider != "none" or getattr(self, "_home_assistant_client", None) is not None:

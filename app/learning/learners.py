@@ -1,4 +1,4 @@
-"""What SirisAI learns by itself, and whether it has anything to learn from (NEXT_VERSION).
+"""What SirisAI learns by itself, and whether it has anything to learn from (4.123.0).
 
 Two things it was meant to notice had never once worked: nobody could tell "nothing found" from "nothing looked at". Each
 one that learns by itself says here how much it has gone by, when it last looked and what it found. "What have you

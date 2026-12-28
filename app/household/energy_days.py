@@ -1,4 +1,4 @@
-"""Each day's power, kept (NEXT_VERSION).
+"""Each day's power, kept (4.123.0).
 
 Home Assistant forgets after ten days unless it's been told otherwise. So "last week against the week before" had three
 days of the week before to go by and said "130% more" every Monday, "this month" began ten days ago, and "what each

@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.123.0 — 2026-12-28
+
+- Habit suggestions work. They had never had more than one day to look at: asked for "the last two weeks" without an end, Home Assistant answers with one day. The weekly look also never came round on a server that restarts for its nightly update. Both are fixed, for every job that's hours or days apart, including the weekly container image scan.
+- Habits are found properly: four weeks of what's been switched are kept, things switched together are one suggestion, chance is ruled out, and a bulb reconnecting, an automation or SirisAI's own doing isn't taken for you. Two new ones a week at most.
+- "What habits have you noticed?" and "what could you automate for me?", then "automate the first one" or "forget the second one". Setting one up still asks first.
+- "What have you learned?" says what it has learned by itself and how much it had to go by. If something that should be learning has nothing to go by, the weekly report says so.
+- Each day's power use is kept. The weekly energy report compared a week with about three days, so it could say "130% more"; it now compares only with a week it has. "What does each device cost" called ten days thirty, so a month came to about a third of the real cost.
+- A warm bedroom and a late TV are weighed against your sleep over months, not the days Home Assistant remembers, and a night with no readings no longer counts as a cool room with the TV off. The bedroom sensor and TVs are found by themselves.
+- A light SirisAI turned on by itself that you turn off at the switch now counts as you not wanting it.
+- "Your sleep is up on the month before", a new sleep target, and "readiness is the better guide" are only said when they're more than chance.
+
 ## 4.122.0 — 2026-12-28
 
 - **Your sleep tags now teach something.** Tags only you can tap (busy mind, stressed, sleep aid, blocked nose, headache and more) were kept but never compared with anything, because leaving one alone wasn't counted as "no". Now it is, on any morning you tapped a tag or rated your sleep, from the day the tag joined your list. One Apple Health fills in is never guessed at.

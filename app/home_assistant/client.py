@@ -141,7 +141,7 @@ class HomeAssistantClient:
         defaults, per Home Assistant's own API, to the last day. `entity_id`
         can be several, with commas between.
 
-        NEXT_VERSION: given a start and no end, Home Assistant answers with
+        4.123.0: given a start and no end, Home Assistant answers with
         one day from the start, not everything since. "Now" is always sent."""
         path = "/api/logbook"
         if since is not None:
@@ -208,7 +208,7 @@ class HomeAssistantClient:
         since = datetime.now(UTC) - timedelta(hours=hours)
         response = self._client.get(
             f"/api/history/period/{since.isoformat()}",
-            params={"filter_entity_id": entity_id, "end_time": datetime.now(UTC).isoformat()},   # NEXT_VERSION: without it, one day from the start
+            params={"filter_entity_id": entity_id, "end_time": datetime.now(UTC).isoformat()},   # 4.123.0: without it, one day from the start
             timeout=60.0,
         )
         response.raise_for_status()
@@ -222,7 +222,7 @@ class HomeAssistantClient:
         if not entity_ids:
             return {}
         params = {"filter_entity_id": ",".join(entity_ids), "minimal_response": "", "no_attributes": "",
-                  "end_time": (end or datetime.now(UTC)).isoformat()}   # NEXT_VERSION: left out, Home Assistant gives one day from the start
+                  "end_time": (end or datetime.now(UTC)).isoformat()}   # 4.123.0: left out, Home Assistant gives one day from the start
         response = self._client.get(f"/api/history/period/{start.isoformat()}", params=params, timeout=60.0)
         response.raise_for_status()
         out: dict[str, list[tuple[datetime, str]]] = {}

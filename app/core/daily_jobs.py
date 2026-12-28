@@ -328,7 +328,7 @@ JOBS: list[DailyJob] = [
     DailyJob("server_backups", lambda s: s.settings.server_backups_hour_local if s.settings.server_backups and s.ssh_client is not None else None, _server_backups),
     DailyJob("server_backup_test", lambda s: s.settings.server_backups_hour_local if s.settings.server_backups and s.ssh_client is not None else None, _server_backup_test, monthday=1, again=False),
     DailyJob("internet_weekly", lambda s: s.settings.internet_report_hour_local if s.settings.internet_probe_seconds > 0 else None, _internet_weekly, weekday=lambda s: 0),
-    DailyJob("energy_days", lambda s: 1 if getattr(s, "_home_assistant_client", None) is not None else None, _energy_days),   # NEXT_VERSION
+    DailyJob("energy_days", lambda s: 1 if getattr(s, "_home_assistant_client", None) is not None else None, _energy_days),   # 4.123.0
     DailyJob("energy_weekly", lambda s: s.settings.energy_report_hour_local if getattr(s, "_home_assistant_client", None) is not None else None, _energy_weekly, weekday=lambda s: 0),
     # 4.66: its lines are in the weekly summary (reliability_weekly); its own card only when that's off.
     DailyJob("audit_weekly", lambda s: s.settings.audit_digest_hour_local if s.settings.reliability_hour_local is None else None, _audit_weekly, weekday=lambda s: 6),

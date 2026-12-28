@@ -8,7 +8,7 @@
 - **Use** comes from the energy sensors (kWh meters that only count up,
   resets handled). The total is SIRISAI_ENERGY_METER_ENTITY_ID (the house's
   kWh meter, also used by SirisOS's power view) when set, otherwise the
-  devices added up. Each day's is kept (energy_days.py, NEXT_VERSION), as Home
+  devices added up. Each day's is kept (energy_days.py, 4.123.0), as Home
   Assistant forgets after ten days: a week is only compared with one there
   are readings for.
   Solar, export and return meters are left out of both.
@@ -237,7 +237,7 @@ def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> di
     used = energy_days.usage(siris, found["energy"], series, week, now)
     before = energy_days.usage(siris, found["energy"], series, prior, week)
     if before["since"] is None or before["since"] > prior + energy_days.NEAR:
-        before = None   # NEXT_VERSION: three days of the week before aren't the week before
+        before = None   # 4.123.0: three days of the week before aren't the week before
     devices = []
     for s in found["energy"]:
         now_kwh, then_kwh = used["by"].get(s["entity_id"], 0), before["by"].get(s["entity_id"], 0) if before else None

@@ -68,7 +68,7 @@ MOST_LOOKED_UP = 60
 
 
 def _put_back_by_hand(siris: "SirisAI", entry: dict[str, Any], at: datetime) -> datetime | None:
-    """When somebody put it back at the switch or in another app within UNDO_WINDOW (NEXT_VERSION): that isn't in SirisAI's
+    """When somebody put it back at the switch or in another app within UNDO_WINDOW (4.123.0): that isn't in SirisAI's
     own log, so a light you turned off at the wall every time was counted as one you wanted on. Raises when Home
     Assistant can't say."""
     from app.anticipation import habits

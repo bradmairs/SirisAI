@@ -49,7 +49,7 @@ _PERSONAL_TOOLS = {
     "planned_actions", "cancel_planned_action", "schedule_change", "schedule_move",  # 4.103.0: when the house does what, as in SirisOS's list
     "task_add", "task_delete", "task_done", "task_move",  # 4.115.0
     "reminder_to_apple",
-    "habit_suggestions", "learning_status",  # NEXT_VERSION: what you do and when, and how you sleep
+    "habit_suggestions", "learning_status",  # 4.123.0: what you do and when, and how you sleep
     "sirisos_facts",  # 4.100.0: spending, goals, where you've been
 }
 
