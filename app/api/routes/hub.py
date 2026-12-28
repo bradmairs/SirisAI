@@ -849,7 +849,7 @@ def hub_health_tags(date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$
 @router.get("/health/tags/history", response_model=c.SleepTagsHistory)
 def hub_health_tags_history(until: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), days: int = Query(14, ge=1, le=62),
                             siris: SirisAI = Depends(get_siris)) -> c.SleepTagsHistory:
-    """Earlier evenings with their tags and the night that followed (NEXT_VERSION), yesterday back unless `until`."""
+    """Earlier evenings with their tags and the night that followed (4.135.0), yesterday back unless `until`."""
     from app.health import overview, sleep_tags
 
     if compose._guest(siris)[0]:  # noqa: SLF001

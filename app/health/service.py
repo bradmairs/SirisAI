@@ -378,7 +378,7 @@ class HealthStore:
         return {"readings": readings, "workouts": workouts}
 
     def forget(self, metrics: Iterable[str], day: str, source: str, user_id: str | None = None) -> int:
-        """Take back what one source said about these on a day (NEXT_VERSION). Another source's reading takes over, or
+        """Take back what one source said about these on a day (4.135.0). Another source's reading takes over, or
         there's none."""
         user_id, gone = user_id or get_current_user_id(), 0
         with self._session_factory() as session:

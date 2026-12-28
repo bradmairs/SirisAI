@@ -34,7 +34,7 @@ the opposite, so nothing kept under the old name is rewritten: `yours` reads it 
 tag joins your list, a night you left it alone counts as one with them in, if you used the tags or rated your sleep that
 morning; untagged nights before then still say nothing either way. 4.122.0: the same goes for every tag (`left_alone`).
 
-NEXT_VERSION: any evening in the last year can be looked back at (`history`) and changed. Readiness, sleep factors, what a
+4.135.0: any evening in the last year can be looked back at (`history`) and changed. Readiness, sleep factors, what a
 tag has taught and what My SETSTRA is sent all read the tags afresh, so a change counts at once; the weekly insights are the
 one thing kept, and are worked out again after it (`_worked_out_again`). For a tag there are three answers: yes, no, and
 taken back (None), which leaves the evening to Apple Health, or to say nothing. Turned off is a real "no", so an evening whose
@@ -576,7 +576,7 @@ def _worked_out_again(siris: "SirisAI") -> None:
 
 
 def history(siris: "SirisAI", until: date, days: int = 14) -> list[dict[str, Any]]:
-    """Evenings up to `until`, newest first: the tags each had, and the night that followed (NEXT_VERSION)."""
+    """Evenings up to `until`, newest first: the tags each had, and the night that followed (4.135.0)."""
     from app.health import overview
 
     since = max(until - timedelta(days=days - 1), first_day(siris))

@@ -105,7 +105,7 @@ def _why(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("health_sleep_factors", {"about": "last_night"})], say) if _asks(siris, "health_sleep_factors") else None
 
 
-# -- an earlier evening (NEXT_VERSION) --
+# -- an earlier evening (4.135.0) --
 
 WHEN = (r"(?:(?:the )?night before last|(?:two|three|four|five|six) nights ago|(?:last |on |this )*(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
         r"(?:on )?(?:the )?(?:\d{1,2}(?:st|nd|rd|th)?(?: of)? [a-z]{3,9}|[a-z]{3,9} \d{1,2}(?:st|nd|rd|th)?)(?: \d{4})?)")

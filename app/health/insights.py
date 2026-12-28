@@ -188,7 +188,7 @@ def _nightly(siris: "SirisAI", on: date, nights: int) -> dict[str, dict[str, Any
     _ha_factors(siris, out, zone)
     from app.health import sleep_tags
 
-    for night, entry in out.items():   # NEXT_VERSION: what you said about an evening wins here too, whenever you said it
+    for night, entry in out.items():   # 4.135.0: what you said about an evening wins here too, whenever you said it
         for tag, factor in sleep_tags.IN_INSIGHTS.items():
             if (mine := sleep_tags.yours(tag, data.get(night) or {})) is not None:
                 (entry["factors"].add if mine >= 0.5 else entry["factors"].discard)(factor)

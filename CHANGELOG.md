@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.135.0 — 2026-12-28
+
+- **Look back at your sleep tags and change them.** Any evening in the last year can be opened and its tags changed (it was 60 days, and only through the day you were on). SirisOS shows them under Health, Sleep. By speaking: "tag Saturday night as alcohol", "take stressed off Tuesday night", "what tags did I have on Saturday?"
+- **A later change counts everywhere.** That morning's readiness (here and in My SETSTRA), sleep factors, what a tag has taught you and "why did I sleep badly" read the tags afresh. The weekly sleep insights are kept, so they're worked out again straight after a change.
+- The insights and "Drinks a week" in the health report went by logged drinks alone. They now go by your Alcohol tag too, as readiness already did: off means none, and on with no number counts as two.
+- What you said about a tag can be taken back, so the evening goes by Apple Health again. Turning a tag off is a real "no".
+
 ## 4.134.0 — 2026-12-28
 
 - **Keep count of anything.** Say "I did 30 push ups", "I read 20 pages" or "I practised guitar for half an hour", and ask "how many push ups this week?" any time. "Make that 20" corrects the last one, "I want to do 100 push ups a week" sets a target and says how many are left, and "undo that" works on all of it. Steps, water, coffee, weight, the gym and money stay where they were.

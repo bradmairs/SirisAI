@@ -267,7 +267,7 @@ _BUDS = re.compile(r"^(?:(?P<no>i (?:didn't|did not|haven't|forgot to|won't|will
 
 
 def _tag_earlier(siris: "SirisAI", text: str) -> "QuickPlan | None":
-    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (NEXT_VERSION)."""
+    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (4.135.0)."""
     from app.cortex import tagged
     from app.cortex.quick import QuickPlan
     from app.health import overview, sleep_tags
