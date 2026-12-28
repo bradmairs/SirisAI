@@ -1,4 +1,4 @@
-"""Not waiting twice for something that isn't answering (NEXT_VERSION).
+"""Not waiting twice for something that isn't answering (4.131.0).
 
 A service that's down refuses at once. One that hangs is worse: every question put to it waits out its own timeout, one
 after the other, while somebody stands in the kitchen waiting for an answer. Within one turn, once a service hasn't

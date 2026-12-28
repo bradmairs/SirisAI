@@ -1,4 +1,4 @@
-"""When things are due (NEXT_VERSION): "when's my rego due?", "when does my passport expire?", "when is the car due for a
+"""When things are due (4.131.0): "when's my rego due?", "when does my passport expire?", "when is the car due for a
 service?". It looks in what it's been told, your tasks, reminders, bills and calendar, without the model.
 
 "My rego is due on 3 March" is how it's told. It's kept as one of your memories, with the year, and a reminder is offered.

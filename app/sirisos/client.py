@@ -18,7 +18,7 @@ import httpx
 
 from app.core import patience
 
-IN_A_TURN = 10.0   # NEXT_VERSION: somebody is waiting for the answer
+IN_A_TURN = 10.0   # 4.131.0: somebody is waiting for the answer
 
 
 class SirisOSError(RuntimeError):

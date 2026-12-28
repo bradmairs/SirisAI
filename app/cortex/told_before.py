@@ -1,4 +1,4 @@
-"""What you've said about something (NEXT_VERSION): "what did I say about the fence?", "what have I told you about the
+"""What you've said about something (4.131.0): "what did I say about the fence?", "what have I told you about the
 boiler?", "did I mention the holiday house?". From what you asked it to remember, then from your own words in past
 conversations, with the day. With nothing found it's the model's, which can look in your longer notes.
 """

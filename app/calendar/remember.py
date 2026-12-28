@@ -46,7 +46,7 @@ class RememberedCalendar:
         self._reading = threading.Lock()  # one read of the calendar at a time
         self._kept: tuple[float, datetime, datetime, list[dict[str, Any]]] | None = None
         self._forgotten = 0
-        self._failed: tuple[float, Exception] | None = None   # NEXT_VERSION
+        self._failed: tuple[float, Exception] | None = None   # 4.131.0
 
     def events_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         now = datetime.now(UTC)

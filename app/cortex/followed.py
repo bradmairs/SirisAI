@@ -83,7 +83,7 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
         if re.search(r"\bmy (?:day|week)\b|^how (?:was|did|is|am) ", whole, re.I):
             tried.append(f"how was {new}")   # 4.119.0: "how was my day?" "And yesterday?"
     else:
-        if one := re.fullmatch(r"(?P<w>.+?) (?P<s>ones?)", new, re.I):   # NEXT_VERSION: "is the kitchen light on?" "What about the office one?"
+        if one := re.fullmatch(r"(?P<w>.+?) (?P<s>ones?)", new, re.I):   # 4.131.0: "is the kitchen light on?" "What about the office one?"
             for _, shape, _ in shapes:
                 if (was := shape.match(whole)) is not None:
                     tried += [f"{whole[:was.start(g)]}{one.group('w')} {had[-1]}{whole[was.end(g):]}" for g in _NAMES if g in was.re.groupindex and was.group(g) and len(had := was.group(g).split()) > 1]
@@ -100,7 +100,7 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
         if re.search(r"\b(?:hot|cold|warm|cool|temperature)\b", whole, re.I):   # "is it hot outside?" "What about inside?" "And in the office?"
             tried.append("what's the temperature inside" if new.lower() == "inside" else f"what's the temperature in the {new}")
         if re.search(r"\b(?:weather|rain|forecast|hot|cold|warm|windy|umbrella)\b", whole, re.I):
-            other = re.sub(rf" in (?!the\b)[\w' ]+?(?=$| {_TIME}$)", "", whole, flags=re.I)   # NEXT_VERSION: "and in Ballarat?" after Geelong
+            other = re.sub(rf" in (?!the\b)[\w' ]+?(?=$| {_TIME}$)", "", whole, flags=re.I)   # 4.131.0: "and in Ballarat?" after Geelong
             at_end = re.search(rf"\b{_TIME}$", other, re.I)
             tried += [re.sub(rf"\b({_TIME})$", rf"in {new} \1", other, flags=re.I)] if at_end else [f"{other} in {new}"]
     return next((t for t in tried if t.lower() != whole.lower() and find(t) is not None), None)

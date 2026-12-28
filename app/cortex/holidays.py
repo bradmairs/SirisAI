@@ -19,7 +19,7 @@ _IS = _rx(rf"is (?:it|today) (?:a |an )?{_H}(?P<now> today)?|(?:is|will) (?:it )
 _WITHIN = _rx(rf"(?:(?:is there|are there|do we have|have we got|what) )?(?:any |a )?{_H}(?: (?:is there|are there|do we have))? (?:(?:in|for|during) )?(?P<when>this week|next week|this month|next month|this year|next year|[a-z]+)|(?:what are |list )?(?:the |all the )?{_H} (?:in |for )?(?P<when2>this week|next week|this month|next month|this year|next year|[a-z]+)")
 _NAMED = _rx(r"(?:when(?:'s| is)|what (?:day|date) is) (?:the )?(?P<name>labou?r day|(?:the )?(?:king|queen)'?s'? birthday(?: holiday)?|melbourne cup(?: day)?|cup day|canberra day|reconciliation day|(?:afl )?grand final (?:friday|holiday|day)|western australia day|wa day|adelaide cup(?: day)?|"
              r"picnic day|eight hours day|matariki|juneteenth|thanksgiving|memorial day|martin luther king(?: jr)?(?: day)?|presidents'? day|canada day|victoria day)(?: (?:public )?holiday)?(?: this year)?")
-_NTH = _rx(rf"when(?:'s| is) the (?P<n>2nd|3rd|4th|5th|second|third|fourth|fifth) next {_H}|when(?:'s| is) the {_H} after next")   # NEXT_VERSION
+_NTH = _rx(rf"when(?:'s| is) the (?P<n>2nd|3rd|4th|5th|second|third|fourth|fifth) next {_H}|when(?:'s| is) the {_H} after next")   # 4.131.0
 _LONG = _rx(rf"is the (?:(?P<n>2nd|3rd|4th|5th) )?next {_H} a long weekend|when(?:'s| is) (?:the|our) next (?P<w>long weekend)|how long (?:until|till) the next (?P<w2>long weekend)")
 _COUNT = {"2nd": 2, "3rd": 3, "4th": 4, "5th": 5, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
 _MONTHS = "january february march april may june july august september october november december".split()

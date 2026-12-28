@@ -460,7 +460,7 @@ def whole(siris: "SirisAI", conversation_id: str | None, text: str) -> "str | Se
             return ways
         if (timer := _timed(turn, plain)) is not None:
             return timer
-        for rule in (_all_lights, _thing, _lists, _boxes, _sums, _clocks, _one_thing, _asked, leaning.ways):   # NEXT_VERSION: the last
+        for rule in (_all_lights, _thing, _lists, _boxes, _sums, _clocks, _one_thing, _asked, leaning.ways):   # 4.131.0: the last
             ways = ways or rule(turn, plain)
     for words in ways:
         if words.lower() != plain.lower() and _knows(siris, words, conversation_id):

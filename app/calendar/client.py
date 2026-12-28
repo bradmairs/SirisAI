@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 # How long the list of calendars is kept (a new calendar shows within this).
 _CALENDARS_SECONDS = 3600.0
-TIMEOUT_SECONDS = 20   # NEXT_VERSION: without one, a reply that never came held up every calendar question until a restart
+TIMEOUT_SECONDS = 20   # 4.131.0: without one, a reply that never came held up every calendar question until a restart
 
 
 class CalendarClient:

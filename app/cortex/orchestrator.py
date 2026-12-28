@@ -914,7 +914,7 @@ class Cortex:
         for i, (name, _) in enumerate(found.calls):
             if i not in found.skipped:
                 await self._emit({"type": "tool_end", "name": name, "status": "ok" if any(r[0] == name for r in ran) else "error"})
-        if text is None:   # NEXT_VERSION: it was understood, and what knows the answer isn't there: the model can't reach it either
+        if text is None:   # 4.131.0: it was understood, and what knows the answer isn't there: the model can't reach it either
             quiet = await asyncio.to_thread(away.who_is_silent, siris)
             if quiet is None:
                 return None
@@ -1014,7 +1014,7 @@ class Cortex:
             two = await self._mixed(siris, conversation_id, prompt) if self._doubted is None else None
             if two is not None:
                 return two
-            gone = await self._house_away(siris, conversation_id, prompt, away.silent(siris))   # NEXT_VERSION
+            gone = await self._house_away(siris, conversation_id, prompt, away.silent(siris))   # 4.131.0
             if gone is not None:
                 return gone
             carried = await self._carry_on(siris, conversation_id, prompt) if self._doubted is None else None

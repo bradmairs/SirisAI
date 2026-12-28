@@ -569,7 +569,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^is it (?:too )?(?:hot|cold|warm|cool|chilly|stuffy) (?:inside|in the house)$", "what's the temperature inside"),
     (r"^(?:read|open|show) me my (?P<d>latest|last|newest|most recent) (?:email|message)$", "read my {d} email"),
     (r"^what have i done (?P<d>today|this week)$", "what did i do {d}"),
-    (r"^(?:(?:are there |do (?:i|we) have |have (?:i|we) got )?any(?:thing)? (?:plans|planned)|what(?:'s| is| are) (?:the|my|our) (?:plans|plan(?= (?:for )?this weekend))|what plans (?:do (?:i|we) have|have (?:i|we) got|are there)|what (?:have (?:i|we) got |do (?:i|we) have )?planned) (?:for )?(?P<d>(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|tonight|tomorrow|this week|this weekend|next week)$", "what's on {d}"),   # NEXT_VERSION
+    (r"^(?:(?:are there |do (?:i|we) have |have (?:i|we) got )?any(?:thing)? (?:plans|planned)|what(?:'s| is| are) (?:the|my|our) (?:plans|plan(?= (?:for )?this weekend))|what plans (?:do (?:i|we) have|have (?:i|we) got|are there)|what (?:have (?:i|we) got |do (?:i|we) have )?planned) (?:for )?(?P<d>(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|tonight|tomorrow|this week|this weekend|next week)$", "what's on {d}"),   # 4.131.0
     (r"^how (?:did|well did) i sleep (?:the )?night before last$", "how did i sleep yesterday"),
     (r"^(?:is there |have i got |do i have |is )?anything on (?:on |for )?(?P<d>(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|tomorrow|this week|this weekend|next week)$", "what's on {d}"),   # 4.119.0
     (r"^what(?:'s| is) (?:going on|happening) (?P<d>today|tomorrow|this week)$", "what's on {d}"),

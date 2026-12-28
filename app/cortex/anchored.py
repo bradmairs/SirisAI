@@ -234,7 +234,7 @@ def _go(siris: "SirisAI", e: dict[str, Any], at: datetime, now: datetime, zone: 
 
 
 def _in_between(siris: "SirisAI", e: dict[str, Any], go: datetime, at: datetime, now: datetime, zone: Any) -> str:
-    """Something else you'll be at when it's time to go (NEXT_VERSION), said with a full stop before it."""
+    """Something else you'll be at when it's time to go (4.131.0), said with a full stop before it."""
     from app.cortex import diary
     from app.household import places
 

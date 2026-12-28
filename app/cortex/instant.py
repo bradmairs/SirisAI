@@ -1283,7 +1283,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
     plain = spoken.tidy(text)
     of_it = spoken.asked_of_it(siris, conversation_id, plain)
     if of_it != plain and conversation_id:
-        carry_on.remember(siris, conversation_id, said_, of_it)   # NEXT_VERSION: "is it on?", then "what about the office one?"
+        carry_on.remember(siris, conversation_id, said_, of_it)   # 4.131.0: "is it on?", then "what about the office one?"
     text = carry_on.named_days(everyday.same(of_it), _now(siris).date())
     if (filled := here.fill(text)) != text and (found := _find(siris, filled)):   # "in here" is the room you're in
         return found

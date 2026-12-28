@@ -1,4 +1,4 @@
-"""Questions that lean on what was just talked about (NEXT_VERSION).
+"""Questions that lean on what was just talked about (4.131.0).
 
 "Have I seen Dune?" "Has Sam seen it?" "How far is Ballarat?" "And how long would it take to get there?" "When's the next
 public holiday?" "And the one after that?" Each is put as whole questions it could stand for; carry_on.py uses the first

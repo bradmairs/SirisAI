@@ -31,7 +31,7 @@ MOST = 10
 _THING = r"(?:the |my |all )[\w' \-]+"
 _DO = re.compile(rf"^(?:(?:turn|switch) (?:on|off) .+|(?:turn|switch) {_THING} (?:on|off)|(?:dim|brighten) .+|(?:open|close|shut|lock) {_THING}|(?:set|turn|put) {_THING} (?:to|up|down|at).*|start the vacuum.*|vacuum .+)$", re.I)
 _ASK = re.compile(rf"^(?:is|are) {_THING} (?:on|off|open|closed|shut|locked|unlocked)$|^(?:what(?:'s| is)(?: still| left)? on(?: in .+)?|is anything (?:still |left )?on|what lights are on|which lights are on|is the house locked(?: up)?)$", re.I)
-# NEXT_VERSION: said only once it's known not to have answered, so they cost nothing the rest of the time.
+# 4.131.0: said only once it's known not to have answered, so they cost nothing the rest of the time.
 _ASK_MORE = re.compile(rf"^(?:who(?:'s| is)(?: at)? home|is (?:anyone|anybody|someone) (?:at )?home|is {_THING} (?:at )?home|(?:what(?:'s| is) the temperature|how (?:hot|warm|cold|humid) is it)(?: in(?:side)?(?: .+)?)?|"
                        rf"what(?:'s| is) playing(?: .+)?|(?:is|are) .+ (?:warmer|hotter|colder|cooler) than .+|what(?:'s| is) {_THING} (?:set to|at)|did i (?:leave|lock|close|shut|turn) .+|is {_THING} (?:done|finished|running|charging))$", re.I)
 _LIST = re.compile(r"^(?:add|put|take|remove|tick) .+ (?:to|on|onto|off|from) (?:the |my |our )?(?:[\w' \-]+ )?list$", re.I)
@@ -73,13 +73,13 @@ def looks(siris: "SirisAI", text: str) -> BaseException | None:
 
 
 def silent(siris: "SirisAI") -> BaseException | None:
-    """Home Assistant was asked for this very message, and hasn't answered (NEXT_VERSION)."""
+    """Home Assistant was asked for this very message, and hasn't answered (4.131.0)."""
     said = getattr(getattr(siris, "_home_assistant_client", None), "silent", None)
     return said() if callable(said) else None
 
 
 def who_is_silent(siris: "SirisAI") -> str | None:
-    """What was asked for this message and hasn't answered, by name (NEXT_VERSION)."""
+    """What was asked for this message and hasn't answered, by name (4.131.0)."""
     if silent(siris) is not None:
         return "Home Assistant"
     client = getattr(getattr(siris, "_sirisos_client", None), "_client", None)

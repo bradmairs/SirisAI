@@ -432,7 +432,7 @@ def _elsewhere(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     from app.cortex import clarify, here
 
     place, when = m.group("place").strip(), (m.group("when") or m.group("when2") or "").lower().removeprefix("on ")
-    on = (("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday").index(when) - _local(siris).weekday()) % 7 if when.endswith("day") and when != "today" else 1   # NEXT_VERSION: a day by name
+    on = (("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday").index(when) - _local(siris).weekday()) % 7 if when.endswith("day") and when != "today" else 1   # 4.131.0: a day by name
     if here.inside(siris, place) is not None or any(re.search(rf"\b{re.escape(place)}\b", clarify.label(s), re.I) for s in clarify.states(siris)):
         return None   # "how hot is it in Tom's room"
 

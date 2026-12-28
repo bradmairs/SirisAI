@@ -179,7 +179,7 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
 
 
 def _none(siris: "SirisAI", m: Any) -> Any:
-    """"What's on the camping list?" with no such list: that's the answer (NEXT_VERSION)."""
+    """"What's on the camping list?" with no such list: that's the answer (4.131.0)."""
     from app.cortex.instant import Instant
     from app.household import own_lists as lists
 
