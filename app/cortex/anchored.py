@@ -127,7 +127,7 @@ _REMIND = [re.compile(rf"^remind me (?P<w>to|about) (?P<do>.+?) {_LEN} before (?
 
 
 def remind(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan | None":
-    """"Remind me to leave 30 minutes before the dentist" (NEXT_VERSION)."""
+    """"Remind me to leave 30 minutes before the dentist" (4.112.0)."""
     from app.cortex import dated
     from app.cortex.quick import QuickPlan
 
@@ -154,7 +154,7 @@ _LEAVE = _rx(r"(?:when|what time) (?:should|do|must|will) i (?:need to |have to 
 
 
 def _leave(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"When should I leave for the dentist?" (NEXT_VERSION): the event's own address, and today's traffic."""
+    """"When should I leave for the dentist?" (4.112.0): the event's own address, and today's traffic."""
     from app.cortex import diary
     from app.meetings import leave
 

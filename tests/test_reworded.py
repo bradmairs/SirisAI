@@ -1,4 +1,4 @@
-"""NEXT_VERSION: an everyday question in other words (app/cortex/reworded.py)."""
+"""4.112.0: an everyday question in other words (app/cortex/reworded.py)."""
 
 import asyncio
 import json

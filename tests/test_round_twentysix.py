@@ -1,4 +1,4 @@
-"""NEXT_VERSION: reminders through the day, when to leave, and one thing against another."""
+"""4.112.0: reminders through the day, when to leave, and one thing against another."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any

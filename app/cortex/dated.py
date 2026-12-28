@@ -220,7 +220,7 @@ _HOURLY = [re.compile(rf"^remind me (?:{_OFTEN}){_UNTIL}? (?P<w>to|about) (?P<wh
 
 
 def _through_the_day(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | None":
-    """"Remind me every 2 hours to stretch" (NEXT_VERSION): in waking hours, every day, or only today with an "until"."""
+    """"Remind me every 2 hours to stretch" (4.112.0): in waking hours, every day, or only today with an "until"."""
     from app.cortex.quick import QuickPlan
 
     m = next((m for shape in _HOURLY if (m := shape.match(text))), None)

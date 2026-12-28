@@ -265,7 +265,7 @@ def to_model_drop(said: str = "", siris: SirisAI = Depends(get_siris)) -> dict[s
 
 @router.get("/rewordings")
 def rewordings_list(siris: SirisAI = Depends(get_siris)) -> dict[str, Any]:
-    """Other wordings SirisAI has worked out, and how the model did in its test (NEXT_VERSION, app/cortex/reworded.py)."""
+    """Other wordings SirisAI has worked out, and how the model did in its test (4.112.0, app/cortex/reworded.py)."""
     from app.cortex import reworded
 
     exam = siris.state.get(reworded.EXAM_KEY) or None

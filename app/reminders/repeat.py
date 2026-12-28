@@ -12,7 +12,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-# NEXT_VERSION: `mins:120@08:00-21:00` is every two hours in the day, and `mins:30@10:15-18:00!2026-12-28` is only that day.
+# 4.112.0: `mins:120@08:00-21:00` is every two hours in the day, and `mins:30@10:15-18:00!2026-12-28` is only that day.
 _MINS = re.compile(r"mins:(\d{1,3})@(\d\d):(\d\d)-(\d\d):(\d\d)(?:!(\d{4}-\d\d-\d\d))?")
 _MINS_SAID = re.compile(r"(?:(\d{1,3}|two|three|four|six) )?(minutes?|mins?|hours?)(?: from (\d\d):(\d\d) to (\d\d):(\d\d))?(?: only on (\d{4} \d\d \d\d))?|hourly")
 WAKING = ("08:00", "21:00")

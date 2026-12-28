@@ -776,7 +776,7 @@ class Cortex:
         return await self._quick(siris, conversation_id, meant) or await self._instant(siris, conversation_id, meant)
 
     async def _other_words(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
-        """"How toasty is the study?" (NEXT_VERSION, app/cortex/reworded.py)."""
+        """"How toasty is the study?" (4.112.0, app/cortex/reworded.py)."""
         try:
             with self.timer.stage("wording"):
                 found = await reworded.meant(siris, prompt, conversation_id)
@@ -982,7 +982,7 @@ class Cortex:
 
         chatting = use_tools and not images and self._doubted is None and card_reply.current() is None and talk.chatting(prompt, messages)   # 4.69: no tools for just talking
 
-        if use_tools and not images and not chatting and self._doubted is None and card_reply.current() is None and about == prompt:   # NEXT_VERSION
+        if use_tools and not images and not chatting and self._doubted is None and card_reply.current() is None and about == prompt:   # 4.112.0
             other_words = await self._other_words(siris, conversation_id, prompt)
             if other_words is not None:
                 return other_words

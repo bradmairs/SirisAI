@@ -1,4 +1,4 @@
-"""The everyday questions SirisAI answers by itself, one plain wording of each (NEXT_VERSION).
+"""The everyday questions SirisAI answers by itself, one plain wording of each (4.112.0).
 
 app/cortex/reworded.py matches another way of saying one of these to it. {room}, {person}, {thing}, {day}, {past} and
 {on} are only ever filled with words that were said. A line starting with "!" does something, so it's always asked about

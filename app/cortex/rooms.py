@@ -71,7 +71,7 @@ _COMPARE = _rx(rf"(?:is (?:it |the |my )?(?P<how>warmer|hotter|colder|cooler) in
 
 
 def _compare(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"Is the bedroom warmer than the lounge?" (NEXT_VERSION)."""
+    """"Is the bedroom warmer than the lounge?" (4.112.0)."""
     got = {k.rstrip("234"): v.lower() for k, v in m.groupdict().items() if v}
     rooms = {n.lower().removesuffix(" room"): (n, v) for n, v, _ in _temperatures(siris)}
     a, b = (rooms.get(got[k].removesuffix(" room")) for k in ("a", "b"))

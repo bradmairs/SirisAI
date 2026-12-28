@@ -1,4 +1,4 @@
-"""Said another way (NEXT_VERSION).
+"""Said another way (4.112.0).
 
 SirisAI answers hundreds of everyday questions by itself, each in the few wordings its code knows. "How toasty is the
 study?" is one of them in other words, and it used to go to the model with twenty tools, which is slow and sometimes
