@@ -35,6 +35,16 @@ logger = logging.getLogger(__name__)
 NOT_USE = ("solar", "export", "production", "return", "feed_in", "generation")
 UNITS = {"wh": 0.001, "kwh": 1.0, "mwh": 1000.0}
 POWER_UNITS = {"w": 1.0, "kw": 1000.0}
+WORTH_KWH = 1.0  # less than this before, or this much more or less, and a percentage says nothing (NEXT_VERSION)
+# SmartThings' extra energy sensors: Home Assistant calls them totals, but they aren't what was used.
+_NOT_A_TOTAL = re.compile(r"\b(?:energy (?:saved|difference)|power energy|delta energy)$", re.I)
+
+
+def change_percent(kwh: float, before: float) -> int | None:
+    """How much more or less than before; None when there's too little to compare ("0 kWh, 367% more")."""
+    if before < WORTH_KWH:
+        return None
+    return round((kwh - before) / before * 100) if abs(kwh - before) >= WORTH_KWH or kwh >= 10 * WORTH_KWH else 0
 
 
 def _ignored(siris: "SirisAI") -> set[str]:
@@ -53,7 +63,7 @@ def sensors(siris: "SirisAI") -> dict[str, list[dict[str, Any]]]:
             continue
         unit = str(attrs.get("unit_of_measurement") or "").lower()
         if attrs.get("device_class") == "energy" and unit in UNITS and attrs.get("state_class") in ("total_increasing", "total"):
-            if any(word in entity.lower() or word in name.lower() for word in NOT_USE):
+            if any(word in entity.lower() or word in name.lower() for word in NOT_USE) or _NOT_A_TOTAL.search(name):
                 continue
             found["energy"].append({"entity_id": entity, "name": name, "scale": UNITS[unit]})
         elif attrs.get("device_class") == "power" and unit in POWER_UNITS:
@@ -264,7 +274,7 @@ def report(siris: "SirisAI", days: float = 7, now: datetime | None = None) -> di
         "first_reading": min(readings).astimezone(UTC).isoformat() if readings else None,
         "kwh": round(total, 1),
         "kwh_before": round(total_before, 1),
-        "change_percent": round((total - total_before) / total_before * 100) if total_before > 0 else None,
+        "change_percent": change_percent(total, total_before),
         "cost": round(cost, 2) if cost is not None else None,
         "biggest": devices[:5],
         "left_on_overnight": left_on[:5],
@@ -296,7 +306,11 @@ def sentence(siris: "SirisAI", r: dict[str, Any]) -> str:
 def weekly(siris: "SirisAI", now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     found = report(siris, 7, now)
+    if found["kwh"] < WORTH_KWH and not found["left_on_overnight"]:
+        return found  # next to nothing was measured: not worth a card (NEXT_VERSION)
     lines = [found["text"]]
+    if not siris.settings.energy_meter_entity_id:
+        lines.append("That's what your plugs and devices measure, not the whole house.")
     for d in found["biggest"]:
         before = f" (was {d['kwh_before']:g})" if d["kwh_before"] else ""
         lines.append(f"- {d['name']}: {d['kwh']:g} kWh{before}")

@@ -809,5 +809,5 @@ def energy_usage(siris: "SirisAI") -> c.EnergyUsage:
     grid = by_id.get(s.energy_grid_entity_id) if s.energy_grid_entity_id else None
     solar = by_id.get(s.energy_solar_entity_id) if s.energy_solar_entity_id else None
     return c.EnergyUsage(configured=True, house_watts=_watts(grid) if grid else None, solar_watts=_watts(solar) if solar else None,
-                         house_meter=s.energy_meter_entity_id or None,
+                         house_meter=s.energy_meter_entity_id or None, house_power=s.energy_grid_entity_id or None, rate=s.energy_flat_rate or None,
                          power=sorted(power, key=lambda p: -p.watts), meters=meters)
