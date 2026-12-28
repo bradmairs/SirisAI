@@ -8,6 +8,17 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.113.0 — 2026-12-28
+
+- **Who did that, and why.** "Why did the kitchen light come on?", "who turned off the heater?", "who opened the front door?". It checks its own log, then Home Assistant's: an automation and what set it off, a person, or (for a door) who got home at the time. A light worked at its own switch leaves no name, and it says so.
+- **How it was then.** "What was on at 11 last night?", "how warm was the office at 6 am?", "was the front door open at 3?", "who was home at 9 last night?", "what lights were on last night?", "what changed in the last hour?", "was anyone in the kitchen overnight?". Up to ten days back.
+- **The heating.** "Why is the office so cold?" compares it with the other rooms and outside, and looks at the windows and the heater. "How long will it take to heat the office to 21?" goes by how fast that heater really warmed the room lately. "Is the heater doing anything?" says what it's gained since it went on.
+- **On until it's warm.** "Leave the heater on until the office is 21": it goes off at 21, or after 3 hours if it never gets there.
+- **What was that notification?** The last thing it sent, word for word, and everything it sent today. If it sent nothing, it says the alert came from another app.
+- **Power and Plex.** "Why is the power use so high today?" sets each device against its usual by this time of day. "Why is Plex buffering?" says whether the server is struggling to convert the film, or it's the Wi-Fi.
+- "Did the bedtime automation run?" and "why didn't it?".
+- "The heater" is no longer mistaken for the hot water.
+
 ## 4.112.0 — 2026-12-28
 
 - **Say it your own way.** Ask an everyday question in words SirisAI doesn't know ("how toasty is the study?", "am I going to get wet tomorrow?") and the model on your machine picks which of its known questions you meant, from a short list that only uses the rooms, people and days you said. It then answers as it always would. Before, that went the long way round with the model choosing between twenty tools.
