@@ -450,7 +450,7 @@ def _before(siris: "SirisAI", conversation_id: str | None, m: re.Match[str], now
 
 
 def _before_day(siris: "SirisAI", m: re.Match[str], now: datetime) -> "QuickPlan | None":
-    """"Remind me the day before Jo's birthday", "...a week before the power bill's due" (NEXT_VERSION): at 9 in the morning."""
+    """"Remind me the day before Jo's birthday", "...a week before the power bill's due" (4.119.0): at 9 in the morning."""
     from app.cortex import change, dated, facts, owing
     from app.cortex.quick import QuickPlan
 

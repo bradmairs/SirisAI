@@ -764,7 +764,7 @@ class Cortex:
             await self._emit({"type": "content", "delta": f" {ask}"})
 
     async def _carry_on(self, siris: "SirisAI", conversation_id: str, prompt: str) -> CortexResult | None:
-        """"A bit brighter", "make that 30 minutes", "and eggs" (NEXT_VERSION, app/cortex/carry_on.py)."""
+        """"A bit brighter", "make that 30 minutes", "and eggs" (4.119.0, app/cortex/carry_on.py)."""
         try:
             meant = await asyncio.to_thread(carry_on.whole, siris, conversation_id, prompt)
         except Exception:  # noqa: BLE001 - the model reads the conversation, then

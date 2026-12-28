@@ -8,6 +8,19 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.119.0 — 2026-12-28
+
+- SirisAI keeps up with a conversation much better. Short messages that lean on what was just said are worked out without the AI model. Most of these used to go to the model, and a few did the wrong thing.
+- **Lights, speakers and fans:** after "turn on the lounge lamp" you can say "too bright", "a bit more", "less", "40%", "warm white", "off", or "for 20 minutes". After "play some jazz in the kitchen", "turn it up" and "too loud" are about that speaker.
+- **Lists and tasks:** "add milk to the shopping list", then "and eggs", then "take off the eggs". After "add a task to call the plumber", "and book the dentist" adds another.
+- **Timers and plans:** after "set a timer for 5 minutes", "actually 10" and "stop it" change or cancel that timer. "Stop it" used to stop the music. "Turn it off in 20 minutes" can become "make that 30 minutes" or "actually don't".
+- **Questions:** "and the weekend?", "and the day after?", "what about groceries?", "what's my average?", "what about inside?", "how long will it take to get there?" and "plus 20" carry on from the answer before.
+- "Restart it", "do it" or "yes" does what SirisAI has just suggested, and "did it work?" checks. Anything that needs your OK still asks.
+- "Remind me the day before Jo's birthday" and "remind me the day before the power bill's due" work.
+- "Undo that" no longer skips past something it can't undo and quietly undoes an older change. It says so, and tells you what came before.
+- "Undo that" also puts back the volume, a paused or muted speaker, and things ticked off or cleared from a list.
+- "Set the volume in the living room to 30%" works.
+
 ## 4.118.0 — 2026-12-28
 
 - "Is anything wrong?", "any problems?", "is everything ok?" and "status report" now give one full answer. SirisAI looks at the internet, the server and its containers, your other servers, the services it uses, things in the house that aren't responding, the backups and the warnings in your inbox. Before, "any problems?" could say nothing needed you while a container was stopped.

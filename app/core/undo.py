@@ -46,7 +46,7 @@ _ON_OFF = {"light", "switch", "fan", "media_player", "input_boolean", "climate",
 
 def capture(siris: "SirisAI", name: str, arguments: dict[str, Any]) -> Any:
     """What's needed to reverse this call, read just before it runs."""
-    if name == "home_assistant_media_control":   # NEXT_VERSION: how loud it was
+    if name == "home_assistant_media_control":   # 4.119.0: how loud it was
         client = getattr(siris.tools.get(name), "_client", None)
         try:
             return next((copy.deepcopy(s) for s in client.list_states(domain="media_player") if s["entity_id"] == arguments.get("player")), None) if client is not None else None
@@ -158,7 +158,7 @@ def _reverse_media(arguments: dict[str, Any], prior: Any) -> tuple[str, list[dic
     return (f"{words[str(action)]} {name}", [{"tool": "home_assistant_media_control", "arguments": {"player": prior["entity_id"], **back}}]) if back else None
 
 
-# Asked for in the chat and can't be put back: said so, rather than undoing whatever came before it (NEXT_VERSION).
+# Asked for in the chat and can't be put back: said so, rather than undoing whatever came before it (4.119.0).
 _CANT = {"docker_restart_container": "restarted {name}", "docker_update_containers": "updated {containers}", "email_send_reply": "sent an email", "email_send": "sent an email", "ssh_power": "restarted or shut down a server",
          "announce": "said something out loud", "phone_message": "sent a message"}
 
@@ -244,7 +244,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return "went quiet for a while", [{"tool": "be_quiet", "arguments": {"minutes": 0}}]
     if name == "home_assistant_add_todo_item" and arguments.get("item") and isinstance(result, dict) and result.get("list"):   # 4.99.0
         return f"added {arguments['item']} to the list"[:120], [{"tool": "home_assistant_complete_todo_item", "arguments": {"item": arguments["item"], "list_name": result["list"]}}]
-    if name == "home_assistant_complete_todo_item" and isinstance(result, dict) and result.get("completed"):   # NEXT_VERSION
+    if name == "home_assistant_complete_todo_item" and isinstance(result, dict) and result.get("completed"):   # 4.119.0
         return f"ticked off {result['completed']}"[:120], [{"tool": "home_assistant_add_todo_item", "arguments": {"item": result["completed"], "list_name": result["list"]}}]
     if name == "home_assistant_clear_todo_list" and isinstance(result, dict) and result.get("ticked_off"):
         return f"cleared {len(result['ticked_off'])} things off the list", [{"tool": "home_assistant_add_todo_item", "arguments": {"item": i, "list_name": result["list"]}} for i in result["ticked_off"]]
@@ -388,6 +388,6 @@ def undo_last(siris: "SirisAI", now: datetime | None = None, confirmed: bool = F
     message = f"Undone: {entry['label']}." if done else ""
     if refused:
         message = (message + " " + " ".join(refused)).strip()
-    if refused and not done and which in (None, "") and (before := last(siris, now)) is not None:   # NEXT_VERSION
+    if refused and not done and which in (None, "") and (before := last(siris, now)) is not None:   # 4.119.0
         message += f" Before that I {before['label']}: say \"undo that\" again for that one." if before["label"][:1].islower() else ""
     return {"undone": entry["label"], "message": message, "results": done}

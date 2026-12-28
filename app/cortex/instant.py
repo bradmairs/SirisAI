@@ -1050,7 +1050,7 @@ def _anything(siris: "SirisAI", m: re.Match[str]) -> Instant:
 
 
 _SAID_BACK = [(re.compile(r"^(?:thanks?(?: you)?|cheers|ta)(?: (?:so much|a lot|heaps|siris|mate|very much))*$", re.I), "You're welcome."),
-              (re.compile(r"^(?:(?:that's |ok(?:ay)? |oh )*(?:perfect|great|nice|lovely|awesome|excellent|brilliant|beautiful|good job|nice one|well done|much better|that's better))(?: (?:thanks?|thank you|siris|mate))*$", re.I), "Good."),   # NEXT_VERSION
+              (re.compile(r"^(?:(?:that's |ok(?:ay)? |oh )*(?:perfect|great|nice|lovely|awesome|excellent|brilliant|beautiful|good job|nice one|well done|much better|that's better))(?: (?:thanks?|thank you|siris|mate))*$", re.I), "Good."),   # 4.119.0
               (re.compile(r"^(?:never ?mind|forget it|don't worry(?: about it)?|stop|cancel that|nothing)$", re.I), "Okay.")]
 
 
@@ -1245,7 +1245,7 @@ def match(siris: "SirisAI", text: str, conversation_id: str | None = None) -> In
 
     whole = followed.question(siris, conversation_id, said_, lambda t: _find(siris, t), _all_shapes())
     if whole and conversation_id:
-        carry_on.remember(siris, conversation_id, said_, whole)   # NEXT_VERSION: for the next one to lean on
+        carry_on.remember(siris, conversation_id, said_, whole)   # 4.119.0: for the next one to lean on
     return _find(siris, whole) if whole else None
 
 

@@ -543,7 +543,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
     excluded = siris.restricted_tool_names_to_exclude() | siris._guest_hidden_tools()  # noqa: SLF001
     try:
         text = everyday.again(siris, spoken.tidy(text), conversation_id) or text
-        text = carry_on.first(siris, conversation_id, text) or text   # NEXT_VERSION: "stop it", straight after a timer
+        text = carry_on.first(siris, conversation_id, text) or text   # 4.119.0: "stop it", straight after a timer
         text = that.filled(siris, conversation_id, text)   # 4.101.0: "remind me about the second one tomorrow"
         tidy = here.fill(spoken.tidy(text))   # 4.96.0: "in here" is the room you're in
         if here.room() is not None and (lights := here.bare(siris, spoken.command(tidy)) or here.bare(siris, tidy)):

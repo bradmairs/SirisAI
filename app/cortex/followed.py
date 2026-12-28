@@ -32,7 +32,7 @@ _KIND_WORDS = re.compile(r"^(?:(?:that's |thats |ok(?:ay)? |oh )*(?:perfect|grea
 
 def earlier(siris: "SirisAI", conversation_id: str | None, text: str, now: datetime | None = None, in_full: bool = True) -> list[str]:
     """What was said in the last few minutes, oldest first, without this message or the "thanks" between; and, unless
-    `in_full` is False, as the whole request each came to (NEXT_VERSION, app/cortex/carry_on.py)."""
+    `in_full` is False, as the whole request each came to (4.119.0, app/cortex/carry_on.py)."""
     from app.cortex import carry_on
 
     if not conversation_id:
@@ -71,7 +71,7 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
         return None
     new = m.group("new").strip()
     tried: list[str] = []
-    if re.fullmatch(r"weekend", new, re.I):   # NEXT_VERSION
+    if re.fullmatch(r"weekend", new, re.I):   # 4.119.0
         new = "this weekend"
     if re.fullmatch(r"(?:the )?(?:day after(?: (?:that|tomorrow))?|next day|following day)", new, re.I):
         new = carry_on.next_day("tomorrow" if new.lower().endswith("tomorrow") else whole, today or date.today()) or new
@@ -79,13 +79,13 @@ def _with(whole: str, text: str, find: Callable[[str], Any], shapes: list[tuple[
         day = f"on {new}" if re.fullmatch(_DAY, new, re.I) else new
         tried = [re.sub(rf"\b{_TIME}\b", n, whole, count=1, flags=re.I) for n in dict.fromkeys((new, day))] if re.search(rf"\b{_TIME}\b", whole, re.I) else [f"{whole} {new}", f"{whole} {day}"]
         if re.search(r"\bmy (?:day|week)\b|^how (?:was|did|is|am) ", whole, re.I):
-            tried.append(f"how was {new}")   # NEXT_VERSION: "how was my day?" "And yesterday?"
+            tried.append(f"how was {new}")   # 4.119.0: "how was my day?" "And yesterday?"
     else:
         for _, shape, _ in shapes:
             if (was := shape.match(whole)) is None:
                 continue
             tried += [f"{whole[:was.start(g)]}{new}{whole[was.end(g):]}" for g in _NAMES if g in was.re.groupindex and was.group(g)]
-        if re.search(r"\bspen[dt]\b", whole, re.I) and not re.search(r"\b(?:on|at) ", whole, re.I):   # NEXT_VERSION
+        if re.search(r"\bspen[dt]\b", whole, re.I) and not re.search(r"\b(?:on|at) ", whole, re.I):   # 4.119.0
             tried += [f"{whole} on {new}", re.sub(rf"\b({_TIME})$", rf"on {new} \1", whole, flags=re.I)]
         if (side := re.fullmatch(r"(inside|outside|upstairs|downstairs)", new, re.I)) and re.search(r"\b(?:in|out|up|down)(?:side|stairs)\b", whole, re.I):
             tried.append(re.sub(r"\b(?:in|out|up|down)(?:side|stairs)\b", side.group(1).lower(), whole, count=1, flags=re.I))
@@ -106,7 +106,7 @@ def command(siris: "SirisAI", conversation_id: str | None, text: str) -> str | N
     while before and not before[-1]:   # "and the lamp", "and the fan": all after the same one
         before.pop()
     new_ = next(g for g in (m.group("new"), m.group("new2"), m.group("new3")) if g).strip().lower()
-    if before and new_ in ("upstairs", "downstairs") and re.search(r"\b(?:up|down)stairs\b", before[-1], re.I):   # NEXT_VERSION
+    if before and new_ in ("upstairs", "downstairs") and re.search(r"\b(?:up|down)stairs\b", before[-1], re.I):   # 4.119.0
         return re.sub(r"\b(?:up|down)stairs\b", new_, before[-1], flags=re.I)
     was = (_LEVEL.match(before[-1]) or _COMMAND.match(before[-1])) if before else None
     if was is None or re.search(r"\b(?:when|if|every|at \d|in \d+ (?:min|hour|sec))", before[-1], re.I):

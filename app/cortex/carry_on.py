@@ -1,4 +1,4 @@
-"""Keeping up with a conversation (NEXT_VERSION).
+"""Keeping up with a conversation (4.119.0).
 
 "Turn on the lounge lamp." "A bit brighter." "Too much." "Now warm white." "Off in 20 minutes." "Make that 30." Each of
 those leans on what was just said or done. Here such a message is put as the whole request it stands for, and that has

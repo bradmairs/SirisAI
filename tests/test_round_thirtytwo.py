@@ -1,4 +1,4 @@
-"""NEXT_VERSION: keeping up with a conversation: "a bit brighter", "make that 30 minutes", "and eggs", "too loud"."""
+"""4.119.0: keeping up with a conversation: "a bit brighter", "make that 30 minutes", "and eggs", "too loud"."""
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta

@@ -553,7 +553,7 @@ _SAME = [(re.compile(shape, re.I), plain) for shape, plain in (
     (r"^is it (?:too )?(?:hot|cold|warm|cool|chilly|stuffy) (?:inside|in the house)$", "what's the temperature inside"),
     (r"^(?:read|open|show) me my (?P<d>latest|last|newest|most recent) (?:email|message)$", "read my {d} email"),
     (r"^what have i done (?P<d>today|this week)$", "what did i do {d}"),
-    (r"^(?:is there |have i got |do i have |is )?anything on (?:on |for )?(?P<d>(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|tomorrow|this week|this weekend|next week)$", "what's on {d}"),   # NEXT_VERSION
+    (r"^(?:is there |have i got |do i have |is )?anything on (?:on |for )?(?P<d>(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|tomorrow|this week|this weekend|next week)$", "what's on {d}"),   # 4.119.0
     (r"^what(?:'s| is) (?:going on|happening) (?P<d>today|tomorrow|this week)$", "what's on {d}"),
     (r"^(?:did|have) (?:i|we) (?:leave|left) (?:anything|something|any lights) on$", "what's still on"),
     (r"^(?:is|are) (?:my|the|our) backups? (?:ok(?:ay)?|fine|good|all right|alright|working|running|healthy)$|^how are (?:my|the) backups(?: (?:going|looking))?$", "did the backup run"),   # 4.108.0

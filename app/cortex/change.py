@@ -60,7 +60,7 @@ def last_result(siris: "SirisAI", conversation_id: str | None, names: tuple[str,
         if m.get("tool_name") not in names:
             asked = next((str(x.get("content") or "") for x in reversed(messages[:n]) if x["role"] == "user"), "")
             if m.get("tool_name") == "list_reminders" and _HOW_LONG.search(asked):
-                continue   # NEXT_VERSION: "how long's left?", and then "add 5 minutes"
+                continue   # 4.119.0: "how long's left?", and then "add 5 minutes"
             return None   # something else was done since
         try:
             result = json.loads(m.get("content") or "")
