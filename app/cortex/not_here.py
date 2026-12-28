@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from app.cortex import comforts, devices, house_history, phones, premises
+from app.cortex import comforts, devices, everyday, house_history, phones, premises
 from app.cortex.instant import Instant, _rx
 
 if TYPE_CHECKING:
@@ -123,7 +123,13 @@ def _known(siris: "SirisAI", who: str) -> bool:
         return False
 
 
-SHAPES = [("no door camera", premises._CAME, _visitors), ("no door camera", premises._LAST_CAME, _visitors), ("no door camera", premises._AT_DOOR, _visitors), ("no door camera", _WHO_THERE, _visitors),  # noqa: SLF001
+def _no_backups(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    if siris.settings.server_backups or siris.tools.get("server_backups_check") is not None:
+        return None
+    return _says("I'm not watching any backups yet. Add them in Settings, under Servers (Server backups to check), and I'll check them every day.")
+
+
+SHAPES = [("no backups", everyday._BACKUPS, _no_backups), ("no door camera", premises._CAME, _visitors), ("no door camera", premises._LAST_CAME, _visitors), ("no door camera", premises._AT_DOOR, _visitors), ("no door camera", _WHO_THERE, _visitors),  # noqa: SLF001
           ("no cameras", premises._SAW, _outside), ("no cameras", premises._CAR, _outside), ("no cameras", premises._IS_THERE, _outside),  # noqa: SLF001
           ("no sensor", house_history._LEFT, _opened), ("no sensor", house_history._LAST, _opened), ("no sensor", house_history._LONG, _opened), ("no sensor", house_history._TOTAL, _opened), ("no sensor", house_history._DID_IT, _opened),  # noqa: SLF001
           ("no vacuum", _START_VACUUM, _none_of("vacuum", "vac", "There's no robot vacuum in Home Assistant, so I can't.")), ("no vacuum", devices._VACUUM_IS, _none_of("vacuum", "vac", "There's no robot vacuum in Home Assistant, so I can't tell.")),  # noqa: SLF001

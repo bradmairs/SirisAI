@@ -26,6 +26,8 @@ GUEST_NOTE = (
 _PERSONAL_CATEGORIES = {"memory", "calendar", "reminders", "goals", "email", "health", "voice", "parcels", "car", "documents", "bills", "travel", "things", "people",
                         "phones"}   # 4.105.0: where everyone is, and their messages
 _PERSONAL_TOOLS = {
+    "check_everything",  # what's in the inbox
+    "look_back",
     "home_assistant_get_calendar_events",
     "home_assistant_get_todo_items",
     "create_geofence_reminder",
