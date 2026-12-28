@@ -1,4 +1,4 @@
-"""Doing the shopping, without the model (NEXT_VERSION, app/household/shop.py).
+"""Doing the shopping, without the model (4.136.0, app/household/shop.py).
 
 "I'm at the shops." "Got them." "They didn't have any bananas." "Next." "What do I need from the freezer?" "I got everything
 except the milk." "Move the screws to the Bunnings list." "What did I buy last week?"

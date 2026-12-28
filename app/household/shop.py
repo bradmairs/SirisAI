@@ -1,4 +1,4 @@
-"""Doing the shopping with you (NEXT_VERSION): the shopping list by section of the shop, one section at a time.
+"""Doing the shopping with you (4.136.0): the shopping list by section of the shop, one section at a time.
 
 "I'm at the shops." "9 things, in 4 sections. Fruit and veg: bananas and apples?" "Got them." "Fridge: milk?" "They didn't
 have any." What you got is ticked off in Home Assistant as you go, so whoever shares the list sees it. The list is read

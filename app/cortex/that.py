@@ -416,7 +416,7 @@ _ONCE_MORE = re.compile(r"^remind me (?:(?:about|of) )?(?:it|that|this)(?: one)?
 
 
 def _once_more(siris: "SirisAI", conversation_id: str | None, when: str, now: datetime) -> "QuickPlan | None":
-    """"Remind me about that tomorrow as well", straight after a reminder (NEXT_VERSION): the same words, another time."""
+    """"Remind me about that tomorrow as well", straight after a reminder (4.136.0): the same words, another time."""
     from app.cortex import dated, jot
     from app.cortex.quick import QuickPlan
 

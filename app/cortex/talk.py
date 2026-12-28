@@ -175,7 +175,7 @@ def promises(text: str | None) -> bool:
     return any(_PROMISES.search(p) and not re.search(r"\b(?:let me know|if you|once you|when you|as soon as)\b", p, re.I) for p in last)
 
 
-# NEXT_VERSION: "I've turned off the lamp and added milk to your list", with only the lamp done. What each kind of claim
+# 4.136.0: "I've turned off the lamp and added milk to your list", with only the lamp done. What each kind of claim
 # needs to have run; a tool that can do several kinds of thing backs them all.
 _KINDS = (
     ("the list", re.compile(rf"\b(?:added|put|ticked|crossed|removed|taken|moved)\b[^.!?;]{{0,80}}\blist\b", re.I), re.compile(r"todo|my_lists|task_|shopping|watch_?list|radarr_|sonarr_|listenarr_|price_|home_assistant_call_service|obsidian_|brain_")),

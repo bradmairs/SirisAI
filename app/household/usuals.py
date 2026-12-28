@@ -37,7 +37,7 @@ def key(name: str) -> str:
 
 
 def _one_of(word: str) -> str:
-    """"berrie" (what's left of "berries") -> "berry" (NEXT_VERSION)."""
+    """"berrie" (what's left of "berries") -> "berry" (4.136.0)."""
     return word[:-2] + "y" if len(word) > 4 and word.endswith("ie") else word
 
 
@@ -47,7 +47,7 @@ _IN = {"kg": ("g", 1000), "g": ("g", 1), "l": ("ml", 1000), "litre": ("ml", 1000
 
 
 def many(name: str) -> tuple[float, str]:
-    """How much of it: "3 x coffee" is 3, "2 kg rice" 2000 g, and "coffee" 1 (NEXT_VERSION)."""
+    """How much of it: "3 x coffee" is 3, "2 kg rice" 2000 g, and "coffee" 1 (4.136.0)."""
     m = _MANY.search(name.strip().lower())
     if m is None:
         return 1.0, ""
@@ -114,7 +114,7 @@ def _bought(siris: "SirisAI", items: dict[str, str], on: date) -> None:
 
 
 def _kept(siris: "SirisAI") -> dict[str, dict[str, Any]]:
-    """By today's names: "berrie" was kept before NEXT_VERSION."""
+    """By today's names: "berrie" was kept before 4.136.0."""
     out: dict[str, dict[str, Any]] = {}
     for k, e in (siris.state.get(BOUGHT_KEY) or {}).items():
         k = " ".join(map(_one_of, k.split()))
@@ -130,7 +130,7 @@ def _times(entry: dict[str, Any]) -> list[tuple[str, list[Any]]]:
 
 
 def _stocked(entry: dict[str, Any]) -> float:
-    """How many times the usual amount was bought last: six packs of coffee last six times as long (NEXT_VERSION)."""
+    """How many times the usual amount was bought last: six packs of coffee last six times as long (4.136.0)."""
     amounts = [a for _, a in _times(entry)]
     if len(amounts) < ENOUGH:
         return 1.0
@@ -139,7 +139,7 @@ def _stocked(entry: dict[str, Any]) -> float:
 
 
 def not_bought(siris: "SirisAI", names: list[str]) -> None:
-    """Taken off the list without being bought (NEXT_VERSION): moved to another one, or not wanted."""
+    """Taken off the list without being bought (4.136.0): moved to another one, or not wanted."""
     gone = {key(n) for n in names}
     with _lock:
         seen = siris.state.get(SEEN_KEY)
@@ -148,7 +148,7 @@ def not_bought(siris: "SirisAI", names: list[str]) -> None:
 
 
 def on_days(siris: "SirisAI", since: date | None = None, until: date | None = None) -> list[dict[str, Any]]:
-    """What was bought from `since` to `until`, the latest day first; with neither, the last day anything was (NEXT_VERSION)."""
+    """What was bought from `since` to `until`, the latest day first; with neither, the last day anything was (4.136.0)."""
     days: dict[str, list[str]] = {}
     for e in _kept(siris).values():
         for d in e["days"]:

@@ -414,7 +414,7 @@ class Cortex:
             return False   # what was found mustn't be sent again to a model that isn't on this machine
         lied = wanted and talk.claims(result.response) and not self._changed(siris, looked)
         broke = next((str(o.result["error"]) for o in reversed(looked) if self._changes(siris, o.name) and _failed(o.result)), "")
-        half = [] if lied or not wanted else talk.unbacked(result.response, self._did(siris, looked))   # NEXT_VERSION: two things asked for, one done, both claimed
+        half = [] if lied or not wanted else talk.unbacked(result.response, self._did(siris, looked))   # 4.136.0: two things asked for, one done, both claimed
         if lied or (not ran and talk.promises(result.response)):
             nudge = talk.FAILED if broke else talk.NOW
         elif half:

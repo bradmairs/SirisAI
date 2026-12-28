@@ -224,7 +224,7 @@ def the_list(siris: "SirisAI", name: str | None) -> tuple[str, str] | None:
     if len(lists) > 1 and name and re.fullmatch(r"(?:the |my |our )?(?:shopping|grocery|groceries)(?: list)?", name.strip(), re.I):
         from app.household import usuals
 
-        lists = [s for s in lists if s["entity_id"] == usuals._the_list(siris)]   # NEXT_VERSION: two shopping lists: the one it's set to use  # noqa: SLF001
+        lists = [s for s in lists if s["entity_id"] == usuals._the_list(siris)]   # 4.136.0: two shopping lists: the one it's set to use  # noqa: SLF001
     return (lists[0]["entity_id"], clarify.label(lists[0])) if len(lists) == 1 else None
 
 
@@ -249,7 +249,7 @@ def _add(siris: "SirisAI", text: str) -> "later.Several | QuickPlan | None":
 
 
 def _will_add(siris: "SirisAI", where: tuple[str, str], wanted: list[str]) -> str:
-    """What adding them will come to: some may be on it already, and "2 litres of milk" changes "milk" (NEXT_VERSION)."""
+    """What adding them will come to: some may be on it already, and "2 litres of milk" changes "milk" (4.136.0)."""
     from app.household import shop, usuals
 
     client = getattr(siris.tools.get("home_assistant_add_todo_item"), "_client", None)

@@ -291,7 +291,7 @@ _ALARM_AT = re.compile(r"^(?P<v>skip|cancel|delete|clear|remove|turn off|switch 
 
 
 def _that_alarm(siris: "SirisAI", text: str, now: datetime) -> "QuickPlan | Question | None":
-    """"Skip tomorrow's alarm", "turn off my 6 am alarm" (NEXT_VERSION). Skipping leaves the other days as they are."""
+    """"Skip tomorrow's alarm", "turn off my 6 am alarm" (4.136.0). Skipping leaves the other days as they are."""
     from app.cortex import jot
     from app.cortex.quick import QuickPlan
 

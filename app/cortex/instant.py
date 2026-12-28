@@ -692,7 +692,7 @@ def _zone_of(city: str) -> str | None:
 
 
 def _time_when(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"What time is it in London when it's 9 am here?" and "what's 3 pm London time?" (NEXT_VERSION)."""
+    """"What time is it in London when it's 9 am here?" and "what's 3 pm London time?" (4.136.0)."""
     now, back = _now(siris), m.group("city3")
     other = m.group("city2") or back
     said, zones = (m.group("at") or m.group("at3")).lower(), [_zone_of(c) if c else None for c in (other, m.group("city"))]

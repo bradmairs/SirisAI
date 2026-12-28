@@ -256,7 +256,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
         return f"added {arguments['item']} to the list"[:120], [{"tool": "home_assistant_complete_todo_item", "arguments": {"item": arguments["item"], "list_name": result["list"]}}]
     if name == "home_assistant_complete_todo_item" and isinstance(result, dict) and result.get("completed"):   # 4.119.0
         return f"ticked off {result['completed']}"[:120], [{"tool": "home_assistant_add_todo_item", "arguments": {"item": result["completed"], "list_name": result["list"]}}]
-    if name == "shopping_trip" and isinstance(result, dict) and result.get("list") and (gone := result.get("ticked") or result.get("removed")):   # NEXT_VERSION
+    if name == "shopping_trip" and isinstance(result, dict) and result.get("list") and (gone := result.get("ticked") or result.get("removed")):   # 4.136.0
         return f"took {len(gone)} thing{'s' if len(gone) != 1 else ''} off the shopping list", [{"tool": "home_assistant_add_todo_item", "arguments": {"item": i, "list_name": result["list"]}} for i in gone]
     if name == "home_assistant_clear_todo_list" and isinstance(result, dict) and result.get("ticked_off"):
         return f"cleared {len(result['ticked_off'])} things off the list", [{"tool": "home_assistant_add_todo_item", "arguments": {"item": i, "list_name": result["list"]}} for i in result["ticked_off"]]

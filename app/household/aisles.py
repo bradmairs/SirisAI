@@ -1,4 +1,4 @@
-"""Which part of the shop a thing is in, going by its name (NEXT_VERSION). No shop is asked, and nothing leaves this machine.
+"""Which part of the shop a thing is in, going by its name (4.136.0). No shop is asked, and nothing leaves this machine.
 
 The last word usually says what a thing is ("chicken stock" is stock, "apple juice" is juice), so the match nearest the end
 wins, and the longest one there ("ice cream", "peanut butter"). "Frozen" and "tinned" in front decide it by themselves.

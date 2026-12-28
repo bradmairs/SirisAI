@@ -157,7 +157,7 @@ _ISO = re.compile(r"\b(20\d\d-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]
 
 
 def right_days(reply: str, results: list[Any], zone: tzinfo, now: datetime | None = None) -> str:
-    """"Wednesday 1 January", when the first is a Friday (NEXT_VERSION): a model reads the date out of the data and guesses the
+    """"Wednesday 1 January", when the first is a Friday (4.136.0): a model reads the date out of the data and guesses the
     weekday. The date stays and the weekday is put right, but only for a date that is in the data."""
     today = (now or datetime.now(zone)).astimezone(zone).date()
     known: set[date] = set()

@@ -1,4 +1,4 @@
-"""The `shopping_trip` tool (NEXT_VERSION) -- see app/household/shop.py and app/household/aisles.py."""
+"""The `shopping_trip` tool (4.136.0) -- see app/household/shop.py and app/household/aisles.py."""
 
 from __future__ import annotations
 

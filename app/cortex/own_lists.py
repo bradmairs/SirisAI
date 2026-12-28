@@ -154,7 +154,7 @@ def command(siris: "SirisAI", text: str, conversation_id: str | None = None) -> 
                     return do("add", items=said, name=known[1]["name"] if known else name)
                 verb = m.group("v").lower()
                 if not name and not any(lists.words(s) <= lists.words(i["text"]) for s in said for i in known[1]["items"]):   # type: ignore[index]
-                    return None   # NEXT_VERSION: "take the eggs off the list" is the shopping list's, when they aren't on this one
+                    return None   # 4.136.0: "take the eggs off the list" is the shopping list's, when they aren't on this one
                 return do("untick" if verb.startswith("un") else "remove" if verb in ("take", "remove", "delete") else "tick", items=said, name=known[1]["name"])   # type: ignore[index]
             if known is None:
                 continue
@@ -214,7 +214,7 @@ def told(siris: "SirisAI", text: str) -> "QuickPlan | None":
     if not m and not now.get("asked"):
         return None
     said = m.group("items") if m else text
-    if re.search(r"\blist$", said, re.I):   # NEXT_VERSION: "add coffee to the Aldi list" is about that one
+    if re.search(r"\blist$", said, re.I):   # 4.136.0: "add coffee to the Aldi list" is about that one
         return None
     if not m and _NOT_ITEMS.search(said):
         return None

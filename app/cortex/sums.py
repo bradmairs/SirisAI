@@ -221,7 +221,7 @@ def known(text: str, today: date, south: bool = True) -> str | None:
         first = today.replace(day=1)
         month = first if m.group(1) == "this month" else (first + timedelta(days=32)).replace(day=1) if m.group(1) == "next month" else date(int(m.group(2)) if m.group(2) else today.year + (_MONTHS.index(m.group(1)) + 1 < today.month), _MONTHS.index(m.group(1)) + 1, 1)
         return f"{((month + timedelta(days=32)).replace(day=1) - month).days} in {month:%B %Y}."
-    if m := re.fullmatch(r"how (?:many (days|weeks)|long)(?: (?:are|is) (?:there|it))?(?: in)? (?:between|from) (.+?) (?:and|to|until|till) (.+)", said):   # NEXT_VERSION
+    if m := re.fullmatch(r"how (?:many (days|weeks)|long)(?: (?:are|is) (?:there|it))?(?: in)? (?:between|from) (.+?) (?:and|to|until|till) (.+)", said):   # 4.136.0
         first, last = (today if w in ("now", "today") else _the_day(w, today) for w in (m.group(2), m.group(3)))
         if first is None or last is None:
             return None

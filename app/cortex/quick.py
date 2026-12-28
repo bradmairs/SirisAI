@@ -550,7 +550,7 @@ def plan(siris: "SirisAI", text: str, conversation_id: str | None = None) -> "Qu
             return born if _allowed(siris, born, excluded) else None
         if (counted := counting.command(siris, text, conversation_id) or counting.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.134.0: "I did 30 push ups"
             return counted if _allowed(siris, counted, excluded) else None
-        if (shopped := shopping.command(siris, text, conversation_id) or shopping.command(siris, spoken.tidy(text), conversation_id)) is not None:   # NEXT_VERSION: "I'm at the shops"
+        if (shopped := shopping.command(siris, text, conversation_id) or shopping.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.136.0: "I'm at the shops"
             return shopped if _allowed(siris, shopped, excluded) else None
         if (listed := own_lists.command(siris, text, conversation_id) or own_lists.command(siris, spoken.tidy(text), conversation_id)) is not None:   # 4.128.0: "add sunscreen to the packing list"
             return listed if listed.tool not in excluded else None

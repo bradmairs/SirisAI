@@ -208,7 +208,7 @@ class HomeAssistantClient:
         self.call_service("todo", "update_item", entity_id=entity_id, item=self.todo_ref(entity_id, item), status="completed")
 
     def todo_ref(self, entity_id: str, item: str, status: str = "needs_action") -> str:
-        """The id of the item that's still to do (NEXT_VERSION). By its name, Home Assistant takes the first one called that,
+        """The id of the item that's still to do (4.136.0). By its name, Home Assistant takes the first one called that,
         which can be last week's milk, ticked already."""
         try:
             rows = self.get_todo_items(entity_id, status=None)

@@ -977,7 +977,7 @@ class HomeAssistantAddTodoItemTool(Tool):
         entity_id = _resolve_entity_id(self._client, "todo", list_name, "to-do list")
         from app.household import shop
 
-        return shop.put_on(self._client, entity_id, item)   # NEXT_VERSION: what's on it already isn't added twice
+        return shop.put_on(self._client, entity_id, item)   # 4.136.0: what's on it already isn't added twice
 
 
 class HomeAssistantCompleteTodoItemTool(Tool):

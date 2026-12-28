@@ -133,7 +133,7 @@ class ReminderStore:
             return True
 
     def skip(self, reminder_id: int) -> dict[str, Any] | None:
-        """Leave out the next one of a repeating reminder (NEXT_VERSION). Gives the one after it, or None if there isn't one."""
+        """Leave out the next one of a repeating reminder (4.136.0). Gives the one after it, or None if there isn't one."""
         with self._session_factory() as session:
             row = session.get(Reminder, reminder_id)
             if row is None or row.status != "pending" or (coming := self._next(session, row)) is None:

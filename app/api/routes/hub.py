@@ -751,7 +751,7 @@ async def hub_list_add(entity_id: str, body: c.ListItemChange, siris: SirisAI = 
         raise HTTPException(status_code=404, detail="No such list.")
     from app.household import shop
 
-    await asyncio.to_thread(shop.put_on, ha, entity_id, body.item.strip())   # NEXT_VERSION: not twice
+    await asyncio.to_thread(shop.put_on, ha, entity_id, body.item.strip())   # 4.136.0: not twice
     return await asyncio.to_thread(_home_lists, siris)
 
 
