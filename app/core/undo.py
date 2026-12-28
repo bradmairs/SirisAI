@@ -134,7 +134,7 @@ def reverse(name: str, arguments: dict[str, Any], result: Any, prior: Any) -> tu
     """(what was done, the steps that undo it) or None when it can't be undone."""
     if name == "home_assistant_call_service":
         return _reverse_several(arguments, result, prior) if isinstance(prior, list) else _reverse_service_call(arguments, result, prior)
-    if name in ("set_reminder", "reminder_to_apple") and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):   # NEXT_VERSION
+    if name in ("set_reminder", "reminder_to_apple") and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):   # 4.116.0
         return f"put a reminder in Apple Reminders: {result.get('title') or result.get('message', '')}"[:120], [{"unsafe": "I can't take one off Apple Reminders. Delete it there or in SirisOS."}]
     if name == "change_reminder" and isinstance(result, dict) and str(result.get("id")).startswith("sirisos:"):
         was = result.get("was") or {}

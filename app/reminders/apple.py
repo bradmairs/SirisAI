@@ -1,4 +1,4 @@
-"""Reminders in Apple Reminders (NEXT_VERSION, Brad's choice on 28 December 2026).
+"""Reminders in Apple Reminders (4.116.0, Brad's choice on 28 December 2026).
 
 "Remind me to call the bank at 5" is a task on the list in SirisOS, which is Apple Reminders, so it's on the phone with
 everything else and gives its alert there. SirisOS sends the alert itself while Reminders hasn't got it yet.

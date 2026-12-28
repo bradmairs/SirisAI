@@ -8,6 +8,18 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.116.0 — 2026-12-28
+
+- "Remind me to call the bank tomorrow at 5" now goes into Apple Reminders, through SirisOS, instead of a separate list in SirisAI.
+- "Remind me to buy milk" or "remind me next week to paint the fence", with no time, is a task for that day.
+- "Make that 6 instead", "push it back an hour", "move the bank reminder to Friday" and "tick it off" work on those too.
+- One that repeats every day, weekday, week, fortnight or month goes there as well, and the answer says to tick it off each time: Apple Reminders only brings the next one round then.
+- These stay with SirisAI: timers, alarms, anything due within 15 minutes, other repeats such as "every 2 hours", and reminders for when you get somewhere. If SirisOS isn't answering, SirisAI keeps the reminder and says so.
+- "Move my reminders to Apple Reminders" brings over the ones you set before. It reads them out and waits for a yes; until then they stay and still go off.
+- "What reminders do I have" and the morning and bedtime summaries cover both places.
+- SirisAI can't take one off Apple Reminders. "Cancel that" says so and offers to tick it off.
+- "Put reminders in Apple Reminders" on the settings page turns this off (`SIRISAI_REMINDERS_IN_APPLE`).
+
 ## 4.115.1 — 2026-12-28
 
 - Monday's energy card stays away when next to nothing was measured, and a percentage is only given when there's enough power to compare ("0 kWh, 367% more" said nothing)

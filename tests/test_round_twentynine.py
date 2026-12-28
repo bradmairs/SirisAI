@@ -1,4 +1,4 @@
-"""NEXT_VERSION: "remind me to..." goes into Apple Reminders."""
+"""4.116.0: "remind me to..." goes into Apple Reminders."""
 
 import json
 from datetime import UTC, date, datetime, timedelta
