@@ -746,6 +746,24 @@ def block(siris: "SirisAI", mac: str, blocked: bool, trigger: str) -> c.NetworkB
     return c.NetworkBlockResult(id=mac.lower(), blocked=blocked)
 
 
+def rename(siris: "SirisAI", mac: str, name: str, trigger: str) -> c.NetworkNameResult:
+    """Name a client in UniFi (and here), closing its new-device card."""
+    from app.homelab import devices
+
+    if siris._unifi_client is None:
+        raise ControlRefused("UniFi isn't set up in SirisAI.", 404)
+    if not _MAC.fullmatch(mac):
+        raise ControlRefused("That isn't a MAC address.", 422)
+    if not name.strip():
+        raise ControlRefused("Type a name for it first.", 422)
+    try:
+        result = devices.name_device(siris, mac, name, trigger)
+    except devices.RenameRefused as exc:
+        raise ControlRefused(str(exc), 409) from exc
+    devices.named(siris, result["mac"])
+    return c.NetworkNameResult(id=result["mac"], name=result["name"])
+
+
 _MAC = re.compile(r"(?i)[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 
 

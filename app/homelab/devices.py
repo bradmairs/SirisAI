@@ -4,8 +4,9 @@ SIRISAI_NETWORK_DEVICE_WATCH_MINUTES, 5).
 A device that joins and hasn't been seen before raises "New device:
 Espressif on IoT" in the attention feed, with what UniFi knows about it
 (hostname, maker, network or Wi-Fi, IP, MAC) and:
-- **Name it**: remembers it under a name (the reply text, if the client
-  sends one, else its hostname or maker) so it never alerts again;
+- **Name it**: gives it the name typed in, in UniFi itself, so it never
+  alerts again. With no name, or when UniFi refuses, the card stays and says
+  why (until NEXT_VERSION it took the hostname, told only SirisAI, and closed);
 - **Block**: blocks its MAC in UniFi (works even once it has left). Needs
   the approval PIN when one is set.
 
@@ -16,14 +17,18 @@ so it's recorded quietly, and an alert already raised for it is closed
 (3.52). Neither is a device you've named in UniFi. Known
 devices persist across restarts (KnownDeviceStore, shared with the Home
 Assistant based `new_device_alert`, which stands down while this runs).
-`network_name_device` names a device from chat.
+`network_name_device` names a device from chat, and SirisOS's Network watch
+through POST /siris/hub/v1/network/{mac}/name; both reach UniFi too.
 """
 
 import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from app.hub.attention import action, register_action
+import httpx
+
+from app.hub.attention import UnknownAction, action, register_action
+from app.unifi.client import RenameRefused
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -98,15 +103,26 @@ def genuinely_new(device: dict[str, Any], now: float) -> bool:
     return not first or now - first <= NEW_WITHIN_HOURS * 3600
 
 
-def name_device(siris: "SirisAI", mac: str, name: str) -> dict[str, Any]:
-    mac, name = mac.strip().lower(), name.strip()[:80]
+def name_device(siris: "SirisAI", mac: str, name: str, trigger: str | None = None) -> dict[str, Any]:
+    """Name it in UniFi, then here. Raises, and keeps nothing, when UniFi didn't take the name."""
+    mac, name = mac.strip().lower(), " ".join(name.split())[:80]
     if not mac or not name:
         raise ValueError("Give the device's MAC and a name.")
+    if siris._unifi_client is None:
+        raise ValueError("UniFi isn't set up in SirisAI.")
+    try:
+        result = siris._unifi_client.rename_client(mac, name)
+    except httpx.HTTPError as exc:
+        from app.core import plain_errors
+
+        raise RenameRefused(plain_errors.say(exc, "unifi_list_clients")) from exc
+    if trigger:
+        siris.audit.record("unifi_rename", {"mac": mac, "name": name}, result=result, trigger=trigger)
     kept = names(siris)
     kept[mac] = name
     siris.state.set(NAMES_KEY, kept)
     siris.known_devices.mark_known({PREFIX + mac} - siris.known_devices.list_known())
-    return {"mac": mac, "name": name}
+    return {"mac": mac, "name": name, "unifi": True}  # unifi: it has the name, for SirisOS to say so
 
 
 def find_mac(siris: "SirisAI", what: str) -> str:
@@ -123,9 +139,16 @@ def find_mac(siris: "SirisAI", what: str) -> str:
     raise LookupError(f"No device called '{what}' is connected.")
 
 
+def named(siris: "SirisAI", mac: str) -> None:
+    """Named somewhere other than its card: close the card."""
+    siris.attention.resolve_key(f"devices:new:{mac.strip().lower()}", "Named")
+
+
 def _name(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
-    result = name_device(siris, payload["mac"], payload.get("body") or payload.get("suggested_name") or payload["mac"])
-    return result, f"Named it {result['name']}"
+    if not str(payload.get("body") or "").strip():
+        raise UnknownAction("Type a name for it first.")
+    result = name_device(siris, payload["mac"], payload["body"], trigger)
+    return result, f"Named it {result['name']} in UniFi"
 
 
 def _block(siris: "SirisAI", item: dict[str, Any], payload: dict[str, Any], trigger: str) -> tuple[Any, str]:
