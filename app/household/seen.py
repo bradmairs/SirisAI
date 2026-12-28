@@ -1,4 +1,4 @@
-"""Which of Frigate's detections haven't been dealt with yet, for the intruder check and the door (NEXT_VERSION).
+"""Which of Frigate's detections haven't been dealt with yet, for the intruder check and the door (4.124.0).
 
 An event is listed once Frigate is sure of it, but dated from when it first saw something. So one can turn up dated
 before the last one dealt with: a person at the back door that took ten seconds to be sure of, behind one at the front.

@@ -1,5 +1,5 @@
 """Downloads that are stuck, subtitles, audiobooks, what's kept off the Wi-Fi and the NAS's backups, without the model
-(NEXT_VERSION)."""
+(4.124.0)."""
 
 from __future__ import annotations
 

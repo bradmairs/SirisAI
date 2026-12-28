@@ -8,6 +8,20 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.124.0 — 2026-12-28
+
+- **What's stuck?** Ask "what's stuck?" or "why isn't X downloaded yet?" and SirisAI says why in plain words: nobody is sharing it, there's nothing usable in it, it needs importing by hand. "Clear the stuck download" removes it and looks for another copy, after a yes.
+- Downloads are called by their film or show, not the file name, and a whole season is one download. A long queue is read to the end.
+- **Blocking a device from the Wi-Fi works.** It asked UniFi for something UniFi doesn't have, so it never did. Unblocking works too, and "what's blocked from the Wi-Fi?" lists them. The UniFi key has to belong to an admin who can make changes.
+- **The NAS check works.** Drives, temperature and Hyper Backup were asked for under names the NAS doesn't have, and the daily backup check never signed in. "Did the NAS backup run?" is new, and "is the NAS OK?" also warns about bad sectors and worn-out drives. The password no longer goes in the address. The NAS account has to be an administrator.
+- **Looking for missing subtitles works.** Bazarr said yes to a task it doesn't have. "What's missing subtitles?" is new.
+- **Listenarr works**, and answers "what audiobooks are downloading?" and "do we have the audiobook of X?".
+- "What has Cleanuparr removed this week?" is new.
+- Episodes are on the day they come out here, not in America, and films show the date still to come.
+- Someone on camera who was noticed a little late is no longer missed by the intruder check or the door, and nobody is announced long after they've gone.
+- Cancelled calendar events are left out, and events with a length but no end have one.
+- UniFi intrusion alerts are read on Network 11 as well.
+
 ## 4.123.0 — 2026-12-28
 
 - Habit suggestions work. They had never had more than one day to look at: asked for "the last two weeks" without an end, Home Assistant answers with one day. The weekly look also never came round on a server that restarts for its nightly update. Both are fixed, for every job that's hours or days apart, including the weekly container image scan.

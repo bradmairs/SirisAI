@@ -31,7 +31,7 @@ def run_backup_check(siris: "SirisAI", now: datetime | None = None) -> dict[str,
     if client is None:
         return {"available": False, "tasks": [], "warnings": []}
     try:
-        with client:   # signing in is part of it: until NEXT_VERSION it didn't, so it was refused and saw no backups
+        with client:   # signing in is part of it: until 4.124.0 it didn't, so it was refused and saw no backups
             tasks = client.get_backup_tasks()
     except Exception as exc:  # noqa: BLE001 - not knowing isn't the same as fine
         return {"available": False, "tasks": [], "warnings": [], "unread": f"Couldn't check the NAS's backups. {exc}"[:200]}
