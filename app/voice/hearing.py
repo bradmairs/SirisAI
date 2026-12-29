@@ -7,15 +7,25 @@ nothing else.
 
 The names are read in the background and kept, so no spoken turn waits for them. Given silence, Whisper sometimes hands
 the prompt back, or the end of a YouTube video; neither is something you said.
+
+NEXT_VERSION: a distilled Whisper (faster-distil-whisper-small.en, the one deploy/ suggests) was never taught to take a
+prompt. Given the names it carried on in their style, "May, May, May, May" for a whole screen, from the second message
+on (the first goes before the names have been read). Those models get the sound and nothing else. With any other, an
+answer that goes round in circles is asked for again without the names, and they aren't sent again.
 """
 
 from __future__ import annotations
 
+import array
+import io
 import ipaddress
 import logging
 import re
+import sys
 import threading
 import time
+import wave
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -72,9 +82,56 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"[\w']+", text.lower()))
 
 
+def takes_names(model: str) -> bool:
+    """Whether a speech model can be given words to expect. A distilled Whisper can't: it loops."""
+    return "distil" not in model.lower()
+
+
+def looping(text: str) -> bool:
+    """Whisper stuck on a word or a phrase: "May, May, May, May, May", "No, No, but, No, No". Nobody says that."""
+    words = _plain(text).split()
+    if len(words) < 6 or all(w.isdigit() for w in words):   # a phone number read out can be all noughts
+        return False
+    if Counter(words).most_common(1)[0][1] >= 0.6 * len(words):
+        return True
+    for size in range(1, 9):
+        need, run = (5 if size == 1 else 4) * size, size
+        for i in range(size, len(words)):
+            run = run + 1 if words[i] == words[i - size] else size
+            if run >= need and not all(w.isdigit() for w in words[i - size + 1:i + 1]):
+                return True
+    return False
+
+
+SILENT = 0.003   # of full scale: the loudest 50 ms of a silent room is about a third of this, a quiet voice over three times it
+
+
+def silent(audio: bytes) -> bool:
+    """A WAV with nobody talking in it. Whisper makes words up for one, so it isn't asked. False for anything that can't be read."""
+    try:
+        with wave.open(io.BytesIO(audio), "rb") as w:
+            if w.getsampwidth() != 2:
+                return False
+            rate, raw = w.getframerate() * w.getnchannels(), w.readframes(w.getnframes())
+    except (wave.Error, EOFError, ValueError):
+        return False
+    samples = array.array("h", raw[:len(raw) // 2 * 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    size = max(1, rate // 20)
+    for i in range(0, len(samples), size):
+        part = samples[i:i + size:2]
+        if sum(s * s for s in part) / len(part) >= (SILENT * 32768) ** 2:
+            return False
+    return True
+
+
+_FRAGMENT = re.compile(r"^\W*(?!(?:yes|yeah|yep|no|nope|ok|okay|stop|thanks|hello|hi|hey|next|skip|done)\b)[\w']+,\s*$", re.I)   # "This," "Don,"
+
+
 def heard(text: str, given: str = "") -> str:
     """`text` as it came back, or "" when it's what Whisper writes for silence."""
-    if _NOISE.match(text):
+    if _NOISE.match(text) or _FRAGMENT.match(text) or looping(text):
         return ""
     said = _plain(text)
     if given and len(said.split()) >= 4 and text.count(",") >= 2 and f" {said} " in f" {_plain(given)} ":
@@ -115,8 +172,8 @@ def expect_names(siris: "SirisAI", stt: Any) -> None:
     """Give `stt` the names, when it's one that takes them and it's at home."""
     from app.voice.openai_compatible import OpenAICompatibleSTTClient
 
-    if isinstance(stt, OpenAICompatibleSTTClient) and siris.settings.stt_expect_names and at_home(siris.settings.stt_base_url):
+    if isinstance(stt, OpenAICompatibleSTTClient) and siris.settings.stt_expect_names and takes_names(stt.model) and at_home(siris.settings.stt_base_url):
         stt.expect = Names(siris)
 
 
-__all__ = ["Names", "at_home", "expect_names", "heard", "names", "prompt"]
+__all__ = ["Names", "at_home", "expect_names", "heard", "looping", "names", "prompt", "silent", "takes_names"]
