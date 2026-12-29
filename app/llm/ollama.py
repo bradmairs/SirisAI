@@ -78,7 +78,7 @@ _MAY_BE_ROLE = 40
 
 
 def _still_opening(text: str) -> bool:
-    """Whether what has arrived so far could yet turn out to be the role name (NEXT_VERSION): it comes in pieces, and was read aloud."""
+    """Whether what has arrived so far could yet turn out to be the role name (4.137.3): it comes in pieces, and was read aloud."""
     so_far = text.strip().lower()
     return len(text) < _MAY_BE_ROLE and ("assistant".startswith(so_far) or "<|start_header_id|>".startswith(so_far) or so_far.startswith("<|start_header_id|>") and "<|end_header_id|>" not in so_far
                                          or text.lstrip().startswith("assistant") and not text.strip()[9:])

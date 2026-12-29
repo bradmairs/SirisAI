@@ -103,7 +103,7 @@ def _day(s: dict[str, Any]) -> str:
 
 
 def _date(siris: "SirisAI", stamp: Any) -> str | None:
-    """The day it was where you live (NEXT_VERSION): the phone sends UTC, so Friday morning's was kept as Thursday's."""
+    """The day it was where you live (4.137.3): the phone sends UTC, so Friday morning's was kept as Thursday's."""
     from app.health.gym_effort import _aware
 
     text = str(stamp or "")
@@ -120,7 +120,7 @@ def find(siris: "SirisAI", since: date, until: date) -> tuple[list[dict[str, Any
             for month in _months(since, until):
                 found.extend(client.gym_sessions(month))
             picked = [s for s in found if since.isoformat() <= _day(s) <= until.isoformat()]
-            # One SirisOS doesn't have, or has on another day, that was sent here when it was saved (NEXT_VERSION).
+            # One SirisOS doesn't have, or has on another day, that was sent here when it was saved (4.137.3).
             days, ids = {_day(s) for s in picked}, {str(s.get("id")) for s in found}
             picked += [s for s in _local(siris) if since.isoformat() <= _day(s) <= until.isoformat() and _day(s) not in days and str(s.get("id")) not in ids]
             return sorted(picked, key=lambda s: str(s.get("started_at")), reverse=True), "sirisos"

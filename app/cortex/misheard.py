@@ -114,7 +114,7 @@ def _name(text: str, labels: list[str]) -> tuple[str, bool] | None:
     known = {w for label in labels for w in re.findall(r"[a-z]{3,}", label.lower())}
     clear, changed, kept, words = True, 0, 0, []
     for w in m.group("name").lower().split():
-        # "The bad symbol" is the Bat Symbol (NEXT_VERSION): so short a word has to sound the same as one in a name with the rest of it.
+        # "The bad symbol" is the Bat Symbol (4.137.3): so short a word has to sound the same as one in a name with the rest of it.
         short = len(w) == 3 and w not in _LITTLE and w not in known and [k for k in known if len(k) == 3 and k not in _REAL and sound(k) == sound(w)]
         if short and len(short) == 1 and len(m.group("name").split()) > 1:
             changed += 1
@@ -138,7 +138,7 @@ _ALIKE = str.maketrans("dtbpgkmnfvszcj", "ddbbggmmffsscc")
 
 
 def _person(siris: "SirisAI", text: str) -> str | None:
-    """"Is Tom home?" when the house has a Dom and nobody called Tom (NEXT_VERSION). Only a first letter that sounds like the other."""
+    """"Is Tom home?" when the house has a Dom and nobody called Tom (4.137.3). Only a first letter that sounds like the other."""
     from app.cortex import clarify
 
     here = {clarify.label(s).split()[0] for s in clarify.states(siris) if s["entity_id"].startswith("person.") and clarify.label(s)}

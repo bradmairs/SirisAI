@@ -30,7 +30,7 @@ def _temperatures(siris: "SirisAI", kind: str = "temperature") -> list[tuple[str
     from app.cortex import clarify, house_history
 
     out: dict[str, tuple[str, float, dict[str, Any]]] = {}
-    placed: dict[str, list[tuple[bool, float, dict[str, Any]]]] = {}   # NEXT_VERSION: by the room Home Assistant has it in
+    placed: dict[str, list[tuple[bool, float, dict[str, Any]]]] = {}   # 4.137.3: by the room Home Assistant has it in
     where = {e: room for room, ids in house_history.rooms(siris).items() for e in ids}
     for s in clarify.states(siris):
         more, domain = s.get("attributes") or {}, s["entity_id"].split(".", 1)[0]

@@ -30,7 +30,7 @@ def _title(siris: "SirisAI", m: re.Match[str]) -> str | None:
     if name is None or siris.tools.get("title_facts") is None or _NOT_ONE.match(got[name]):
         return None
     title = got[name].strip(" ,.")
-    # Only a show has seasons, so one that isn't in the library is looked up, not guessed at by the model (NEXT_VERSION).
+    # Only a show has seasons, so one that isn't in the library is looked up, not guessed at by the model (4.137.3).
     show = m.re is _SEASONS and name in ("t", "u") and not re.search(r"\b(?:year|football|sport|afl|nfl|nba|ipl)\b", title, re.I)
     return title if show or got.get(f"{name}k") or title_facts.known(siris, title) else None
 

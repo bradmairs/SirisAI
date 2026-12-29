@@ -325,7 +325,7 @@ _TAGS = re.compile(r"^(?:tag|mark) (?P<w>last night|yesterday|today|tonight|my s
 
 
 def _tags(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
-    """"Tag last night with no Sleepbuds and woke with a headache", "add the sleep tag stressed" (NEXT_VERSION): these went to the
+    """"Tag last night with no Sleepbuds and woke with a headache", "add the sleep tag stressed" (4.137.3): these went to the
     model, which wrote the calls out as its answer."""
     from app.cortex.later import Several
     from app.cortex.quick import QuickPlan

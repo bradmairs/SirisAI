@@ -108,7 +108,7 @@ def _call_at(text: str, at: int) -> tuple[ToolCall, int] | None:
 
 
 def written_calls(text: str | None, offered: frozenset[str] = frozenset()) -> tuple[str, list[ToolCall]] | None:
-    """(the words before them, the calls) when `text` ends in tool calls written out (NEXT_VERSION: more than one, and the
+    """(the words before them, the calls) when `text` ends in tool calls written out (4.137.3: more than one, and the
     other ways a small model writes them). With more words after, it's only an example, unless the reply starts with it and
     it names a tool that was offered."""
     if not text:
@@ -154,7 +154,7 @@ def _take_calls(response: LLMResponse, offered: frozenset[str] = frozenset()) ->
         return response
     found = written_calls(response.text, offered)
     if found is None:
-        # Something meant as a call that can't be read is never shown or read aloud (NEXT_VERSION).
+        # Something meant as a call that can't be read is never shown or read aloud (4.137.3).
         if offered and (m := re.search(r"(?:```(?:json)?\s*)?(?:\{\s*[\"'](?:name|function)[\"']\s*:\s*[\"']|<function=|<\|python_tag\|>)\s*([a-z][a-z0-9_]{2,63})", response.text or "")) and m.group(1) in offered:
             logger.warning("The model wrote a call to %s that couldn't be read", m.group(1))
             before = (response.text or "")[:m.start()].rstrip()

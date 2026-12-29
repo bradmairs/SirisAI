@@ -441,7 +441,7 @@ _COMING = _rx(r"what(?:'s| is|'s new and| new things are| films and shows are|(?
 
 
 def _coming(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
-    """"What's coming out this week?" (NEXT_VERSION): the shows and films Sonarr and Radarr follow, by the day where you live."""
+    """"What's coming out this week?" (4.137.3): the shows and films Sonarr and Radarr follow, by the day where you live."""
     today, zone = _now(siris).date(), clock.get_zone(siris.settings.timezone)
     films_only = bool(re.search(r"\b(?:films|movies) are\b", m.group(0), re.I)) and "shows" not in m.group(0).lower()
 
