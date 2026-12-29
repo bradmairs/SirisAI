@@ -8,6 +8,14 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.4 — 2026-12-29
+
+- **More than one sleep tag goes on any night.** "Tag Sunday night with late meal and stressed" said it was done when neither was saved. It worked for last night only.
+- **"Take alcohol off last night" takes it off last night.** It went to the model, which took it off the night before. "Untag last night as alcohol" works too.
+- **When something fails, it isn't called done.** If the only change it tried didn't work, the reply has to say so, however you asked. Before, only wording like "turn on" or "delete" was checked.
+- **An early workout is on the right day.** A morning session was said to be the day before ("yesterday" for today's, "Friday" for Saturday's), as the workout in full only gives its start time in UTC. "What was my last gym workout?" no longer needs the model, which picked the one before.
+- **"How many seasons of Andor are there?" is about the show.** Radarr has a film of the same name, and films were looked up first. Now it's the show when you ask about seasons, and otherwise the one most people have rated.
+
 ## 4.137.3 — 2026-12-29
 
 - **Replies never start with "assistant".** The local model sometimes begins with its own role name. It was taken off whole replies, but not off ones that arrive word by word, so it was shown and read aloud.

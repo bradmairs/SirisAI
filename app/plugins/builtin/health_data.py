@@ -590,7 +590,7 @@ class HealthSleepTagTool(Tool):
             if key not in sleep_tags.the_list(self._siris)["active"]:
                 sleep_tags.change_list(self._siris, key, "add")
         sleep_tags.save(self._siris, day, dict(found))
-        # The night by name (NEXT_VERSION): the model sent Sunday's date for last night, and said last night was done.
+        # The night by name (4.137.4): the model sent Sunday's date for last night, and said last night was done.
         night = f"{day:%A} {day.day} {day:%B}"
         if len(found) == 1:
             return {"tag": sleep_tags.label(found[0][0]), "on": found[0][1], "evening": day.isoformat(), "night": night}

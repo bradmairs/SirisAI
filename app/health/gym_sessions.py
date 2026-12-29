@@ -133,7 +133,7 @@ def find(siris: "SirisAI", since: date, until: date) -> tuple[list[dict[str, Any
 def detail(siris: "SirisAI", session: dict[str, Any], source: str) -> dict[str, Any]:
     if source == "sirisos" and "entries" not in session:
         try:
-            # The workout in full has no day of its own, only when it started, in UTC (NEXT_VERSION): a morning's was the day before.
+            # The workout in full has no day of its own, only when it started, in UTC (4.137.4): a morning's was the day before.
             return {**_client(siris).gym_session(str(session["id"])), "date": _day(session)}
         except Exception as exc:  # noqa: BLE001
             logger.info("Couldn't read workout %s from SirisOS: %s", session.get("id"), exc)

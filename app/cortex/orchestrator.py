@@ -413,7 +413,7 @@ class Cortex:
         if siris.settings.health_private and not _is_local(siris, llm_client) and any(o.name in PRIVATE_TOOLS for o in looked):
             return False   # what was found mustn't be sent again to a model that isn't on this machine
         broke = next((str(o.result["error"]) for o in reversed(looked) if self._changes(siris, o.name) and _failed(o.result)), "")
-        # NEXT_VERSION: what it tried failed and nothing else worked, so however it was asked, "Done" isn't so. "Tag Sunday
+        # 4.137.4: what it tried failed and nothing else worked, so however it was asked, "Done" isn't so. "Tag Sunday
         # night with late meal and stressed" doesn't look like a request, and "the tags are late meal and stressed" doesn't look like a claim.
         lied = not self._changed(siris, looked) and (wanted and talk.claims(result.response) or bool(broke) and (talk.claims(result.response) or not talk.owns_up(result.response)))
         half = [] if lied or not wanted else talk.unbacked(result.response, self._did(siris, looked))   # 4.136.0: two things asked for, one done, both claimed

@@ -66,7 +66,7 @@ def known(siris: "SirisAI", title: str) -> bool:
 
 def look(siris: "SirisAI", title: str, kind: str | None = None) -> dict[str, Any]:
     """The library's one; else what Radarr or Sonarr can find by that exact name: the one most people have rated, when a
-    film and a show share it, or only the `kind` asked for (NEXT_VERSION)."""
+    film and a show share it, or only the `kind` asked for (4.137.4)."""
     only = kind if kind in ("film", "show") else None
     hits = [h for h in library(siris, title) if only in (None, h[0])]
     if hits:

@@ -320,7 +320,7 @@ def _tagging(found: list[tuple[str, bool]], night: str, where: dict[str, Any]) -
 
 
 def _tag_earlier(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
-    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (4.135.0), and more than one at once (NEXT_VERSION)."""
+    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (4.135.0), and more than one at once (4.137.4)."""
     from app.cortex import tagged
     from app.health import overview, sleep_tags
 
@@ -343,7 +343,7 @@ _TAG_OFF = re.compile(r"^(?:take|remove|delete|clear) (?P<t>.+?)(?: tags?)? (?:o
 
 def _tags(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
     """"Tag last night with no Sleepbuds and woke with a headache", "add the sleep tag stressed" (4.137.3): these went to the
-    model, which wrote the calls out as its answer. "Take alcohol off last night" (NEXT_VERSION) went to it too, and it took it off Sunday."""
+    model, which wrote the calls out as its answer. "Take alcohol off last night" (4.137.4) went to it too, and it took it off Sunday."""
     from app.health import sleep_tags
 
     m, off = _TAGS.match(text), _TAG_OFF.match(text)

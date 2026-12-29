@@ -367,7 +367,7 @@ def meant(said: str, on: bool = True) -> tuple[str, bool] | None:
 
 
 def several(said: str, on: bool = True) -> list[tuple[str, bool]] | None:
-    """"Late meal and stressed" is two (NEXT_VERSION). None when any of them isn't a tag: half of it done would look like all of it."""
+    """"Late meal and stressed" is two (4.137.4). None when any of them isn't a tag: half of it done would look like all of it."""
     if one := meant(said, on):
         return [one]
     found = [meant(t, on) for t in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+plus\s+", said.strip(" .,")) if t.strip()]
