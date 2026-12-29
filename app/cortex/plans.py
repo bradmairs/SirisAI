@@ -114,6 +114,24 @@ def said(rows: list[dict[str, Any]]) -> str:
     return " ".join(out)
 
 
+def _reminded(siris: "SirisAI") -> str:
+    """The next reminders, so "nothing's planned" isn't said over one that is (NEXT_VERSION)."""
+    from app.cortex import jot, later
+    from app.cortex.instant import _join
+
+    zone, now = clock.get_zone(siris.settings.timezone), datetime.now(UTC)
+    rows = [r for r in siris.reminders.list_pending() if not jot._is_timer(r) and jot._due(r) > now]  # noqa: SLF001
+    if not rows:
+        return ""
+
+    def when(at: datetime) -> str:
+        there = at.astimezone(zone)
+        return later.said_when(at, now, zone) if (there.date() - now.astimezone(zone).date()).days < 7 else f"on {there:%-d %B}"
+
+    return (f"Nothing's planned. You have {'a reminder' if len(rows) == 1 else f'{len(rows)} reminders'}, though: "
+            f"{_join([r['message'] + ' ' + when(jot._due(r)) for r in rows[:3]])}{f', and {len(rows) - 3} more' if len(rows) > 3 else ''}.")  # noqa: SLF001
+
+
 def said_now(siris: "SirisAI") -> str:
     """And when Home Assistant can't be asked, that the standing ones are missing from it (4.128.0)."""
     rows = everything(siris)
@@ -123,7 +141,7 @@ def said_now(siris: "SirisAI") -> str:
             client.list_states()   # type: ignore[union-attr]
         except Exception:  # noqa: BLE001
             return f"{said(rows) + ' ' if rows else ''}Home Assistant isn't answering, so I can't see {'the things it does every time' if rows else 'what is set up there'}."
-    return said(rows)
+    return (not rows and _reminded(siris)) or said(rows)
 
 
 def remove(siris: "SirisAI", which: str, trigger: str) -> dict[str, Any] | None:

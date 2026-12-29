@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.audit.autonomy import is_autonomous
 from app.db.models import Message
 from app.learning.feedback import action_key
+from app.voice.hearing import junk
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -199,7 +200,7 @@ def corrections(siris: "SirisAI", now: datetime | None = None, lookback: timedel
         for n, start in enumerate(user_turns[:-1]):
             correction_at = user_turns[n + 1]
             msg_id, _, text, _ = messages[correction_at]
-            if not CORRECTION_RE.match(text) or CORRECTION_RE.match(messages[start][2]):   # a second "that's wrong" isn't about the words "that's wrong"
+            if not CORRECTION_RE.match(text) or junk(text) or CORRECTION_RE.match(messages[start][2]):   # a second "that's wrong" isn't about the words "that's wrong"
                 continue
             wrong = [m[3] for m in messages[start + 1 : correction_at] if m[1] == "tool" and m[3]]
             if not wrong:

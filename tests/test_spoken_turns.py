@@ -121,3 +121,13 @@ def test_real_speech_is_kept(said: str) -> None:
 def test_which_models_take_names() -> None:
     assert not hearing.takes_names("Systran/faster-distil-whisper-small.en") and not hearing.takes_names("distil-large-v3")
     assert hearing.takes_names("whisper-1") and hearing.takes_names("Systran/faster-whisper-small.en")
+
+
+def test_junk_kept_before_is_not_learned_from() -> None:
+    from app.learning import from_chat
+
+    was = [{"role": r, "content": c} for r, c in (("user", "How's everything looking?"), ("assistant", "All well, sir."), ("user", LOOP), ("assistant", "A lot of Mays, sir."),
+                                                  ("user", "No, etc. No, No, No, but, No, No"), ("assistant", "You seem to be saying no, sir."), ("user", "Don,"))]
+    assert not from_chat.worth_reading(was) and not from_chat.pushed_back(was)
+    assert "May, May" not in from_chat._transcript(was) and "How's everything" in from_chat._transcript(was)  # noqa: SLF001
+    assert from_chat.pushed_back([*was, {"role": "user", "content": "No, I meant the lamp"}])

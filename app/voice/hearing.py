@@ -139,6 +139,11 @@ def heard(text: str, given: str = "") -> str:
     return text
 
 
+def junk(text: str) -> bool:
+    """A message kept before those were caught (NEXT_VERSION): "No, etc. No, No, No, but, No, No" isn't telling it that it was wrong."""
+    return bool(text.strip()) and not heard(text)
+
+
 class Names:
     """The names, kept, and read again in the background when they're old."""
 
@@ -176,4 +181,4 @@ def expect_names(siris: "SirisAI", stt: Any) -> None:
         stt.expect = Names(siris)
 
 
-__all__ = ["Names", "at_home", "expect_names", "heard", "looping", "names", "prompt", "silent", "takes_names"]
+__all__ = ["Names", "at_home", "expect_names", "heard", "junk", "looping", "names", "prompt", "silent", "takes_names"]

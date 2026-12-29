@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from app.core import clock, secrets_guard, taint
 from app.llm import local
 from app.second_brain.worth_keeping import machine_conversation, pointless, statements
+from app.voice.hearing import junk
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -149,7 +150,7 @@ def _transcript(messages: list[dict[str, Any]], limit: int = MAX_TRANSCRIPT) -> 
     lines = []
     for m in messages:
         text = " ".join(str(m.get("content") or "").split())
-        if not text:
+        if not text or m["role"] == "user" and junk(text):
             continue
         if m["role"] == "user":
             lines.append(f"Brad: {text[:1200]}")
@@ -175,7 +176,7 @@ def worth_reading(messages: list[dict[str, Any]]) -> bool:
 
     for m in messages:
         text = (m.get("content") or "").strip() if m["role"] == "user" else ""
-        if not text:
+        if not text or junk(text):
             continue
         if CORRECTION_RE.search(text) or _PUSHBACK.search(text):
             return True
@@ -190,7 +191,7 @@ def pushed_back(messages: list[dict[str, Any]]) -> bool:
     from app.learning.observe import CORRECTION_RE
 
     return any(CORRECTION_RE.search(str(m["content"] or "")) or _PUSHBACK.search(str(m["content"] or ""))
-               for m in messages if m["role"] == "user")
+               for m in messages if m["role"] == "user" and not junk(str(m["content"] or "")))
 
 
 _PUSHBACK = re.compile(r"\b(why did you|didn'?t work|isn'?t right|not right|that'?s not|you said|you told me|incorrect|wrong)\b", re.I)
