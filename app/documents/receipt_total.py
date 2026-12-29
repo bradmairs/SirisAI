@@ -14,10 +14,13 @@ from typing import Any
 LOOK_AT = 60_000  # characters of a receipt looked through
 _SUMMARY = re.compile(r"\$ ?(\d[\d,]{0,11}(?:\.\d\d?)?)")
 _BACK = re.compile(r"\brefund|\breturn(?:s|ed)? (?:re\w*|label|started|approved|confirm\w*|authori\w*|drop|instructions|is)\b|\byour return\b", re.I)
-# Best first: what was paid beats a plain "Total", which can be one of several.
-_LABELS = tuple(re.compile(rf"^\W*(?:{words})\b(?P<rest>.*)$", re.I) for words in (
-    r"(?:grand|order|invoice|purchase|receipt) total|total (?:amount )?(?:paid|charged|payable)|amount (?:paid|charged)|total for this order|you paid|total (?:amount|price|cost)",
-    r"total"))
+# An order's own total beats a plain "Total", which can be one of several. What was paid only confirms it: it can be a
+# deposit, or the part a gift card covered.
+_ORDER, _PLAIN, _PAID = (re.compile(rf"^\W*(?:{words})\b(?P<rest>.*)$", re.I) for words in (
+    r"(?:grand|order|invoice|purchase|receipt) total|total (?:amount )?payable|total for this order|total (?:amount|price|cost)",
+    r"total(?! (?:amount )?(?:paid|charged))",
+    r"total (?:amount )?(?:paid|charged)|amount (?:paid|charged)|you paid"))
+_BETWEEN = re.compile(r"\W*(?:\(\d+ items?\))?\W*(?:AUD|A|AU)?\W*", re.I)  # all that may stand between the label and its figure
 _NOT_THE_TOTAL = re.compile(r"\b(?:sav(?:ed|ings?)|discounts?|points?|items?|before|ex(?:cl\w*|\.)?|gst (?:amount|included)|tax|shipping|delivery|postage|refund(?:ed)?|due|owing|balance|weight|qty|quantity)\b", re.I)
 _WITH_GST = re.compile(r"\(?\b(?:inc\w*|with)\.?\s*(?:of\s*)?(?:gst|tax(?:es)?)\b\)?", re.I)
 _AMOUNT = re.compile(r"(?P<before>[A-Z]{1,3} ?)?\$ ?(?P<n>\d{1,3}(?:,\d{3})+(?:\.\d\d)?|\d+(?:\.\d\d)?)(?![\d,.]*\d)(?P<after> ?[A-Z]{3}\b)?")
@@ -35,29 +38,43 @@ def _figure(text: str) -> tuple[float | None, bool]:
     return round(float(m["n"].replace(",", "")), 2), False
 
 
+def _stated(lines: list[str], label: re.Pattern[str]) -> tuple[set[float], bool]:
+    """(the amounts given for this label, whether one of them can't be told)."""
+    amounts: set[float] = set()
+    for i, line in enumerate(lines):
+        m = label.match(line)
+        if m is None:
+            continue
+        rest = _WITH_GST.sub(" ", m["rest"])
+        if not _BETWEEN.fullmatch(re.split(r"[$€£¥]", rest, maxsplit=1)[0]):
+            if re.search(r"\b(?:US|NZ|CA|HK|SG?)D? ?\$", rest):
+                return amounts, True
+            continue
+        if "$" not in rest and i + 1 < len(lines) and _BETWEEN.fullmatch(rest) and _ONLY_AMOUNT.match(lines[i + 1]):
+            rest = lines[i + 1]   # the figure is on the line under its label
+        if _NOT_THE_TOTAL.search(re.sub(r"\(\d+ items?\)", " ", rest)):
+            continue
+        amount, unclear = _figure(rest)
+        if unclear:
+            return amounts, True
+        if amount:
+            amounts.add(amount)
+    return amounts, False
+
+
 def labelled(text: str) -> float | None:
-    """The total the receipt itself states, or None when it doesn't, or states more than one."""
-    lines = [" ".join(line.split()) for line in (text or "")[:LOOK_AT].splitlines()]
-    lines = [line for line in lines if line]
-    for label in _LABELS:
-        amounts: set[float] = set()
-        for i, line in enumerate(lines):
-            m = label.match(line)
-            if m is None:
-                continue
-            rest = _WITH_GST.sub(" ", m["rest"])
-            if _NOT_THE_TOTAL.search(rest):
-                continue
-            if "$" not in rest and i + 1 < len(lines) and re.fullmatch(r"[\W\d]*(?:AUD)?\W*", rest) and _ONLY_AMOUNT.match(lines[i + 1]):
-                rest = lines[i + 1]   # the figure is on the line under its label
-            amount, unclear = _figure(rest)
-            if unclear:
-                return None
-            if amount:
-                amounts.add(amount)
+    """The total the receipt itself states, or None when it doesn't, or its figures disagree."""
+    lines = [line for line in (" ".join(raw.split()) for raw in (text or "")[:LOOK_AT].splitlines()) if line]
+    paid, unclear = _stated(lines, _PAID)
+    if unclear or len(paid) > 1:
+        return None
+    for label in (_ORDER, _PLAIN):
+        amounts, unclear = _stated(lines, label)
+        if unclear or len(amounts) > 1:
+            return None
         if amounts:
-            return amounts.pop() if len(amounts) == 1 else None
-    return None
+            return amounts.pop() if not paid or paid == amounts else None
+    return paid.pop() if paid else None
 
 
 def of(title: str, summary: str, text: str) -> dict[str, Any]:

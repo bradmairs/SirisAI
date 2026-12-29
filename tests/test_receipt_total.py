@@ -13,7 +13,10 @@ from app.documents import receipt_total, service
 
 @pytest.mark.parametrize(("text", "total"), [
     ("Item 1  $20.00\nSubtotal $20.00\nGST $2.00\nTotal $22.00", 22.0), ("Order Total: $1,249.00", 1249.0), ("Total (inc. GST)  $65.20", 65.2),
-    ("Total\n$65.20", 65.2), ("Total AUD\n$65.20", 65.2), ("Grand total: A$12.50 AUD", 12.5), ("Total $50.00\nDiscount $5.00\nAmount paid $45.00", 45.0),
+    ("Total\n$65.20", 65.2), ("Total AUD\n$65.20", 65.2), ("Grand total: A$12.50 AUD", 12.5), ("Total $50.00\nAmount paid $50.00", 50.0), ("Amount paid $45.00", 45.0),
+    ("Total $500.00\nAmount paid $100.00", None), ("Total paid by gift card $10.00\nTotal $45.99", 45.99), ("Total $45.99\nTotal paid $35.99", None), ("Total (3 items) $45.99", 45.99),
+    ("Item total $20.00\nOrder total $45.99", 45.99), ("| Total | $45.99 |", 45.99), ("Total this month $80.00", None), ("Total paid by gift card $10.00", None),
+    ("Order Total:\n$45.99\nRefund by 3 Jan", 45.99), ("Total amount payable $45.99\nAmount paid $0.00", 45.99), ("Order total CA$20.00", None),
     ("Total $22.00\n...\nTotal $22.00", 22.0), ("Total: 45", None), ("Subtotal $20.00\nPay by 3 Jan", None), ("", None), ("Total savings $5.00", None),
     ("Total items: 3\nMilk $4.00", None), ("Total $10.00\nTotal $20.00", None), ("Order total US$12.00", None), ("Order total $12.00 USD", None), ("Total €12.00", None),
     ("Total GST $2.00\nThanks", None), ("Total $20.00 $22.00", None), ("Total excl GST $20.00", None), ("Total due $90.00", None), ("Total\nMilk $4.00", None),
