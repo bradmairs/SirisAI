@@ -655,7 +655,9 @@ def _health(siris: "SirisAI", m: re.Match[str], sleep: bool) -> Instant:
         r = found.get("readiness")
         if not isinstance(r, dict) or r.get("score") is None:
             return "Today's readiness isn't in yet."
-        return f"Your readiness is {r['score']}" + (f", {str(r['band']).lower()}" if r.get("band") else "") + "." + (f" {r['advice']}" if r.get("advice") else "")
+        from app.health.overview import spoken_label
+
+        return f"Your readiness is {r['score']}" + (f", {str(r['band']).lower()}" if r.get("band") else "") + "." + spoken_label(r) + (f" {r['advice']}" if r.get("advice") else "")
 
     return Instant([("health_overview", {})], say)
 

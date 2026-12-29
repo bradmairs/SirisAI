@@ -185,9 +185,11 @@ def test_undoing_with_an_integration_that_is_gone_is_said_plainly(client: TestCl
 def test_one_moved_just_this_time_has_the_same_name(client: TestClient) -> None:
     siris = _fresh()
     said = _say(siris, "twice-1", "remind me every second Tuesday at 7pm to test the bins", "move the bins reminder to Wednesday", "just this time", "move the bins reminder to 8pm")
-    assert "on Wednesday at 7:00 pm" in said[2] or "tomorrow at 7:00 pm" in said[2]
+    day = " at 7:00 pm" if datetime.now(ZONE).weekday() == 2 else "Wednesday at 7:00 pm"   # asked on a Wednesday: today, or next week's with its date
+    assert day in said[2] or "tomorrow at 7:00 pm" in said[2]
     assert said[3].startswith("Okay, moved to ") and "8:00 pm" in said[3] and siris.llm.asked == 0
     moved, rest = sorted(siris.reminders.list_pending(), key=lambda r: r["due_at"])
+    assert datetime.fromisoformat(moved["due_at"]).replace(tzinfo=UTC).astimezone(ZONE).weekday() == 2
     assert not moved.get("repeat") and rest["repeat"].endswith("/2@19:00")   # the rest is as it was
     assert _say(siris, "twice-2", "push the bins reminder back an hour")[0].endswith("9:00 pm: Test the bins.")   # in another chat: the one coming up
     asked, done = _say(siris, "twice-3", "cancel the bins reminder", "the second one")

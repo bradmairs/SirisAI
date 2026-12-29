@@ -592,7 +592,8 @@ def history(siris: "SirisAI", until: date, days: int = 14) -> list[dict[str, Any
     data = siris.health.days(back, (until + timedelta(days=1)).isoformat())
     night = nights(data, siris.health.sleep_times(back), kept["often"])
     late = _late_workouts(siris, since)
-    ready = {d: r.get("score") for d, r in overview.kept_mornings(siris).items() if isinstance(r, dict)}
+    mornings = {d: r for d, r in overview.kept_mornings(siris).items() if isinstance(r, dict)}
+    ready = {d: r.get("score") for d, r in mornings.items()}
     out = []
     for i in range((until - since).days + 1):
         on = until - timedelta(days=i)
@@ -608,7 +609,8 @@ def history(siris: "SirisAI", until: date, days: int = 14) -> list[dict[str, Any
             if mine >= 0.5 if mine is not None else auto is not None and auto(m, about):
                 tags.append({"key": key, "label": label(key, kept["often"]), "source": "you" if mine is not None else "apple_health", "night": key in NIGHT_KEYS})
         out.append({"date": day, "tags": tags, "yours": any(yours(k, m) is not None for k in KEYS), "sleep_h": round(float(after["sleep_hours"]), 2) if after.get("sleep_hours") else None,
-                    "readiness": ready.get(morning), "rested": int(after["rested"]) if after.get("rested") is not None else None})
+                    "readiness": ready.get(morning), "rested": int(after["rested"]) if after.get("rested") is not None else None,
+                    **({"without_sleep": True} if overview.unslept(mornings.get(morning) or {}) else {})})
     return out
 
 

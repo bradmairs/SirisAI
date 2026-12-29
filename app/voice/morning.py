@@ -105,7 +105,7 @@ def text(siris: "SirisAI", evening: bool = False) -> str:
                 parts.append(f"Energy is at {e['now']}.")
         else:
             if r:
-                parts.append(f"Readiness is {r['score']}, {r['band'].lower()}. {r['advice']}")
+                parts.append(f"Readiness is {r['score']}, {r['band'].lower()}.{overview.spoken_label(r)} {r['advice']}")
             if st:
                 parts.append(f"Aim for a strain of {st['target'][0]} to {st['target'][1]}.")
             if e and not r:

@@ -44,7 +44,41 @@ def morning_readiness(siris: "SirisAI", on: date, data: scores.Days, now: dateti
     """A morning's readiness with what you logged on top (4.86.0, `logged`): drinks, how rested you feel, a symptom.
     Those count whenever they're logged; the night underneath is kept (`night_readiness`)."""
     ready = night_readiness(siris, on, data, now)
-    return logged.on_top(siris, {on.isoformat(): ready})[on.isoformat()] if ready else None
+    if not ready:
+        return None
+    ready = logged.on_top(siris, {on.isoformat(): ready})[on.isoformat()]
+    return {**ready, "without_sleep": _without_sleep(siris, ready, on, data, now)} if unslept(ready) else ready
+
+
+NO_SLEEP = "Without last night's sleep"
+
+
+def unslept(ready: dict[str, Any]) -> bool:
+    """A score with no sleep in it: the Watch wasn't worn, or the night isn't in yet. My SETSTRA's say so by their
+    parts too; one it sent without any parts can't be told, so it isn't labelled."""
+    parts = ready.get("contributors") or []
+    return bool(parts) and not any(p.get("key") == "sleep_hours" and p.get("value") is not None for p in parts)
+
+
+def _without_sleep(siris: "SirisAI", ready: dict[str, Any], on: date, data: scores.Days, now: datetime | None) -> dict[str, Any]:
+    """The label for such a score, and why in a sentence. The score itself is left as it is."""
+    now = now or clock.now_local(siris.settings.timezone).replace(tzinfo=None)
+    waiting = now.date() == on and now.hour < LATEST_LOCK_HOUR
+    if (data.get(on.isoformat()) or {}).get("sleep_hours"):
+        text = "Readiness was worked out before last night's sleep came in."
+    elif waiting:
+        text = "Last night's sleep isn't in yet, so readiness is worked out without it."
+    else:
+        text = "No sleep was recorded last night, so readiness is worked out without it."
+    if older := ready.get("day_before"):
+        named = " and ".join(older)
+        text += f" {named[0].upper() + named[1:]} {'are' if len(older) > 1 else 'is'} from the day before."
+    return {"label": NO_SLEEP, "text": text, "waiting": waiting}
+
+
+def spoken_label(ready: dict[str, Any]) -> str:
+    """" Last night's sleep isn't in yet...", to go after a score that's said or written out; "" for any other."""
+    return f" {ready['without_sleep']['text']}" if ready.get("without_sleep") else ""
 
 
 def night_readiness(siris: "SirisAI", on: date, data: scores.Days, now: datetime | None = None) -> dict[str, Any] | None:
@@ -150,7 +184,8 @@ def recent_readiness(siris: "SirisAI", on: date, n: int = 5) -> list[dict[str, A
     """The kept readiness of the last n mornings, oldest first (4.06). 4.63: My SETSTRA's, where it sent them."""
     kept = kept_mornings(siris)
     days = [(on - timedelta(days=i)).isoformat() for i in range(n - 1, -1, -1)]
-    return [{"date": d, "score": kept[d].get("score"), "band": kept[d].get("band")} for d in days if isinstance(kept.get(d), dict)]
+    return [{"date": d, "score": kept[d].get("score"), "band": kept[d].get("band"), **({"without_sleep": True} if unslept(kept[d]) else {})}
+            for d in days if isinstance(kept.get(d), dict)]
 
 
 def kept_mornings(siris: "SirisAI") -> dict[str, dict[str, Any]]:
@@ -396,7 +431,7 @@ def text(overview: dict[str, Any]) -> str:
     parts = []
     r = overview.get("readiness")
     if r:
-        parts.append(f"Readiness {r['score']}, {r['band'].lower()}: {r['advice']}")
+        parts.append(f"Readiness {r['score']}, {r['band'].lower()}: {r['advice']}{spoken_label(r)}")
     st = overview.get("strain")
     if st:
         parts.append(f"Strain {st['today']} today, {st['status']} for a {st['target'][0]}-{st['target'][1]} target.")

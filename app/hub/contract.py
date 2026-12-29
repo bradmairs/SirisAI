@@ -461,9 +461,9 @@ class HealthOverview(_Model):
     today: str | None = None
     available: bool = False
     sources: dict[str, Any] = {}
-    readiness: dict[str, Any] | None = Field(None, description="score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at")
-    readiness_recent: list[dict[str, Any]] | None = Field(None, description="The last mornings' kept readiness (4.06), oldest first: [{date, score, band}], for SirisGym's deload check")
-    readiness_history: list[dict[str, Any]] | None = Field(None, description="The kept readiness of the last 90 mornings (4.44), oldest first: [{date, score, band}], for the trend graph in SirisOS Health")
+    readiness: dict[str, Any] | None = Field(None, description="score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at; without_sleep (NEXT_VERSION), only on a score worked out without last night's sleep: {label, text, waiting}, waiting while the night may still come in")
+    readiness_recent: list[dict[str, Any]] | None = Field(None, description="The last mornings' kept readiness (4.06), oldest first: [{date, score, band, without_sleep?}], for SirisGym's deload check")
+    readiness_history: list[dict[str, Any]] | None = Field(None, description="The kept readiness of the last 90 mornings (4.44), oldest first: [{date, score, band, without_sleep?}], for the trend graph in SirisOS Health")
     strain: dict[str, Any] | None = Field(None, description="Strain 0-21 (4.03): today, target [lo, hi] from readiness, status, workouts [{name, start, minutes, strain}], week [{date, strain}], max_hr, advice")
     sleep_week: dict[str, Any] | None = Field(None, description="The week's sleep report (4.03): nights, average, need, debt, bedtime_spread_min, short_nights, best, worst, factors, tip")
     setup: dict[str, Any] | None = Field(None, description="Health Auto Export set up right (4.03): connected, metrics and workouts (what the last exports looked like), problems (each names the setting to change)")
@@ -531,7 +531,7 @@ class SleepTagsHistory(_Model):
 
     guest_mode: bool
     first: str | None = Field(None, description="The earliest evening that can be looked at and changed")
-    evenings: list[dict[str, Any]] | None = Field(None, description="[{date, tags: [{key, label, source, night}] that were on, yours, sleep_h, readiness, rested}]: "
+    evenings: list[dict[str, Any]] | None = Field(None, description="[{date, tags: [{key, label, source, night}] that were on, yours, sleep_h, readiness, rested, without_sleep?}]: "
                                                   "the last three are the night and morning that followed")
 
 

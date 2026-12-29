@@ -477,13 +477,15 @@ def _train(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
         return Instant([("gym_progress", {})], lambda _f: f"{rest}Next{on} is {workout()}.")
 
     def say(found: Any) -> str:
+        from app.health.overview import spoken_label
+
         ready = (found.get("readiness") if isinstance(found, dict) else None) or {}
         score = ready.get("score")
         if score is None and not nxt:
             raise _Miss
         parts = []
         if score is not None:
-            parts.append(f"Your readiness is {score:.0f}{f', {str(ready["band"]).lower()}' if ready.get('band') else ''}.{f' {ready["advice"]}' if ready.get('advice') else ''}")
+            parts.append(f"Your readiness is {score:.0f}{f', {str(ready["band"]).lower()}' if ready.get('band') else ''}.{spoken_label(ready)}{f' {ready["advice"]}' if ready.get('advice') else ''}")
         if (kept.get("deload") or {}).get("active"):
             parts.append("You're in a deload week, so keep it light.")
         if nxt.get("rest_day"):

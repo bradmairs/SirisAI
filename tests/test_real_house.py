@@ -198,7 +198,7 @@ def test_the_weekly_report_is_one_card(client: TestClient) -> None:
     from app.hub import attention
 
     siris, _ = _real()
-    title = "SirisAI this week: 7 things to fix"
+    title = "SirisAI this week: 7,007 things to fix"   # not one another test's own report could have
     siris.attention.raise_item("reliability:2026-W52", "alert", title, source="reliability", severity="attention", body="x")
     attention.on_push(siris, {"title": title, "message": "x"}, "reliability: the weekly report")
     assert len([i for i in siris.attention.list("open") if i["title"] == title]) == 1
