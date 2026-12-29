@@ -52,6 +52,7 @@ _REAL = frozenset("""bathroom bedroom kitchen lounge living study office garage 
  dishwasher washer washing dryer machine microwave computer laptop printer router modem server alarm camera vacuum heater heating cooler aircon fan fans light lights lamp lamps
  strip blind blinds curtain curtains tv television speaker speakers music radio volume power water gas pool spa sprinkler irrigation bell doorbell phone tablet
  one two three four five six the my and all everything every main guest kids master spare outside inside indoor outdoor other same that this it them red green blue white warm cool""".split())
+_LITTLE = frozenset("the and for are was has had his her our its all any can did get got how let may not now off old one out own put say see set she too two use way who why yes you".split())
 _NEVER = re.compile(r"unlock|open_|disarm|_open|\"toggle\"|restart|shutdown|delete|clear_", re.I)
 _CODES = {c: n for n, letters in enumerate(("bfpv", "cgjkqsxz", "dt", "l", "mn", "r"), 1) for c in letters}
 
@@ -113,6 +114,12 @@ def _name(text: str, labels: list[str]) -> tuple[str, bool] | None:
     known = {w for label in labels for w in re.findall(r"[a-z]{3,}", label.lower())}
     clear, changed, kept, words = True, 0, 0, []
     for w in m.group("name").lower().split():
+        # "The bad symbol" is the Bat Symbol (NEXT_VERSION): so short a word has to sound the same as one in a name with the rest of it.
+        short = len(w) == 3 and w not in _LITTLE and w not in known and [k for k in known if len(k) == 3 and k not in _REAL and sound(k) == sound(w)]
+        if short and len(short) == 1 and len(m.group("name").split()) > 1:
+            changed += 1
+            words.append(short[0])
+            continue
         if w in known or w in _REAL or len(w) < 4 or not w.isalpha():
             kept += w in known
             words.append(w)
@@ -125,6 +132,23 @@ def _name(text: str, labels: list[str]) -> tuple[str, bool] | None:
     if not changed or changed > 2:
         return None
     return f"{m.group('a')}{' '.join(words)}{m.group('b')}", clear and kept > 0
+
+
+_ALIKE = str.maketrans("dtbpgkmnfvszcj", "ddbbggmmffsscc")
+
+
+def _person(siris: "SirisAI", text: str) -> str | None:
+    """"Is Tom home?" when the house has a Dom and nobody called Tom (NEXT_VERSION). Only a first letter that sounds like the other."""
+    from app.cortex import clarify
+
+    here = {clarify.label(s).split()[0] for s in clarify.states(siris) if s["entity_id"].startswith("person.") and clarify.label(s)}
+    words, low = text.split(), {h.lower() for h in here}
+    for i, w in enumerate(words):
+        bare = re.sub(r"(?:'s|\W)+$", "", w.lower())
+        hits = [h for h in here if len(h) > 2 and h.lower() != bare and h.lower()[1:] == bare[1:] and h[0].lower().translate(_ALIKE) == bare[:1].translate(_ALIKE)]
+        if len(bare) > 2 and bare not in low and len(hits) == 1:
+            return " ".join([*words[:i], hits[0] + w[len(bare):], *words[i + 1:]])
+    return None
 
 
 def _risky(found: Any) -> bool:
@@ -149,6 +173,8 @@ def mend(siris: "SirisAI", text: str, conversation_id: str | None = None) -> str
     fixed = spoken.tidy(fix(said))
     if fixed.lower() != said.lower() and known(fixed):
         return fixed
+    if (other := _person(siris, fixed)) and quick.plan(siris, other, conversation_id) is None and instant.match(siris, other, conversation_id) is not None:
+        return other   # only to answer a question: nothing is done or sent on it
     if not _NAMED.match(spoken.command(fixed)):
         return None
     labels = [clarify.label(s) for s in clarify.states(siris) if s["entity_id"].split(".", 1)[0] in ("light", "switch", "fan", "media_player", "climate")]

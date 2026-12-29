@@ -67,9 +67,21 @@ def repaired_call(body: str) -> dict[str, Any] | None:
 
 def _without_role(text: str | None) -> str | None:
     """4.48: llama3.1 sometimes starts a reply with its own role name ("assistant\n\nThe weather ...")."""
-    if text and text.lstrip().lower().startswith("assistant") and "\n" in text.lstrip()[:12]:
-        return text.lstrip()[len("assistant"):].lstrip()
+    while text and (m := _ROLE.match(text)):   # it's been seen twice in a row
+        text = text[m.end():]
     return text
+
+
+# On a line of its own, before a colon, or run into the capital its answer starts with. "Assistant managers are..." is an answer.
+_ROLE = re.compile(r"^\s*(?:<\|start_header_id\|>\s*)?(?:[Aa]ssistant(?:\s*<\|end_header_id\|>|\s*\n|\s*:|\s*$)|assistant\s*(?=[A-Z\"'\u201c{`]|\d))\s*")
+_MAY_BE_ROLE = 40
+
+
+def _still_opening(text: str) -> bool:
+    """Whether what has arrived so far could yet turn out to be the role name (NEXT_VERSION): it comes in pieces, and was read aloud."""
+    so_far = text.strip().lower()
+    return len(text) < _MAY_BE_ROLE and ("assistant".startswith(so_far) or "<|start_header_id|>".startswith(so_far) or so_far.startswith("<|start_header_id|>") and "<|end_header_id|>" not in so_far
+                                         or text.lstrip().startswith("assistant") and not text.strip()[9:])
 
 
 def text_tool_call(text: str | None, tools: list[dict[str, Any]] | None) -> ToolCall | None:
@@ -238,6 +250,8 @@ class OllamaClient(LLMClient):
 
         for i, client in enumerate(self._clients):
             started = finished = False
+            opening: str | None = ""   # the first few letters, until they can't be the model's own role name
+            named = False
             try:
                 async with client.stream("POST", "/api/chat", json=payload, timeout=self._limits(i)) as response:
                     response.raise_for_status()
@@ -257,7 +271,17 @@ class OllamaClient(LLMClient):
                                 ToolCall(name=call["function"]["name"], arguments=call["function"].get("arguments") or {})
                             )
                         if content:
+                            started = True
                             text_parts.append(content)
+                            if opening is not None:
+                                opening += content
+                                if _still_opening(opening):
+                                    content = ""
+                                else:
+                                    content = _without_role(opening) or ""
+                                    if named or content != opening:
+                                        named, content = True, content.lstrip()
+                                    opening = None if content else ""   # only the name so far: what comes next may be it again
                         if thinking or content:
                             started = True
                             yield LLMChunk(thinking=thinking, content=content)
@@ -275,7 +299,9 @@ class OllamaClient(LLMClient):
                     raise
                 logger.warning("Ollama at %s failed (%s); trying %s", client.base_url, exc, self._clients[i + 1].base_url)
 
-        text = "".join(text_parts) or None
+        if opening and (rest := _without_role(opening)):   # an answer as short as "As"
+            yield LLMChunk(content=rest.lstrip() if named else rest)
+        text = _without_role("".join(text_parts)) or None
         if not tool_calls and (written := text_tool_call(text, tools)) is not None:
             tool_calls, text = [written], None
         yield LLMChunk(

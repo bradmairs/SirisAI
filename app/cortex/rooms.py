@@ -21,15 +21,17 @@ if TYPE_CHECKING:
     from app.cortex.quick import QuickPlan
 
 _NOW = r"(?: (?:right now|now|at the moment|today))?"
-_ROOM = re.compile(r"\b(?:fridge|freezer|oven|cpu|gpu|server|nas|disk|drive|battery|water|pool|spa|tank|outside|outdoors?|weather|feels|dew|target|set ?point|processor|chip|device|router|solar|inverter|roof|phone|board)\b", re.I)
+_ROOM = re.compile(r"\b(?:fridge|freezer|oven|cpu|gpu|server|nas|disk|drive|battery|water|pool|spa|tank|outside|outdoors?|weather|feels|dew|target|set ?point|processor|chip|device|router|solar|inverter|roof|phone|board|plug|socket|outlet|switch|dimmer|bulb|tv|television|hub|bridge|camera|motor|relay|charger|car|kettle|dishwasher|washer|dryer|washing|boiler|probe|chamber|nozzle|bed temp(?:erature)?)\b", re.I)
 _TAIL = re.compile(r"(?: (?:temperature|temp|sensor|climate|thermostat|air|humidity|current))+$", re.I)
 
 
 def _temperatures(siris: "SirisAI", kind: str = "temperature") -> list[tuple[str, float, dict[str, Any]]]:
     """(room, value, its state): one each, a sensor before a heater, and nothing that isn't a room."""
-    from app.cortex import clarify
+    from app.cortex import clarify, house_history
 
     out: dict[str, tuple[str, float, dict[str, Any]]] = {}
+    placed: dict[str, list[tuple[bool, float, dict[str, Any]]]] = {}   # NEXT_VERSION: by the room Home Assistant has it in
+    where = {e: room for room, ids in house_history.rooms(siris).items() for e in ids}
     for s in clarify.states(siris):
         more, domain = s.get("attributes") or {}, s["entity_id"].split(".", 1)[0]
         value = s.get("state") if domain == "sensor" and more.get("device_class") == kind else more.get("current_temperature" if kind == "temperature" else "current_humidity") if domain == "climate" else None
@@ -42,9 +44,19 @@ def _temperatures(siris: "SirisAI", kind: str = "temperature") -> list[tuple[str
         name = _TAIL.sub("", clarify.label(s)).strip()
         if not name or _ROOM.search(clarify.label(s)) or _ROOM.search(s["entity_id"].replace("_", " ")) or kind == "temperature" and not 2 <= n <= 50:
             continue
+        if (room := where.get(s["entity_id"])) and not _ROOM.search(room):
+            placed.setdefault(room, []).append((domain == "sensor", n, s))
         if name.lower() not in out or domain == "sensor":
             out[name.lower()] = (name, n, s)
-    return list(out.values())
+    if len(placed) < 2:
+        return list(out.values())
+    # One figure for each room, and nothing that isn't in one: "Aqara T1" and "Hallway Motion" aren't rooms.
+    rooms = []
+    for room, found in placed.items():
+        sensors = sorted((f for f in found if f[0]), key=lambda f: f[1]) or found
+        middle = sensors[(len(sensors) - 1) // 2]
+        rooms.append((room, middle[1], middle[2]))
+    return rooms
 
 
 _WARMEST = _rx(rf"(?:which|what)(?:'s| is)?(?: the)? (?:room )?(?:is )?(?:the )?(?P<how>warmest|hottest|coldest|coolest|most humid|dampest|driest)(?: room)?(?: (?:in the house|inside|at home))?{_NOW}")

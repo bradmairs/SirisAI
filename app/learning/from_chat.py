@@ -73,9 +73,16 @@ _META = re.compile(
     r"(?:the )?user (?:asked|wants|said) (?:me )?to (?:learn|remember|note|save)|placeholder)\b", re.I)
 
 
+# "Don" is not explicitly confirmed as a nickname for Dom in the available notes": that it doesn't know is nothing to keep.
+_DOUBT = re.compile(r"\b(?:not|never|isn't|aren't|wasn't) (?:\w+ )?(?:confirmed|established|specified|clear|stated|mentioned|known)\b|\bin the available notes\b|\bwithout (?:further|more) context\b|"
+                    r"\bdoes(?: not|n't) (?:\w+ )?(?:establish|confirm|specify|mention)\b|\bunclear (?:who|what|whether|if)\b", re.I)
+
+
 def hollow(title: str, content: str) -> bool:
     """A note about taking a note ("This is a note about learning from a specific situation"), with no fact in it."""
     if asked(title):
+        return True
+    if _DOUBT.search(content):
         return True
     rest = _META.sub(" ", content)
     return bool(_META.search(content)) and len(re.findall(r"[A-Za-z]{3,}", rest)) < 8
