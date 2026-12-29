@@ -133,7 +133,8 @@ def find(siris: "SirisAI", since: date, until: date) -> tuple[list[dict[str, Any
 def detail(siris: "SirisAI", session: dict[str, Any], source: str) -> dict[str, Any]:
     if source == "sirisos" and "entries" not in session:
         try:
-            return _client(siris).gym_session(str(session["id"]))
+            # The workout in full has no day of its own, only when it started, in UTC (NEXT_VERSION): a morning's was the day before.
+            return {**_client(siris).gym_session(str(session["id"])), "date": _day(session)}
         except Exception as exc:  # noqa: BLE001
             logger.info("Couldn't read workout %s from SirisOS: %s", session.get("id"), exc)
             local = next((s for s in _local(siris) if s["id"] == str(session["id"])), None)
@@ -251,6 +252,7 @@ def ask(siris: "SirisAI", day: str | None = None, since: str | None = None, unti
         if client is not None:
             try:
                 session, source = client.gym_session(session_id), "sirisos"
+                session = {**session, "date": session.get("date") or _date(siris, session.get("started_at"))}
             except Exception as exc:  # noqa: BLE001
                 logger.info("Couldn't read workout %s from SirisOS: %s", session_id, exc)
         if session is None:

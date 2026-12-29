@@ -115,7 +115,7 @@ def test_the_tag_is_kept_on_the_evening(client: TestClient) -> None:
     siris.tools._tools.setdefault("health_sleep_tag", HealthSleepTagTool(siris))  # noqa: SLF001
     out = siris.run_tool("health_sleep_tag", {"tag": "racing mind"})
     yesterday = overview.today(siris) - timedelta(days=1)
-    assert out == {"tag": "Busy mind", "on": True, "evening": yesterday.isoformat()}
+    assert out == {"tag": "Busy mind", "on": True, "evening": yesterday.isoformat(), "night": f"{yesterday:%A} {yesterday.day} {yesterday:%B}"}
     kept = next(t for t in sleep_tags.for_day(siris, yesterday) if t["key"] == "busy_mind")
     assert kept["on"] and kept["source"] == "you"
     siris.run_tool("health_sleep_tag", {"tag": "busy mind", "on": False})

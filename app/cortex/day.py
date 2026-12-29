@@ -194,7 +194,7 @@ def _dinner(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
     return Instant([("meal_plan", {}), ("sirisos_facts", {"topic": "meals"})], say, optional=True)
 
 
-_WORKOUT = _rx(r"when (?:did i last (?:work ?out|train|exercise|lift|hit the gym|do weights)|was (?:my last (?:workout|work out|gym session|training session)|the last time i (?:worked out|trained|exercised|lifted)))|what was my last (?:workout|gym session)|how long (?:is it |has it been )?since (?:my last (?:workout|gym session)|i(?: last)? (?:worked out|trained))")
+_WORKOUT = _rx(r"when (?:did i last (?:work ?out|train|exercise|lift|hit the gym|do weights)|was (?:my last (?:(?:gym )?workout|work out|gym session|training session)|the last time i (?:worked out|trained|exercised|lifted)))|what(?:'s| was| is) my (?:last|latest|most recent) (?:(?:gym )?workout|gym session)|how long (?:is it |has it been )?since (?:my last (?:(?:gym )?workout|gym session)|i(?: last)? (?:worked out|trained))")
 
 
 def _workout(siris: "SirisAI", m: re.Match[str]) -> Instant:
