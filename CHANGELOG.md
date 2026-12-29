@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.6 — 2026-12-29
+
+- **Receipts whose summary has no price now say what they came to**, read from the receipt itself. Only a dollar figure the receipt labels as its total counts. When its figures disagree (say a deposit, or part paid by gift card), it's in another currency, or the email is about a return or refund, there's no figure and it says why. Nothing is guessed.
+
 ## 4.137.5 — 2026-12-29
 
 - **A readiness score worked out without last night's sleep says so.** If you didn't wear the Watch, or the night isn't in yet, the score is labelled "Without last night's sleep", with a line saying which it is and whether HRV or resting heart rate are the day before's. How the score is worked out hasn't changed.
