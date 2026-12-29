@@ -412,8 +412,10 @@ class Cortex:
         looked = [*result.plan, *([result.tool_call] if result.tool_call else [])]
         if siris.settings.health_private and not _is_local(siris, llm_client) and any(o.name in PRIVATE_TOOLS for o in looked):
             return False   # what was found mustn't be sent again to a model that isn't on this machine
-        lied = wanted and talk.claims(result.response) and not self._changed(siris, looked)
         broke = next((str(o.result["error"]) for o in reversed(looked) if self._changes(siris, o.name) and _failed(o.result)), "")
+        # NEXT_VERSION: what it tried failed and nothing else worked, so however it was asked, "Done" isn't so. "Tag Sunday
+        # night with late meal and stressed" doesn't look like a request, and "the tags are late meal and stressed" doesn't look like a claim.
+        lied = not self._changed(siris, looked) and (wanted and talk.claims(result.response) or bool(broke) and (talk.claims(result.response) or not talk.owns_up(result.response)))
         half = [] if lied or not wanted else talk.unbacked(result.response, self._did(siris, looked))   # 4.136.0: two things asked for, one done, both claimed
         if lied or (not ran and talk.promises(result.response)):
             nudge = talk.FAILED if broke else talk.NOW
@@ -470,7 +472,7 @@ class Cortex:
         if second.response:
             siris.conversation.drop_answer(conversation_id, second.response)
         if lied:   # what it says instead, as long as that isn't the same claim again
-            honest = second.response and not talk.claims(second.response) and not talk.promises(second.response)
+            honest = second.response and not talk.claims(second.response) and not talk.promises(second.response) and (not broke or talk.owns_up(second.response))
             result.response = str(second.response) if honest else _fallback_answer("", broke) if broke else talk.NOT_DONE
             result.plan, result.tool_call = [*looked, *second.plan], None
         siris.conversation.add_message(conversation_id, role="assistant", content=result.response)

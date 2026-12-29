@@ -53,7 +53,7 @@ def _build(tell: Any) -> Any:
                 raise _Miss
             return str(said)
 
-        return Instant([("title_facts", {"title": title})], say)
+        return Instant([("title_facts", {"title": title, **({"kind": "show"} if m.re is _SEASONS else {})})], say)   # Radarr has a film called Andor too
 
     return build
 

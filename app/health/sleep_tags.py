@@ -366,6 +366,14 @@ def meant(said: str, on: bool = True) -> tuple[str, bool] | None:
     return ("no_sleepbuds", not on) if re.fullmatch(rf"(?:(?:a|the|my|wearing|with|wore|used)\s+)*{_BUDS}", said.strip(" ."), re.I) else None
 
 
+def several(said: str, on: bool = True) -> list[tuple[str, bool]] | None:
+    """"Late meal and stressed" is two (NEXT_VERSION). None when any of them isn't a tag: half of it done would look like all of it."""
+    if one := meant(said, on):
+        return [one]
+    found = [meant(t, on) for t in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+plus\s+", said.strip(" .,")) if t.strip()]
+    return None if not found or None in found or len(found) > 8 else [f for f in found if f]
+
+
 # -- the list ---------------------------------------------------------------------------------------------------------
 
 def _key() -> str:

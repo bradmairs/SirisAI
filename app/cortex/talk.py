@@ -166,6 +166,14 @@ def claims(text: str | None) -> bool:
                for part in re.split(r"(?<=[.!?])\s+", said) if not part.rstrip().endswith("?"))
 
 
+_OWNS_UP = re.compile(r"n't\b|\b(?:not|no(?! (?:problem|worries|trouble))|cannot|unable|errors?|fail(?:ed|s|ure)?|sorry|went wrong|invalid|unknown|unavailable)\b|\?", re.I)
+
+
+def owns_up(text: str | None) -> bool:
+    """A reply that says something went wrong, or asks. After a tool that failed, one that does neither passes it off as done."""
+    return bool(_OWNS_UP.search((text or "").replace("\u2019", "'")))
+
+
 def promises(text: str | None) -> bool:
     """A short reply that ends by saying it's about to look or do something: nothing comes after it."""
     said = " ".join((text or "").replace("\u2019", "'").split())

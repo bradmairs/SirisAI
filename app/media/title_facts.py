@@ -64,9 +64,11 @@ def known(siris: "SirisAI", title: str) -> bool:
     return plain(title) in names
 
 
-def look(siris: "SirisAI", title: str) -> dict[str, Any]:
-    """The library's one; else what Radarr or Sonarr can find by that exact name."""
-    hits = library(siris, title)
+def look(siris: "SirisAI", title: str, kind: str | None = None) -> dict[str, Any]:
+    """The library's one; else what Radarr or Sonarr can find by that exact name: the one most people have rated, when a
+    film and a show share it, or only the `kind` asked for (NEXT_VERSION)."""
+    only = kind if kind in ("film", "show") else None
+    hits = [h for h in library(siris, title) if only in (None, h[0])]
     if hits:
         kind, client, row = max(hits, key=lambda h: (bool(facts(h[2], h[0])["have"]), h[2].get("year") or 0))
         found = {**facts(row, kind), "in_library": True}
@@ -80,16 +82,22 @@ def look(siris: "SirisAI", title: str) -> dict[str, Any]:
             except Exception:  # noqa: BLE001 - the rest is still worth having
                 found["cast"] = []
         return found
-    wanted = plain(title)
+    wanted, same, away = plain(title), [], None
     for kind, client, path in (("film", getattr(siris, "_radarr_client", None), "/api/v3/movie/lookup"), ("show", getattr(siris, "_sonarr_client", None), "/api/v3/series/lookup")):
-        if client is None:
+        if client is None or only not in (None, kind):
             continue
-        response = client._client.get(path, params={"term": title})  # noqa: SLF001
-        response.raise_for_status()
-        same = [r for r in response.json() if isinstance(r, dict) and plain(r.get("title") or "") == wanted]
-        if same:
-            return {**facts(max(same, key=lambda r: (_rating(r.get("ratings")) or {}).get("votes") or 0), kind), "in_library": False}
-    return {"title": title, "error": f"I couldn't find anything called {title}."}
+        try:
+            response = client._client.get(path, params={"term": title})  # noqa: SLF001
+            response.raise_for_status()
+            same += [(kind, r) for r in response.json() if isinstance(r, dict) and plain(r.get("title") or "") == wanted]
+        except Exception as exc:  # noqa: BLE001 - the other one may still know it
+            away = exc
+    if same:
+        kind, row = max(same, key=lambda s: (_rating(s[1].get("ratings")) or {}).get("votes") or 0)
+        return {**facts(row, kind), "in_library": False}
+    if away is not None:
+        raise away
+    return {"title": title, "error": f"I couldn't find {f'a {only}' if only else 'anything'} called {title}."}
 
 
 __all__ = ["facts", "known", "library", "look", "plain"]

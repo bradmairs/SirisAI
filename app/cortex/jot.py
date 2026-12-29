@@ -302,51 +302,60 @@ _BUDS = re.compile(r"^(?:(?P<no>i (?:didn't|did not|haven't|forgot to|won't|will
                    r"i (?:wore|used|had|slept with|put in)|i'm wearing)(?: (?:my|the|any))? (?:(?:bose|ozlo) )?sleep ?buds(?: in)?(?: (?:last night|yesterday|(?P<today>tonight)))?$", re.I)   # 4.121.1
 
 
-def _tag_earlier(siris: "SirisAI", text: str) -> "QuickPlan | None":
-    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (4.135.0)."""
-    from app.cortex import tagged
+def _tagging(found: list[tuple[str, bool]], night: str, where: dict[str, Any]) -> "Several | QuickPlan":
+    """One step for each tag, and what's said when they've all worked."""
+    from app.cortex.later import Several
     from app.cortex.quick import QuickPlan
+    from app.health import sleep_tags
+
+    steps = [QuickPlan("health_sleep_tag", {"tag": k, **({} if yes else {"on": False}), **where}, f"Okay, {sleep_tags.label(k).lower()} is {'tagged' if yes else 'off'}.") for k, yes in found]
+    if any(yes for _, yes in found):
+        reply = f"Okay, {night} is tagged: {', '.join(('' if yes else 'not ') + sleep_tags.label(k).lower() for k, yes in found)}."
+    else:
+        reply = f"Okay, {night} counts as one without: {', '.join(sleep_tags.label(k).lower() for k, _ in found)}."
+    if len(steps) == 1:
+        steps[0].reply = reply
+        return steps[0]
+    return Several(steps, reply)
+
+
+def _tag_earlier(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
+    """"Tag Saturday night as alcohol", "take stressed off Tuesday" (4.135.0), and more than one at once (NEXT_VERSION)."""
+    from app.cortex import tagged
     from app.health import overview, sleep_tags
 
-    m = re.match(rf"^(?:tag|mark) (?P<w>{tagged.WHEN})(?:'s)?(?: night| evening)? (?:as|with) (?P<t>.+)$|^(?:add|put|(?P<off>take|remove)) (?P<t2>.+?)(?: tag)? (?:to|on|off|from) (?P<w2>{tagged.WHEN})(?:'s)? (?:night|evening|sleep|tags)(?:'s)?(?: tags| sleep)?$", text, re.I)
+    m = re.match(rf"^(?:tag|mark) (?P<w>{tagged.WHEN})(?:'s)?(?: night| evening)? (?:as|with) (?P<t>.+)$|^(?:add|put|(?P<off>take|remove)) (?P<t2>.+?)(?: tags?)? (?:to|on|off|from) (?P<w2>{tagged.WHEN})(?:'s)?(?: (?:night|evening|sleep|tags)(?:'s)?(?: tags| sleep)?)$", text, re.I)
     if m is None or siris.tools.get("health_sleep_tag") is None:
         return None
-    today = overview.today(siris)
-    found, on = sleep_tags.meant(m.group("t") or m.group("t2")), tagged.evening(m.group("w") or m.group("w2"), today)
+    found, on = sleep_tags.several(m.group("t") or m.group("t2"), not m.group("off")), tagged.evening(m.group("w") or m.group("w2"), overview.today(siris))
     if found is None or on is None:
         return None
-    yes = found[1] != bool(m.group("off"))
-    when, name = f"{on:%A} {on.day} {on:%B}", sleep_tags.label(found[0]).lower()
-    return QuickPlan("health_sleep_tag", {"tag": found[0], "date": on.isoformat(), **({} if yes else {"on": False})}, f"Okay, the night of {when} is tagged: {name}." if yes else f"Okay, the night of {when} counts as one without: {name}.")
+    return _tagging(found, f"the night of {on:%A} {on.day} {on:%B}", {"date": on.isoformat()})
 
 
 _TAGS = re.compile(r"^(?:tag|mark) (?P<w>last night|yesterday|today|tonight|my sleep) (?:as|with|for) (?P<a>.+)$|^(?:add|put|log|set) (?:the |a |my )?(?:sleep )?tags? (?:for |of )?(?P<b>.+?)(?: (?:to|for|on) (?P<w2>last night|yesterday|today|tonight|my sleep))?$|"
                    r"^(?:add|put|log) (?P<c>.+?) as (?:a )?(?:sleep )?tags?(?: (?:to|for|on) (?P<w3>last night|yesterday|today|tonight|my sleep))?$|^(?:sleep )?tags? (?P<d>.+?) (?:to|for|on) (?P<w4>last night|yesterday|today|tonight|my sleep)$", re.I)
 
 
+_TAG_OFF = re.compile(r"^(?:take|remove|delete|clear) (?P<t>.+?)(?: tags?)? (?:off|from) (?P<w>last night|yesterday|today|tonight|my sleep)(?:'s)?(?: sleep| tags?| sleep tags?)?$|"
+                      r"^(?:untag|unmark) (?P<w2>last night|yesterday|today|tonight|my sleep) (?:as|with) (?P<t2>.+)$", re.I)
+
+
 def _tags(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
     """"Tag last night with no Sleepbuds and woke with a headache", "add the sleep tag stressed" (4.137.3): these went to the
-    model, which wrote the calls out as its answer."""
-    from app.cortex.later import Several
-    from app.cortex.quick import QuickPlan
+    model, which wrote the calls out as its answer. "Take alcohol off last night" (NEXT_VERSION) went to it too, and it took it off Sunday."""
     from app.health import sleep_tags
 
-    m = _TAGS.match(text)
-    if m is None or siris.tools.get("health_sleep_tag") is None:
+    m, off = _TAGS.match(text), _TAG_OFF.match(text)
+    if (m or off) is None or siris.tools.get("health_sleep_tag") is None:
         return None
-    said, when = next(m.group(k) for k in "abcd" if m.group(k)), next((m.group(k) for k in ("w", "w2", "w3", "w4") if m.group(k)), "last night")
+    if m:
+        said, when = next(m.group(k) for k in "abcd" if m.group(k)), next((m.group(k) for k in ("w", "w2", "w3", "w4") if m.group(k)), "last night")
+    else:
+        said, when = off.group("t") or off.group("t2"), off.group("w") or off.group("w2")
     today = when.lower() in ("today", "tonight")
-    one = sleep_tags.meant(said)
-    found = [one] if one else [sleep_tags.meant(t) for t in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+plus\s+", said)]
-    if None in found or len(found) > 8:
-        return None
-    steps = [QuickPlan("health_sleep_tag", {"tag": f[0], **({} if f[1] else {"on": False}), **({"today": True} if today else {})}, f"Okay, {sleep_tags.label(f[0]).lower()} is tagged.") for f in found if f]
-    names = [("" if f[1] else "not ") + sleep_tags.label(f[0]).lower() for f in found if f]
-    reply = f"Okay, {'today' if today else 'last night'} is tagged: {', '.join(names)}."
-    if len(steps) == 1:
-        steps[0].reply = reply
-        return steps[0]
-    return Several(steps, reply)
+    found = sleep_tags.several(said, bool(m))
+    return _tagging(found, "today" if today else "last night", {"today": True} if today else {}) if found else None
 
 
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":

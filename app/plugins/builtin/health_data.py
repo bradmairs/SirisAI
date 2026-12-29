@@ -565,10 +565,10 @@ class HealthSleepTagTool(Tool):
     parameters = {
         "type": "object",
         "properties": {
-            "tag": {"type": "string", "description": "The tag, in a few words."},
+            "tag": {"type": "string", "description": "The tag, in a few words. More than one with commas between."},
             "on": {"type": "boolean", "description": "false to say it wasn't so. Defaults to true."},
             "today": {"type": "boolean", "description": "true for tonight's sleep, not last night's."},
-            "date": {"type": "string", "description": "YYYY-MM-DD, for an earlier night: the evening it began. Up to a year back."},
+            "date": {"type": "string", "description": "YYYY-MM-DD, only for a night before last night: the evening it began. Leave it out for last night. Up to a year back."},
         },
         "required": ["tag"],
     }
@@ -581,15 +581,20 @@ class HealthSleepTagTool(Tool):
 
         from app.health import overview, sleep_tags
 
-        found = sleep_tags.meant(tag, bool(on))
+        tag = ", ".join(str(t) for t in tag) if isinstance(tag, list) else tag
+        found = sleep_tags.several(tag, bool(on))
         if found is None:
-            raise ValueError(f"There's no tag called {tag}. There are: {', '.join(sleep_tags.label(k) for k in sleep_tags.KEYS)}.")
-        key, on = found
+            raise ValueError(f"There's no tag called {tag}, so nothing was tagged. There are: {', '.join(sleep_tags.label(k) for k in sleep_tags.KEYS)}.")
         day = sleep_tags.parse_day(date, self._siris) if date else overview.today(self._siris) - timedelta(days=0 if today else 1)
-        if key not in sleep_tags.the_list(self._siris)["active"]:
-            sleep_tags.change_list(self._siris, key, "add")
-        sleep_tags.save(self._siris, day, {key: bool(on)})
-        return {"tag": sleep_tags.label(key), "on": bool(on), "evening": day.isoformat()}
+        for key, _ in found:
+            if key not in sleep_tags.the_list(self._siris)["active"]:
+                sleep_tags.change_list(self._siris, key, "add")
+        sleep_tags.save(self._siris, day, dict(found))
+        # The night by name (NEXT_VERSION): the model sent Sunday's date for last night, and said last night was done.
+        night = f"{day:%A} {day.day} {day:%B}"
+        if len(found) == 1:
+            return {"tag": sleep_tags.label(found[0][0]), "on": found[0][1], "evening": day.isoformat(), "night": night}
+        return {"tags": [{"tag": sleep_tags.label(k), "on": v} for k, v in found], "evening": day.isoformat(), "night": night}
 
 
 HEALTH_TOOLS = (HealthSleepTagTool, HealthOverviewTool, HealthMeasurementsTool, GymProgressTool, GymSessionsTool, GymCompareTool, GymPlanWeekTool, SleepFactorsTool, GymRestTimerTool, TrainingMonthTool, HealthExplainTool, HealthWeekTool, HealthHistoryTool, HealthInsightsTool, HealthLogTool, HealthLogMealTool, HealthSetGoalTool, HealthGoalsTool, HealthRemoveGoalTool)
