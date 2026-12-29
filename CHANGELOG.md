@@ -8,6 +8,11 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.7 — 2026-12-29
+
+- **Fuel stays out of Things.** A fuel receipt from an email, a photo or a file is kept with your receipts and adds nothing to Things. A petrol mower or a diesel generator still goes in.
+- **The fuel entry from 28 December comes out of Things** the next time Things is opened. Only the entry goes: its receipt stays. Any other fuel entry is left, and marked `fuel` so SirisOS can point it out.
+
 ## 4.137.6 — 2026-12-29
 
 - **Receipts whose summary has no price now say what they came to**, read from the receipt itself. Only a dollar figure the receipt labels as its total counts. When its figures disagree (say a deposit, or part paid by gift card), it's in another currency, or the email is about a return or refund, there's no figure and it says why. Nothing is guessed.

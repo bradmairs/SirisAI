@@ -163,7 +163,7 @@ def _words(siris: "SirisAI", document_id: int | None) -> tuple[str, str]:
 
 def remove_named_fuel_once(siris: "SirisAI") -> list[dict[str, Any]]:
     """The one fuel entry Brad asked to have out of Things (29 Dec 2026), the first time Things is opened after
-    NEXT_VERSION. Only the entry goes: its receipt stays, and so does any other fuel entry, for you to decide. When it
+    4.137.7. Only the entry goes: its receipt stays, and so does any other fuel entry, for you to decide. When it
     isn't clear which one it is, nothing goes. What went is kept in the state."""
     key = f"{FUEL_KEY}:{get_current_user_id()}"
     if siris.state.get(key):
@@ -188,7 +188,7 @@ def from_receipt(siris: "SirisAI", items: list[dict[str, Any]], bought: str | No
                  return_days: int | None = None, car: str | None = None) -> dict[str, list[dict[str, Any]]]:
     """What's on a receipt, into Things, each with the receipt. `added`: the new ones. `already`: the ones there
     before; one of those with no receipt is given this one (4.55) and is in `linked` too. A fuel receipt adds nothing
-    (NEXT_VERSION, app/things/fuel.py); `car` is the car cost the model said it is, if it was asked."""
+    (4.137.7, app/things/fuel.py); `car` is the car cost the model said it is, if it was asked."""
     out: dict[str, list[dict[str, Any]]] = {"added": [], "already": [], "linked": []}
     items = [i for i in items if isinstance(i, dict) and not fuel.is_item(str(i.get("name") or ""))]
     if items and fuel.is_receipt(shop, *_words(siris, document_id), car):
