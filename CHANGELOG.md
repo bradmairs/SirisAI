@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.5 — 2026-12-29
+
+- **A readiness score worked out without last night's sleep says so.** If you didn't wear the Watch, or the night isn't in yet, the score is labelled "Without last night's sleep", with a line saying which it is and whether HRV or resting heart rate are the day before's. How the score is worked out hasn't changed.
+- Asking for your readiness, the spoken morning brief and a lighter workout say it too. Past mornings are marked in the readiness history and in Earlier sleep tags.
+- My SETSTRA's own scores get the label when what it sent has no sleep in it.
+
 ## 4.137.4 — 2026-12-29
 
 - **More than one sleep tag goes on any night.** "Tag Sunday night with late meal and stressed" said it was done when neither was saved. It worked for last night only.

@@ -2655,7 +2655,7 @@
             }
           ],
           "default": null,
-          "description": "score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at; without_sleep (NEXT_VERSION), only on a score worked out without last night's sleep: {label, text, waiting}, waiting while the night may still come in",
+          "description": "score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at; without_sleep (4.137.5), only on a score worked out without last night's sleep: {label, text, waiting}, waiting while the night may still come in",
           "title": "Readiness"
         },
         "readiness_recent": {

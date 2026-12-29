@@ -461,7 +461,7 @@ class HealthOverview(_Model):
     today: str | None = None
     available: bool = False
     sources: dict[str, Any] = {}
-    readiness: dict[str, Any] | None = Field(None, description="score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at; without_sleep (NEXT_VERSION), only on a score worked out without last night's sleep: {label, text, waiting}, waiting while the night may still come in")
+    readiness: dict[str, Any] | None = Field(None, description="score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at; without_sleep (4.137.5), only on a score worked out without last night's sleep: {label, text, waiting}, waiting while the night may still come in")
     readiness_recent: list[dict[str, Any]] | None = Field(None, description="The last mornings' kept readiness (4.06), oldest first: [{date, score, band, without_sleep?}], for SirisGym's deload check")
     readiness_history: list[dict[str, Any]] | None = Field(None, description="The kept readiness of the last 90 mornings (4.44), oldest first: [{date, score, band, without_sleep?}], for the trend graph in SirisOS Health")
     strain: dict[str, Any] | None = Field(None, description="Strain 0-21 (4.03): today, target [lo, hi] from readiness, status, workouts [{name, start, minutes, strain}], week [{date, strain}], max_hr, advice")
