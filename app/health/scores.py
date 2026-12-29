@@ -251,6 +251,7 @@ def recent_training(days: Days, on: date) -> tuple[float, float, float] | None:
 def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, Any] | None:
     parts: list[tuple[str, float, float, dict[str, Any]]] = []  # key, weight, score, detail
     history = sum(1 for d in days if d < on.isoformat())
+    older: list[str] = []  # figures that are the day before's, for the label on a score without last night's sleep
 
     def add(key: str, weight: float, score: float, value: float | None, base: float | None, text: str) -> None:
         label, unit = LABELS.get(key, (key, ""))
@@ -263,6 +264,8 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
         what = "Overnight HRV" if hrv_key == "hrv_overnight" else "HRV"
         add("heart_rate_variability", 0.28, 60 + 22 * z, round(hrv[1]), round(base[0]),
             f"{what} {hrv[1]:.0f} ms, {'above' if z > 0.3 else 'below' if z < -0.3 else 'around'} your usual {base[0]:.0f}")
+        if hrv[0] != on.isoformat():
+            older.append("HRV")
     if trend := hrv_trend(days, on, hrv_key):
         now, usual, z = trend
         add("hrv_trend", 0.06, 60 + 22 * z, round(now), round(usual),
@@ -272,6 +275,8 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
         z = _z(rhr[1], base, 0.03)
         add("resting_heart_rate", 0.19, 60 - 22 * z, round(rhr[1]), round(base[0]),
             f"Resting heart rate {rhr[1]:.0f}, {'up on' if z > 0.3 else 'down on' if z < -0.3 else 'in line with'} your usual {base[0]:.0f}")
+        if rhr[0] != on.isoformat():
+            older.append("resting heart rate")
     sleep = latest(days, "sleep_hours", on, back=0)
     if sleep:  # 4.63: against the sleep target set in Health, not what you usually sleep
         target = rule.target_h
@@ -319,7 +324,8 @@ def readiness(days: Days, on: date, rule: DebtRule = DebtRule()) -> dict[str, An
     if flags:
         advice = "Your vitals suggest you might be coming down with something. Rest, drink water and see how tomorrow looks."
     return {"date": on.isoformat(), "score": score, "band": where, "advice": advice, "early": history < 7,
-            "contributors": contributors, "summary": summary(contributors), "flags": flags, "base": round(base_score, 4), "drop": round(drop, 4)}
+            "contributors": contributors, "summary": summary(contributors), "flags": flags, "base": round(base_score, 4), "drop": round(drop, 4),
+            **({"day_before": older} if older else {})}
 
 
 def _minutes_after_6pm(stamp: str) -> float | None:

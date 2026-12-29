@@ -62,7 +62,7 @@ def lighter_plan(siris: "SirisAI", readiness: dict[str, Any] | None = None, on: 
         exercises.append({**e, "sets": fewer, "weight": weight, "was": {"sets": e.get("sets"), "weight": e.get("weight")}})
     day = " ".join(x for x in (nxt.get("routine"), nxt.get("day")) if x) or "today's workout"
     parts = [f"{e['name']} {e['sets'] or e['was']['sets']}×{e.get('reps')}" + (f" at {e['weight']:g} kg" if e.get("weight") else "") for e in exercises]
-    text = (f"Readiness is {ready.get('score')} (recover), so a lighter {day}: a third fewer sets and about 10% lighter: "
+    text = (f"Readiness is {ready.get('score')} (recover{", without last night's sleep" if ready.get("without_sleep") else ""}), so a lighter {day}: a third fewer sets and about 10% lighter: "
             + ", ".join(parts) + ". Or swap it for a walk and mobility.")
     return {"readiness": ready.get("score"), "day": day, "exercises": exercises, "text": text}
 

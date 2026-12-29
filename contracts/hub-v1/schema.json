@@ -2655,7 +2655,7 @@
             }
           ],
           "default": null,
-          "description": "score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at",
+          "description": "score 0-100, band (Primed/Steady/Recover), advice, early, contributors, summary; locked (kept as it was this morning, 3.62) and locked_at; without_sleep (NEXT_VERSION), only on a score worked out without last night's sleep: {label, text, waiting}, waiting while the night may still come in",
           "title": "Readiness"
         },
         "readiness_recent": {
@@ -2672,7 +2672,7 @@
             }
           ],
           "default": null,
-          "description": "The last mornings' kept readiness (4.06), oldest first: [{date, score, band}], for SirisGym's deload check",
+          "description": "The last mornings' kept readiness (4.06), oldest first: [{date, score, band, without_sleep?}], for SirisGym's deload check",
           "title": "Readiness Recent"
         },
         "readiness_history": {
@@ -2689,7 +2689,7 @@
             }
           ],
           "default": null,
-          "description": "The kept readiness of the last 90 mornings (4.44), oldest first: [{date, score, band}], for the trend graph in SirisOS Health",
+          "description": "The kept readiness of the last 90 mornings (4.44), oldest first: [{date, score, band, without_sleep?}], for the trend graph in SirisOS Health",
           "title": "Readiness History"
         },
         "strain": {
