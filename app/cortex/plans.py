@@ -115,7 +115,7 @@ def said(rows: list[dict[str, Any]]) -> str:
 
 
 def _reminded(siris: "SirisAI") -> str:
-    """The next reminders, so "nothing's planned" isn't said over one that is (NEXT_VERSION)."""
+    """The next reminders, so "nothing's planned" isn't said over one that is (4.137.2)."""
     from app.cortex import jot, later
     from app.cortex.instant import _join
 

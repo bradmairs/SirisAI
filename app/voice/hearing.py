@@ -140,7 +140,7 @@ def heard(text: str, given: str = "") -> str:
 
 
 def junk(text: str) -> bool:
-    """A message kept before those were caught (NEXT_VERSION): "No, etc. No, No, No, but, No, No" isn't telling it that it was wrong."""
+    """A message kept before those were caught (4.137.2): "No, etc. No, No, No, but, No, No" isn't telling it that it was wrong."""
     return bool(text.strip()) and not heard(text)
 
 

@@ -8,6 +8,11 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.2 — 2026-12-29
+
+- **"What's planned?" mentions your reminders** when they're all there is. It said nothing was planned with a reminder set for the morning.
+- The junk messages from the microphone fault ("No, No, No, but, No, No") aren't learned from, if they were already in a conversation. They looked like being told an answer was wrong.
+
 ## 4.137.1 — 2026-12-29
 
 - **Talking to SirisAI works again after the first message.** From the second message on, what you said came back as "May, May, May, May" or "No, No, No", and was answered. Since 4.99.0 the speech service has been given a list of your rooms, devices and people so it hears the names right. The small, fast speech model used here (a distilled Whisper) can't take one, and carried on from the list instead of listening. The first message was fine because the list is read in the background and wasn't ready yet. That kind of model now gets only the sound.
