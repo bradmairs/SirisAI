@@ -8,7 +8,7 @@ nothing else.
 The names are read in the background and kept, so no spoken turn waits for them. Given silence, Whisper sometimes hands
 the prompt back, or the end of a YouTube video; neither is something you said.
 
-NEXT_VERSION: a distilled Whisper (faster-distil-whisper-small.en, the one deploy/ suggests) was never taught to take a
+4.137.1: a distilled Whisper (faster-distil-whisper-small.en, the one deploy/ suggests) was never taught to take a
 prompt. Given the names it carried on in their style, "May, May, May, May" for a whole screen, from the second message
 on (the first goes before the names have been read). Those models get the sound and nothing else. With any other, an
 answer that goes round in circles is asked for again without the names, and they aren't sent again.

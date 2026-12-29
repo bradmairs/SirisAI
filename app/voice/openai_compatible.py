@@ -27,7 +27,7 @@ class OpenAICompatibleSTTClient(SpeechToTextClient):
     async def transcribe(self, audio: bytes, *, filename: str = "audio.wav", content_type: str = "audio/wav") -> str:
         from app.voice.hearing import heard, looping, silent
 
-        if silent(audio):   # NEXT_VERSION: given silence, Whisper makes something up
+        if silent(audio):   # 4.137.1: given silence, Whisper makes something up
             return ""
         names = self.expect() if self.expect is not None else ""
         files = {"file": (filename, audio, content_type)}
@@ -37,7 +37,7 @@ class OpenAICompatibleSTTClient(SpeechToTextClient):
 
         response = await ask(names)
         if names and (response.status_code in (400, 422) or response.is_success and looping(response.json().get("text") or "")):
-            # A server that doesn't take them, or a model that carries on from them instead of listening (NEXT_VERSION).
+            # A server that doesn't take them, or a model that carries on from them instead of listening (4.137.1).
             logger.warning("The speech model %s doesn't get on with a list of names, so it won't be sent one again", self.model)
             self.expect, names = None, ""
             response = await ask("")
