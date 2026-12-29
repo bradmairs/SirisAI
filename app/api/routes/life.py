@@ -235,6 +235,7 @@ def list_things(q: str = "", siris: SirisAI = Depends(get_siris)) -> list[dict[s
     from app.things import service
 
     service.link_receipts_once(siris)
+    service.remove_named_fuel_once(siris)
     return service.find(siris, q, limit=500)
 
 

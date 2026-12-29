@@ -29,6 +29,7 @@ from sqlalchemy import or_, select
 from app.core import clock
 from app.core.user_context import get_current_user_id
 from app.db.models import Document, Thing
+from app.things import fuel
 
 if TYPE_CHECKING:
     from app.core.siris import SirisAI
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 FIELDS = ("name", "brand", "model", "room", "bought", "price", "shop", "warranty_until", "return_until", "manual", "document_id", "notes")
 DATES = ("bought", "warranty_until", "return_until")
 SAME_PURCHASE_DAYS = 14  # the same name bought within this many days is the same purchase
+FUEL_KEY = "things_fuel_removed"
+FUEL_DAY = "2026-12-28"
 LINKED_KEY = "things_receipts_linked"  # the one look through everything already there (4.55)
 RETURN_WARN_DAYS = 3  # the "last chance to return it" alert, this many days before
 RECEIPT_ITEMS = (
@@ -135,9 +138,11 @@ def find(siris: "SirisAI", query: str = "", limit: int = 50) -> list[dict[str, A
             stmt = stmt.where(or_(Thing.name.ilike(like), Thing.brand.ilike(like), Thing.model.ilike(like), Thing.room.ilike(like), Thing.notes.ilike(like)))
         rows = list(session.scalars(stmt.order_by(Thing.name).limit(limit)))
         ids = {r.document_id for r in rows if r.document_id is not None}
+        words = {d.id: (d.title or "", d.text or "") for d in session.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
         kept = {d.id: {"title": d.title, "sender": d.sender, "summary": d.summary}
                 for d in session.execute(select(Document.id, Document.title, Document.sender, Document.summary).where(Document.id.in_(ids)))} if ids else {}
-        return [{**_serialize(r, today), "document_id": r.document_id if r.document_id in kept else None, "receipt": kept.get(r.document_id)} for r in rows]
+        return [{**_serialize(r, today), "document_id": r.document_id if r.document_id in kept else None, "receipt": kept.get(r.document_id),
+                 **({"fuel": True} if fuel.is_item(r.name) or (r.document_id in words and fuel.is_receipt(r.shop, *words[r.document_id])) else {})} for r in rows]
 
 
 def already_there(siris: "SirisAI", name: str, bought: str) -> dict[str, Any] | None:
@@ -149,11 +154,45 @@ def already_there(siris: "SirisAI", name: str, bought: str) -> dict[str, Any] | 
     return None
 
 
+def _words(siris: "SirisAI", document_id: int | None) -> tuple[str, str]:
+    """A kept receipt's title and text."""
+    with siris.conversation._session_factory() as session:
+        doc = session.get(Document, document_id) if document_id is not None else None
+        return (doc.title or "", doc.text or "") if doc is not None and doc.user_id == get_current_user_id() else ("", "")
+
+
+def remove_named_fuel_once(siris: "SirisAI") -> list[dict[str, Any]]:
+    """The one fuel entry Brad asked to have out of Things (29 Dec 2026), the first time Things is opened after
+    NEXT_VERSION. Only the entry goes: its receipt stays, and so does any other fuel entry, for you to decide. When it
+    isn't clear which one it is, nothing goes. What went is kept in the state."""
+    key = f"{FUEL_KEY}:{get_current_user_id()}"
+    if siris.state.get(key):
+        return []
+    with siris.conversation._session_factory() as session:
+        rows = list(session.scalars(select(Thing).where(Thing.user_id == get_current_user_id(), Thing.bought == FUEL_DAY)))
+        found = [r for r in rows if fuel.is_item(r.name)]
+        if not found:  # its name doesn't say fuel, but its receipt does
+            found = [r for r in rows if r.document_id is not None and fuel.is_receipt(r.shop, *_words(siris, r.document_id))]
+            found = found if len(found) == 1 else []
+        if len({r.document_id for r in found}) > 1:
+            found = []
+        gone = [_serialize(r) for r in found]
+        for row in found:
+            session.delete(row)
+        session.commit()
+    siris.state.set(key, {"removed": gone, "at": datetime.now(UTC).isoformat()})
+    return gone
+
+
 def from_receipt(siris: "SirisAI", items: list[dict[str, Any]], bought: str | None, shop: str, document_id: int | None, notes: str = "",
-                 return_days: int | None = None) -> dict[str, list[dict[str, Any]]]:
+                 return_days: int | None = None, car: str | None = None) -> dict[str, list[dict[str, Any]]]:
     """What's on a receipt, into Things, each with the receipt. `added`: the new ones. `already`: the ones there
-    before; one of those with no receipt is given this one (4.55) and is in `linked` too."""
+    before; one of those with no receipt is given this one (4.55) and is in `linked` too. A fuel receipt adds nothing
+    (NEXT_VERSION, app/things/fuel.py); `car` is the car cost the model said it is, if it was asked."""
     out: dict[str, list[dict[str, Any]]] = {"added": [], "already": [], "linked": []}
+    items = [i for i in items if isinstance(i, dict) and not fuel.is_item(str(i.get("name") or ""))]
+    if items and fuel.is_receipt(shop, *_words(siris, document_id), car):
+        return out
     for item in items[:20]:
         if not isinstance(item, dict) or not str(item.get("name") or "").strip():
             continue

@@ -113,7 +113,7 @@ def _keep(siris: "SirisAI", sha: str, filename: str, data: bytes, text: str, ans
         remember()
         items = [i for i in answer.get("items") or [] if isinstance(i, dict) and str(i.get("name") or "").strip()]
         got = things.from_receipt(siris, items, day.isoformat(), shop, twin["id"] if twin else doc["id"], "From a photo on your iPhone.",
-                                  return_days=things.return_days(answer))
+                                  return_days=things.return_days(answer), car=said["car"])
         said["things"], said["already"] = [t["name"] for t in got["added"]], len(got["already"])
         remember()
         return {**said, "document": documents.get(siris, doc["id"])}

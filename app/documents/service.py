@@ -393,8 +393,10 @@ def _serialize(row: Document, full: bool = False) -> dict[str, Any]:
     }
     if row.kind == "receipt":
         from app.documents import receipt_total
+        from app.things import fuel
 
         out |= receipt_total.of(row.title, row.summary, row.text)
+        out["fuel"] = fuel.is_receipt(row.sender, row.title, row.text)
     if full:
         out["text"] = row.text
     return out
