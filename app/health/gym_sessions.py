@@ -95,11 +95,20 @@ def _local(siris: "SirisAI") -> list[dict[str, Any]]:
     from app.health import gym_effort
 
     kept = siris.state.get(gym_effort._key("gym_sessions")) or {}
-    return sorted((_from_timeline(t) for t in kept.values()), key=lambda s: str(s.get("started_at")), reverse=True)
+    return sorted(({**_from_timeline(t), "date": _date(siris, t.get("started_at"))} for t in kept.values()), key=lambda s: str(s.get("started_at")), reverse=True)
 
 
 def _day(s: dict[str, Any]) -> str:
     return str(s.get("date") or s.get("started_at") or "")[:10]
+
+
+def _date(siris: "SirisAI", stamp: Any) -> str | None:
+    """The day it was where you live (NEXT_VERSION): the phone sends UTC, so Friday morning's was kept as Thursday's."""
+    from app.health.gym_effort import _aware
+
+    text = str(stamp or "")
+    at = _aware(text) if re.search(r"(?:Z|[+-]\d\d:?\d\d)$", text.strip()) else None
+    return at.astimezone(clock.get_zone(siris.settings.timezone)).date().isoformat() if at else None
 
 
 def find(siris: "SirisAI", since: date, until: date) -> tuple[list[dict[str, Any]], str]:
@@ -111,6 +120,9 @@ def find(siris: "SirisAI", since: date, until: date) -> tuple[list[dict[str, Any
             for month in _months(since, until):
                 found.extend(client.gym_sessions(month))
             picked = [s for s in found if since.isoformat() <= _day(s) <= until.isoformat()]
+            # One SirisOS doesn't have, or has on another day, that was sent here when it was saved (NEXT_VERSION).
+            days, ids = {_day(s) for s in picked}, {str(s.get("id")) for s in found}
+            picked += [s for s in _local(siris) if since.isoformat() <= _day(s) <= until.isoformat() and _day(s) not in days and str(s.get("id")) not in ids]
             return sorted(picked, key=lambda s: str(s.get("started_at")), reverse=True), "sirisos"
         except Exception as exc:  # noqa: BLE001 - fall back to what's kept here
             logger.info("Couldn't read SirisGym's workouts from SirisOS: %s", exc)

@@ -320,6 +320,35 @@ def _tag_earlier(siris: "SirisAI", text: str) -> "QuickPlan | None":
     return QuickPlan("health_sleep_tag", {"tag": found[0], "date": on.isoformat(), **({} if yes else {"on": False})}, f"Okay, the night of {when} is tagged: {name}." if yes else f"Okay, the night of {when} counts as one without: {name}.")
 
 
+_TAGS = re.compile(r"^(?:tag|mark) (?P<w>last night|yesterday|today|tonight|my sleep) (?:as|with|for) (?P<a>.+)$|^(?:add|put|log|set) (?:the |a |my )?(?:sleep )?tags? (?:for |of )?(?P<b>.+?)(?: (?:to|for|on) (?P<w2>last night|yesterday|today|tonight|my sleep))?$|"
+                   r"^(?:add|put|log) (?P<c>.+?) as (?:a )?(?:sleep )?tags?(?: (?:to|for|on) (?P<w3>last night|yesterday|today|tonight|my sleep))?$|^(?:sleep )?tags? (?P<d>.+?) (?:to|for|on) (?P<w4>last night|yesterday|today|tonight|my sleep)$", re.I)
+
+
+def _tags(siris: "SirisAI", text: str) -> "Several | QuickPlan | None":
+    """"Tag last night with no Sleepbuds and woke with a headache", "add the sleep tag stressed" (NEXT_VERSION): these went to the
+    model, which wrote the calls out as its answer."""
+    from app.cortex.later import Several
+    from app.cortex.quick import QuickPlan
+    from app.health import sleep_tags
+
+    m = _TAGS.match(text)
+    if m is None or siris.tools.get("health_sleep_tag") is None:
+        return None
+    said, when = next(m.group(k) for k in "abcd" if m.group(k)), next((m.group(k) for k in ("w", "w2", "w3", "w4") if m.group(k)), "last night")
+    today = when.lower() in ("today", "tonight")
+    one = sleep_tags.meant(said)
+    found = [one] if one else [sleep_tags.meant(t) for t in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+plus\s+", said)]
+    if None in found or len(found) > 8:
+        return None
+    steps = [QuickPlan("health_sleep_tag", {"tag": f[0], **({} if f[1] else {"on": False}), **({"today": True} if today else {})}, f"Okay, {sleep_tags.label(f[0]).lower()} is tagged.") for f in found if f]
+    names = [("" if f[1] else "not ") + sleep_tags.label(f[0]).lower() for f in found if f]
+    reply = f"Okay, {'today' if today else 'last night'} is tagged: {', '.join(names)}."
+    if len(steps) == 1:
+        steps[0].reply = reply
+        return steps[0]
+    return Several(steps, reply)
+
+
 def _tag(siris: "SirisAI", text: str) -> "QuickPlan | None":
     """"Tag last night as busy mind", "I had a blocked nose last night" (4.93.0, app/health/sleep_tags.py)."""
     from app.cortex.quick import QuickPlan
@@ -362,7 +391,7 @@ def plan(siris: "SirisAI", text: str, now: datetime | None = None) -> "QuickPlan
         return found
     if found := dated.plan(siris, text, now):   # 4.89.0: another day, every week, an alarm, a snooze
         return found
-    return _cancel(siris, text) or _add(siris, text) or _tick(siris, text) or _clear(siris, text) or _tag(siris, text) or _tag_earlier(siris, text)
+    return _cancel(siris, text) or _add(siris, text) or _tick(siris, text) or _clear(siris, text) or _tag(siris, text) or _tag_earlier(siris, text) or _tags(siris, text)
 
 
 __all__ = ["items", "length", "plan", "the_list", "timers_left"]

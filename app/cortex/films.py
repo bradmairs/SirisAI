@@ -18,7 +18,7 @@ _LONG = _rx(rf"how long (?:is|does) {_T.format('t')}(?: (?:run|go)(?: for)?)?|wh
 _CAST = _rx(rf"who(?:'s| is| was| stars| acts| plays) in {_T.format('t')}|who (?P<by>directed|made) {_T.format('u')}")
 _GOOD = _rx(rf"(?:is|was) {_T.format('t')} (?:any good|good|worth (?:watching|a watch|seeing)|supposed to be good)|what(?:'s| is) {_T.format('u')} rated|what(?:'s| is) the rating (?:for|of) {_T.format('v')}|how (?:good|well rated) is {_T.format('w')}")
 _ABOUT = _rx(rf"what(?:'s| is) {_T.format('t')} about|what happens in {_T.format('u')}")
-_SEASONS = _rx(rf"how many seasons (?:of {_T.format('t')} are there|(?:are there of|does|has) {_T.format('u')}(?: have| got)?)|(?:has|is) {_T.format('v')} (?:finished for good|ended|over for good|been cancelled)")
+_SEASONS = _rx(rf"how many (?:seasons|series) (?:of {_T.format('t')} (?:are there|have there been|is there)(?: now| so far)?|(?:are there (?:of|in|for)|does|has|did) {_T.format('u')}(?: have| got| had| run for)?(?: now| so far)?)|(?:has|is) {_T.format('v')} (?:finished for good|ended|over for good|been cancelled)")
 _NOT_ONE = re.compile(r"^(?:it|that|this|he|she|they|my|the (?:house|kitchen|lounge|drive|trip|way|walk|meeting|day|week)|today|tomorrow|everyone|anyone|someone|there|here|you|i|we)\b", re.I)
 
 
@@ -30,7 +30,9 @@ def _title(siris: "SirisAI", m: re.Match[str]) -> str | None:
     if name is None or siris.tools.get("title_facts") is None or _NOT_ONE.match(got[name]):
         return None
     title = got[name].strip(" ,.")
-    return title if got.get(f"{name}k") or title_facts.known(siris, title) else None
+    # Only a show has seasons, so one that isn't in the library is looked up, not guessed at by the model (NEXT_VERSION).
+    show = m.re is _SEASONS and name in ("t", "u") and not re.search(r"\b(?:year|football|sport|afl|nfl|nba|ipl)\b", title, re.I)
+    return title if show or got.get(f"{name}k") or title_facts.known(siris, title) else None
 
 
 def _called(r: dict[str, Any]) -> str:

@@ -437,6 +437,39 @@ def _episodes(siris: "SirisAI", m: re.Match[str]) -> Instant:
     return Instant([("sonarr_calendar", {"days_ahead": 7})], say)
 
 
+_COMING = _rx(r"what(?:'s| is|'s new and| new things are| films and shows are|(?: new)? (?:films|movies) are) (?:coming out|out|being released|releasing)(?: (?:this|in the next|over the next) week)")
+
+
+def _coming(siris: "SirisAI", m: re.Match[str]) -> Instant | None:
+    """"What's coming out this week?" (NEXT_VERSION): the shows and films Sonarr and Radarr follow, by the day where you live."""
+    today, zone = _now(siris).date(), clock.get_zone(siris.settings.timezone)
+    films_only = bool(re.search(r"\b(?:films|movies) are\b", m.group(0), re.I)) and "shows" not in m.group(0).lower()
+
+    def on(stamp: Any) -> date | None:
+        try:
+            at = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return at.astimezone(zone).date() if at.tzinfo and (at.hour or at.minute) else at.date()
+
+    def say(*found: Any) -> str:
+        shows, films = [], []
+        for r in (r for f in found if f is not None for r in _rows(f)):
+            if r.get("series_title"):
+                if (day := on(r.get("air_date"))) and today <= day <= today + timedelta(days=7):
+                    shows.append((day, f"{r['series_title']} {_day(day, today)}"))
+            elif r.get("title"):
+                near = sorted((d, w) for k, w in (("in_cinemas", "in cinemas"), ("digital_release", "to watch at home"), ("physical_release", "on disc")) if (d := on(r.get(k))) and today <= d <= today + timedelta(days=7))
+                if near:
+                    films.append((near[0][0], f"{r['title']} {near[0][1]} {_day(near[0][0], today)}"))
+        parts = [f"{what}: {_some(list(dict.fromkeys(t for _, t in sorted(rows))), 6)}." for what, rows in (("Shows", shows), ("Films", films)) if rows]
+        return " ".join(parts) or f"Nothing {'' if films_only else 'you follow '}is out in the next week."
+
+    calls: list[tuple[str, dict[str, Any]]] = [*([] if films_only else [("sonarr_calendar", {"days_ahead": 7})]), ("radarr_calendar", {"days_ahead": 7})]
+    calls = [c for c in calls if siris.tools.get(c[0]) is not None]
+    return Instant(calls, say, optional=len(calls) > 1) if calls else None
+
+
 def _downloads(siris: "SirisAI", m: re.Match[str]) -> Instant:
     def say(films: Any, shows: Any) -> str:
         if films is None and shows is None:
@@ -1272,6 +1305,7 @@ _SHAPES: list[tuple[str, re.Pattern[str], Callable[["SirisAI", re.Match[str]], I
     ("plex", _PLEX, _plex),
     ("watched", _WATCHED, _watched),
     ("episodes", _EPISODES, _episodes),
+    ("what is coming out", _COMING, _coming),
     ("downloads", _DOWNLOADS, _downloads),
     ("email", _EMAIL, _email),
     ("waiting", _WAITING, lambda s, m: _waiting(s, m, "waiting_on")),
