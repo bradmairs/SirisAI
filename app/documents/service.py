@@ -391,6 +391,10 @@ def _serialize(row: Document, full: bool = False) -> dict[str, Any]:
         "id": row.id, "added_at": row.added_at.isoformat(), "filename": row.filename, "title": row.title, "kind": row.kind,
         "sender": row.sender, "summary": row.summary, "due": json.loads(row.due or "[]"), "note_title": row.note_title,
     }
+    if row.kind == "receipt":
+        from app.documents import receipt_total
+
+        out |= receipt_total.of(row.title, row.summary, row.text)
     if full:
         out["text"] = row.text
     return out
