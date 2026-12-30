@@ -17,7 +17,7 @@ import base64
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.core import clock
@@ -424,6 +424,16 @@ def note(title: str = Query(min_length=1, max_length=200), siris: SirisAI = Depe
     if found is None:
         raise HTTPException(status_code=404, detail=f"No note called {title!r}.")
     return found
+
+
+@router.get("/picture")
+def picture(name: str = Query(min_length=1, max_length=400), siris: SirisAI = Depends(get_siris)) -> FileResponse:
+    """NEXT_VERSION: a picture a note embeds (`![[photo.jpg]]`), by the name or path in the note, for SirisOS to show it there."""
+    path = _brain(siris).picture(name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="That picture isn't in Siris.")
+    return FileResponse(path, media_type=SecondBrainClient.PICTURES[path.suffix.lower()], headers={
+        "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'"})
 
 
 @router.post("/not-related")
