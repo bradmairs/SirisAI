@@ -5016,7 +5016,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "decision, advice or learning; there may be more.",
+          "description": "decision or review; there may be more.",
           "title": "Kind",
           "type": "string"
         },

@@ -1186,7 +1186,7 @@ class RegisterSource(_Model):
 
 class RegisterDraft(_Model):
     id: str
-    kind: str = Field(description="decision, advice or learning; there may be more.")
+    kind: str = Field(description="decision or review; there may be more.")
     status: Literal["waiting", "completed", "changed", "declined"]
     fields: dict[str, str] = Field(description="What's known, by field name. Only what was said.")
     missing: list[str] = Field(default_factory=list, description="Fields to ask for.")

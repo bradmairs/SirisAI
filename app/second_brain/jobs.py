@@ -469,7 +469,7 @@ def file_debrief(siris: "SirisAI", day: date, project: str = "", decided: str = 
         decision = brain.decide(parts["decided"], project=project.strip(), source="Friday debrief")
     from app.register import notice
 
-    notice.debrief(siris, day, project.strip(), parts.get("decided", ""), parts.get("differently", ""))
+    notice.debrief(siris, day, project.strip(), parts.get("decided", ""))
     asked = dict(siris.state.get(DEBRIEF_KEY) or {})
     asked["answered"] = day.isoformat()
     siris.state.set(DEBRIEF_KEY, asked)
