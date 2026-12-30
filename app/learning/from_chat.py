@@ -125,14 +125,14 @@ class CouldNotRead(RuntimeError):
     """The model was down or busy: the conversation stays unread, to be read later."""
 
 
-async def _ask(siris: "SirisAI", text: str) -> dict[str, Any] | None:
+async def _ask(siris: "SirisAI", text: str, instructions: str = INSTRUCTIONS, schema: dict[str, Any] = SCHEMA) -> dict[str, Any] | None:
     """The model that describes pictures reads conversations best of the local ones: on Brad's own "learn from this" it
     found the right lesson each time, where the chat model (llama3.1:8b) missed it half the time and filed what was on
     Plex, and gemma4 once got it backwards. It's usually loaded already, and it's only ever a local model."""
     llm = local.client(siris)
     if llm is None:
         return None
-    extra: dict[str, Any] = {"format": SCHEMA, "options": {"temperature": 0.2, "num_ctx": 8192}}
+    extra: dict[str, Any] = {"format": schema, "options": {"temperature": 0.2, "num_ctx": 8192}}
     reader = siris.settings.vision_model if not siris.settings.vision_base_url else ""
     if reader:
         extra |= {"model": reader, "think": False}
@@ -140,7 +140,7 @@ async def _ask(siris: "SirisAI", text: str) -> dict[str, Any] | None:
     for wait in (0, *RETRY_SECONDS):
         await asyncio.sleep(wait)
         try:
-            reply = await llm.generate([{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}], **extra)
+            reply = await llm.generate([{"role": "system", "content": instructions}, {"role": "user", "content": text}], **extra)
             found = json.loads(reply.text or "")
         except Exception:  # noqa: BLE001
             logger.warning("Reading a conversation with %s failed", reader or "the chat model", exc_info=True)

@@ -102,6 +102,9 @@ async def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, A
     from app.learning import from_chat
 
     await from_chat.learn_from_quiet(siris, learn_from)
+    from app.register import notice
+
+    await notice.read_quiet(siris, learn_from)
     return done
 
 

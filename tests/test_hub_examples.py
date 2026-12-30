@@ -101,6 +101,18 @@ def produced(client: TestClient) -> dict[str, Any]:
         out["widgets"] = client.get("/siris/hub/v1/widgets", headers=h).json()
         out["protocol_preview"] = client.get("/siris/hub/v1/protocols/lockdown", headers=h).json()
         out["protocol_run_request"] = {"confirmed": True}
+        from app.register import drafts as register
+
+        siris.state.delete(register.KEY)
+        register.add(siris, "decision", {"description": "We're going with twin 450 culverts at the Example Creek crossing.", "project": "Example Creek Crossing"},
+                     "We're going with twin 450 culverts at the Example Creek crossing.",
+                     {"type": "chat", "label": "A chat with SirisAI", "date": "2026-12-30", "ref": "chat-1"})
+        out["register_drafts"] = client.get("/siris/hub/v1/register/drafts", headers=h).json()
+        out["register_answer_request"] = {"outcome": "completed", "entry_id": "entry-1", "fields": {
+            "date": "2026-12-30", "project": "Example Creek Crossing", "description": "Twin 450 culverts at the crossing", "action": "Update the drawings"}}
+        out["register_answer"] = client.post(f"/siris/hub/v1/register/drafts/{out['register_drafts']['drafts'][0]['id']}",
+                                             json=out["register_answer_request"], headers=h).json()
+        siris.state.delete(register.KEY)
         for saved in siris.protocols.list():   # only the built-ins, whatever other tests saved
             siris.protocols.delete(saved["name"])
         out["protocols"] = client.get("/siris/hub/v1/protocols", headers=h).json()

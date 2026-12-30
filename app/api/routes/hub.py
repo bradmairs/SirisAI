@@ -25,6 +25,8 @@ screen, daily brief, search, inbox and controls on.
     POST /siris/hub/v1/fix                      {title, body, app}: Fix it on a SirisOS problem card (4.37)
     GET  /siris/hub/v1/done-for-you?days=7      what SirisAI did on its own, what can be undone, and fixes it learned (4.38)
     POST /siris/hub/v1/done-for-you/undo        {number}: undo one of them (within 2 hours)
+    GET  /siris/hub/v1/register/drafts          entries SirisAI drafted for the work register (docs/work-register.md)
+    POST /siris/hub/v1/register/drafts/{id}     {outcome, entry_id?, fields?}: what became of one
     GET  /siris/hub/v1/on-this-day?limit=5      Siris notes from this time a year ago (4.38)
     PUT  /siris/hub/v1/presence/phones          the phones added from SirisOS that count as home (4.4)
     GET  /siris/hub/v1/reminders                pending reminders ("remind me at 7")
@@ -80,10 +82,10 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -1129,9 +1131,35 @@ async def hub_meetings_learn(body: MeetingLearnRequest, siris: SirisAI = Depends
 
     if compose._guest(siris)[0]:  # noqa: SLF001
         raise HTTPException(status_code=409, detail="Guest mode is on: nothing is written to Siris.")
+    from app.register import notice
+
+    await asyncio.to_thread(notice.meeting, siris, body.title, body.date, body.project, body.minutes, body.transcript)
     if siris.second_brain is None:
         raise HTTPException(status_code=503, detail="Siris (the second brain) isn't set up.")
     try:
         return await meetings.learn(siris, body.title, body.date, body.project, body.minutes, body.transcript)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+@router.get("/register/drafts", response_model=c.RegisterDrafts)
+def hub_register_drafts(status: Literal["waiting", "completed", "changed", "declined", "all"] = "waiting", siris: SirisAI = Depends(get_siris)) -> c.RegisterDrafts:
+    """Work decisions, advice and learnings SirisAI noticed, newest first, for the register SirisOS keeps."""
+    from app.register import drafts
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        return c.RegisterDrafts(guest_mode=True)
+    return c.RegisterDrafts(on=siris.settings.work_register, drafts=drafts.listing(siris, status))
+
+
+@router.post("/register/drafts/{draft_id}", response_model=c.RegisterDraft)
+def hub_register_answer(body: c.RegisterAnswer, draft_id: str = Path(max_length=40), siris: SirisAI = Depends(get_siris)) -> c.RegisterDraft:
+    """What became of a draft, so the same thing isn't suggested again. Can be sent again: the last one counts."""
+    from app.register import drafts
+
+    if compose._guest(siris)[0]:  # noqa: SLF001
+        raise HTTPException(status_code=403, detail="Not in guest mode.")
+    done = drafts.answer(siris, draft_id, body.outcome, body.entry_id, body.fields)
+    if done is None:
+        raise HTTPException(status_code=404, detail="No such draft.")
+    return c.RegisterDraft(**done)
