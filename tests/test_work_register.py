@@ -102,21 +102,21 @@ def test_a_review(siris, monkeypatch) -> None:
 LESSON = "I learned that the culvert survey should have come first at Example Creek."
 
 
-def test_learnings_and_advice_go_to_the_notes_once_and_not_the_register(siris, monkeypatch) -> None:
+def test_advice_goes_to_the_register_and_a_learning_to_the_notes(siris, monkeypatch) -> None:
     advice, home = "Sam from the council told me the outfall needs a flap valve.", "I learned that the kitchen tap needs a new washer every year."
-    chat(siris, monkeypatch, LESSON, advice, found=[entry("learning", LESSON, LESSON), entry("advice", advice, advice)])
-    assert drafts.listing(siris) == []
+    chat(siris, monkeypatch, LESSON, advice, found=[entry("learning", LESSON, LESSON), entry("advice", "The outfall needs a flap valve.", advice, person="Sam", company="council", role="Engineer")])
+    [d] = drafts.listing(siris)
+    assert d["kind"] == "advice" and d["fields"]["person"] == "Sam" and d["fields"]["company"] == "council" and "role" in d["optional"] and d["missing"] == ["area", "topic"]
     filed: list[dict] = []
     monkeypatch.setattr(siris.second_brain, "learn", lambda items: filed.extend(items) or [{"title": i["title"], "action": "updated"} for i in items])
-    messages = [{"role": "user", "content": t} for t in (LESSON, advice, home)]
-    facts = [{"about": a, "text": t, "quote": t} for a, t in ((PROJECT, LESSON), ("Flap Valves", advice), ("Kitchen", home))]
-    found = from_chat._clean({"facts": facts}, {PROJECT.lower(): PROJECT, "kitchen": "Kitchen"}, messages)
+    facts = [{"about": a, "text": t, "quote": t} for a, t in ((PROJECT, LESSON), ("Kitchen", home))]
+    found = from_chat._clean({"facts": facts}, {PROJECT.lower(): PROJECT, "kitchen": "Kitchen"}, [{"role": "user", "content": t} for t in (LESSON, home)])
     from_chat.keep(siris, found, "a chat")
-    assert [(i["title"], i.get("folder"), i.get("inbox_if_new")) for i in filed] == [(PROJECT, "Work", None), ("Flap Valves", "Work", None), ("Kitchen", None, True)]
-    assert filed[0]["content"] == f"**Lesson:** {LESSON}" and filed[1]["content"] == advice
+    assert [(i["title"], i.get("folder"), i.get("inbox_if_new")) for i in filed] == [(PROJECT, "Work", None), ("Kitchen", None, True)]
+    assert filed[0]["content"] == f"**Lesson:** {LESSON}"
 
 
-def test_what_4_138_0_drafted_for_the_other_kinds_is_left_out(siris) -> None:
+def test_a_learning_4_138_0_drafted_is_left_out(siris) -> None:
     siris.state.set(drafts.KEY, [{"id": "reg_old", "kind": "learning", "status": "waiting", "fields": {"learning": LESSON}, "quote": LESSON}])
     assert drafts.listing(siris, "all") == [] and drafts.answer(siris, "reg_old", "declined") is None
     assert drafts.add(siris, "decision", {"description": SAID}, SAID, {"type": "chat", "label": "x", "date": "", "ref": ""})

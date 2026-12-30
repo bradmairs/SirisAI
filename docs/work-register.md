@@ -1,13 +1,14 @@
 # The work register: how SirisAI and SirisOS talk
 
-SirisOS keeps the register. SirisAI drafts two kinds for it: decisions, and reviews and checks. Learnings and advice go to Siris notes instead
-(4.138.1, Brad's choice), so none come here; SirisOS still holds the ones it imported.
+SirisOS keeps the register. SirisAI drafts three kinds for it: decisions, advice, and reviews and checks. From NEXT_VERSION it also finds
+decisions and advice already written in the Siris (Obsidian) notes. New learnings go to Siris notes, so none come here; SirisOS still
+holds the ones it imported.
 
 The flow: SirisAI notices something that belongs in it and drafts what it
 can. SirisOS asks for the rest on Home, keeps the entry, and tells SirisAI what became of the draft.
 
 Models: `RegisterDrafts`, `RegisterDraft` and `RegisterAnswer` in `app/hub/contract.py`. Examples:
-`contracts/hub-v1/examples/register_*.json`. From SirisAI 4.138.0 (which also sent `learning` and `advice`; ignore those); an older one answers 404, so show nothing then.
+`contracts/hub-v1/examples/register_*.json`. From SirisAI 4.138.0 (4.138.1 sent no `advice`); an older one answers 404, so show nothing then.
 
 ## Reading drafts
 
@@ -15,12 +16,14 @@ Models: `RegisterDrafts`, `RegisterDraft` and `RegisterAnswer` in `app/hub/contr
 
 - `kind` and `fields`: what's known, by field name (below). Only what was really said or written.
 - `missing`: fields to ask for. `optional`: fields that can stay empty or are filled in later (a review, closing it out).
-- `quote`: the words it came from. `source`: `type`, `label` to show, the `date` it was noticed, and for a chat its id in `ref`.
+- `quote`: the words it came from. `source`: `type`, `label` to show, the `date` it was noticed, and in `ref` a chat's id or a note's title.
+  With `type` `note`, link to that note in Siris; `date` is then the day it was written.
 - `on` is false when it's turned off; `guest_mode` is true, with no drafts, while guest mode is on.
 
 | kind | always there | asked for (`missing`) | `optional` |
 |---|---|---|---|
 | `decision` | `description` | `date`, `project`, `action` | `reviewed_by`, `reviewed_date`, `closed_out` |
+| `advice` | `advice` | `date`, `area`, `topic`, `person` | `sector`, `role`, `company`, `source`, `examples`, `project` |
 | `review` | `topic` (what was reviewed) | `date`, `project`, `reviewer`, `outcome` | `client`, `project_stage` |
 
 The register's own fields are SirisOS's to decide. If they change, map these names onto them, and ignore a kind or field you
@@ -54,5 +57,13 @@ SirisAI then never drafts the same thing again, whether it was completed or decl
 ## Where SirisAI notices things
 
 Chats that have gone quiet for half an hour, the Friday debrief, decisions written down by hand (`/siris/brain/capture`, kind
-`decision`) that are about work, and the decisions in meeting minutes. Reviews come from chats only. The rules are in `app/register/notice.py`. It's on by default;
+`decision`) that are about work, and the decisions in meeting minutes. Reviews come from chats only.
+The rules are in `app/register/notice.py`.
+
+And from NEXT_VERSION, his Siris notes (`app/register/from_notes.py`): the Work folder, the People notes and the Decision Log's work
+decisions. They're looked at every ten minutes, and a note is read again only when it has changed and been left alone for half an hour. The
+first read brings what's there already, so several drafts can arrive at once: ask about a few at a time. For advice, `topic` is the note's
+title. When `person` was a pronoun or missing in the note, it's in `missing`.
+
+It's all on by default;
 `SIRISAI_WORK_REGISTER=false` turns it off.

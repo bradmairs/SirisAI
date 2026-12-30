@@ -1,11 +1,11 @@
 """Drafts for the work register (4.138.0).
 
-SirisOS keeps a register of work decisions, and reviews and checks. SirisAI notices one, drafts what was really said and
+SirisOS keeps a register of work decisions, advice, and reviews and checks. SirisAI notices one, drafts what was really said and
 lists what's missing; SirisOS asks for that on Home, keeps the entry, and says here what became of the draft, so the same
-thing isn't suggested again. Learnings and advice go to his Siris notes instead (app/learning/from_chat.py). How the two talk is written down in docs/work-register.md.
+thing isn't suggested again. Learnings go to his Siris notes instead (app/learning/from_chat.py). How the two talk is written down in docs/work-register.md.
 
 SirisAI raises no card and sends no push for a draft: SirisOS does the asking, so one decision never brings two prompts.
-What notices things is app/register/notice.py. Drafts stay on this machine.
+What notices things is app/register/notice.py, and app/register/from_notes.py for his Siris notes. Drafts stay on this machine.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ _lock = threading.Lock()
 # kind: (the field that says what it is, the others to ask for, the ones that can wait or stay empty)
 KINDS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "decision": ("description", ("date", "project", "action"), ("reviewed_by", "reviewed_date", "closed_out")),
+    "advice": ("advice", ("date", "area", "topic", "person"), ("sector", "role", "company", "source", "examples", "project")),
     "review": ("topic", ("date", "project", "reviewer", "outcome"), ("client", "project_stage")),
 }
 _COMMON = frozenset("the and for with that this from was were are will have has had been not but you our its they them then than because decided decision "
@@ -53,7 +54,7 @@ def alike(a: dict[str, Any], b: dict[str, Any]) -> bool:
         return False
     for x in {_main(a), a["quote"]}:
         for y in {_main(b), b["quote"], b.get("noticed_as") or ""}:
-            if not x or not y or _numbers(x) and _numbers(y) and _numbers(x) != _numbers(y):
+            if not x or not y or not (_numbers(x) <= _numbers(y) or _numbers(y) <= _numbers(x)):
                 continue
             wx, wy = _words(x), _words(y)
             if wx == wy and wx or min(len(wx), len(wy)) >= 3 and len(wx & wy) / min(len(wx), len(wy)) >= 0.75:
@@ -62,7 +63,7 @@ def alike(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def _all(siris: "SirisAI") -> list[dict[str, Any]]:
-    return [r for r in siris.state.get(KEY) or [] if r["kind"] in KINDS]   # 4.138.0 drafted learnings and advice too
+    return [r for r in siris.state.get(KEY) or [] if r["kind"] in KINDS]   # 4.138.0 drafted learnings too
 
 
 def _keep(siris: "SirisAI", rows: list[dict[str, Any]]) -> None:

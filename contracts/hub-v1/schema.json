@@ -5016,7 +5016,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "decision or review; there may be more.",
+          "description": "decision, advice or review; there may be more.",
           "title": "Kind",
           "type": "string"
         },
@@ -5125,7 +5125,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "description": "chat, debrief, decision_log or meeting; there may be more.",
+          "description": "chat, debrief, decision_log, meeting or note; there may be more.",
           "title": "Type",
           "type": "string"
         },
@@ -5136,13 +5136,13 @@
         },
         "date": {
           "default": "",
-          "description": "The day it was noticed (YYYY-MM-DD), a good first suggestion when the entry's own date is missing.",
+          "description": "The day it was noticed (YYYY-MM-DD), or written for a note: a good first suggestion when the entry's own date is missing.",
           "title": "Date",
           "type": "string"
         },
         "ref": {
           "default": "",
-          "description": "The conversation's id, for a chat.",
+          "description": "The conversation's id, for a chat. The note's title, for a note.",
           "title": "Ref",
           "type": "string"
         }
