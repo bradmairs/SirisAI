@@ -25,6 +25,14 @@ numbers it, writes the changelog section and README milestone, tags
 Never tag by hand. (The history before 2026-11-22 was renumbered; each
 CHANGELOG section notes its old number.)
 
+## GitHub checks: light, and on Linux only
+
+**Only light Linux checks on GitHub** (Brad's rule, 2026-12-31: don't use its free limit up too fast). `ubuntu` machines only,
+never macOS, Windows or a larger runner; Apple builds stay on Xcode Cloud. Don't repeat a check: main skips the ones the same
+files passed in their pull request (`scripts/ci_tested.sh`). Run
+the suite here first, so one push is enough. The fault tests (`faults.yml`) run weekly: don't start them after
+each release, only for a change to how an outside service is read.
+
 ## Merging: automatic
 
 Merge your own PRs to `main` yourself, without asking, once CI is green
