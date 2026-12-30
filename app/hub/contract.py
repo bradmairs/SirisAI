@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
 
@@ -1174,7 +1174,47 @@ class OnThisDay(_Model):
     notes: list[OnThisDayNote] = Field(default_factory=list)
 
 
+# -- the work register (docs/work-register.md) -----------------------------------------------------------------------
+
+
+class RegisterSource(_Model):
+    type: str = Field(description="chat, debrief, decision_log or meeting; there may be more.")
+    label: str = Field(description="Where it came from, in words to show.")
+    date: str = Field("", description="The day it was noticed (YYYY-MM-DD), a good first suggestion when the entry's own date is missing.")
+    ref: str = Field("", description="The conversation's id, for a chat.")
+
+
+class RegisterDraft(_Model):
+    id: str
+    kind: str = Field(description="decision, advice or learning; there may be more.")
+    status: Literal["waiting", "completed", "changed", "declined"]
+    fields: dict[str, str] = Field(description="What's known, by field name. Only what was said.")
+    missing: list[str] = Field(default_factory=list, description="Fields to ask for.")
+    optional: list[str] = Field(default_factory=list, description="Fields that can stay empty, or are filled in later.")
+    quote: str = Field(description="The words it was drafted from.")
+    source: RegisterSource
+    created_at: str
+    updated_at: str
+    entry_id: str | None = Field(None, description="SirisOS's own id for the entry, once there is one.")
+
+
+class RegisterDrafts(_Model):
+    guest_mode: bool = False
+    on: bool = True
+    drafts: list[RegisterDraft] = Field(default_factory=list)
+
+
+class RegisterAnswer(_Model):
+    outcome: Literal["completed", "changed", "declined"]
+    entry_id: str | None = Field(None, max_length=80)
+    fields: dict[Annotated[str, Field(max_length=60)], Annotated[str, Field(max_length=5000)]] | None = Field(
+        None, max_length=40, description="The entry as he left it.")
+
+
 ENDPOINTS: dict[str, type[BaseModel]] = {
+    "register_drafts": RegisterDrafts,
+    "register_answer_request": RegisterAnswer,
+    "register_answer": RegisterDraft,
     "info": HubInfo,
     "lists": HomeLists,
     "forecast_hourly": HourlyForecast,

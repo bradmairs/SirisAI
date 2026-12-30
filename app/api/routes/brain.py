@@ -132,8 +132,11 @@ def _capture(request: CaptureRequest, siris: SirisAI, transcript: str = "", audi
     if request.kind == "decision":
         if not text:
             raise HTTPException(status_code=422, detail="A decision needs some text.")
-        return {"saved": True, **brain.decide(text, why=request.why.strip(), project=request.project.strip(),
-                                              source="capture")}
+        saved = brain.decide(text, why=request.why.strip(), project=request.project.strip(), source="capture")
+        from app.register import notice
+
+        notice.written(siris, text, request.project.strip())
+        return {"saved": True, **saved}
     tags = {"capture", *[t.strip().lower() for t in request.tags if t.strip()]}
     title = request.title.strip() or (capture_title(text, url) if text or url else f"{'Voice memo' if audio else 'Photo'} {clock.now_local(siris.settings.timezone):%Y-%m-%d %H:%M}")
     content = text or url

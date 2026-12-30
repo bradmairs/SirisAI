@@ -1,0 +1,27 @@
+{
+  "id": "reg_830c42ffaf",
+  "kind": "decision",
+  "status": "completed",
+  "fields": {
+    "date": "2026-12-30",
+    "project": "Example Creek Crossing",
+    "description": "Twin 450 culverts at the crossing",
+    "action": "Update the drawings"
+  },
+  "missing": [],
+  "optional": [
+    "reviewed_by",
+    "reviewed_date",
+    "closed_out"
+  ],
+  "quote": "We're going with twin 450 culverts at the Example Creek crossing.",
+  "source": {
+    "type": "chat",
+    "label": "A chat with SirisAI",
+    "date": "2026-12-30",
+    "ref": "chat-1"
+  },
+  "created_at": "2026-12-30T04:24:40+00:00",
+  "updated_at": "2026-12-30T04:24:40+00:00",
+  "entry_id": "entry-1"
+}

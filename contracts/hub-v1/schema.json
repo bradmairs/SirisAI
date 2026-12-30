@@ -3,6 +3,15 @@
   "title": "SirisAI hub contract",
   "version": "1",
   "endpoints": {
+    "register_drafts": {
+      "$ref": "#/$defs/RegisterDrafts"
+    },
+    "register_answer_request": {
+      "$ref": "#/$defs/RegisterAnswer"
+    },
+    "register_answer": {
+      "$ref": "#/$defs/RegisterDraft"
+    },
     "info": {
       "$ref": "#/$defs/HubInfo"
     },
@@ -4944,6 +4953,205 @@
         "tool"
       ],
       "title": "ProtocolStepDef",
+      "type": "object"
+    },
+    "RegisterAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "completed",
+            "changed",
+            "declined"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "entry_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entry Id"
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              "maxProperties": 40,
+              "propertyNames": {
+                "maxLength": 60
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The entry as he left it.",
+          "title": "Fields"
+        }
+      },
+      "required": [
+        "outcome"
+      ],
+      "title": "RegisterAnswer",
+      "type": "object"
+    },
+    "RegisterDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "decision, advice or learning; there may be more.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "waiting",
+            "completed",
+            "changed",
+            "declined"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "What's known, by field name. Only what was said.",
+          "title": "Fields",
+          "type": "object"
+        },
+        "missing": {
+          "description": "Fields to ask for.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "optional": {
+          "description": "Fields that can stay empty, or are filled in later.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Optional",
+          "type": "array"
+        },
+        "quote": {
+          "description": "The words it was drafted from.",
+          "title": "Quote",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/RegisterSource"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "title": "Updated At",
+          "type": "string"
+        },
+        "entry_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SirisOS's own id for the entry, once there is one.",
+          "title": "Entry Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "fields",
+        "quote",
+        "source",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "RegisterDraft",
+      "type": "object"
+    },
+    "RegisterDrafts": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_mode": {
+          "default": false,
+          "title": "Guest Mode",
+          "type": "boolean"
+        },
+        "on": {
+          "default": true,
+          "title": "On",
+          "type": "boolean"
+        },
+        "drafts": {
+          "items": {
+            "$ref": "#/$defs/RegisterDraft"
+          },
+          "title": "Drafts",
+          "type": "array"
+        }
+      },
+      "title": "RegisterDrafts",
+      "type": "object"
+    },
+    "RegisterSource": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "chat, debrief, decision_log or meeting; there may be more.",
+          "title": "Type",
+          "type": "string"
+        },
+        "label": {
+          "description": "Where it came from, in words to show.",
+          "title": "Label",
+          "type": "string"
+        },
+        "date": {
+          "default": "",
+          "description": "The day it was noticed (YYYY-MM-DD), a good first suggestion when the entry's own date is missing.",
+          "title": "Date",
+          "type": "string"
+        },
+        "ref": {
+          "default": "",
+          "description": "The conversation's id, for a chat.",
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "label"
+      ],
+      "title": "RegisterSource",
       "type": "object"
     },
     "Reminder": {
