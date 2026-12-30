@@ -15,9 +15,36 @@ on:
 permissions:
   contents: read
 
+# Brad's rule (2026-12-31): only light checks on Linux here (CLAUDE.md). A newer push to a pull request stops the older
+# push's checks, and main doesn't repeat checks the same files already passed in their pull request.
+concurrency:
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  # On main: were these exact files tested in their pull request? If so the checks below are skipped.
+  tested:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      already: ${{ steps.look.outputs.already }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "already=$(scripts/ci_tested.sh "$GITHUB_SHA" test satellite)" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +76,10 @@ jobs:
           python scripts/bump_version.py check "$base"
 
   satellite:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: satellite

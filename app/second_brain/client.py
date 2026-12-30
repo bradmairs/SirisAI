@@ -193,6 +193,7 @@ class SecondBrainClient:
         self._push_thread: threading.Thread | None = None
         self._pull_thread: threading.Thread | None = None
         self.last_sync_error: str | None = None
+        self._picture_index: tuple[float, dict[str, Path]] = (0.0, {})
         # Batched commits (5.83): with commit_interval > 0, writes are committed together at most
         # that often ("siris: 12 changes -- ..."), instead of one commit per write.
         self._commit_interval = commit_interval
@@ -302,6 +303,47 @@ class SecondBrainClient:
                 n += 1
             target.write_bytes(shrink(data))
         return f"{self.ATTACHMENTS}/{target.name}"
+
+    # What a note's picture can be: an SVG can run code, so it isn't one.
+    PICTURES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
+                ".heic": "image/heic", ".heif": "image/heif"}
+
+    def picture(self, target: str) -> Path | None:
+        """NEXT_VERSION: the picture a note embeds (`![[photo.jpg]]`, or with folders), as Obsidian finds it: that path, else
+        the file of that name wherever it is. None when there isn't one. It's picked from the pictures in the vault, so
+        what's asked for never makes a path; hidden folders (.git, .deleted) and links leading out are left out."""
+        self._maybe_pull()
+        wanted = target.split("|")[0].split("#")[0].strip().replace("\\", "/").strip("/").casefold()
+        if not wanted:
+            return None
+        found = self._pictures()
+        if wanted not in found:
+            found = self._pictures(fresh=True)   # added since it was last looked at
+        path = found.get(wanted) or found.get(wanted.rsplit("/", 1)[-1])
+        return path if path is not None and path.is_file() else None
+
+    def _pictures(self, fresh: bool = False) -> dict[str, Path]:
+        """Every picture in the vault, by its path and by its name (the shortest path wins, as in Obsidian). Looked at
+        again after a minute, and at most every five seconds, so a page of pictures reads the folders once."""
+        at, found = self._picture_index
+        age = time.monotonic() - at
+        if at and age < (5 if fresh else 60):
+            return found
+        root = self.path.resolve()
+        rels: list[tuple[str, Path]] = []
+        for folder, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith((".", "_site"))]
+            for name in names:
+                file = Path(folder) / name
+                if file.suffix.lower() in self.PICTURES and file.resolve().is_relative_to(root):
+                    rels.append((file.relative_to(root).as_posix().casefold(), file))
+        out: dict[str, Path] = {}
+        for rel, file in sorted(rels, key=lambda r: (r[0].count("/"), r[0])):
+            out[rel] = file
+        for rel, file in sorted(rels, key=lambda r: (r[0].count("/"), r[0])):
+            out.setdefault(rel.rsplit("/", 1)[-1], file)
+        self._picture_index = (time.monotonic(), out)
+        return out
 
     def inbox(self) -> dict:
         """What's waiting in 00-Inbox: `memory` (the memory inbox's entries: `id`,
