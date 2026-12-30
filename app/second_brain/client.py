@@ -309,7 +309,7 @@ class SecondBrainClient:
                 ".heic": "image/heic", ".heif": "image/heif"}
 
     def picture(self, target: str) -> Path | None:
-        """NEXT_VERSION: the picture a note embeds (`![[photo.jpg]]`, or with folders), as Obsidian finds it: that path, else
+        """4.140.0: the picture a note embeds (`![[photo.jpg]]`, or with folders), as Obsidian finds it: that path, else
         the file of that name wherever it is. None when there isn't one. It's picked from the pictures in the vault, so
         what's asked for never makes a path; hidden folders (.git, .deleted) and links leading out are left out."""
         self._maybe_pull()

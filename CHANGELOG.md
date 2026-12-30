@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.140.0 — 2026-12-30
+
+- Siris hands SirisOS the pictures in your notes, so a note opened in SirisOS shows them instead of a paperclip and a file name.
+- Only pictures in your notes folder can be asked for: nothing hidden or deleted, and nothing outside it.
+- Lighter checks on GitHub: Linux only, and checks that already passed on a change aren't run again after it's merged.
+
 ## 4.139.0 — 2026-12-30
 
 - **Decisions and advice in your Siris notes go to the work register.** SirisAI reads your Work and People notes and the Decision Log, and drafts what it finds, with the project, person, company and date when the note says so. SirisOS asks you for the rest on Home.

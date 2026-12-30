@@ -428,7 +428,7 @@ def note(title: str = Query(min_length=1, max_length=200), siris: SirisAI = Depe
 
 @router.get("/picture")
 def picture(name: str = Query(min_length=1, max_length=400), siris: SirisAI = Depends(get_siris)) -> FileResponse:
-    """NEXT_VERSION: a picture a note embeds (`![[photo.jpg]]`), by the name or path in the note, for SirisOS to show it there."""
+    """4.140.0: a picture a note embeds (`![[photo.jpg]]`), by the name or path in the note, for SirisOS to show it there."""
     path = _brain(siris).picture(name)
     if path is None:
         raise HTTPException(status_code=404, detail="That picture isn't in Siris.")
