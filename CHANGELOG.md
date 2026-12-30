@@ -8,6 +8,10 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.137.8 — 2026-12-30
+
+- Tests use made-up sample details throughout. Nothing in the app changes.
+
 ## 4.137.7 — 2026-12-29
 
 - **Fuel stays out of Things.** A fuel receipt from an email, a photo or a file is kept with your receipts and adds nothing to Things. A petrol mower or a diesel generator still goes in.
