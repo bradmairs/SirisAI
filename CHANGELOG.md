@@ -8,6 +8,12 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.138.1 — 2026-12-30
+
+- **The register gets decisions, and reviews and checks.** A review SirisAI hears about in a chat is drafted with what was reviewed, who by and what came of it, when you said so.
+- **Work learnings and advice go to your Siris notes** instead of the register: on the project's note when it's about one, otherwise a note in Work. Each is saved once.
+- Any learnings or advice 4.138.0 drafted for the register are dropped from its drafts.
+
 ## 4.138.0 — 2026-12-30
 
 - **Drafts for your work register.** When a work decision, a piece of advice or a lesson comes up, SirisAI drafts an entry for the register in SirisOS, which asks you for what's missing.

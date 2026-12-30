@@ -1,7 +1,7 @@
 # The work register: how SirisAI and SirisOS talk
 
 SirisOS keeps the register. SirisAI drafts two kinds for it: decisions, and reviews and checks. Learnings and advice go to Siris notes instead
-(NEXT_VERSION, Brad's choice), so none come here; SirisOS still holds the ones it imported.
+(4.138.1, Brad's choice), so none come here; SirisOS still holds the ones it imported.
 
 The flow: SirisAI notices something that belongs in it and drafts what it
 can. SirisOS asks for the rest on Home, keeps the entry, and tells SirisAI what became of the draft.

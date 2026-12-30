@@ -259,7 +259,7 @@ def _clean(found: dict[str, Any], known: dict[str, str], messages: list[dict[str
             continue
         if jobs.momentary(item) or jobs.workout_log(item) or jobs.too_thin(item, set(known)) or pointless(item):
             continue
-        # NEXT_VERSION: what he learned on a job or was advised about one is a work note, on the project's note when it's about one.
+        # 4.138.1: what he learned on a job or was advised about one is a work note, on the project's note when it's about one.
         about_job = notice.for_notes(f"{text} {x.get('quote') or ''}")
         if about_job:
             item |= {"folder": "Work", "content": f"**Lesson:** {text}" if about_job == "learning" else text}

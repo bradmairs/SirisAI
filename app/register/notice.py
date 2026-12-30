@@ -1,4 +1,4 @@
-"""Noticing work decisions, and reviews and checks, for the register (4.138.0; learnings and advice left out in NEXT_VERSION).
+"""Noticing work decisions, and reviews and checks, for the register (4.138.0; learnings and advice left out in 4.138.1).
 
 Where they're noticed:
 - a chat, once it's been quiet for half an hour (app/conversation/summaries.py), including a decision SirisAI recorded
