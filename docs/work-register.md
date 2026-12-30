@@ -4,7 +4,7 @@ SirisOS keeps the register (decisions, advice, learnings). SirisAI notices somet
 can. SirisOS asks for the rest on Home, keeps the entry, and tells SirisAI what became of the draft.
 
 Models: `RegisterDrafts`, `RegisterDraft` and `RegisterAnswer` in `app/hub/contract.py`. Examples:
-`contracts/hub-v1/examples/register_*.json`. From SirisAI NEXT_VERSION; an older one answers 404, so show nothing then.
+`contracts/hub-v1/examples/register_*.json`. From SirisAI 4.138.0; an older one answers 404, so show nothing then.
 
 ## Reading drafts
 

@@ -1,4 +1,4 @@
-"""Drafts for the work register (NEXT_VERSION).
+"""Drafts for the work register (4.138.0).
 
 SirisOS keeps a register of work decisions, advice and learnings. SirisAI notices one, drafts what was really said and
 lists what's missing; SirisOS asks for that on Home, keeps the entry, and says here what became of the draft, so the same
