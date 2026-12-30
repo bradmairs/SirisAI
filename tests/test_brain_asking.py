@@ -89,7 +89,7 @@ def test_the_chat_knows_what_was_asked_until_tomorrow(monkeypatch: pytest.Monkey
     siris = _asker()
     siris.state.set(asking.OPEN_KEY, {"date": DAY.isoformat(), "question": "Which GP do you go to?"})
     monkeypatch.setattr("app.core.clock.now_local", lambda tz: _at(12).astimezone(jobs.clock.get_zone(tz)))
-    assert "Which GP do you go to?" in ctx.ContextEngine().build(siris, "Dr Lee at Peck Street")
+    assert "Which GP do you go to?" in ctx.ContextEngine().build(siris, "Dr Lee at Example Street")
     assert "Which GP do you go to?" not in ctx.ContextEngine().build(siris, "what's the time?")
     assert asking.open_question(siris, date(2026, 10, 7)) and not asking.open_question(siris, date(2026, 10, 8))
 

@@ -58,7 +58,7 @@ def test_recall_finds_a_paraphrased_query_via_semantic_similarity(client: TestCl
 
 
 def test_recall_excludes_results_below_the_similarity_floor(client: TestClient) -> None:
-    memory_text = "User's home address is 13 Peck Walk, Alphington, Melbourne."
+    memory_text = "User's home address is 12 Example Walk, Testville, Melbourne."
     query_text = "what's the weather like today?"
     vectors = {
         memory_text: [1.0, 0.0],
@@ -87,7 +87,7 @@ def test_remember_skips_near_duplicate_and_returns_the_existing_entry(client: Te
 
 def test_remember_stores_distinct_content_that_isnt_similar_enough(client: TestClient) -> None:
     name_fact = "User's name is Brad"
-    address_fact = "User's home address is 13 Peck Walk, Alphington, Melbourne."
+    address_fact = "User's home address is 12 Example Walk, Testville, Melbourne."
     vectors = {
         name_fact: [1.0, 0.0],
         address_fact: [0.0, 1.0],  # cosine similarity 0.0 -- nowhere near the dedup floor
@@ -134,7 +134,7 @@ def test_find_duplicate_groups_catches_pre_existing_reworded_duplicates_via_simi
     write-time dedup in remember() only prevents *new* duplicates, so
     two independently-inserted near-duplicate rows are exactly what
     find_duplicate_groups() has to catch retroactively."""
-    a, b, c = "User's name is Brad", "user name is Brad", "User's home address is 13 Peck Walk"
+    a, b, c = "User's name is Brad", "user name is Brad", "User's home address is 12 Example Walk"
     no_embeddings_store = _store()
     no_embeddings_store.remember(a, user_id="u-groups-2")
     no_embeddings_store.remember(b, user_id="u-groups-2")

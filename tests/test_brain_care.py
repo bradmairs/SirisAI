@@ -112,26 +112,26 @@ LEASE = "## Updates\n\n### 2026-05-01\nThe lease renews in mid November 2026.\n\
 
 def _clashing(pairs: list[dict]):
     siris = _siris()
-    brain = siris.second_brain = FakeBrain({"Peck Walk": "The lease on Peck Walk renews in mid November 2027.",
-                                            "Renting": "The Peck Walk lease renews in March 2027 each year."})
-    brain.activity_entries = [{"date": "2026-10-06", "line": "🧠 Updated [[Peck Walk]]"}]
-    brain.search_results = [{"title": "Peck Walk"}, {"title": "Renting"}]
+    brain = siris.second_brain = FakeBrain({"Example Walk": "The lease on Example Walk renews in mid November 2027.",
+                                            "Renting": "The Example Walk lease renews in March 2027 each year."})
+    brain.activity_entries = [{"date": "2026-10-06", "line": "🧠 Updated [[Example Walk]]"}]
+    brain.search_results = [{"title": "Example Walk"}, {"title": "Renting"}]
     siris.llm = FakeLLM(json.dumps({"pairs": pairs}))
     return siris, brain
 
 
-PAIR = {"a": "The lease on Peck Walk renews in mid November 2027.", "b": "The Peck Walk lease renews in March 2027",
+PAIR = {"a": "The lease on Example Walk renews in mid November 2027.", "b": "The Example Walk lease renews in March 2027",
         "why": "different renewal dates"}
 
 
 def test_two_notes_that_clash_become_a_card_and_the_answer_goes_on_the_wrong_one() -> None:
     siris, brain = _clashing([PAIR, {"a": "Something nobody ever wrote down", "b": PAIR["b"]}])
-    assert asyncio.run(disagree.check(siris)) == {"read": 1, "raised": ["Peck Walk"]}
+    assert asyncio.run(disagree.check(siris)) == {"read": 1, "raised": ["Example Walk"]}
     cards = [i for i in siris.attention.list() if i["source"] == disagree.SOURCE]
     assert len(cards) == 1 and cards[0]["title"] == "Two notes disagree: different renewal dates"
-    _, said = disagree._first(siris, cards[0], disagree.clashes({"pairs": [PAIR]}, "Peck Walk", brain.notes)[0], "app")
+    _, said = disagree._first(siris, cards[0], disagree.clashes({"pairs": [PAIR]}, "Example Walk", brain.notes)[0], "app")
     assert said == "Noted on Renting" and brain.learned[-1]["title"] == "Renting"
-    assert "March 2027" in brain.learned[-1]["content"] and brain.notes["Renting"].startswith("The Peck Walk lease")
+    assert "March 2027" in brain.learned[-1]["content"] and brain.notes["Renting"].startswith("The Example Walk lease")
 
 
 def test_an_answered_pair_is_not_raised_again() -> None:
@@ -144,8 +144,8 @@ def test_an_answered_pair_is_not_raised_again() -> None:
 
 def test_a_notes_own_history_is_not_a_clash() -> None:
     pair = {"a": "The lease renews in mid November 2026.", "b": "The lease renews in mid November 2027."}
-    assert disagree.clashes({"pairs": [pair]}, "Peck Walk", {"Peck Walk": LEASE}) == []
-    assert disagree.clashes({"pairs": "nonsense"}, "Peck Walk", {"Peck Walk": LEASE}) == []
+    assert disagree.clashes({"pairs": [pair]}, "Example Walk", {"Example Walk": LEASE}) == []
+    assert disagree.clashes({"pairs": "nonsense"}, "Example Walk", {"Example Walk": LEASE}) == []
 
 
 def test_reviews_read_both_lessons_pages() -> None:
