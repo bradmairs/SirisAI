@@ -1,6 +1,6 @@
 # The work register: how SirisAI and SirisOS talk
 
-SirisOS keeps the register. SirisAI drafts three kinds for it: decisions, advice, and reviews and checks. From NEXT_VERSION it also finds
+SirisOS keeps the register. SirisAI drafts three kinds for it: decisions, advice, and reviews and checks. From 4.139.0 it also finds
 decisions and advice already written in the Siris (Obsidian) notes. New learnings go to Siris notes, so none come here; SirisOS still
 holds the ones it imported.
 
@@ -60,7 +60,7 @@ Chats that have gone quiet for half an hour, the Friday debrief, decisions writt
 `decision`) that are about work, and the decisions in meeting minutes. Reviews come from chats only.
 The rules are in `app/register/notice.py`.
 
-And from NEXT_VERSION, his Siris notes (`app/register/from_notes.py`): the Work folder, the People notes and the Decision Log's work
+And from 4.139.0, his Siris notes (`app/register/from_notes.py`): the Work folder, the People notes and the Decision Log's work
 decisions. They're looked at every ten minutes, and a note is read again only when it has changed and been left alone for half an hour. The
 first read brings what's there already, so several drafts can arrive at once: ask about a few at a time. For advice, `topic` is the note's
 title. When `person` was a pronoun or missing in the note, it's in `missing`.

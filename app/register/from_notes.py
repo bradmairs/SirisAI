@@ -1,4 +1,4 @@
-"""Work decisions and advice already written in his Siris notes, for the register (NEXT_VERSION).
+"""Work decisions and advice already written in his Siris notes, for the register (4.139.0).
 
 The notes in Work, what people advised (their notes in People), and the Decision Log's work decisions are read again when
 they change, with the chats that have gone quiet. No model is involved: only plain wording counts ("Advice from Sam at the
