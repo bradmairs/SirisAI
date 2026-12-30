@@ -610,7 +610,7 @@ class Settings(BaseSettings):
     # 4.57: read each conversation once it's been quiet for half an hour and keep its facts, preferences and
     # corrections without being asked (app/learning/from_chat.py).
     learn_from_chats: bool = True
-    # Draft entries for the work register in SirisOS when a work decision, advice or lesson comes up (app/register/).
+    # Draft entries for the work register in SirisOS when a work decision or review comes up (app/register/).
     work_register: bool = True
     # Ask "Remember this?" about what the nightly reflection learned from corrections, rather than just keeping it.
     learning_ask_first: bool = False

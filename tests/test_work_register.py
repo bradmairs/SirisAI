@@ -91,13 +91,35 @@ def test_wording_that_adds_or_flips_anything_is_put_back_to_what_was_said(siris,
     assert drafts.listing(siris)[0]["fields"]["description"] == SAID
 
 
-def test_advice_and_a_lesson(siris, monkeypatch) -> None:
-    chat(siris, monkeypatch, "Sam from the council told me the outfall needs a flap valve.", "I learned yesterday that the culvert survey should have come first.", found=[
-        entry("advice", "The outfall needs a flap valve.", "the outfall needs a flap valve", person="Sam", company="council", role="Engineer"),
-        entry("learning", "The culvert survey should have come first.", "survey should have come first")])
-    lesson, advice = drafts.listing(siris)
-    assert advice["fields"]["person"] == "Sam" and "role" not in advice["fields"] and "company" not in advice["fields"]   # advice has no company
-    assert "date" in lesson["missing"]   # it was yesterday, or before
+def test_a_review(siris, monkeypatch) -> None:
+    said = "Pat reviewed the Example Creek culvert drawings yesterday and wants more cover."
+    chat(siris, monkeypatch, said, found=[entry("review", "The Example Creek culvert drawings", said, reviewer="Pat", outcome="wants more cover", client="Sample Council")])
+    [d] = drafts.listing(siris)
+    assert d["fields"] == {"topic": "The Example Creek culvert drawings", "reviewer": "Pat", "outcome": "wants more cover", "project": PROJECT}   # no client was named
+    assert d["missing"] == ["date"]   # it was yesterday
+
+
+LESSON = "I learned that the culvert survey should have come first at Example Creek."
+
+
+def test_learnings_and_advice_go_to_the_notes_once_and_not_the_register(siris, monkeypatch) -> None:
+    advice, home = "Sam from the council told me the outfall needs a flap valve.", "I learned that the kitchen tap needs a new washer every year."
+    chat(siris, monkeypatch, LESSON, advice, found=[entry("learning", LESSON, LESSON), entry("advice", advice, advice)])
+    assert drafts.listing(siris) == []
+    filed: list[dict] = []
+    monkeypatch.setattr(siris.second_brain, "learn", lambda items: filed.extend(items) or [{"title": i["title"], "action": "updated"} for i in items])
+    messages = [{"role": "user", "content": t} for t in (LESSON, advice, home)]
+    facts = [{"about": a, "text": t, "quote": t} for a, t in ((PROJECT, LESSON), ("Flap Valves", advice), ("Kitchen", home))]
+    found = from_chat._clean({"facts": facts}, {PROJECT.lower(): PROJECT, "kitchen": "Kitchen"}, messages)
+    from_chat.keep(siris, found, "a chat")
+    assert [(i["title"], i.get("folder"), i.get("inbox_if_new")) for i in filed] == [(PROJECT, "Work", None), ("Flap Valves", "Work", None), ("Kitchen", None, True)]
+    assert filed[0]["content"] == f"**Lesson:** {LESSON}" and filed[1]["content"] == advice
+
+
+def test_what_4_138_0_drafted_for_the_other_kinds_is_left_out(siris) -> None:
+    siris.state.set(drafts.KEY, [{"id": "reg_old", "kind": "learning", "status": "waiting", "fields": {"learning": LESSON}, "quote": LESSON}])
+    assert drafts.listing(siris, "all") == [] and drafts.answer(siris, "reg_old", "declined") is None
+    assert drafts.add(siris, "decision", {"description": SAID}, SAID, {"type": "chat", "label": "x", "date": "", "ref": ""})
 
 
 @pytest.mark.parametrize("said,found", [
@@ -153,9 +175,8 @@ def test_the_debrief_adds_to_a_waiting_draft_and_doesnt_repeat_it(siris, monkeyp
     chat(siris, monkeypatch, said, found=[entry("decision", said, said)])
     assert "project" in drafts.listing(siris)[0]["missing"]
     jobs.file_debrief(siris, date(2026, 12, 18), "Sample Hill Sewer", decided="Go with ductile iron for the rising main", differently="Order the survey a month earlier")
-    lesson, decision = drafts.listing(siris)
+    [decision] = drafts.listing(siris)   # what he'd do differently is a Lesson on the project's note
     assert decision["fields"]["project"] == "Sample Hill Sewer" and decision["source"]["type"] == "chat"
-    assert lesson["kind"] == "learning" and "date" in lesson["missing"] and lesson["source"]["date"] == "2026-12-18"
     assert siris.second_brain.decisions == ["Go with ductile iron for the rising main"]   # the Decision Log as before
 
 

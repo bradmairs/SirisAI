@@ -1,10 +1,13 @@
 # The work register: how SirisAI and SirisOS talk
 
-SirisOS keeps the register (decisions, advice, learnings). SirisAI notices something that belongs in it and drafts what it
+SirisOS keeps the register. SirisAI drafts two kinds for it: decisions, and reviews and checks. Learnings and advice go to Siris notes instead
+(NEXT_VERSION, Brad's choice), so none come here; SirisOS still holds the ones it imported.
+
+The flow: SirisAI notices something that belongs in it and drafts what it
 can. SirisOS asks for the rest on Home, keeps the entry, and tells SirisAI what became of the draft.
 
 Models: `RegisterDrafts`, `RegisterDraft` and `RegisterAnswer` in `app/hub/contract.py`. Examples:
-`contracts/hub-v1/examples/register_*.json`. From SirisAI 4.138.0; an older one answers 404, so show nothing then.
+`contracts/hub-v1/examples/register_*.json`. From SirisAI 4.138.0 (which also sent `learning` and `advice`; ignore those); an older one answers 404, so show nothing then.
 
 ## Reading drafts
 
@@ -18,8 +21,7 @@ Models: `RegisterDrafts`, `RegisterDraft` and `RegisterAnswer` in `app/hub/contr
 | kind | always there | asked for (`missing`) | `optional` |
 |---|---|---|---|
 | `decision` | `description` | `date`, `project`, `action` | `reviewed_by`, `reviewed_date`, `closed_out` |
-| `advice` | `advice` | `date`, `area`, `topic`, `person` | `role` |
-| `learning` | `learning` | `date`, `area`, `topic` | `specific_topic`, `role`, `person`, `company`, `evidence` |
+| `review` | `topic` (what was reviewed) | `date`, `project`, `reviewer`, `outcome` | `client`, `project_stage` |
 
 The register's own fields are SirisOS's to decide. If they change, map these names onto them, and ignore a kind or field you
 don't know. More may be added here without a new contract version.
@@ -52,5 +54,5 @@ SirisAI then never drafts the same thing again, whether it was completed or decl
 ## Where SirisAI notices things
 
 Chats that have gone quiet for half an hour, the Friday debrief, decisions written down by hand (`/siris/brain/capture`, kind
-`decision`) that are about work, and the decisions in meeting minutes. The rules are in `app/register/notice.py`. It's on by default;
+`decision`) that are about work, and the decisions in meeting minutes. Reviews come from chats only. The rules are in `app/register/notice.py`. It's on by default;
 `SIRISAI_WORK_REGISTER=false` turns it off.

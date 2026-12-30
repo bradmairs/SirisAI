@@ -1144,7 +1144,7 @@ async def hub_meetings_learn(body: MeetingLearnRequest, siris: SirisAI = Depends
 
 @router.get("/register/drafts", response_model=c.RegisterDrafts)
 def hub_register_drafts(status: Literal["waiting", "completed", "changed", "declined", "all"] = "waiting", siris: SirisAI = Depends(get_siris)) -> c.RegisterDrafts:
-    """Work decisions, advice and learnings SirisAI noticed, newest first, for the register SirisOS keeps."""
+    """Work decisions and reviews SirisAI noticed, newest first, for the register SirisOS keeps."""
     from app.register import drafts
 
     if compose._guest(siris)[0]:  # noqa: SLF001
