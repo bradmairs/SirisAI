@@ -1,1 +1,1 @@
-"""Drafts for the work register SirisOS keeps (decisions, and reviews and checks)."""
+"""Drafts for the work register SirisOS keeps (decisions, advice, and reviews and checks)."""

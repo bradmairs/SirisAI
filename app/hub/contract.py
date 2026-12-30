@@ -1178,15 +1178,15 @@ class OnThisDay(_Model):
 
 
 class RegisterSource(_Model):
-    type: str = Field(description="chat, debrief, decision_log or meeting; there may be more.")
+    type: str = Field(description="chat, debrief, decision_log, meeting or note; there may be more.")
     label: str = Field(description="Where it came from, in words to show.")
-    date: str = Field("", description="The day it was noticed (YYYY-MM-DD), a good first suggestion when the entry's own date is missing.")
-    ref: str = Field("", description="The conversation's id, for a chat.")
+    date: str = Field("", description="The day it was noticed (YYYY-MM-DD), or written for a note: a good first suggestion when the entry's own date is missing.")
+    ref: str = Field("", description="The conversation's id, for a chat. The note's title, for a note.")
 
 
 class RegisterDraft(_Model):
     id: str
-    kind: str = Field(description="decision or review; there may be more.")
+    kind: str = Field(description="decision, advice or review; there may be more.")
     status: Literal["waiting", "completed", "changed", "declined"]
     fields: dict[str, str] = Field(description="What's known, by field name. Only what was said.")
     missing: list[str] = Field(default_factory=list, description="Fields to ask for.")

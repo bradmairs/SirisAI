@@ -13,6 +13,7 @@ tool both use it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -102,9 +103,10 @@ async def run(siris: "SirisAI", now: datetime | None = None) -> list[dict[str, A
     from app.learning import from_chat
 
     await from_chat.learn_from_quiet(siris, learn_from)
-    from app.register import notice
+    from app.register import from_notes, notice
 
     await notice.read_quiet(siris, learn_from)
+    await asyncio.to_thread(from_notes.read, siris)
     return done
 
 
