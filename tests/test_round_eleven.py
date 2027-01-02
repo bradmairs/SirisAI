@@ -328,7 +328,8 @@ def test_days_birthdays_alarms_and_the_weather(client: TestClient, monkeypatch: 
     siris, _ = _house()
     now = instant._now(siris).replace(year=2026, month=11, day=20)  # noqa: SLF001
     with monkeypatch.context() as m:
-        m.setattr(everyday, "_now", lambda s: now)
+        for module in (everyday, instant):
+            m.setattr(module, "_now", lambda s: now)
         assert _ask(siris, "what day is the 31st?") == "31 December is a Thursday." and _ask(siris, "what day is 3 March?") == "3 March is Wednesday 3 March 2027."
         assert _ask(siris, "what day is the 29th of February?") == "29 February 2028 is a Tuesday."
         _give(siris, "people_upcoming", [{"name": "Jo Smith", "days_to_birthday": 40}, {"name": "Sam", "days_to_birthday": 3}, {"name": "Al"}])

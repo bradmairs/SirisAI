@@ -40,6 +40,10 @@ one thing kept, and are worked out again after it (`_worked_out_again`). For a t
 taken back (None), which leaves the evening to Apple Health, or to say nothing. Turned off is a real "no", so an evening whose
 last tag is turned off still counts as one you looked at; one with everything taken back doesn't.
 
+NEXT_VERSION: any meditation or mindful minutes in Apple Health, from MINDFUL_MIN, tick Mindful session, and put it on a list that
+doesn't have it at once (`_meditated`), unless you turned it down. Apple Health sends nothing for a day without any, so for
+sleep factors such a day is one without, if the Watch was worn (`left_alone`).
+
 Kept per person in state, `health_tags_list:<user>`.
 """
 
@@ -64,7 +68,7 @@ LATE_CAFFEINE_MG = 40
 LATE_MEAL_KCAL = 300
 LOTS_CAFFEINE_MG = 200
 LITTLE_DAYLIGHT_MIN = 20
-MINDFUL_MIN = 5
+MINDFUL_MIN = 1  # the same as SirisOS's meditation habit, so one session ticks both (5 until NEXT_VERSION)
 STEPS = 10_000
 
 FRONT = 10          # tags shown before you open the rest
@@ -240,6 +244,8 @@ def left_alone(kept: dict[str, Any], key: str, day: str, m: dict[str, float], ra
     Every tag since 4.122.0 (No sleepbuds first, 4.121.1). SirisOS sends a tap as yes and nothing for the rest, so the
     ones only you can tap had no evenings without them, and were never weighed at all."""
     theirs = _BY_KEY[key][3] is not None and key in kept.get("known", [])
+    if key == "mindful" and theirs and m.get("active_energy_kcal"):
+        return False
     since = kept["since"].get(key) if key in kept["active"] and not theirs else None
     return False if since and day >= since and (rated or any(name.startswith("tag_") for name in m)) else None
 
@@ -419,6 +425,19 @@ def _review(kept: dict[str, Any], data: dict[str, dict[str, float]], late: set[s
     return {**kept, "active": active, "removed": removed, "known": known, "often": often_n, "reviewed": today.isoformat()}
 
 
+def _meditated(siris: "SirisAI", kept: dict[str, Any], today: date) -> dict[str, Any]:
+    """The list with Mindful session on it, once Apple Health has a session: first, so you see it."""
+    if "mindful" in kept["active"] or "mindful" in kept["declined"]:
+        return kept
+    lately = siris.health.days((today - timedelta(days=DATA_DAYS)).isoformat(), today.isoformat())
+    if not any((m.get("mindful_minutes") or 0) >= MINDFUL_MIN for m in lately.values()):
+        return kept
+    kept = {**kept, "active": ["mindful", *kept["active"]], "since": {**kept["since"], "mindful": today.isoformat()}, "size": kept["size"] + ("mindful" not in kept["removed"]),
+            "removed": {k: d for k, d in kept["removed"].items() if k != "mindful"}, "known": [k for k in KEYS if k == "mindful" or k in kept["known"]]}
+    siris.state.set(_key(), kept)
+    return kept
+
+
 def the_list(siris: "SirisAI", today: date | None = None) -> dict[str, Any]:
     """{active (in order), removed: {key: day}, declined, known, ...}, looked over once a week."""
     from app.health import overview
@@ -431,12 +450,12 @@ def the_list(siris: "SirisAI", today: date | None = None) -> dict[str, Any]:
             siris.state.set(_key(), kept)
     have = {*kept.get("active", []), *kept.get("removed", {}), *kept.get("declined", [])}
     if kept and "often" in kept and have.issuperset(ASKED) and kept["reviewed"] > (today - timedelta(days=REVIEW_DAYS)).isoformat():
-        return kept
+        return _meditated(siris, kept, today)
     since = today - timedelta(days=LOOK_BACK)
     data = siris.health.days(since.isoformat(), today.isoformat())
     kept = _review(kept, data, _late_workouts(siris, today - timedelta(days=REST_DAYS)), today, siris.health.sleep_times(since.isoformat()))
     siris.state.set(_key(), kept)
-    return kept
+    return _meditated(siris, kept, today)
 
 
 def _pool(kept: dict[str, Any]) -> list[str]:
