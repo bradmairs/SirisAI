@@ -432,7 +432,7 @@ def test_nights_without_sleepbuds_are_weighed(siris, since_days: int) -> None:
         assert found[0]["sleep_diff_h"] == -1.0 and found[0]["text"].startswith("After going to bed without Sleepbuds")
 
 
-# -- NEXT_VERSION: meditation from Apple Health -------------------------------------------------------------------
+# -- 4.140.1: meditation from Apple Health -------------------------------------------------------------------
 
 
 def _mindful(siris, day: date) -> dict:

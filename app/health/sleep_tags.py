@@ -40,7 +40,7 @@ one thing kept, and are worked out again after it (`_worked_out_again`). For a t
 taken back (None), which leaves the evening to Apple Health, or to say nothing. Turned off is a real "no", so an evening whose
 last tag is turned off still counts as one you looked at; one with everything taken back doesn't.
 
-NEXT_VERSION: any meditation or mindful minutes in Apple Health, from MINDFUL_MIN, tick Mindful session, and put it on a list that
+4.140.1: any meditation or mindful minutes in Apple Health, from MINDFUL_MIN, tick Mindful session, and put it on a list that
 doesn't have it at once (`_meditated`), unless you turned it down. Apple Health sends nothing for a day without any, so for
 sleep factors such a day is one without, if the Watch was worn (`left_alone`).
 
@@ -68,7 +68,7 @@ LATE_CAFFEINE_MG = 40
 LATE_MEAL_KCAL = 300
 LOTS_CAFFEINE_MG = 200
 LITTLE_DAYLIGHT_MIN = 20
-MINDFUL_MIN = 1  # the same as SirisOS's meditation habit, so one session ticks both (5 until NEXT_VERSION)
+MINDFUL_MIN = 1  # the same as SirisOS's meditation habit, so one session ticks both (5 until 4.140.1)
 STEPS = 10_000
 
 FRONT = 10          # tags shown before you open the rest

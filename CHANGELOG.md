@@ -8,6 +8,13 @@ old number, and [docs/renumbering.md](docs/renumbering.md) lists them all. Each 
 `main` is tagged `v<version>` and released automatically. The README's
 numbered milestones hold the detailed history.
 
+## 4.140.1 — 2027-01-02
+
+- **Meditation counts for your sleep tags from one minute.** Any meditation or mindful minutes in Apple Health now tick Mindful session, the same as SirisOS's meditation habit. It took five minutes before, and a shorter session counted as a no.
+- The tag goes on your list as soon as Apple Health has a session, unless you turned it down. What you set by hand still wins.
+- What helps or costs your sleep now compares evenings after meditating with days that had none.
+- Two tests that worked out dates from the real clock no longer fail in the new year.
+
 ## 4.140.0 — 2026-12-30
 
 - Siris hands SirisOS the pictures in your notes, so a note opened in SirisOS shows them instead of a paperclip and a file name.
