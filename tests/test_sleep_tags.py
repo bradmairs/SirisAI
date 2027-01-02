@@ -430,3 +430,47 @@ def test_nights_without_sleepbuds_are_weighed(siris, since_days: int) -> None:
         assert found == []   # untagged nights from before say nothing
     else:
         assert found[0]["sleep_diff_h"] == -1.0 and found[0]["text"].startswith("After going to bed without Sleepbuds")
+
+
+# -- NEXT_VERSION: meditation from Apple Health -------------------------------------------------------------------
+
+
+def _mindful(siris, day: date) -> dict:
+    return next(t for t in sleep_tags.page(siris, day)["tags"] if t["key"] == "mindful")
+
+
+def test_a_short_meditation_ticks_the_tag_and_joins_a_list_already_kept(siris) -> None:
+    today = overview.today(siris)
+    yesterday = today - timedelta(days=1)
+    assert "mindful" not in sleep_tags.the_list(siris)["active"]   # kept, and looked over today
+    sent = auto_export.parse({"data": {"metrics": [{"name": "mindful_minutes", "units": "min", "data": [
+        {"date": f"{yesterday.isoformat()} 20:00:00 +0000", "qty": 1.5}]}]}})["metrics"]
+    assert sent == {yesterday.isoformat(): {"mindful_minutes": 1.5}}
+    siris.health.record_days(sent, source="sirisos")
+    tag = _mindful(siris, yesterday)
+    assert tag["on"] and tag["source"] == "apple_health" and tag["front"]
+    sleep_tags.save(siris, yesterday, {"mindful": False})
+    assert (_mindful(siris, yesterday)["on"], _mindful(siris, yesterday)["source"]) == (False, "you")
+    assert sleep_tags.value("mindful", {"mindful_minutes": 1.0}, False) is True
+    assert sleep_tags.value("mindful", {"mindful_minutes": 0.5}, False) is False
+
+
+def test_meditation_brings_back_a_tag_that_went_but_not_one_turned_down(siris) -> None:
+    today = overview.today(siris)
+    _days(siris, 3, {"mindful_minutes": 3.0})
+    kept = sleep_tags.the_list(siris)
+    off = {**kept, "active": [k for k in kept["active"] if k != "mindful"]}
+    siris.state.set(sleep_tags._key(), {**off, "removed": {"mindful": today.isoformat()}})
+    back = sleep_tags.the_list(siris)
+    assert back["active"][0] == "mindful" and not back["removed"] and back["size"] == kept["size"]
+    siris.state.set(sleep_tags._key(), {**off, "declined": ["mindful"]})
+    assert "mindful" not in sleep_tags.the_list(siris)["active"]
+
+
+def test_sleep_factors_compare_meditation_with_days_that_had_none(siris) -> None:
+    today = overview.today(siris)
+    siris.health.record_days({(today - timedelta(days=i)).isoformat(): {
+        "active_energy_kcal": 500.0, "sleep_hours": 8.0 if i % 2 else 6.5 + i % 4 / 20, **({} if i % 2 else {"mindful_minutes": 2.0})} for i in range(0, 25)}, source="sirisos")
+    found = sleep_factors.find(siris, today)
+    [mine] = [f for f in [*found["factors"], *found["unclear"]] if f["tag"] == "mindful"]
+    assert mine["evenings"] >= 10 and mine["others"] >= 10 and mine["sleep_diff_h"] > 1
